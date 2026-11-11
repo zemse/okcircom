@@ -35,6 +35,10 @@ Read the compatibility contract before treating any optimization as safe. These 
 
 Circom's latest-release endpoint returned v2.2.3 during this research; development HEAD is 15 commits ahead. Freeze one reference, rather than combining released behavior and new development changes. [Release](https://github.com/iden3/circom/releases/tag/v2.2.3), [comparison](https://github.com/iden3/circom/compare/ad44e915a12bb047b05745c2884aad9cc8326bc6...9b4b23331644e17868c90a85768826ed3bcba59f), [Zig download index](https://ziglang.org/download/index.json).
 
+## Local execution backlog
+
+`TASKS.local.md` contains the private execution plan: 33 agent-sized buckets across M0 through M7, dependencies, file allowlists, parallel waves and merged-tree exit gates. It is intentionally gitignored and is not included in clones or automatically copied into worktrees. The coordinator passes each selected bucket and shared context to its worker. Use the global `taskify` skill to maintain this format without starting implementation.
+
 ## Recommended first implementation task
 
 Implement **M0: reference harness and decoded R1CS diff**. Pin a reference binary, manifests and small fixtures; establish reference repeatability; compare exact R1CS and symbols; record baseline time and memory on representative O1 workloads. Only then implement the field module and compatible writer, followed by a small source-to-R1CS vertical slice.
