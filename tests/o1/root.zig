@@ -162,3 +162,394 @@ test "probe_conflicting_constants keeps only the last constant, as the reference
     try testing.expectEqual(@as(usize, 0), value[0].signal.index());
     try testing.expectEqual(@as(u256, 2), residue(value[0].coefficient));
 }
+
+// Synthetic circuits. Each expectation is hand-derived from constraint_simplification.rs at the pinned
+// revision. Rows are `A*B - C = 0`; a linear row `x = y` is `C = {x: 1, y: -1}`.
+
+const Entry = struct { u32, i64 };
+
+fn coefficient(value: i64) api.FieldElement {
+    const magnitude: u256 = @abs(value);
+    const canonical = if (value < 0) modulus - magnitude else magnitude;
+    var bytes: [32]u8 = undefined;
+    std.mem.writeInt(u256, &bytes, canonical, .little);
+    return .{ .little_endian = bytes };
+}
+
+fn sig(index: u32) api.SignalId {
+    return @fromBackingInt(index);
+}
+
+fn lc(arena: std.mem.Allocator, entries: []const Entry) !api.LinearCombination {
+    const terms = try arena.alloc(api.Term, entries.len);
+    for (entries, terms) |entry, *term| term.* = .{ .signal = sig(entry[0]), .coefficient = coefficient(entry[1]) };
+    return .{ .terms = terms };
+}
+
+const Spec = struct { a: []const Entry = &.{}, b: []const Entry = &.{}, c: []const Entry = &.{} };
+
+/// Signals are numbered as in the reference DAG main node: outputs, public inputs, private inputs,
+/// then internals. Protected signals are constant one, outputs and public inputs.
+const Shape = struct { outputs: u32 = 0, public_inputs: u32 = 0, private_inputs: u32 = 0, internals: u32 = 0 };
+
+fn circuit(arena: std.mem.Allocator, shape: Shape, specs: []const Spec) !api.RawCircuit {
+    const count = 1 + shape.outputs + shape.public_inputs + shape.private_inputs + shape.internals;
+    const signals = try arena.alloc(api.Signal, count);
+    for (signals, 0..) |*signal, index| signal.* = .{
+        .id = sig(@intCast(index)),
+        .label = index,
+        .instance = @fromBackingInt(0),
+        .name = "",
+        .kind = if (index == 0) .constant else if (index <= shape.outputs) .public_output else if (index <= shape.outputs + shape.public_inputs) .public_input else if (index <= shape.outputs + shape.public_inputs + shape.private_inputs) .private_input else .internal,
+    };
+    const protected = try arena.alloc(api.SignalId, 1 + shape.outputs + shape.public_inputs);
+    for (protected, 0..) |*signal, index| signal.* = sig(@intCast(index));
+    const rows = try arena.alloc(api.Constraint, specs.len);
+    for (specs, rows) |spec, *row| row.* = .{ .a = try lc(arena, spec.a), .b = try lc(arena, spec.b), .c = try lc(arena, spec.c) };
+    return .{
+        .signals = signals,
+        .constraints = rows,
+        .protected_signals = protected,
+        .public_outputs = shape.outputs,
+        .public_inputs = shape.public_inputs,
+        .private_inputs = shape.private_inputs,
+        .label_count = count,
+    };
+}
+
+fn run(arena: std.mem.Allocator, shape: Shape, specs: []const Spec) !lane.Detailed {
+    const owned = try lane.simplifyDetailed(arena, try circuit(arena, shape, specs));
+    return owned.value;
+}
+
+fn expectCombination(actual: api.LinearCombination, expected: []const Entry) !void {
+    errdefer std.debug.print("expected {any}, got {any}\n", .{ expected, actual.terms });
+    try testing.expectEqual(expected.len, actual.terms.len);
+    for (expected) |entry| {
+        const term = for (actual.terms) |term| {
+            if (term.signal.index() == entry[0]) break term;
+        } else return error.TestExpectedEqual;
+        try testing.expectEqual(residue(coefficient(entry[1])), residue(term.coefficient));
+    }
+}
+
+fn expectRow(row: api.Constraint, spec: Spec) !void {
+    try expectCombination(row.a, spec.a);
+    try expectCombination(row.b, spec.b);
+    try expectCombination(row.c, spec.c);
+}
+
+fn expectSubstitution(result: lane.Detailed, signal: u32, value: []const Entry) !void {
+    for (result.result.substitutions) |substitution| {
+        if (substitution.signal.index() == signal) return expectCombination(substitution.value, value);
+    }
+    return error.TestExpectedEqual;
+}
+
+fn expectIds(actual: []const api.SignalId, expected: []const u32) !void {
+    try testing.expectEqual(expected.len, actual.len);
+    for (expected, actual) |id, signal| try testing.expectEqual(@as(usize, id), signal.index());
+}
+
+fn expectGroups(result: lane.Detailed, expected: []const lane.Group) !void {
+    try testing.expectEqual(expected.len, result.origins.len);
+    for (expected, result.origins) |group, origin| try testing.expectEqual(group, origin.group);
+}
+
+test "chain collapses onto its protected end" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, out 1, public in 2, internals 3..5: s3 = in, s4 = s3, s5 = s4, out = s5 * s5.
+    const result = try run(state.allocator(), .{ .outputs = 1, .public_inputs = 1, .internals = 3 }, &.{
+        .{ .c = &.{ .{ 3, 1 }, .{ 2, -1 } } },
+        .{ .c = &.{ .{ 4, 1 }, .{ 3, -1 } } },
+        .{ .c = &.{ .{ 5, 1 }, .{ 4, -1 } } },
+        .{ .a = &.{.{ 5, 1 }}, .b = &.{.{ 5, 1 }}, .c = &.{.{ 1, 1 }} },
+    });
+    try testing.expectEqual(@as(usize, 1), result.result.constraints.len);
+    try expectRow(result.result.constraints[0], .{ .a = &.{.{ 2, 1 }}, .b = &.{.{ 2, 1 }}, .c = &.{.{ 1, 1 }} });
+    try testing.expectEqual(lane.Origin{ .group = .non_linear, .raw = 3 }, result.origins[0]);
+    for ([_]u32{ 3, 4, 5 }) |signal| {
+        try testing.expectEqual(lane.Fate.equality, result.fates[signal]);
+        try expectSubstitution(result, signal, &.{.{ 2, 1 }});
+    }
+    try expectIds(result.result.surviving_signals, &.{ 0, 1, 2 });
+    try expectIds(result.witness, &.{ 0, 1, 2 });
+}
+
+test "diamond joining two outputs keeps one oriented equality and eliminates the private input" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, outputs 1 2, private input 3, internal 4: d = x; o1 = d; o2 = d.
+    const result = try run(state.allocator(), .{ .outputs = 2, .private_inputs = 1, .internals = 1 }, &.{
+        .{ .c = &.{ .{ 4, 1 }, .{ 3, -1 } } },
+        .{ .c = &.{ .{ 1, 1 }, .{ 4, -1 } } },
+        .{ .c = &.{ .{ 2, 1 }, .{ 4, -1 } } },
+    });
+    // Representative is the least protected signal, 1; the other protected signal keeps `-(2 - 1)`.
+    try testing.expectEqual(@as(usize, 1), result.result.constraints.len);
+    try expectRow(result.result.constraints[0], .{ .c = &.{ .{ 2, -1 }, .{ 1, 1 } } });
+    try testing.expectEqual(lane.Origin{ .group = .retained_equality, .raw = null }, result.origins[0]);
+    try expectSubstitution(result, 3, &.{.{ 1, 1 }});
+    try expectSubstitution(result, 4, &.{.{ 1, 1 }});
+    try expectIds(result.witness, &.{ 0, 1, 2 });
+    try testing.expectEqual(@as(u32, 0), result.private_inputs_witness);
+}
+
+test "cycle without protected signals uses its least signal" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, out 1, internals 2..4: a = b, b = c, c = a, out = c * b.
+    const result = try run(state.allocator(), .{ .outputs = 1, .internals = 3 }, &.{
+        .{ .c = &.{ .{ 2, 1 }, .{ 3, -1 } } },
+        .{ .c = &.{ .{ 3, 1 }, .{ 4, -1 } } },
+        .{ .c = &.{ .{ 4, 1 }, .{ 2, -1 } } },
+        .{ .a = &.{.{ 4, 1 }}, .b = &.{.{ 3, 1 }}, .c = &.{.{ 1, 1 }} },
+    });
+    try testing.expectEqual(@as(usize, 1), result.result.constraints.len);
+    try expectRow(result.result.constraints[0], .{ .a = &.{.{ 2, 1 }}, .b = &.{.{ 2, 1 }}, .c = &.{.{ 1, 1 }} });
+    try expectSubstitution(result, 3, &.{.{ 2, 1 }});
+    try expectSubstitution(result, 4, &.{.{ 2, 1 }});
+    try expectIds(result.witness, &.{ 0, 1, 2 });
+}
+
+test "one-row clusters: scaled protected equality kept verbatim, otherwise directed substitutions" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, outputs 1 2, public in 3, private inputs 4 5, internal 6.
+    const result = try run(state.allocator(), .{ .outputs = 2, .public_inputs = 1, .private_inputs = 2, .internals = 1 }, &.{
+        // 3*o1 = 3*o2: both protected, so the row stays exactly as written.
+        .{ .c = &.{ .{ 1, 3 }, .{ 2, -3 } } },
+        // x4 = in3: the unprotected side goes.
+        .{ .c = &.{ .{ 4, 1 }, .{ 3, -1 } } },
+        // -7*s6 + 7*x5 = 0: neither protected, the larger ID goes.
+        .{ .c = &.{ .{ 6, -7 }, .{ 5, 7 } } },
+        .{ .a = &.{.{ 6, 1 }}, .b = &.{.{ 4, 1 }}, .c = &.{.{ 2, 1 }} },
+    });
+    try expectGroups(result, &.{ .non_linear, .retained_equality });
+    try expectRow(result.result.constraints[0], .{ .a = &.{.{ 5, 1 }}, .b = &.{.{ 3, 1 }}, .c = &.{.{ 2, 1 }} });
+    try expectRow(result.result.constraints[1], .{ .c = &.{ .{ 1, 3 }, .{ 2, -3 } } });
+    try testing.expectEqual(@as(?u32, 0), result.origins[1].raw);
+    try expectSubstitution(result, 4, &.{.{ 3, 1 }});
+    try expectSubstitution(result, 6, &.{.{ 5, 1 }});
+    try testing.expectEqual(lane.Fate.kept, result.fates[5]);
+    try expectIds(result.witness, &.{ 0, 1, 2, 3, 5 });
+    try testing.expectEqual(@as(u32, 1), result.private_inputs_witness);
+}
+
+test "a protected equality joined by another row is resynthesized, not kept as written" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, outputs 1 2, private input 3: 3*o1 = 3*o2 shares o1 with x3 = o1, giving one two-row cluster.
+    const result = try run(state.allocator(), .{ .outputs = 2, .private_inputs = 1 }, &.{
+        .{ .c = &.{ .{ 1, 3 }, .{ 2, -3 } } },
+        .{ .c = &.{ .{ 3, 1 }, .{ 1, -1 } } },
+    });
+    try expectGroups(result, &.{.retained_equality});
+    try expectRow(result.result.constraints[0], .{ .c = &.{ .{ 2, -1 }, .{ 1, 1 } } });
+    try testing.expectEqual(@as(?u32, null), result.origins[0].raw);
+    try expectSubstitution(result, 3, &.{.{ 1, 1 }});
+}
+
+test "a scaled non-alias is a general linear row" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, out 1, public in 2: out = 2 * in.
+    const result = try run(state.allocator(), .{ .outputs = 1, .public_inputs = 1 }, &.{
+        .{ .c = &.{ .{ 1, 1 }, .{ 2, -2 } } },
+    });
+    try expectGroups(result, &.{.linear});
+    try expectRow(result.result.constraints[0], .{ .c = &.{ .{ 1, 1 }, .{ 2, -2 } } });
+    try testing.expectEqual(@as(usize, 0), result.result.substitutions.len);
+}
+
+test "conflicting constants: the last constant wins and the earlier row disappears" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, out 1, public in 2, internal 3: fixed = 1; fixed = 2; out = fixed * a.
+    const result = try run(state.allocator(), .{ .outputs = 1, .public_inputs = 1, .internals = 1 }, &.{
+        .{ .c = &.{ .{ 3, 1 }, .{ 0, -1 } } },
+        .{ .c = &.{ .{ 3, 1 }, .{ 0, -2 } } },
+        .{ .a = &.{.{ 3, 1 }}, .b = &.{.{ 2, 1 }}, .c = &.{.{ 1, 1 }} },
+    });
+    // fix_constraint folds the constant A: C - 2*B.
+    try expectGroups(result, &.{.became_linear});
+    try expectRow(result.result.constraints[0], .{ .c = &.{ .{ 1, 1 }, .{ 2, -2 } } });
+    try expectSubstitution(result, 3, &.{.{ 0, 2 }});
+    try testing.expectEqual(lane.Fate.constant, result.fates[3]);
+}
+
+test "constants reach representatives, protected constants are retained, and groups keep storage order" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, outputs 1 2 3, public in 4, private in 5, internals 6 7.
+    const result = try run(state.allocator(), .{ .outputs = 3, .public_inputs = 1, .private_inputs = 1, .internals = 2 }, &.{
+        // General linear row first in raw order, published last.
+        .{ .c = &.{ .{ 3, 1 }, .{ 4, -5 }, .{ 0, -1 } } },
+        // Non-linear o1 = s7 * s7, which becomes constant.
+        .{ .a = &.{.{ 7, 1 }}, .b = &.{.{ 7, 1 }}, .c = &.{.{ 1, 1 }} },
+        // s7 = x5; s7 = 7: the constant lands on the representative x5 after the equality frame.
+        .{ .c = &.{ .{ 7, 1 }, .{ 5, -1 } } },
+        .{ .c = &.{ .{ 7, 1 }, .{ 0, -7 } } },
+        // Protected constant: o2 = 9.
+        .{ .c = &.{ .{ 2, 1 }, .{ 0, -9 } } },
+        // Non-linear that stays: o2 = in * s6, then an empty root row.
+        .{ .a = &.{.{ 4, 1 }}, .b = &.{.{ 6, 1 }}, .c = &.{.{ 2, 1 }} },
+        .{},
+        // Both protected: o3 = in.
+        .{ .c = &.{ .{ 3, 1 }, .{ 4, -1 } } },
+    });
+    try expectGroups(result, &.{ .non_linear, .became_linear, .retained_equality, .retained_constant, .linear });
+    try expectRow(result.result.constraints[0], .{ .a = &.{.{ 4, 1 }}, .b = &.{.{ 6, 1 }}, .c = &.{.{ 2, 1 }} });
+    try expectRow(result.result.constraints[1], .{ .c = &.{ .{ 1, 1 }, .{ 0, -49 } } });
+    try expectRow(result.result.constraints[2], .{ .c = &.{ .{ 3, 1 }, .{ 4, -1 } } });
+    try expectRow(result.result.constraints[3], .{ .c = &.{ .{ 2, 1 }, .{ 0, -9 } } });
+    try expectRow(result.result.constraints[4], .{ .c = &.{ .{ 3, 1 }, .{ 4, -5 }, .{ 0, -1 } } });
+    const raws = [_]?u32{ 5, 1, 7, 4, 0 };
+    for (raws, result.origins) |raw, origin| try testing.expectEqual(raw, origin.raw);
+    try testing.expectEqual(lane.Fate.equality, result.fates[7]);
+    try testing.expectEqual(lane.Fate.constant, result.fates[5]);
+    // Flattened: s7 resolves through x5 to the constant.
+    try expectSubstitution(result, 7, &.{.{ 0, 7 }});
+    try expectSubstitution(result, 5, &.{.{ 0, 7 }});
+    try expectIds(result.witness, &.{ 0, 1, 2, 3, 4, 6 });
+    try testing.expectEqual(@as(u32, 0), result.private_inputs_witness);
+}
+
+test "unused private inputs lose their wire, unused public inputs keep it" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, out 1, public ins 2 3, private ins 4 5: out = in2 * x4; in3 and x5 unused.
+    const result = try run(state.allocator(), .{ .outputs = 1, .public_inputs = 2, .private_inputs = 2 }, &.{
+        .{ .a = &.{.{ 2, 1 }}, .b = &.{.{ 4, 1 }}, .c = &.{.{ 1, 1 }} },
+    });
+    try testing.expectEqual(lane.Fate.kept, result.fates[3]);
+    try testing.expectEqual(lane.Fate.unused, result.fates[5]);
+    try expectIds(result.result.surviving_signals, &.{ 0, 1, 2, 3, 4, 5 });
+    try expectIds(result.witness, &.{ 0, 1, 2, 3, 4 });
+    try testing.expectEqual(@as(usize, 0), result.result.substitutions.len);
+    try testing.expectEqual(@as(u32, 1), result.private_inputs_witness);
+}
+
+test "a substitution can empty a row, which is removed, and leave its signals unused" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    // 0, internals 1 2: s1 = s2 and the linear row 4*s1 - 4*s2 + 0 = 0.
+    const result = try run(state.allocator(), .{ .internals = 2 }, &.{
+        .{ .c = &.{ .{ 1, 1 }, .{ 2, -1 } } },
+        .{ .c = &.{ .{ 1, 4 }, .{ 2, -4 }, .{ 0, 0 } } },
+    });
+    try testing.expectEqual(@as(usize, 0), result.result.constraints.len);
+    try testing.expectEqual(lane.Fate.equality, result.fates[2]);
+    try testing.expectEqual(lane.Fate.unused, result.fates[1]);
+    try expectIds(result.witness, &.{0});
+}
+
+fn reversed(arena: std.mem.Allocator, raw: api.RawCircuit) !api.RawCircuit {
+    var copy = raw;
+    const rows = try arena.alloc(api.Constraint, raw.constraints.len);
+    for (raw.constraints, rows) |source, *row| {
+        row.* = source;
+        inline for (.{ "a", "b", "c" }) |factor| {
+            const terms = try arena.dupe(api.Term, @field(source, factor).terms);
+            std.mem.reverse(api.Term, terms);
+            @field(row, factor) = .{ .terms = terms };
+        }
+    }
+    copy.constraints = rows;
+    return copy;
+}
+
+test "results do not depend on map entry order, as with the reference's hashed maps" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    const arena = state.allocator();
+    for ([_][]const u8{ "alias_graph", "components_nested", "row_grouping", "constants_folding" }) |case| {
+        const loaded = try load(arena, case);
+        const flipped = (try lane.simplifyDetailed(arena, try reversed(arena, loaded.raw.value))).value;
+        try testing.expectEqual(@as(?[]const u8, null), try rowDifference(arena, flipped.result.constraints, loaded.golden.value));
+        try testing.expectEqualSlices(lane.Fate, loaded.simplified.value.fates, flipped.fates);
+        try testing.expectEqualSlices(lane.Origin, loaded.simplified.value.origins, flipped.origins);
+    }
+}
+
+fn mulmod(a: u256, b: u256) u256 {
+    return @intCast((@as(u512, a) * b) % modulus);
+}
+
+fn evaluate(terms: api.LinearCombination, witness: []const u256) u256 {
+    var sum: u256 = 0;
+    for (terms.terms) |term| sum = @intCast((@as(u257, sum) + mulmod(residue(term.coefficient), witness[term.signal.index()])) % modulus);
+    return sum;
+}
+
+test "flattened substitutions reproduce eliminated values on a satisfying witness" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    const arena = state.allocator();
+    // 0, out 1, public in 2, private in 3, internals 4..7:
+    // s4 = in; s5 = s4; x3 = s6; s6 = 11; s7 = 3*x3 + in; out = s5 * s7.
+    const raw = try circuit(arena, .{ .outputs = 1, .public_inputs = 1, .private_inputs = 1, .internals = 4 }, &.{
+        .{ .c = &.{ .{ 4, 1 }, .{ 2, -1 } } },
+        .{ .c = &.{ .{ 5, 1 }, .{ 4, -1 } } },
+        .{ .c = &.{ .{ 3, 1 }, .{ 6, -1 } } },
+        .{ .c = &.{ .{ 6, 1 }, .{ 0, -11 } } },
+        .{ .c = &.{ .{ 7, 1 }, .{ 3, -3 }, .{ 2, -1 } } },
+        .{ .a = &.{.{ 5, 1 }}, .b = &.{.{ 7, 1 }}, .c = &.{.{ 1, 1 }} },
+    });
+    const in: u256 = 5;
+    const witness = [_]u256{ 1, in * (33 + in), in, 11, in, in, 11, 33 + in };
+    for (raw.constraints) |row| try testing.expectEqual(mulmod(evaluate(row.a, &witness), evaluate(row.b, &witness)), evaluate(row.c, &witness));
+    const result = (try lane.simplifyDetailed(arena, raw)).value;
+    for (result.result.constraints) |row| try testing.expectEqual(mulmod(evaluate(row.a, &witness), evaluate(row.b, &witness)), evaluate(row.c, &witness));
+    try testing.expectEqual(@as(usize, 4), result.result.substitutions.len);
+    for (result.result.substitutions) |substitution| {
+        try testing.expectEqual(witness[substitution.signal.index()], evaluate(substitution.value, &witness));
+        for (substitution.value.terms) |term| try testing.expect(result.fates[term.signal.index()] == .kept);
+    }
+}
+
+test "malformed circuits are rejected" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    const arena = state.allocator();
+    try testing.expectError(error.InvalidCircuit, lane.simplify(arena, try circuit(arena, .{ .internals = 1 }, &.{.{ .c = &.{ .{ 2, 1 }, .{ 1, -1 } } }})));
+    // The reference asserts a nonzero coefficient when clearing a constant equality.
+    try testing.expectError(error.InvalidCircuit, lane.simplify(arena, try circuit(arena, .{ .internals = 1 }, &.{.{ .c = &.{ .{ 1, 0 }, .{ 0, 3 } } }})));
+    var duplicate = try circuit(arena, .{ .internals = 1 }, &.{.{ .c = &.{ .{ 1, 1 }, .{ 1, 2 } } }});
+    try testing.expectError(error.InvalidCircuit, lane.simplify(arena, duplicate));
+    duplicate.constraints = &.{};
+    duplicate.signals = &.{};
+    try testing.expectError(error.InvalidCircuit, lane.simplify(arena, duplicate));
+}
+
+test "simplify publishes a standalone owned result" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    const raw = try circuit(state.allocator(), .{ .outputs = 1, .public_inputs = 1, .internals = 1 }, &.{
+        .{ .c = &.{ .{ 3, 1 }, .{ 2, -1 } } },
+        .{ .a = &.{.{ 3, 1 }}, .b = &.{.{ 3, 1 }}, .c = &.{.{ 1, 1 }} },
+    });
+    var owned = try lane.simplify(testing.allocator, raw);
+    defer owned.deinit();
+    state.deinit();
+    try testing.expectEqual(@as(usize, 1), owned.value.constraints.len);
+    try expectRow(owned.value.constraints[0], .{ .a = &.{.{ 2, 1 }}, .b = &.{.{ 2, 1 }}, .c = &.{.{ 1, 1 }} });
+    try expectIds(owned.value.surviving_signals, &.{ 0, 1, 2 });
+    try testing.expectEqual(@as(usize, 1), owned.value.substitutions.len);
+}
+
+test "allocation failures propagate" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    const raw = try circuit(state.allocator(), .{ .outputs = 1, .public_inputs = 1, .internals = 2 }, &.{
+        .{ .c = &.{ .{ 3, 1 }, .{ 2, -1 } } },
+        .{ .c = &.{ .{ 4, 1 }, .{ 0, -3 } } },
+        .{ .a = &.{.{ 3, 1 }}, .b = &.{.{ 4, 1 }}, .c = &.{.{ 1, 1 }} },
+    });
+    try testing.checkAllAllocationFailures(testing.allocator, struct {
+        fn attempt(allocator: std.mem.Allocator, circuit_value: api.RawCircuit) !void {
+            var owned = try lane.simplifyDetailed(allocator, circuit_value);
+            owned.deinit();
+        }
+    }.attempt, .{raw});
+}
