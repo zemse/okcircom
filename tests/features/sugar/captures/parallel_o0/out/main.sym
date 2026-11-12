@@ -1,0 +1,14 @@
+1,1,2,main.o
+2,2,2,main.p
+3,3,2,main.a
+4,4,2,main.b
+5,5,1,main.Add_29_605.out
+6,6,1,main.Add_29_605.l
+7,7,1,main.Add_29_605.r
+8,8,0,main.Square_28_569.out
+9,9,0,main.Square_28_569.in
+10,10,0,main.s.out
+11,11,0,main.s.in
+12,12,1,main.t.out
+13,13,1,main.t.l
+14,14,1,main.t.r

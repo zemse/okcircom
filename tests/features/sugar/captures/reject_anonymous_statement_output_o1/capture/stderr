@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[TAC02][0m[1m: This expression must be a tuple or an anonymous component[0m
+   [0m[34m┌─[0m "sources/main.circom":13:5
+   [0m[34m│[0m
+[0m[34m13[0m [0m[34m│[0m     [0m[31mMul()(a, a)[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^[0m [0m[31mThis is the tuple whose use is not allowed[0m
+
+[31mprevious errors were found[0m

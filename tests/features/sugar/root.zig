@@ -1,13 +1,119 @@
-//! B18 syntax sugar: lowering equivalences against hand-desugared core programs, malformed sugar rejections
-//! and the `_` handlers through the stage adapters.
+//! B18 syntax sugar: reference fixtures captured from the pinned Circom v2.2.3 host oracle (`repeatability.json`),
+//! lowering equivalences against hand-desugared core programs, and the `_` handlers through the stage adapters.
+//! Accepted scalar cases must reproduce the golden `.r1cs` and `.sym` bytes; rejections must fail for the
+//! reference's reason; cases needing arrays or loops wait for B19 and may only match exactly or fail closed.
 const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
 const circom = @import("circom");
+const manifest = @import("manifest");
 const semantic = @import("semantic");
 const elaborate = @import("elaborate");
 
 const testing = std.testing;
+
+const Expect = enum {
+    /// Scalar, loop-free and accepted by the reference: byte-identical artifacts.
+    exact,
+    /// Rejected by the reference: `InvalidSource` with `code`, the reference stderr naming `diagnostic`.
+    rejected,
+    /// Needs arrays (B17) or loops (B16) as well; exact acceptance belongs to B19.
+    waiting,
+};
+
+const Base = struct { name: []const u8, expect: Expect, code: []const u8 = "", diagnostic: []const u8 = "" };
+
+const bases = [_]Base{
+    .{ .name = "anonymous_positional", .expect = .exact },
+    .{ .name = "anonymous_named", .expect = .exact },
+    .{ .name = "anonymous_statement", .expect = .exact },
+    .{ .name = "tuples", .expect = .exact },
+    .{ .name = "parallel", .expect = .exact },
+    .{ .name = "underscore", .expect = .exact },
+    .{ .name = "reject_anonymous_main", .expect = .rejected, .code = "lowering", .diagnostic = "The main component cannot contain an anonymous call" },
+    .{ .name = "reject_anonymous_input_count", .expect = .rejected, .code = "lowering", .diagnostic = "The number of template input signals must coincide with the number of input parameters" },
+    .{ .name = "reject_anonymous_operator", .expect = .rejected, .code = "lowering", .diagnostic = "Anonymous components only admit the use of the operator <==" },
+    .{ .name = "reject_anonymous_unknown_input", .expect = .rejected, .code = "lowering", .diagnostic = "does not have an input signal named z" },
+    .{ .name = "reject_anonymous_unknown_template", .expect = .rejected, .code = "lowering", .diagnostic = "The template Missing does not exist" },
+    .{ .name = "reject_anonymous_operation", .expect = .rejected, .code = "lowering", .diagnostic = "An anonymous component cannot be used in the middle of an operation" },
+    .{ .name = "reject_anonymous_witness", .expect = .rejected, .code = "lowering", .diagnostic = "Anonymous components only admit the use of the operator <==" },
+    .{ .name = "reject_anonymous_statement_output", .expect = .rejected, .code = "lowering", .diagnostic = "This expression must be a tuple or an anonymous component" },
+    .{ .name = "reject_anonymous_constraint", .expect = .rejected, .code = "lowering", .diagnostic = "An anonymous component cannot be used with operator ===" },
+    .{ .name = "reject_anonymous_condition", .expect = .rejected, .code = "lowering", .diagnostic = "An anonymous component cannot be used inside a condition" },
+    .{ .name = "reject_anonymous_function", .expect = .rejected, .code = "lowering", .diagnostic = "Functions cannot contain calls to anonymous templates" },
+    .{ .name = "reject_tuple_count", .expect = .rejected, .code = "lowering", .diagnostic = "The number of elements in both tuples does not coincide" },
+    .{ .name = "reject_tuple_value", .expect = .rejected, .code = "lowering", .diagnostic = "This expression must be a tuple or an anonymous component" },
+    .{ .name = "reject_tuple_substitution", .expect = .rejected, .code = "lowering", .diagnostic = "Left-side of the statement is not a tuple" },
+    .{ .name = "reject_tuple_operation", .expect = .rejected, .code = "lowering", .diagnostic = "A tuple cannot be used in the middle of an operation" },
+    .{ .name = "reject_tuple_element", .expect = .rejected, .code = "lowering", .diagnostic = "The elements of the receiving tuple must be signals or variables." },
+    .{ .name = "reject_tuple_target", .expect = .rejected, .code = "lowering", .diagnostic = "This expression must be a tuple, a component, a signal or a variable" },
+    .{ .name = "reject_parallel_main", .expect = .rejected, .code = "lowering", .diagnostic = "the main component should be a template" },
+    .{ .name = "reject_underscore_component", .expect = .rejected, .code = "must_be_arithmetic", .diagnostic = "error[T2047]" },
+    .{ .name = "waiting_anonymous_arrays", .expect = .waiting },
+    .{ .name = "waiting_anonymous_loop", .expect = .waiting },
+    .{ .name = "waiting_tuple_arrays", .expect = .waiting },
+};
+
+const File = struct { path: []const u8, bytes: []const u8 };
+
+const Case = struct {
+    id: []const u8,
+    base: Base,
+    optimization: @FieldType(api.CompileOptions, "optimization"),
+    plan: []const u8,
+    golden: []const u8,
+    source: []const u8,
+    captured_source: []const u8,
+    stdout: []const u8,
+    stderr: []const u8,
+    r1cs: []const u8 = "",
+    sym: []const u8 = "",
+};
+
+fn embed(comptime base: Base, comptime mode: []const u8) Case {
+    const id = base.name ++ "_" ++ mode;
+    const fixture = "fixtures/" ++ id ++ "/";
+    const capture = "captures/" ++ id ++ "/";
+    var case: Case = .{
+        .id = id,
+        .base = base,
+        .optimization = if (std.mem.eql(u8, mode, "o0")) .O0 else .O1,
+        .plan = @embedFile(fixture ++ "manifest.json"),
+        .golden = @embedFile(capture ++ "manifest.json"),
+        .source = @embedFile(fixture ++ "sources/main.circom"),
+        .captured_source = @embedFile(capture ++ "sources/main.circom"),
+        .stdout = @embedFile(capture ++ "capture/stdout"),
+        .stderr = @embedFile(capture ++ "capture/stderr"),
+    };
+    if (base.expect != .rejected) {
+        case.r1cs = @embedFile(capture ++ "out/main.r1cs");
+        case.sym = @embedFile(capture ++ "out/main.sym");
+    }
+    return case;
+}
+
+const cases = cases: {
+    @setEvalBranchQuota(100_000);
+    var list: [bases.len * 2]Case = undefined;
+    for (bases, 0..) |base, index| {
+        list[2 * index] = embed(base, "o0");
+        list[2 * index + 1] = embed(base, "o1");
+    }
+    break :cases list;
+};
+
+const record_json = @embedFile("repeatability.json");
+
+fn digest(bytes: []const u8) [64]u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return std.fmt.bytesToHex(sum, .lower);
+}
+
+fn expectFile(record: manifest.File, bytes: []const u8) !void {
+    try testing.expectEqualStrings(record.sha256, &digest(bytes));
+    try testing.expectEqual(record.byte_length, @as(u64, bytes.len));
+}
 
 fn source(path: []const u8, bytes: []const u8) api.Source {
     return .{ .id = @fromBackingInt(0), .path = path, .bytes = bytes };
@@ -26,6 +132,112 @@ test "lane is registered as implemented" {
     try testing.expect(!lane.bootstrap_stub);
     try lane.checkSupport();
     try testing.expect(lane.lowering.lowerFn != null and lane.analysis.node != null and lane.elaboration.statement != null);
+}
+
+test "fixtures and goldens match their plans, committed bytes and the repeatability record" {
+    const record = try std.json.parseFromSlice(std.json.Value, testing.allocator, record_json, .{});
+    defer record.deinit();
+    const oracle = record.value.object.get("oracle_binary_sha256").?.string;
+    try testing.expect(std.mem.startsWith(u8, oracle, "96b5c221"));
+    const summaries = record.value.object.get("cases").?.array.items;
+    try testing.expectEqual(cases.len, summaries.len);
+    for (cases) |case| {
+        errdefer std.debug.print("case {s}\n", .{case.id});
+        const plan = try manifest.parse(testing.allocator, case.plan);
+        defer plan.deinit();
+        try testing.expectEqualStrings(case.id, plan.value.case_id);
+        try testing.expect(plan.value.capture == null);
+        try testing.expectEqualStrings(oracle, plan.value.oracle.binary_sha256);
+        try testing.expectEqual(@as(manifest.Classification, if (case.base.expect == .rejected) .rejected else .accepted), plan.value.expected);
+        try testing.expectEqual(@as(usize, 1), plan.value.sources.len);
+        try expectFile(plan.value.sources[0].file, case.source);
+        try testing.expectEqualStrings(case.source, case.captured_source);
+
+        const golden = try manifest.parse(testing.allocator, case.golden);
+        defer golden.deinit();
+        const capture = golden.value.capture.?;
+        try testing.expectEqual(plan.value.expected, capture.classification);
+        try testing.expectEqual(@as(u32, 0), capture.repetition);
+        try expectFile(capture.stdout, case.stdout);
+        try expectFile(capture.stderr, case.stderr);
+        if (case.base.expect == .rejected) {
+            try testing.expectEqual(@as(?i32, 1), capture.exit_code);
+            try testing.expectEqual(@as(usize, 0), capture.artifacts.len);
+            try testing.expect(std.mem.indexOf(u8, case.stderr, case.base.diagnostic) != null);
+        } else {
+            try testing.expectEqual(@as(usize, 0), case.stderr.len);
+            try testing.expectEqual(@as(usize, 2), capture.artifacts.len);
+            try expectFile(capture.artifacts[0].file, case.r1cs);
+            try expectFile(capture.artifacts[1].file, case.sym);
+        }
+
+        const summary = for (summaries) |item| {
+            if (std.mem.eql(u8, item.object.get("case_id").?.string, case.id)) break item.object;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqualStrings(@tagName(capture.classification), summary.get("classification").?.string);
+        try testing.expectEqual(@as(i64, 1), summary.get("distinct_outcomes").?.integer);
+        try testing.expect(summary.get("runs").?.integer >= 3);
+        try testing.expectEqualStrings(capture.stdout.sha256, summary.get("stdout_sha256").?.string);
+        try testing.expectEqualStrings(capture.stderr.sha256, summary.get("stderr_sha256").?.string);
+        if (case.base.expect == .rejected) {
+            try testing.expect(summary.get("r1cs_sha256").? == .null and summary.get("sym_sha256").? == .null);
+        } else {
+            try testing.expectEqualStrings(capture.artifacts[0].file.sha256, summary.get("r1cs_sha256").?.string);
+            try testing.expectEqualStrings(capture.artifacts[1].file.sha256, summary.get("sym_sha256").?.string);
+        }
+    }
+}
+
+fn expectBytes(case: Case, kind: []const u8, expected: []const u8, actual: []const u8) !void {
+    if (std.mem.eql(u8, expected, actual)) return;
+    std.debug.print("{s}: {s} differs ({d} expected bytes, {d} actual)\n", .{ case.id, kind, expected.len, actual.len });
+    return error.TestUnexpectedResult;
+}
+
+test "reference fixtures: exact artifacts, the reference's rejections, and waiting cases exact or closed" {
+    const registered = circom.registered_features;
+    const alone = sugarOnly();
+    for (cases) |case| {
+        for ([_]*const circom.Features{ &registered, &alone }) |features| {
+            var report: circom.Report = .{};
+            const result = circom.compileSourcesWith(testing.allocator, &.{source("sources/main.circom", case.source)}, .{ .optimization = case.optimization }, null, &report, features);
+            switch (case.base.expect) {
+                .exact => {
+                    var compiled = result catch |err| {
+                        std.debug.print("{s}: {t} at {t}/{s}: {s} {s}\n", .{ case.id, err, report.stage, report.code, report.message, report.location() });
+                        return err;
+                    };
+                    defer compiled.deinit();
+                    try expectBytes(case, "r1cs", case.r1cs, compiled.value.r1cs);
+                    try expectBytes(case, "sym", case.sym, compiled.value.sym);
+                },
+                .rejected => {
+                    if (result) |compiled| {
+                        var owned = compiled;
+                        owned.deinit();
+                        std.debug.print("{s}: accepted\n", .{case.id});
+                        return error.TestUnexpectedResult;
+                    } else |err| {
+                        errdefer std.debug.print("{s}: {t} at {t}/{s}: {s}\n", .{ case.id, err, report.stage, report.code, report.message });
+                        try testing.expectEqual(error.InvalidSource, err);
+                        try testing.expectEqualStrings(case.base.code, report.code);
+                        try testing.expect(report.message.len > 0 and report.location().len > 0);
+                    }
+                },
+                .waiting => {
+                    if (result) |compiled| {
+                        var owned = compiled;
+                        defer owned.deinit();
+                        try expectBytes(case, "r1cs", case.r1cs, owned.value.r1cs);
+                        try expectBytes(case, "sym", case.sym, owned.value.sym);
+                    } else |err| {
+                        errdefer std.debug.print("{s}: {t} at {t}/{s}: {s}\n", .{ case.id, err, report.stage, report.code, report.message });
+                        try testing.expectEqual(error.UnsupportedFeature, err);
+                    }
+                },
+            }
+        }
+    }
 }
 
 const no_features: circom.Features = .{};

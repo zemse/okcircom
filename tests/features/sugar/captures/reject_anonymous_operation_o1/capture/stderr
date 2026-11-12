@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[TAC01][0m[1m: An anonymous component cannot be used in the middle of an operation [0m
+   [0m[34m┌─[0m "sources/main.circom":14:11
+   [0m[34m│[0m
+[0m[34m14[0m [0m[34m│[0m     o <== [0m[31mMul()(a, a) + 1[0m;
+   [0m[34m│[0m           [0m[31m^^^^^^^^^^^^^^^[0m [0m[31mThis is the anonymous component whose use is not allowed[0m
+
+[31mprevious errors were found[0m

@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[TAC02][0m[1m: This expression must be a tuple, a component, a signal or a variable [0m
+   [0m[34m┌─[0m "sources/main.circom":14:5
+   [0m[34m│[0m
+[0m[34m14[0m [0m[34m│[0m     [0m[31mo + 1[0m <== a;
+   [0m[34m│[0m     [0m[31m^^^^^[0m [0m[31mThis is the tuple whose use is not allowed[0m
+
+[31mprevious errors were found[0m

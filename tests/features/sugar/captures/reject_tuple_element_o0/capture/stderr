@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[TAC02][0m[1m: The elements of the receiving tuple must be signals or variables.[0m
+   [0m[34m┌─[0m "sources/main.circom":15:5
+   [0m[34m│[0m
+[0m[34m15[0m [0m[34m│[0m     [0m[31m(o + 1, p) <== (a, a)[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^^^^^^^^^^^[0m [0m[31mThis is the tuple whose use is not allowed[0m
+
+[31mprevious errors were found[0m
