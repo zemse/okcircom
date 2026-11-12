@@ -1,0 +1,411 @@
+//! B16 elaboration handler: `while`, `for`, function calls and `return`, following
+//! constraint_generation/src/execute.rs at the pinned revision (`While`, `Return`,
+//! `execute_conditional_statement`, `execute_call`, `execute_function_call`).
+//!
+//! Known loops unroll into the enclosing witness code. A loop whose condition is unknown runs its body
+//! twice in unknown mode, as the reference does; the second pass, with every variable the body writes now
+//! unknown, becomes a witness `loop`. A function call runs the body symbolically in its own frame; when
+//! a result is not a known number the frame's code becomes a `witness.Function` reached by `call`.
+//!
+//! The reference stops a function at its first `return`, even one under an unknown condition. Witness
+//! code still needs the rest of the body, so execution continues past such a return without changing
+//! the result; a rejection raised only by that continuation reports `UnsupportedFeature` instead.
+const std = @import("std");
+const api = @import("api");
+const elaborate = @import("elaborate");
+const field = @import("field");
+const algebra = @import("algebra");
+
+const execute = elaborate.execute;
+const Executor = elaborate.Executor;
+const Frame = elaborate.Frame;
+const Value = elaborate.Value;
+const ir = api.witness;
+const Data = @FieldType(api.Node, "data");
+
+/// Iterations one loop may run before elaboration fails with `CapacityExceeded`; the reference has no
+/// bound and runs a nonterminating loop until it is killed.
+pub const max_iterations: usize = 1 << 24;
+
+/// The bound in force on this thread; tests lower it.
+pub threadlocal var iteration_limit: usize = max_iterations;
+
+/// A function call under execution, found by its frame.
+const Call = struct {
+    frame: *Frame,
+    previous: ?*Call,
+    function: api.NodeId,
+    /// Argument cells, the witness function's parameters.
+    parameters: usize,
+    /// Run with every argument unknown, so a recursive call can reach the same witness function.
+    generalized: bool = false,
+    /// The witness function's index once a recursive call refers to it before it is finished.
+    reserved: ?ir.FunctionId = null,
+    /// The reference's result, once a `return` under an unknown condition ended the function there.
+    settled: ?Value = null,
+    /// Set while a statement after `settled` runs, so its rejections can be converted.
+    guarding: bool = false,
+    /// A statement handed back to the core once.
+    bypass: ?api.NodeId = null,
+    /// Values every `return` of the witness function yields, and their dimensions.
+    results: ?usize = null,
+    dims: []const usize = &.{},
+};
+
+/// Calls under execution on this thread, innermost first.
+threadlocal var active: ?*Call = null;
+
+pub const handler: elaborate.Handler = .{ .definition = definition, .statement = statement, .expression = expression };
+
+fn callOf(frame: *Frame) ?*Call {
+    var current = active;
+    while (current) |call| : (current = call.previous) {
+        if (call.frame == frame) return call;
+    }
+    return null;
+}
+
+fn definition(_: ?*anyopaque, executor: *Executor, id: api.NodeId) api.Failure!bool {
+    return (try executor.get(id)).data == .function;
+}
+
+/// The function root named `name` (canonical), if any.
+fn functionNamed(executor: *Executor, name: api.NameId) api.Failure!?api.NodeId {
+    for (executor.program.roots) |root| {
+        const node = try executor.get(root);
+        if (node.data != .function) continue;
+        if (try executor.canon(node.data.function.name, node.span) == name) return root;
+    }
+    return null;
+}
+
+// ------------------------------------------------------------------ statements
+
+fn statement(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    const item = try executor.get(id);
+    const call = callOf(frame);
+    if (call) |current| {
+        if (current.bypass == id) {
+            current.bypass = null;
+            return false;
+        }
+        if (current.settled != null and !current.guarding) {
+            current.guarding = true;
+            defer current.guarding = false;
+            _ = dispatch(executor, frame, call, id, item, true) catch |err| return continued(executor, err, item.span);
+            return true;
+        }
+    }
+    return dispatch(executor, frame, call, id, item, false);
+}
+
+fn continued(executor: *Executor, err: api.Failure, span: api.Span) api.Failure {
+    if (err != error.InvalidSource) return err;
+    return executor.unsupported(span, "a function fails after returning under a condition unknown at compile time, where the reference stops");
+}
+
+/// Runs `item` if this lane owns it; with `force`, hands any other statement to the core.
+fn dispatch(executor: *Executor, frame: *Frame, call: ?*Call, id: api.NodeId, item: api.Node, force: bool) api.Failure!bool {
+    switch (item.data) {
+        .while_statement => |loop| try whileLoop(executor, frame, call, .{ .condition = loop.condition, .body = loop.body, .step = null }, item.span),
+        .for_statement => |loop| {
+            // `for_into_while`: Block[init, While(cond, Block[body, step])].
+            try frame.marks.append(executor.scratch, frame.symbols.items.len);
+            try executor.statement(frame, loop.initializer);
+            try whileLoop(executor, frame, call, .{ .condition = loop.condition, .body = loop.body, .step = loop.step }, item.span);
+            frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+        },
+        .return_statement => |value| try returnStatement(executor, frame, call orelse return executor.malformed(item.span), value, item.span),
+        .if_statement => |branch| {
+            const current = call orelse return false;
+            try conditional(executor, frame, current, branch, item.span);
+        },
+        else => {
+            if (!force) return false;
+            call.?.bypass = id;
+            try executor.statement(frame, id);
+        },
+    }
+    return true;
+}
+
+fn settle(executor: *Executor, call: ?*Call, value: Value, span: api.Span) api.Failure!void {
+    const current = call orelse return executor.malformed(span);
+    if (current.settled == null) current.settled = value;
+}
+
+/// `Return`: under an unknown condition every returned cell is non-quadratic.
+fn returnStatement(executor: *Executor, frame: *Frame, call: *Call, value_node: ?api.NodeId, span: api.Span) api.Failure!void {
+    const value = try executor.eval(frame, value_node orelse return executor.malformed(span));
+    const cells = try executor.scratch.alloc(execute.Cell, value.cells.len);
+    const registers = try executor.scratch.alloc(ir.Register, value.cells.len);
+    for (cells, registers, value.cells) |*cell, *register, source| {
+        cell.* = .{ .value = if (frame.unknown) .non_quadratic else source.value, .register = source.register };
+        register.* = source.register;
+    }
+    if (call.results) |count| {
+        if (count != cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
+    } else {
+        call.results = cells.len;
+        call.dims = value.dims;
+    }
+    try frame.emitter.emit(executor.scratch, .{ .@"return" = registers });
+    frame.returned = .{ .dims = value.dims, .cells = cells };
+}
+
+/// `execute_conditional_statement` inside a function: an unknown condition runs both branches, and a
+/// branch that returns ends the function's result there (the larger of two returned values wins).
+fn conditional(executor: *Executor, frame: *Frame, call: *Call, branch: @FieldType(Data, "if_statement"), span: api.Span) api.Failure!void {
+    const condition_span = (try executor.get(branch.condition)).span;
+    const condition = try executor.single(try executor.eval(frame, branch.condition), condition_span);
+    if (condition.value == .number) {
+        if (field.language.truth(condition.value.number)) return executor.statement(frame, branch.yes);
+        if (branch.no) |no| return executor.statement(frame, no);
+        return;
+    }
+    const scratch = executor.scratch;
+    const previous_unknown = frame.unknown;
+    frame.unknown = true;
+    defer frame.unknown = previous_unknown;
+    try frame.conditions.append(scratch, .{ .counter = executor.unknown_counter, .branch = true });
+    executor.unknown_counter += 1;
+    const emitter = &frame.emitter;
+    const parent = emitter.current;
+    const then_block = try emitter.block(scratch);
+    emitter.current = then_block.index();
+    try executor.statement(frame, branch.yes);
+    var returned = frame.returned;
+    frame.returned = null;
+    var else_block: ?ir.BlockId = null;
+    if (branch.no) |no| {
+        // A loop in the first branch can pop this condition and more; the reference then indexes an
+        // empty list and panics.
+        if (frame.conditions.items.len == 0) return executor.unsupported(span, "the reference panics on this loop inside a branch with an unknown condition");
+        frame.conditions.items[frame.conditions.items.len - 1].branch = false;
+        else_block = try emitter.block(scratch);
+        emitter.current = else_block.?.index();
+        try executor.statement(frame, no);
+        if (frame.returned) |other| {
+            if (returned == null or other.cells.len > returned.?.cells.len) returned = other;
+        }
+        frame.returned = null;
+    }
+    emitter.current = parent;
+    _ = frame.conditions.pop();
+    try emitter.emit(scratch, .{ .branch = .{ .condition = condition.register, .then = then_block, .otherwise = else_block } });
+    if (returned) |value| try settle(executor, call, value, span);
+}
+
+// ------------------------------------------------------------------ loops
+
+const Loop = struct { condition: api.NodeId, body: api.NodeId, step: ?api.NodeId };
+
+/// The `While` case: the loop pushes one condition state on entry and pops one after every completed
+/// known iteration, its own first and then its enclosing ones, as the reference does. Assignment states
+/// of signals in later iterations and after the loop depend on it.
+fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span: api.Span) api.Failure!void {
+    try frame.conditions.append(executor.scratch, .{ .counter = executor.unknown_counter, .branch = true });
+    executor.unknown_counter += 1;
+    const condition_span = (try executor.get(loop.condition)).span;
+    var iterations: usize = 0;
+    while (true) : (iterations += 1) {
+        if (iterations >= iteration_limit) return executor.fail(.capacity, span);
+        const condition = try executor.single(try executor.eval(frame, loop.condition), condition_span);
+        if (condition.value != .number) return unknownLoop(executor, frame, call, loop, span);
+        if (!field.language.truth(condition.value.number)) return;
+        try body(executor, frame, loop);
+        if (frame.returned != null) return;
+        // The core's unknown `if` reads its own condition state back after its first branch.
+        if (call == null and frame.unknown and frame.conditions.items.len == 1)
+            return executor.unsupported(span, "a known loop inside a branch with an unknown condition empties the reference's condition states");
+        _ = frame.conditions.pop();
+    }
+}
+
+/// One iteration: a `for` body and its step share a block.
+fn body(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!void {
+    const step = loop.step orelse return executor.statement(frame, loop.body);
+    try frame.marks.append(executor.scratch, frame.symbols.items.len);
+    try executor.statement(frame, loop.body);
+    if (frame.returned == null) try executor.statement(frame, step);
+    frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+}
+
+/// An unknown condition: the reference runs the body in unknown mode, then evaluates the condition and
+/// runs it once more, unless the first pass returned. The first pass's witness code reads values from
+/// before the loop, so it is discarded; the second becomes the `loop` body, with the condition in its
+/// header.
+fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span: api.Span) api.Failure!void {
+    const scratch = executor.scratch;
+    const emitter = &frame.emitter;
+    const parent = emitter.current;
+    const mark = emitter.blocks.items.len;
+    emitter.current = (try emitter.block(scratch)).index();
+    const first = try unknownPass(executor, frame, loop);
+    emitter.blocks.shrinkRetainingCapacity(mark);
+    emitter.current = parent;
+    if (first) |value| try settle(executor, call, value, span);
+
+    const header = try emitter.block(scratch);
+    emitter.current = header.index();
+    const condition_span = (try executor.get(loop.condition)).span;
+    const evaluated = executor.eval(frame, loop.condition) catch |err| {
+        if (first != null) return continued(executor, err, condition_span);
+        return err;
+    };
+    const condition = try executor.single(evaluated, condition_span);
+    // Every variable the condition reads that the body writes is unknown after the first pass.
+    if (condition.value == .number) return executor.malformed(condition_span);
+    const body_block = try emitter.block(scratch);
+    emitter.current = body_block.index();
+    const second = try unknownPass(executor, frame, loop);
+    emitter.current = parent;
+    try emitter.emit(scratch, .{ .loop = .{ .header = header, .condition = condition.register, .body = body_block } });
+    if (first == null) if (second) |value| try settle(executor, call, value, span);
+}
+
+/// `execute_conditional_statement` with an unknown condition and no else branch.
+fn unknownPass(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!?Value {
+    const previous_unknown = frame.unknown;
+    frame.unknown = true;
+    defer frame.unknown = previous_unknown;
+    try frame.conditions.append(executor.scratch, .{ .counter = executor.unknown_counter, .branch = true });
+    executor.unknown_counter += 1;
+    defer _ = frame.conditions.pop();
+    try body(executor, frame, loop);
+    const returned = frame.returned;
+    frame.returned = null;
+    return returned;
+}
+
+// ------------------------------------------------------------------ calls
+
+fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
+    const item = try executor.get(id);
+    if (item.data != .call) return null;
+    const call = item.data.call;
+    const callee = try executor.get(call.callee);
+    if (callee.data != .name) return null;
+    const name = try executor.canon(callee.data.name, callee.span);
+    if (executor.templateNamed(name) != null) return null;
+    const function = try functionNamed(executor, name) orelse return null;
+    const arguments = try executor.scratch.alloc(Value, call.arguments.len);
+    for (call.arguments, arguments) |argument, *slot| slot.* = try executor.eval(frame, argument);
+    // Recursion the reference never runs (after a `return` under an unknown condition, or in a ternary
+    // arm it does not evaluate) would unroll forever: run one specialization with unknown arguments
+    // and let deeper calls reach it.
+    if (witnessOnly(frame)) {
+        var current = active;
+        while (current) |other| : (current = other.previous) {
+            if (other.function != function) continue;
+            if (!other.generalized) return try invoke(executor, frame, function, arguments, item.span, true);
+            return try recursive(executor, frame, other, arguments, item.span);
+        }
+    }
+    return try invoke(executor, frame, function, arguments, item.span, false);
+}
+
+/// Whether code emitted for `frame` now only feeds the witness: no reference execution reaches it.
+fn witnessOnly(frame: *Frame) bool {
+    if (frame.speculative != 0) return true;
+    var current = active;
+    while (current) |call| : (current = call.previous) {
+        if (call.settled != null) return true;
+    }
+    return false;
+}
+
+fn argumentRegisters(executor: *Executor, arguments: []const Value, count: usize) api.Failure![]const ir.Register {
+    const registers = try executor.scratch.alloc(ir.Register, count);
+    var position: usize = 0;
+    for (arguments) |argument| for (argument.cells) |cell| {
+        registers[position] = cell.register;
+        position += 1;
+    };
+    return registers;
+}
+
+/// A `call` of a generalized specialization still being emitted; its value is unknown.
+fn recursive(executor: *Executor, caller: *Frame, target: *Call, arguments: []const Value, span: api.Span) api.Failure!Value {
+    var parameters: usize = 0;
+    for (arguments) |argument| parameters += argument.cells.len;
+    // Before the function's first return its result is taken to be one value; a later return of
+    // another size then fails as unsupported.
+    const count = target.results orelse 1;
+    target.results = count;
+    if (parameters != target.parameters) return executor.unsupported(span, "recursive calls with arguments of another size are not supported");
+    const index = target.reserved orelse blk: {
+        const reserved = try ir.FunctionId.fromIndex(executor.functions.items.len);
+        try executor.functions.append(executor.scratch, undefined);
+        target.reserved = reserved;
+        break :blk reserved;
+    };
+    const cells = try executor.scratch.alloc(execute.Cell, count);
+    const results = try executor.scratch.alloc(ir.Register, count);
+    for (cells, results) |*cell, *register| {
+        register.* = try caller.emitter.register();
+        cell.* = .{ .value = .non_quadratic, .register = register.* };
+    }
+    try caller.emitter.emit(executor.scratch, .{ .call = .{ .function = index, .arguments = try argumentRegisters(executor, arguments, parameters), .results = results, .span = span } });
+    return .{ .dims = target.dims, .cells = cells };
+}
+
+/// `execute_function_call`: a fresh known frame without condition states over the argument values;
+/// `generalized` replaces every argument with an unknown value of the same shape.
+fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, arguments: []const Value, span: api.Span, generalized: bool) api.Failure!Value {
+    const scratch = executor.scratch;
+    const root = try executor.get(function_id);
+    const function = root.data.function;
+    if (function.parameters.len != arguments.len) return executor.malformed(span);
+    try executor.enter(span);
+    defer executor.leave();
+    var frame: Frame = .{ .template = caller.template, .params = &.{}, .public = &.{}, .is_main = false, .speculative = caller.speculative };
+    _ = try frame.emitter.block(scratch);
+    var parameters: usize = 0;
+    for (function.parameters, arguments) |parameter, argument| {
+        const variable = try scratch.create(execute.Variable);
+        const cells = try scratch.alloc(algebra.Expression, argument.cells.len);
+        for (cells, argument.cells) |*cell, source| cell.* = if (generalized) .non_quadratic else source.value;
+        variable.* = .{ .dims = argument.dims, .cells = cells, .first_local = try frame.emitter.local(cells.len) };
+        try frame.symbols.append(scratch, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
+        parameters += cells.len;
+    }
+    var call: Call = .{ .frame = &frame, .previous = active, .function = function_id, .parameters = parameters, .generalized = generalized };
+    active = &call;
+    defer active = call.previous;
+    const body_node = try executor.get(function.body);
+    if (body_node.data != .block) return executor.malformed(body_node.span);
+    executor.statements(&frame, body_node.data.block) catch |err| {
+        // A call in a ternary arm with an unknown condition, which the reference never evaluates.
+        if (caller.speculative != 0 and err == error.InvalidSource) return executor.unsupported(span, "a function call the reference never evaluates fails");
+        return err;
+    };
+    const result = call.settled orelse frame.returned orelse return executor.malformed(span);
+    const cells = try scratch.alloc(execute.Cell, result.cells.len);
+    var known = true;
+    for (result.cells) |cell| known = known and cell.value == .number;
+    if (known and call.reserved == null) {
+        for (cells, result.cells) |*cell, source| cell.* = .{ .value = source.value, .register = try executor.constant(caller, source.value.number) };
+        return .{ .dims = result.dims, .cells = cells };
+    }
+    if (call.results != result.cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
+    const blocks = try scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
+    for (frame.emitter.blocks.items, blocks) |list, *out| out.* = list.items;
+    const code: ir.Function = .{
+        .name = executor.nameText(function.name),
+        .parameters = std.math.cast(u32, parameters) orelse return error.CapacityExceeded,
+        .results = std.math.cast(u32, cells.len) orelse return error.CapacityExceeded,
+        .registers = frame.emitter.registers,
+        .locals = frame.emitter.locals,
+        .blocks = blocks,
+    };
+    const index = call.reserved orelse try ir.FunctionId.fromIndex(executor.functions.items.len);
+    if (call.reserved == null) try executor.functions.append(scratch, code) else executor.functions.items[index.index()] = code;
+    const results = try scratch.alloc(ir.Register, cells.len);
+    for (results, cells, result.cells) |*register, *cell, source| {
+        register.* = try caller.emitter.register();
+        cell.* = .{ .value = source.value, .register = register.* };
+    }
+    try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = try argumentRegisters(executor, arguments, parameters), .results = results, .span = span } });
+    return .{ .dims = result.dims, .cells = cells };
+}
