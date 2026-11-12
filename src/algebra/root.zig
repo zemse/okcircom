@@ -1,39 +1,105 @@
 const std = @import("std");
 const api = @import("api");
+pub const expression = @import("expression.zig");
+pub const constraint = @import("constraint.zig");
 
-pub const bootstrap_stub = true;
+pub const Expression = expression.Expression;
+pub const Map = expression.Map;
+pub const Substitution = expression.Substitution;
+pub const Constraint = constraint.Constraint;
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
+pub const bootstrap_stub = false;
+
+pub fn checkSupport() api.Failure!void {}
+
+/// Copies a validated view into a map; duplicate IDs and noncanonical residues are rejected, not merged.
+pub fn mapFrom(gpa: std.mem.Allocator, combination: api.LinearCombination) api.Failure!Map {
+    try combination.validate();
+    var map: Map = .empty;
+    errdefer map.deinit(gpa);
+    try map.ensureTotalCapacity(gpa, combination.terms.len);
+    for (combination.terms) |term| map.putAssumeCapacity(term.signal, expression.residue(term.coefficient));
+    return map;
 }
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
-    std.testing.refAllDecls(@This());
+/// Publishes every entry, zero coefficients included, in map order.
+pub fn combinationFrom(gpa: std.mem.Allocator, map: Map) error{OutOfMemory}!api.LinearCombination {
+    const terms = try gpa.alloc(api.Term, map.count());
+    for (terms, map.keys(), map.values()) |*term, signal, coefficient|
+        term.* = .{ .signal = signal, .coefficient = expression.element(coefficient) };
+    return .{ .terms = terms };
 }
 
-pub fn combine(allocator: std.mem.Allocator, op: api.Operator, left: api.QuadraticExpression, right: api.QuadraticExpression) api.Failure!api.Owned(api.QuadraticExpression) {
-    _ = allocator;
-    _ = op;
-    _ = left;
-    _ = right;
-    return error.UnsupportedFeature;
+/// Boundary reading: empty A and B denote the linear state over C, anything else the quadratic state.
+/// Number and signal states have no distinct `QuadraticExpression` form; use `Expression` to keep them.
+fn decode(gpa: std.mem.Allocator, value: api.QuadraticExpression) api.Failure!Expression {
+    if (value.a.terms.len == 0 and value.b.terms.len == 0) return .{ .linear = try mapFrom(gpa, value.c) };
+    return .{ .quadratic = .{ .a = try mapFrom(gpa, value.a), .b = try mapFrom(gpa, value.b), .c = try mapFrom(gpa, value.c) } };
 }
 
-pub fn constrain(allocator: std.mem.Allocator, expression: api.QuadraticExpression, span: ?api.Span) api.Failure!api.Owned(api.Constraint) {
-    _ = allocator;
-    _ = expression;
-    _ = span;
-    return error.UnsupportedFeature;
-}
-
-pub fn fixConstraint(allocator: std.mem.Allocator, constraint: api.Constraint) api.Failure!api.Owned(api.Constraint) {
-    _ = allocator;
-    _ = constraint;
-    return error.UnsupportedFeature;
-}
-
-test "constraint cleanup is an explicit unsupported boundary" {
+fn encode(gpa: std.mem.Allocator, value: Expression) api.Failure!api.QuadraticExpression {
     const empty: api.LinearCombination = .{ .terms = &.{} };
-    try std.testing.expectError(error.UnsupportedFeature, fixConstraint(std.testing.allocator, .{ .a = empty, .b = empty, .c = empty }));
+    return switch (value) {
+        .number => |number| .{ .a = empty, .b = empty, .c = .{ .terms = try gpa.dupe(api.Term, &.{.{ .signal = expression.constant, .coefficient = expression.element(number) }}) } },
+        .signal => |signal| .{ .a = empty, .b = empty, .c = .{ .terms = try gpa.dupe(api.Term, &.{.{ .signal = signal, .coefficient = expression.element(1) }}) } },
+        .linear => |map| .{ .a = empty, .b = empty, .c = try combinationFrom(gpa, map) },
+        .quadratic => |q| .{ .a = try combinationFrom(gpa, q.a), .b = try combinationFrom(gpa, q.b), .c = try combinationFrom(gpa, q.c) },
+        .non_quadratic => error.UnsupportedFeature,
+    };
+}
+
+/// Applies one reference operator to two boundary expressions. A non-quadratic result has no
+/// `QuadraticExpression` form and returns `UnsupportedFeature`.
+pub fn combine(allocator: std.mem.Allocator, op: api.Operator, left: api.QuadraticExpression, right: api.QuadraticExpression) api.Failure!api.Owned(api.QuadraticExpression) {
+    var owned = try api.Owned(api.QuadraticExpression).init(allocator);
+    errdefer owned.deinit();
+    const arena = owned.arena.allocator();
+    const result = try expression.binary(arena, op, try decode(arena, left), try decode(arena, right));
+    owned.value = try encode(arena, result);
+    return owned;
+}
+
+/// `a*b+c` to `a*b-c=0`: A and B are copied unchanged and C is negated entry by entry. No cleanup.
+pub fn constrain(allocator: std.mem.Allocator, value: api.QuadraticExpression, span: ?api.Span) api.Failure!api.Owned(api.Constraint) {
+    var owned = try api.Owned(api.Constraint).init(allocator);
+    errdefer owned.deinit();
+    const arena = owned.arena.allocator();
+    const quadratic: Expression = .{ .quadratic = .{ .a = try mapFrom(arena, value.a), .b = try mapFrom(arena, value.b), .c = try mapFrom(arena, value.c) } };
+    owned.value = try publish(arena, (try constraint.fromExpression(arena, quadratic)).?, span);
+    return owned;
+}
+
+/// The reference `fix_constraint`: zero removal, empty-factor clearing and constant-factor folding.
+pub fn fixConstraint(allocator: std.mem.Allocator, value: api.Constraint) api.Failure!api.Owned(api.Constraint) {
+    var owned = try api.Owned(api.Constraint).init(allocator);
+    errdefer owned.deinit();
+    const arena = owned.arena.allocator();
+    var row: Constraint = .{ .a = try mapFrom(arena, value.a), .b = try mapFrom(arena, value.b), .c = try mapFrom(arena, value.c) };
+    try constraint.fix(arena, &row);
+    owned.value = try publish(arena, row, value.span);
+    return owned;
+}
+
+pub fn publish(gpa: std.mem.Allocator, row: Constraint, span: ?api.Span) error{OutOfMemory}!api.Constraint {
+    return .{ .a = try combinationFrom(gpa, row.a), .b = try combinationFrom(gpa, row.b), .c = try combinationFrom(gpa, row.c), .span = span };
+}
+
+test "algebra root" {
+    try checkSupport();
+    std.testing.refAllDecls(@This());
+    std.testing.refAllDecls(expression);
+    std.testing.refAllDecls(constraint);
+}
+
+test "boundary conversion negates only C and keeps zero entries" {
+    const x: api.SignalId = @fromBackingInt(3);
+    const terms = [_]api.Term{ .{ .signal = expression.constant, .coefficient = expression.element(0) }, .{ .signal = x, .coefficient = expression.element(2) } };
+    const lc: api.LinearCombination = .{ .terms = &terms };
+    var row = try constrain(std.testing.allocator, .{ .a = lc, .b = lc, .c = lc }, null);
+    defer row.deinit();
+    try std.testing.expectEqualSlices(api.Term, &terms, row.value.a.terms);
+    try std.testing.expectEqualSlices(api.Term, &terms, row.value.b.terms);
+    try std.testing.expectEqual(@as(usize, 2), row.value.c.terms.len);
+    try std.testing.expectEqual(@as(u256, 0), expression.residue(row.value.c.terms[0].coefficient));
+    try std.testing.expectEqual(expression.minus_one - 1, expression.residue(row.value.c.terms[1].coefficient));
 }
