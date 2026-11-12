@@ -159,6 +159,15 @@ fn reap(child: *std.process.Child, comptime flags: comptime_int) error{Io}!?std.
     }
 }
 
+/// An expired run keeps the status the runner reaped after signalling it.
+pub fn classifyTimeout(term: std.process.Child.Term) error{Io}!Outcome {
+    return switch (term) {
+        .exited => |code| .{ .classification = .reference_timeout, .exit_code = code, .signal = null },
+        .signal => |signal| .{ .classification = .reference_timeout, .exit_code = null, .signal = std.math.cast(u32, @backingInt(signal)) orelse return error.Io },
+        .stopped, .unknown => error.Io,
+    };
+}
+
 pub fn hex(digest: [32]u8) [64]u8 {
     return std.fmt.bytesToHex(digest, .lower);
 }
@@ -339,7 +348,7 @@ pub fn runIo(allocator: std.mem.Allocator, io: Io, request: api.ReferenceRequest
             .pgid = 0,
         }) catch return error.Io;
         const waited = try waitBounded(io, &child, limits);
-        if (waited.timed_out) return error.CapacityExceeded;
+        if (waited.timed_out) break :outcome try classifyTimeout(waited.term);
         const term = waited.term;
         const diagnostics = stage.readFileAlloc(io, stderr_path, arena, .limited(max_file_bytes)) catch |err| return ioError(err);
         break :outcome try classify(term, diagnostics);

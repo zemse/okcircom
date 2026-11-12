@@ -102,6 +102,49 @@ test "committed reference captures match their planned fixtures, hashes and repe
     }
 }
 
+const timeout_cases = [_][]const u8{ "timeout_shift_2pow32", "timeout_shift_2pow40" };
+const timeout_files = [_][]const u8{ "sources/main.circom", "capture/stdout", "capture/stderr" };
+const timeout_planned = .{ @embedFile("fixtures/timeout_shift_2pow32/manifest.json"), @embedFile("fixtures/timeout_shift_2pow40/manifest.json") };
+const timeout_sources = .{ @embedFile("fixtures/timeout_shift_2pow32/sources/main.circom"), @embedFile("fixtures/timeout_shift_2pow40/sources/main.circom") };
+const timeout_captures = [_]Captured{ captured("timeout_shift_2pow32", &timeout_files), captured("timeout_shift_2pow40", &timeout_files) };
+
+test "committed timeout captures record their limit, no artifacts and their planned fixtures" {
+    const oracle = try parseOracle(std.testing.allocator);
+    defer oracle.deinit();
+    inline for (timeout_cases, timeout_planned, timeout_sources, timeout_captures) |name, plan, source, capture_fixture| {
+        const planned = try manifest.parse(std.testing.allocator, plan);
+        defer planned.deinit();
+        try std.testing.expectEqualStrings(name, planned.value.case_id);
+        try std.testing.expectEqual(manifest.Classification.reference_timeout, planned.value.expected);
+        try std.testing.expectEqualStrings(oracle.value.binary_sha256, planned.value.oracle.binary_sha256);
+        _ = try lane.checkInvocation(planned.value);
+        try std.testing.expectEqualStrings(source, try embedded(capture_fixture, "sources/main.circom"));
+
+        const parsed = try manifest.parse(std.testing.allocator, capture_fixture.json);
+        defer parsed.deinit();
+        var value = parsed.value;
+        const capture = value.capture.?;
+        try std.testing.expectEqualStrings(name ++ ".0", capture.sample_id);
+        try std.testing.expectEqual(manifest.Classification.reference_timeout, capture.classification);
+        try std.testing.expectEqual(@as(?u64, 30_000), capture.timeout_ms);
+        try std.testing.expectEqual(@as(?u32, @backingInt(std.posix.SIG.TERM)), capture.signal);
+        try std.testing.expectEqual(@as(usize, 0), capture.artifacts.len);
+        for ([_]manifest.File{ value.sources[0].file, capture.stdout, capture.stderr }) |file| {
+            const bytes = try embedded(capture_fixture, file.path);
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+            try std.testing.expectEqualStrings(file.sha256, &lane.hex(digest));
+            try std.testing.expectEqual(file.byte_length, @as(u64, bytes.len));
+        }
+        value.capture = null;
+        const expected = try std.json.Stringify.valueAlloc(std.testing.allocator, planned.value, .{});
+        defer std.testing.allocator.free(expected);
+        const actual = try std.json.Stringify.valueAlloc(std.testing.allocator, value, .{});
+        defer std.testing.allocator.free(actual);
+        try std.testing.expectEqualStrings(expected, actual);
+    }
+}
+
 test "lane is registered as implemented" {
     try std.testing.expect(!lane.bootstrap_stub);
     try lane.checkSupport();
@@ -220,6 +263,11 @@ test "classification requires evidence for crashes" {
     try std.testing.expectEqual(@as(?u32, @backingInt(std.posix.SIG.ABRT)), signal.signal);
     try std.testing.expectError(error.Io, lane.classify(.{ .stopped = .STOP }, ""));
     try std.testing.expectError(error.Io, lane.classify(.{ .unknown = 7 }, ""));
+    const expired = try lane.classifyTimeout(.{ .signal = .KILL });
+    try std.testing.expectEqual(manifest.Classification.reference_timeout, expired.classification);
+    try std.testing.expectEqual(@as(?u32, @backingInt(std.posix.SIG.KILL)), expired.signal);
+    try std.testing.expectEqual(manifest.Classification.reference_timeout, (try lane.classifyTimeout(.{ .exited = 0 })).classification);
+    try std.testing.expectError(error.Io, lane.classifyTimeout(.{ .stopped = .STOP }));
 }
 
 /// A fixture tree, a fake reference executable and an empty capture root inside a test directory.
@@ -516,14 +564,25 @@ test "bounded wait reaps prompt exits and signals the whole group on expiry" {
     try std.testing.expectError(error.FileNotFound, tmp.dir.statFile(io, "survivor", .{}));
 }
 
-test "an expired reference publishes nothing and a zero limit is refused" {
+test "an expired reference publishes a timeout capture without artifacts and a zero limit is refused" {
     var harness = try Harness.init("printf r > out/main.r1cs\nprintf partial\nsleep 30");
     defer harness.deinit();
     harness.limits = short_limits;
-    try std.testing.expectError(error.CapacityExceeded, harness.run());
-    try std.testing.expect(!harness.exists("capture/runs/multiplier.0"));
-    try std.testing.expect(!harness.exists("capture/current"));
+    var owner = try harness.run();
+    defer owner.deinit();
+    const capture = owner.value.capture.?;
+    try std.testing.expectEqual(manifest.Classification.reference_timeout, capture.classification);
+    try std.testing.expectEqual(@as(?i32, null), capture.exit_code);
+    try std.testing.expectEqual(@as(?u32, @backingInt(std.posix.SIG.TERM)), capture.signal);
+    try std.testing.expectEqual(@as(?u64, 2_000), capture.timeout_ms);
+    try std.testing.expectEqual(@as(usize, 0), capture.artifacts.len);
+    try std.testing.expect(!harness.exists("capture/runs/multiplier.0/out"));
+    try std.testing.expectEqualStrings("partial", try harness.read("capture/runs/multiplier.0/capture/stdout"));
+    try std.testing.expectEqualStrings("runs/multiplier.0/manifest.json\n", try harness.read("capture/current"));
     try harness.expectClean();
+    var run_dir = try harness.tmp.dir.openDir(io, "capture/runs/multiplier.0", .{});
+    defer run_dir.close(io);
+    try lane.verify(std.testing.allocator, io, run_dir, owner.value);
     harness.limits = .{ .timeout_ms = 0 };
     try std.testing.expectError(error.InvalidManifest, harness.run());
 }

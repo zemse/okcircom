@@ -15,7 +15,7 @@ pub const Oracle = struct {
     architecture: []const u8,
 };
 pub const Artifact = struct { kind: enum { r1cs, sym, wtns }, file: File };
-pub const Classification = enum { accepted, rejected, reference_crash, unsupported };
+pub const Classification = enum { accepted, rejected, reference_crash, reference_timeout, unsupported };
 pub const Counts = struct { wires: u64, labels: u64, constraints: u64, nonzero_terms: u64 };
 pub const Capture = struct {
     sample_id: []const u8,
@@ -106,6 +106,8 @@ pub fn validate(manifest: Manifest) ValidationError!void {
         if (capture.exit_code) |code| if (code < 0) return error.InvalidManifest;
         if (capture.signal) |signal| if (signal == 0) return error.InvalidManifest;
         if (capture.timeout_ms) |limit| if (limit == 0) return error.InvalidManifest;
+        const timeout = capture.classification == .reference_timeout;
+        if (timeout and capture.timeout_ms == null) return error.InvalidManifest;
         try file(capture.stdout);
         try file(capture.stderr);
         if (std.mem.eql(u8, capture.stdout.path, capture.stderr.path)) return error.InvalidManifest;
@@ -113,8 +115,8 @@ pub fn validate(manifest: Manifest) ValidationError!void {
             if (std.mem.eql(u8, source.file.path, capture.stdout.path) or std.mem.eql(u8, source.file.path, capture.stderr.path)) return error.InvalidManifest;
         }
         const success = capture.exit_code != null and capture.exit_code.? == 0;
-        if ((capture.classification == .accepted) != success) return error.InvalidManifest;
-        if (capture.signal != null and capture.classification != .reference_crash) return error.InvalidManifest;
+        if (!timeout and (capture.classification == .accepted) != success) return error.InvalidManifest;
+        if (capture.signal != null and capture.classification != .reference_crash and !timeout) return error.InvalidManifest;
         if (capture.classification != .accepted and (capture.artifacts.len != 0 or capture.counts != null)) return error.InvalidManifest;
         var r1cs = false;
         var sym = false;
@@ -126,7 +128,7 @@ pub fn validate(manifest: Manifest) ValidationError!void {
             r1cs = r1cs or artifact.kind == .r1cs;
             sym = sym or artifact.kind == .sym;
         }
-        if (success and (!r1cs or !sym)) return error.InvalidManifest;
+        if (capture.classification == .accepted and (!r1cs or !sym)) return error.InvalidManifest;
     }
 }
 
@@ -281,6 +283,43 @@ test "capture timeout limit is optional, positive and an unquoted integer" {
     try std.testing.expectError(error.InvalidManifest, parse(std.testing.allocator, quoted));
     value.capture.?.timeout_ms = 0;
     try std.testing.expectError(error.InvalidManifest, validate(value));
+}
+
+test "timeout captures need their limit and stay distinct from crashes and rejections" {
+    const parsed = try parse(std.testing.allocator, @embedFile("example-v1.json"));
+    defer parsed.deinit();
+    var timeout = parsed.value;
+    timeout.expected = .reference_timeout;
+    timeout.capture.?.classification = .reference_timeout;
+    timeout.capture.?.exit_code = null;
+    timeout.capture.?.signal = 15;
+    timeout.capture.?.artifacts = &.{};
+    timeout.capture.?.timeout_ms = 30_000;
+    const bytes = try std.json.Stringify.valueAlloc(std.testing.allocator, timeout, .{});
+    defer std.testing.allocator.free(bytes);
+    const reparsed = try parse(std.testing.allocator, bytes);
+    defer reparsed.deinit();
+    try std.testing.expectEqual(Classification.reference_timeout, reparsed.value.expected);
+    try std.testing.expectEqual(Classification.reference_timeout, reparsed.value.capture.?.classification);
+    try std.testing.expectEqual(@as(?u64, 30_000), reparsed.value.capture.?.timeout_ms);
+    try std.testing.expectEqual(@as(?u32, 15), reparsed.value.capture.?.signal);
+
+    var value = timeout;
+    value.capture.?.signal = null;
+    value.capture.?.exit_code = 0;
+    try validate(value);
+    value.capture.?.exit_code = 1;
+    try validate(value);
+    value.capture.?.timeout_ms = null;
+    try std.testing.expectError(error.InvalidManifest, validate(value));
+    value = timeout;
+    value.capture.?.artifacts = parsed.value.capture.?.artifacts;
+    try std.testing.expectError(error.InvalidManifest, validate(value));
+    value = timeout;
+    value.capture.?.classification = .rejected;
+    try std.testing.expectError(error.InvalidManifest, validate(value));
+    value.capture.?.classification = .reference_crash;
+    try validate(value);
 }
 
 fn parseWithAllocator(allocator: std.mem.Allocator) !void {

@@ -177,7 +177,7 @@ test "goldens match their plans, committed bytes and the repeatability record" {
             .accepted => try std.testing.expectEqual(@as(usize, 0), stderr.len),
             .rejected => try std.testing.expectEqual(@as(?i32, 1), capture.exit_code),
             .reference_crash => try std.testing.expectEqual(@as(?i32, reference.panic_exit_code), capture.exit_code),
-            .unsupported => return error.TestUnexpectedResult,
+            .unsupported, .reference_timeout => return error.TestUnexpectedResult,
         }
         if (capture.classification != .accepted) try std.testing.expect(std.mem.indexOf(u8, stderr, case.base.diagnostic) != null);
 
