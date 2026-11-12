@@ -11,11 +11,11 @@ fn Id(comptime Tag: type) type {
         pub const tag = Tag;
 
         pub fn fromIndex(value: usize) error{CapacityExceeded}!@This() {
-            return @enumFromInt(std.math.cast(u32, value) orelse return error.CapacityExceeded);
+            return @fromBackingInt(@intCast(std.math.cast(u32, value) orelse return error.CapacityExceeded));
         }
 
         pub fn index(self: @This()) usize {
-            return @intFromEnum(self);
+            return @backingInt(self);
         }
     };
 }
@@ -336,10 +336,10 @@ test "IDs are distinct and reject overflow" {
 }
 
 test "source spans check identity and bounds" {
-    const source: Source = .{ .id = @enumFromInt(0), .path = "main.circom", .bytes = "abc" };
+    const source: Source = .{ .id = @fromBackingInt(@intCast(0)), .path = "main.circom", .bytes = "abc" };
     const valid: Span = .{ .source = source.id, .start = 1, .end = 3 };
     try std.testing.expectEqualStrings("bc", try valid.bytes(source));
-    try std.testing.expectError(error.InvalidSpan, (Span{ .source = @enumFromInt(1), .start = 0, .end = 1 }).bytes(source));
+    try std.testing.expectError(error.InvalidSpan, (Span{ .source = @fromBackingInt(@intCast(1)), .start = 0, .end = 1 }).bytes(source));
     try std.testing.expectError(error.InvalidSpan, (Span{ .source = source.id, .start = 2, .end = 1 }).bytes(source));
     try std.testing.expectError(error.InvalidSpan, (Span{ .source = source.id, .start = 0, .end = 4 }).bytes(source));
 }
@@ -359,9 +359,9 @@ test "linear combination boundary checks preserve map entries without cleanup" {
     var one = zero;
     one.little_endian[0] = 1;
     const terms = [_]Term{
-        .{ .signal = @enumFromInt(9), .coefficient = zero },
-        .{ .signal = @enumFromInt(0), .coefficient = zero },
-        .{ .signal = @enumFromInt(3), .coefficient = one },
+        .{ .signal = @fromBackingInt(@intCast(9)), .coefficient = zero },
+        .{ .signal = @fromBackingInt(@intCast(0)), .coefficient = zero },
+        .{ .signal = @fromBackingInt(@intCast(3)), .coefficient = one },
     };
     const combination: LinearCombination = .{ .terms = &terms };
     try combination.validate();

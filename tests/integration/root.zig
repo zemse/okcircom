@@ -10,7 +10,7 @@ fn append(raw: *anyopaque, node: api.Node) api.ParseError!api.NodeId {
 }
 
 fn intern(_: *anyopaque, _: []const u8) api.ParseError!api.NameId {
-    return @enumFromInt(0);
+    return @fromBackingInt(@intCast(0));
 }
 
 fn lookup(_: *anyopaque, _: api.NameId) []const u8 {
@@ -29,7 +29,7 @@ fn statement(_: *anyopaque, context: *api.ParseContext) api.ParseError!api.NodeI
 }
 
 test "parser fragments share a pool without sibling implementations" {
-    const span: api.Span = .{ .source = @enumFromInt(0), .start = 0, .end = 1 };
+    const span: api.Span = .{ .source = @fromBackingInt(@intCast(0)), .start = 0, .end = 1 };
     const tokens = [_]api.Token{ .{ .kind = .number, .span = span }, .{ .kind = .eof, .span = .{ .source = span.source, .start = 1, .end = 1 } } };
     var count: u32 = 0;
     var cursor: api.TokenCursor = .{ .tokens = &tokens };
@@ -84,30 +84,30 @@ const PayloadAdapter = struct {
 
     fn parse(raw: *anyopaque, context: *api.ParseContext) api.ParseError!api.NodeId {
         const self: *@This() = @ptrCast(@alignCast(raw));
-        const span: api.Span = .{ .source = @enumFromInt(0), .start = 0, .end = 0 };
+        const span: api.Span = .{ .source = @fromBackingInt(@intCast(0)), .start = 0, .end = 0 };
         if (self.kind == .parameters) {
             const parameters = try context.scratch_allocator.alloc(api.NameId, 2);
             defer context.scratch_allocator.free(parameters);
-            parameters[0] = @enumFromInt(7);
-            parameters[1] = @enumFromInt(11);
+            parameters[0] = @fromBackingInt(@intCast(7));
+            parameters[1] = @fromBackingInt(@intCast(11));
             self.temporary_address = @intFromPtr(parameters.ptr);
-            const id = try context.sink.append(.{ .span = span, .data = .{ .template = .{ .name = @enumFromInt(0), .parameters = parameters, .body = @enumFromInt(0) } } });
-            @memset(parameters, @enumFromInt(99));
+            const id = try context.sink.append(.{ .span = span, .data = .{ .template = .{ .name = @fromBackingInt(@intCast(0)), .parameters = parameters, .body = @fromBackingInt(@intCast(0)) } } });
+            @memset(parameters, @fromBackingInt(@intCast(99)));
             return id;
         }
         const children = try context.scratch_allocator.alloc(api.NodeId, 2);
         defer context.scratch_allocator.free(children);
-        children[0] = @enumFromInt(7);
-        children[1] = @enumFromInt(11);
+        children[0] = @fromBackingInt(@intCast(7));
+        children[1] = @fromBackingInt(@intCast(11));
         self.temporary_address = @intFromPtr(children.ptr);
         const node: api.Node = .{ .span = span, .data = switch (self.kind) {
-            .arguments => .{ .call = .{ .callee = @enumFromInt(0), .arguments = children } },
+            .arguments => .{ .call = .{ .callee = @fromBackingInt(@intCast(0)), .arguments = children } },
             .block => .{ .block = children },
-            .dimensions => .{ .declaration = .{ .kind = .variable, .name = @enumFromInt(0), .dimensions = children, .initializer = null } },
+            .dimensions => .{ .declaration = .{ .kind = .variable, .name = @fromBackingInt(@intCast(0)), .dimensions = children, .initializer = null } },
             .parameters => unreachable,
         } };
         const id = try context.sink.append(node);
-        @memset(children, @enumFromInt(99));
+        @memset(children, @fromBackingInt(@intCast(99)));
         return id;
     }
 };
@@ -119,12 +119,12 @@ test "standalone fragment adapters allocate temporary lists and sinks retain cop
     defer storage.deinit();
     var pool: PayloadPool = .{ .arena = &storage };
     var adapter: PayloadAdapter = .{ .kind = .arguments };
-    var cursor: api.TokenCursor = .{ .tokens = &.{.{ .kind = .eof, .span = .{ .source = @enumFromInt(0), .start = 0, .end = 0 } }} };
+    var cursor: api.TokenCursor = .{ .tokens = &.{.{ .kind = .eof, .span = .{ .source = @fromBackingInt(@intCast(0)), .start = 0, .end = 0 } }} };
     var context: api.ParseContext = .{
         .scratch_allocator = scratch.allocator(),
         .cursor = &cursor,
         .sink = .{ .context = &pool, .appendFn = PayloadPool.appendNode },
-        .sources = &.{.{ .id = @enumFromInt(0), .path = "payload.circom", .bytes = "" }},
+        .sources = &.{.{ .id = @fromBackingInt(@intCast(0)), .path = "payload.circom", .bytes = "" }},
         .names = .{ .context = &pool, .internFn = intern, .lookupFn = lookup },
     };
     const parser: api.FragmentParser = .{ .context = &adapter, .parseFn = PayloadAdapter.parse };

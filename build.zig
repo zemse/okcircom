@@ -71,6 +71,6 @@ pub fn build(b: *std.Build) void {
         all.addImport(lane.name, mod);
     }
     integration.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = all })).step);
-    const fmt = b.addFmt(.{ .paths = &.{ "build.zig", "build.zig.zon", "src", "tests", "tools/reference", "tools/artifact_diff", "tools/language_audit", "tools/witness_reference", "tools/bench", "tools/profile" }, .check = true });
+    const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
 }
