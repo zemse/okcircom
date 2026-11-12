@@ -1,9 +1,12 @@
-//! B16 functions lane: functions, `return`, `while` and `for` through the registered pipeline, their
-//! witness code and their failure bounds.
+//! B16 functions lane: reference fixtures captured from the pinned Circom v2.2.3 host oracle
+//! (`repeatability.json`) through the registered pipeline, plus equivalences, witness code and failure
+//! bounds. Accepted cases must reproduce the golden `.r1cs` and `.sym` bytes and give a valid witness plan;
+//! rejections must fail for the reference's reason.
 const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
 const circom = @import("circom");
+const manifest = @import("manifest");
 const semantic = @import("semantic");
 const elaborate = @import("elaborate");
 const witness_plan = @import("witness_plan");
@@ -11,8 +14,209 @@ const witness_plan = @import("witness_plan");
 const testing = std.testing;
 const ir = api.witness;
 
+const Expect = enum {
+    /// Accepted by the reference: byte-identical artifacts.
+    exact,
+    /// Rejected by the reference: `InvalidSource` with `code`, the reference stderr naming `diagnostic`.
+    rejected,
+};
+
+const Base = struct { name: []const u8, expect: Expect, code: []const u8 = "", diagnostic: []const u8 = "" };
+
+const bases = [_]Base{
+    .{ .name = "fn_known", .expect = .exact },
+    .{ .name = "fn_signal", .expect = .exact },
+    .{ .name = "fn_witness", .expect = .exact },
+    .{ .name = "loop_condition_states", .expect = .exact },
+    .{ .name = "loop_constraints", .expect = .exact },
+    .{ .name = "loop_shadowing", .expect = .exact },
+    .{ .name = "loop_unknown", .expect = .exact },
+    .{ .name = "reject_function_arguments", .expect = .rejected, .code = "function_wrong_number_of_arguments", .diagnostic = "error[T2012]" },
+    .{ .name = "reject_function_missing_return", .expect = .rejected, .code = "template_with_return_statement", .diagnostic = "error[T2015]" },
+    .{ .name = "reject_function_nonquadratic", .expect = .rejected, .code = "non_quadratic", .diagnostic = "Non quadratic constraints are not allowed!" },
+    .{ .name = "reject_function_return_dimensions", .expect = .rejected, .code = "assign_different_dimensions", .diagnostic = "error[T2045]" },
+    .{ .name = "reject_function_template_element", .expect = .rejected, .code = "non_existent_symbol", .diagnostic = "error[T2001]" },
+    .{ .name = "reject_function_unknown_return", .expect = .rejected, .code = "non_quadratic", .diagnostic = "Non quadratic constraints are not allowed!" },
+    .{ .name = "reject_loop_condition_state", .expect = .rejected, .code = "signal_assigned_twice", .diagnostic = "Signal has been already assigned" },
+    .{ .name = "reject_loop_double_assignment", .expect = .rejected, .code = "signal_assigned_twice", .diagnostic = "Signal has been already assigned" },
+    .{ .name = "reject_loop_signal_declaration", .expect = .rejected, .code = "unreachable_signals", .diagnostic = "error[T2011]" },
+    .{ .name = "reject_loop_unknown_constraint", .expect = .rejected, .code = "unreachable_constraints", .diagnostic = "error[T2005]" },
+};
+
+const Case = struct {
+    id: []const u8,
+    base: Base,
+    optimization: @FieldType(api.CompileOptions, "optimization"),
+    plan: []const u8,
+    golden: []const u8,
+    source: []const u8,
+    captured_source: []const u8,
+    stdout: []const u8,
+    stderr: []const u8,
+    r1cs: []const u8 = "",
+    sym: []const u8 = "",
+};
+
+fn embed(comptime base: Base, comptime mode: []const u8) Case {
+    const id = base.name ++ "_" ++ mode;
+    const fixture = "fixtures/" ++ id ++ "/";
+    const capture = "captures/" ++ id ++ "/";
+    var case: Case = .{
+        .id = id,
+        .base = base,
+        .optimization = if (std.mem.eql(u8, mode, "o0")) .O0 else .O1,
+        .plan = @embedFile(fixture ++ "manifest.json"),
+        .golden = @embedFile(capture ++ "manifest.json"),
+        .source = @embedFile(fixture ++ "sources/main.circom"),
+        .captured_source = @embedFile(capture ++ "sources/main.circom"),
+        .stdout = @embedFile(capture ++ "capture/stdout"),
+        .stderr = @embedFile(capture ++ "capture/stderr"),
+    };
+    if (base.expect == .exact) {
+        case.r1cs = @embedFile(capture ++ "out/main.r1cs");
+        case.sym = @embedFile(capture ++ "out/main.sym");
+    }
+    return case;
+}
+
+const cases = cases: {
+    @setEvalBranchQuota(100_000);
+    var list: [bases.len * 2]Case = undefined;
+    for (bases, 0..) |base, index| {
+        list[2 * index] = embed(base, "o0");
+        list[2 * index + 1] = embed(base, "o1");
+    }
+    break :cases list;
+};
+
+const record_json = @embedFile("repeatability.json");
+
+fn digest(bytes: []const u8) [64]u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return std.fmt.bytesToHex(sum, .lower);
+}
+
+fn expectFile(record: manifest.File, bytes: []const u8) !void {
+    try testing.expectEqualStrings(record.sha256, &digest(bytes));
+    try testing.expectEqual(record.byte_length, @as(u64, bytes.len));
+}
+
 fn source(bytes: []const u8) api.Source {
     return .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = bytes };
+}
+
+/// The registered handlers of this lane alone, so these tests hold whatever the other lanes do.
+fn functionsOnly() circom.Features {
+    var features: circom.Features = .{};
+    features.lowering.set(.functions, lane.lowering);
+    features.semantic.set(.functions, lane.analysis);
+    features.elaboration.set(.functions, lane.elaboration);
+    return features;
+}
+
+test "fixtures and goldens match their plans, committed bytes and the repeatability record" {
+    const record = try std.json.parseFromSlice(std.json.Value, testing.allocator, record_json, .{});
+    defer record.deinit();
+    const oracle = record.value.object.get("oracle_binary_sha256").?.string;
+    try testing.expect(std.mem.startsWith(u8, oracle, "96b5c221"));
+    const summaries = record.value.object.get("cases").?.array.items;
+    try testing.expectEqual(cases.len, summaries.len);
+    for (cases) |case| {
+        errdefer std.debug.print("case {s}\n", .{case.id});
+        const plan_manifest = try manifest.parse(testing.allocator, case.plan);
+        defer plan_manifest.deinit();
+        try testing.expectEqualStrings(case.id, plan_manifest.value.case_id);
+        try testing.expect(plan_manifest.value.capture == null);
+        try testing.expectEqualStrings(oracle, plan_manifest.value.oracle.binary_sha256);
+        try testing.expectEqual(@as(manifest.Classification, if (case.base.expect == .rejected) .rejected else .accepted), plan_manifest.value.expected);
+        try testing.expectEqual(@as(usize, 1), plan_manifest.value.sources.len);
+        try expectFile(plan_manifest.value.sources[0].file, case.source);
+        try testing.expectEqualStrings(case.source, case.captured_source);
+
+        const golden = try manifest.parse(testing.allocator, case.golden);
+        defer golden.deinit();
+        const capture = golden.value.capture.?;
+        try testing.expectEqual(plan_manifest.value.expected, capture.classification);
+        try testing.expectEqual(@as(u32, 0), capture.repetition);
+        try expectFile(capture.stdout, case.stdout);
+        try expectFile(capture.stderr, case.stderr);
+        if (case.base.expect == .rejected) {
+            try testing.expectEqual(@as(?i32, 1), capture.exit_code);
+            try testing.expectEqual(@as(usize, 0), capture.artifacts.len);
+            try testing.expect(std.mem.indexOf(u8, case.stderr, case.base.diagnostic) != null);
+        } else {
+            try testing.expectEqual(@as(usize, 0), case.stderr.len);
+            try testing.expectEqual(@as(usize, 2), capture.artifacts.len);
+            try expectFile(capture.artifacts[0].file, case.r1cs);
+            try expectFile(capture.artifacts[1].file, case.sym);
+        }
+
+        const summary = for (summaries) |item| {
+            if (std.mem.eql(u8, item.object.get("case_id").?.string, case.id)) break item.object;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqualStrings(@tagName(capture.classification), summary.get("classification").?.string);
+        try testing.expectEqual(@as(i64, 1), summary.get("distinct_outcomes").?.integer);
+        try testing.expect(summary.get("runs").?.integer >= 3);
+        try testing.expectEqualStrings(capture.stdout.sha256, summary.get("stdout_sha256").?.string);
+        try testing.expectEqualStrings(capture.stderr.sha256, summary.get("stderr_sha256").?.string);
+        if (case.base.expect == .rejected) {
+            try testing.expect(summary.get("r1cs_sha256").? == .null and summary.get("sym_sha256").? == .null);
+        } else {
+            try testing.expectEqualStrings(capture.artifacts[0].file.sha256, summary.get("r1cs_sha256").?.string);
+            try testing.expectEqualStrings(capture.artifacts[1].file.sha256, summary.get("sym_sha256").?.string);
+        }
+    }
+}
+
+fn expectBytes(case: Case, kind: []const u8, expected: []const u8, actual: []const u8) !void {
+    if (std.mem.eql(u8, expected, actual)) return;
+    std.debug.print("{s}: {s} differs ({d} expected bytes, {d} actual)\n", .{ case.id, kind, expected.len, actual.len });
+    return error.TestUnexpectedResult;
+}
+
+test "reference fixtures: exact artifacts and the reference's rejections" {
+    const registered = circom.registered_features;
+    const alone = functionsOnly();
+    for (cases) |case| {
+        for ([_]*const circom.Features{ &registered, &alone }) |features| {
+            var report: circom.Report = .{};
+            const result = circom.compileSourcesWith(testing.allocator, &.{.{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source }}, .{ .optimization = case.optimization }, null, &report, features);
+            switch (case.base.expect) {
+                .exact => {
+                    var compiled = result catch |err| {
+                        std.debug.print("{s}: {t} at {t}/{s}: {s} {s}\n", .{ case.id, err, report.stage, report.code, report.message, report.location() });
+                        return err;
+                    };
+                    defer compiled.deinit();
+                    try expectBytes(case, "r1cs", case.r1cs, compiled.value.r1cs);
+                    try expectBytes(case, "sym", case.sym, compiled.value.sym);
+                },
+                .rejected => {
+                    if (result) |compiled| {
+                        var owned = compiled;
+                        owned.deinit();
+                        std.debug.print("{s}: accepted\n", .{case.id});
+                        return error.TestUnexpectedResult;
+                    } else |err| {
+                        errdefer std.debug.print("{s}: {t} at {t}/{s}: {s}\n", .{ case.id, err, report.stage, report.code, report.message });
+                        try testing.expectEqual(error.InvalidSource, err);
+                        try testing.expectEqualStrings(case.base.code, report.code);
+                        try testing.expect(report.message.len > 0 and report.location().len > 0);
+                    }
+                },
+            }
+        }
+    }
+}
+
+test "accepted fixtures give valid witness plans" {
+    for (cases) |case| {
+        if (case.base.expect != .exact or case.optimization != .O0) continue;
+        errdefer std.debug.print("case {s}\n", .{case.id});
+        var elaborated = try plan(case.source);
+        elaborated.deinit();
+    }
 }
 
 /// A pass-through lowering that keeps a copy of the parsed program, so a test can run the semantic and
@@ -154,7 +358,7 @@ test "nonterminating loops and recursion fail on their bounds" {
 }
 
 test "static rejections report the reference stage" {
-    const cases = [_]struct { []const u8, []const u8 }{
+    const rejections = [_]struct { []const u8, []const u8 }{
         .{ "function f(x) { signal s; return x; } template T() { signal input a; signal output o; o <== f(a); } component main = T();", "non_existent_symbol" },
         .{ "function f(x) { if (x > 0) { return 1; } } template T() { signal output o; o <== f(1); } component main = T();", "template_with_return_statement" },
         .{ "function f(x) { return x; } function f(y) { return y; } template T() { signal output o; o <== f(1); } component main = T();", "same_symbol_declared_twice" },
@@ -165,8 +369,8 @@ test "static rejections report the reference stage" {
         .{ "function f(x) { return x; } template T() { signal output o; o <== f(1, 2); } component main = T();", "function_wrong_number_of_arguments" },
         .{ "function f(x) { return x + g(x); } template T() { signal output o; o <== f(1); } component main = T();", "non_existent_symbol" },
     };
-    for (cases) |case| {
-        const bytes, const code = case;
+    for (rejections) |rejection| {
+        const bytes, const code = rejection;
         errdefer std.debug.print("case {s}\n", .{bytes});
         var report: circom.Report = .{};
         const result = circom.compileSources(testing.allocator, &.{source(bytes)}, .{}, null, &report);

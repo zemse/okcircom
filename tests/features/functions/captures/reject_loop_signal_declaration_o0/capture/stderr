@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2011][0m[1m: Signal, bus or component declaration inside While scope. Signals, buses and components can only be defined in the initial scope or in If scopes with known condition[0m
+  [0m[34m┌─[0m "sources/main.circom":8:9
+  [0m[34m│[0m
+[0m[34m8[0m [0m[34m│[0m         [0m[31msignal t[0m;
+  [0m[34m│[0m         [0m[31m^^^^^^^^[0m [0m[31mIs outside the initial scope[0m
+
+[31mprevious errors were found[0m
