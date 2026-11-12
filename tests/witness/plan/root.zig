@@ -70,7 +70,7 @@ fn render(plan: Plan, buffer: []u8) ![]const u8 {
 
 fn expectRejected(plan: Plan, reason: lane.Reason) !lane.Rejection {
     var rejection: lane.Rejection = undefined;
-    try testing.expectError(error.InvalidCircuit, lane.validatePlan(gpa, plan, &rejection));
+    try testing.expectError(error.InvalidCircuit, lane.validate(gpa, plan, &rejection));
     try testing.expectEqual(reason, rejection.reason);
     return rejection;
 }
@@ -179,7 +179,7 @@ test "opcodes keep field and Circom integer operations distinct" {
 test "multiplier plan validates" {
     var single: Single = .{};
     const plan = single.plan(&multiplier_kinds, &multiplier_blocks, 3, 0);
-    try lane.validatePlan(gpa, plan, null);
+    try lane.validate(gpa, plan, null);
     try testing.expectEqualSlices(api.SignalId, &.{ s(2), s(3) }, plan.input_signals);
 }
 
@@ -196,7 +196,7 @@ test "alias chain keeps every original signal assignment" {
     };
     var single: Single = .{};
     const plan = single.plan(&kinds, &.{&code}, 1, 0);
-    try lane.validatePlan(gpa, plan, null);
+    try lane.validate(gpa, plan, null);
     // O1 may merge x and y into a or o; extraction still reads computed originals through the final mapping.
     var map = try lane.wireSignals(gpa, plan.signal_count, &.{ @fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2), null, null });
     defer map.deinit();
@@ -204,7 +204,7 @@ test "alias chain keeps every original signal assignment" {
 }
 
 test "nested component plan validates and prints its input-triggered shape" {
-    try lane.validatePlan(gpa, nested, null);
+    try lane.validate(gpa, nested, null);
     var buffer: [2048]u8 = undefined;
     try testing.expectEqualStrings(nested_text, try render(nested, &buffer));
     try testing.expectEqual(@as(u32, 2), nested_bodies[1].inputCount());
@@ -237,9 +237,9 @@ test "witness-only assignment, constraint checks and asserts stay separate" {
     };
     var single: Single = .{};
     var plan = single.plan(&kinds, &.{ &entry, &yes, &no }, 6, 0);
-    try lane.validatePlan(gpa, plan, null);
+    try lane.validate(gpa, plan, null);
     plan.policy.constraint_checks = .skip;
-    try lane.validatePlan(gpa, plan, null);
+    try lane.validate(gpa, plan, null);
     var buffer: [2048]u8 = undefined;
     const printed = try render(plan, &buffer);
     try testing.expect(std.mem.indexOf(u8, printed, "constraint_checks=skip") != null);
@@ -278,7 +278,7 @@ test "known loops index signal arrays and loop-carried unknownness is found" {
         .{ .store_local = .{ .local = v(0), .value = r(4) } },
     };
     var single: Single = .{};
-    try lane.validatePlan(gpa, single.plan(&kinds, &.{ &entry, &header, &body }, 5, 1), null);
+    try lane.validate(gpa, single.plan(&kinds, &.{ &entry, &header, &body }, 5, 1), null);
     var buffer: [2048]u8 = undefined;
     const printed = try render(single.plan(&kinds, &.{ &entry, &header, &body }, 5, 1), &buffer);
     try testing.expect(std.mem.indexOf(u8, printed, "    loop header=k1 while r2 body=k2\n") != null);
@@ -306,7 +306,7 @@ test "definite assignment joins branch arms" {
     };
     const assign = [_]Instruction{.{ .store_local = .{ .local = v(0), .value = r(0) } }};
     var single: Single = .{};
-    try lane.validatePlan(gpa, single.plan(&kinds, &.{ &entry, &assign, &assign }, 2, 1), null);
+    try lane.validate(gpa, single.plan(&kinds, &.{ &entry, &assign, &assign }, 2, 1), null);
     _ = try expectRejected(single.plan(&kinds, &.{ &entry, &assign, &.{} }, 2, 1), .undefined_local);
     var one_armed = entry;
     one_armed[1] = .{ .branch = .{ .condition = r(0), .then = k(1) } };
@@ -426,7 +426,7 @@ fn nestBranches(depth: usize) !void {
     blocks[depth] = &.{};
     const kinds = [_]SignalKind{.output};
     var single: Single = .{};
-    try lane.validatePlan(gpa, single.plan(&kinds, blocks, 1, 0), null);
+    try lane.validate(gpa, single.plan(&kinds, blocks, 1, 0), null);
 }
 
 test "deep block nesting is bounded" {
@@ -508,74 +508,85 @@ test "component trees, layouts and signal ownership are rejected" {
     }
 }
 
-test "core plans validate without allocation" {
-    // c <== a * b with constant one, inputs s2/s3 and output s1.
-    const code = [_]api.WitnessInstruction{
-        .{ .load_signal = .{ .result = @fromBackingInt(0), .signal = s(2) } },
-        .{ .load_signal = .{ .result = @fromBackingInt(1), .signal = s(3) } },
-        .{ .binary = .{ .result = @fromBackingInt(2), .op = .mul, .left = @fromBackingInt(0), .right = @fromBackingInt(1) } },
-        .{ .store_signal = .{ .signal = s(1), .value = @fromBackingInt(2) } },
-        .{ .load_signal = .{ .result = @fromBackingInt(3), .signal = s(0) } },
-        .{ .unary = .{ .result = @fromBackingInt(4), .op = .logical_not, .operand = @fromBackingInt(3) } },
-        .{ .constant = .{ .result = @fromBackingInt(5), .value = number(7) } },
-        .{ .load_signal = .{ .result = @fromBackingInt(6), .signal = s(1) } },
-        .{ .assert_value = @fromBackingInt(6) },
+test "straight-line plans validate, print and reject malformed instructions" {
+    // c <== a * b with inputs s2/s3 and output s1; constant one is a constant, not a signal address.
+    const code = [_]Instruction{
+        .{ .load_signal = .{ .result = r(0), .signal = own(1), .span = at(1) } },
+        .{ .load_signal = .{ .result = r(1), .signal = own(2), .span = at(2) } },
+        .{ .binary = .{ .result = r(2), .opcode = .mul, .left = r(0), .right = r(1), .span = at(3) } },
+        .{ .store_signal = .{ .signal = own(0), .value = r(2), .origin = .constrained, .span = at(4) } },
+        .{ .constant = .{ .result = r(3), .value = number(1) } },
+        .{ .unary = .{ .result = r(4), .opcode = .bool_not, .operand = r(3) } },
+        .{ .constant = .{ .result = r(5), .value = number(7) } },
+        .{ .load_signal = .{ .result = r(6), .signal = own(0), .span = at(5) } },
+        .{ .assert = .{ .condition = r(6), .span = at(6) } },
     };
-    const plan: api.WitnessPlan = .{ .instructions = &code, .value_count = 7, .signal_count = 4, .input_signals = &.{ s(2), s(3) } };
-    try lane.validate(plan);
-    var buffer: [512]u8 = undefined;
-    var writer: std.Io.Writer = .fixed(&buffer);
-    try lane.writeCore(&writer, plan);
+    var single: Single = .{};
+    const plan = single.plan(&multiplier_kinds, &.{&code}, 7, 0);
+    try lane.validate(gpa, plan, null);
+    var buffer: [1024]u8 = undefined;
     try testing.expectEqualStrings(
-        \\core signals=4 values=7 inputs=[s2 s3]
-        \\  %0 = load s2
-        \\  %1 = load s3
-        \\  %2 = mul %0, %1
-        \\  store s1 = %2
-        \\  %3 = load s0
-        \\  %4 = logical_not %3
-        \\  %5 = const 7
-        \\  %6 = load s1
-        \\  assert %6
+        \\plan signals=4 main=i0 inputs=[s2 s3] constraint_checks=enforce
+        \\body b0 "T" template=t0 registers=7 locals=0
+        \\  signals [output input input]
+        \\  slots []
+        \\  k0:
+        \\    r0 = load self[1] @0:1..2
+        \\    r1 = load self[2] @0:2..3
+        \\    r2 = mul r0, r1 @0:3..4
+        \\    store.constrained self[0] = r2 @0:4..5
+        \\    r3 = const 1
+        \\    r4 = bool_not r3
+        \\    r5 = const 7
+        \\    r6 = load self[0] @0:5..6
+        \\    assert r6 @0:6..7
+        \\instance i0 body=b0 signals=[s1 s2 s3] components=[]
         \\
-    , writer.buffered());
+    , try render(plan, &buffer));
 
-    const Case = struct { usize, api.WitnessInstruction };
+    const Case = struct { usize, Instruction, lane.Reason };
     const cases = [_]Case{
-        .{ 0, .{ .load_signal = .{ .result = @fromBackingInt(1), .signal = s(2) } } },
-        .{ 0, .{ .load_signal = .{ .result = @fromBackingInt(0), .signal = s(1) } } },
-        .{ 0, .{ .load_signal = .{ .result = @fromBackingInt(0), .signal = s(4) } } },
-        .{ 2, .{ .binary = .{ .result = @fromBackingInt(2), .op = .negate, .left = @fromBackingInt(0), .right = @fromBackingInt(1) } } },
-        .{ 2, .{ .binary = .{ .result = @fromBackingInt(2), .op = .mul, .left = @fromBackingInt(0), .right = @fromBackingInt(2) } } },
-        .{ 5, .{ .unary = .{ .result = @fromBackingInt(4), .op = .sub, .operand = @fromBackingInt(3) } } },
-        .{ 3, .{ .store_signal = .{ .signal = s(2), .value = @fromBackingInt(2) } } },
-        .{ 3, .{ .store_signal = .{ .signal = s(0), .value = @fromBackingInt(2) } } },
-        .{ 3, .{ .store_signal = .{ .signal = s(4), .value = @fromBackingInt(2) } } },
-        .{ 8, .{ .store_signal = .{ .signal = s(1), .value = @fromBackingInt(6) } } },
-        .{ 8, .{ .assert_value = @fromBackingInt(7) } },
+        .{ 0, .{ .load_signal = .{ .result = r(0), .signal = own(3), .span = at(1) } }, .signal_offset },
+        .{ 2, .{ .binary = .{ .result = r(2), .opcode = .neg, .left = r(0), .right = r(1), .span = at(3) } }, .opcode_arity },
+        .{ 2, .{ .binary = .{ .result = r(2), .opcode = .mul, .left = r(0), .right = r(2), .span = at(3) } }, .undefined_register },
+        .{ 5, .{ .unary = .{ .result = r(4), .opcode = .sub, .operand = r(3) } }, .opcode_arity },
+        .{ 3, .{ .store_signal = .{ .signal = own(1), .value = r(2), .origin = .constrained, .span = at(4) } }, .store_own_input },
+        .{ 3, .{ .store_signal = .{ .signal = own(3), .value = r(2), .origin = .constrained, .span = at(4) } }, .signal_offset },
+        .{ 8, .{ .assert = .{ .condition = r(7), .span = at(6) } }, .register_out_of_range },
+        .{ 6, .{ .constant = .{ .result = r(5), .value = .{ .little_endian = @splat(0xff) } } }, .noncanonical_constant },
     };
     for (cases) |case| {
         var mutated = code;
         mutated[case[0]] = case[1];
-        var bad = plan;
-        bad.instructions = &mutated;
-        try testing.expectError(error.InvalidCircuit, lane.validate(bad));
+        const rejection = try expectRejected(single.plan(&multiplier_kinds, &.{&mutated}, 7, 0), case[2]);
+        try testing.expectEqual(@as(u32, @intCast(case[0])), rejection.instruction.?);
     }
-    var mutated = code;
-    mutated[6] = .{ .constant = .{ .result = @fromBackingInt(5), .value = .{ .little_endian = @splat(0xff) } } };
     var bad = plan;
-    bad.instructions = &mutated;
-    try testing.expectError(error.NonCanonical, lane.validate(bad));
-    bad = plan;
-    bad.value_count = 8;
-    try testing.expectError(error.InvalidCircuit, lane.validate(bad));
-    bad = plan;
     bad.signal_count = 0;
-    try testing.expectError(error.InvalidCircuit, lane.validate(bad));
+    _ = try expectRejected(bad, .empty_signal_table);
     for ([_][]const api.SignalId{ &.{ s(2), s(2) }, &.{s(0)}, &.{s(4)} }) |inputs| {
         bad = plan;
         bad.input_signals = inputs;
-        try testing.expectError(error.InvalidCircuit, lane.validate(bad));
+        _ = try expectRejected(bad, .input_signals_mismatch);
+    }
+    // Constant one has no layout address, so no instance may own it.
+    var instances = single.instances;
+    instances[0].signals = &.{ s(0), s(2), s(3) };
+    bad = plan;
+    bad.instances = &instances;
+    _ = try expectRejected(bad, .signal_constant_owned);
+
+    // Whether a signal is read before its store, or stored twice, depends on run-time control flow,
+    // so structural validation leaves both to execution.
+    const Deferred = struct { usize, Instruction };
+    const deferred = [_]Deferred{
+        .{ 0, .{ .load_signal = .{ .result = r(0), .signal = own(0), .span = at(1) } } },
+        .{ 8, .{ .store_signal = .{ .signal = own(0), .value = r(6), .origin = .witness, .span = at(6) } } },
+    };
+    for (deferred) |case| {
+        var mutated = code;
+        mutated[case[0]] = case[1];
+        try lane.validate(gpa, single.plan(&multiplier_kinds, &.{&mutated}, 7, 0), null);
     }
 }
 
@@ -642,7 +653,7 @@ test "clones own every slice" {
     instances[0].components = &.{};
     inputs[0] = s(1);
 
-    try lane.validatePlan(gpa, copy.value, null);
+    try lane.validate(gpa, copy.value, null);
     var after: [4096]u8 = undefined;
     try testing.expectEqualStrings(expected, try render(copy.value, &after));
     try testing.expect(std.mem.indexOf(u8, expected, "log \"message\", r0\n") != null);
@@ -651,7 +662,7 @@ test "clones own every slice" {
 fn cloneAndValidate(allocator: std.mem.Allocator, plan: Plan) !void {
     var copy = try lane.clone(allocator, plan);
     defer copy.deinit();
-    try lane.validatePlan(allocator, copy.value, null);
+    try lane.validate(allocator, copy.value, null);
 }
 
 fn mapWires(allocator: std.mem.Allocator, mapping: []const ?api.WireId) !void {
@@ -664,7 +675,7 @@ test "allocation failures propagate from clone, validation and extraction" {
     try testing.checkAllAllocationFailures(gpa, mapWires, .{@as([]const ?api.WireId, &.{ @fromBackingInt(0), null, @fromBackingInt(1) })});
     var buffer: [0]u8 = .{};
     var fixed = std.heap.FixedBufferAllocator.init(&buffer);
-    try testing.expectError(error.OutOfMemory, lane.validatePlan(fixed.allocator(), nested, null));
+    try testing.expectError(error.OutOfMemory, lane.validate(fixed.allocator(), nested, null));
 }
 
 test "printing reports writer failure" {

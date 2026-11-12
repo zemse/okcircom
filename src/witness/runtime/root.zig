@@ -12,7 +12,7 @@ test "unsupported bootstrap root" {
     std.testing.refAllDecls(@This());
 }
 
-pub fn execute(allocator: std.mem.Allocator, plan: api.WitnessPlan, inputs: []const api.SignalValue) api.Failure!api.Owned([]const api.FieldElement) {
+pub fn execute(allocator: std.mem.Allocator, plan: api.witness.Plan, inputs: []const api.SignalValue) api.Failure!api.Owned([]const api.FieldElement) {
     _ = allocator;
     _ = plan;
     _ = inputs;

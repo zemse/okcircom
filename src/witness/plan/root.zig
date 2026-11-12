@@ -1,42 +1,35 @@
 const std = @import("std");
 const api = @import("api");
-pub const instruction = @import("instruction.zig");
+const ir = api.witness;
 pub const check = @import("check.zig");
-pub const core = @import("core.zig");
 pub const print = @import("print.zig");
 
-pub const Register = instruction.Register;
-pub const Local = instruction.Local;
-pub const BodyId = instruction.BodyId;
-pub const BlockId = instruction.BlockId;
-pub const Slot = instruction.Slot;
-pub const Opcode = instruction.Opcode;
-pub const SignalKind = instruction.SignalKind;
-pub const SignalRef = instruction.SignalRef;
-pub const Origin = instruction.Origin;
-pub const Trigger = instruction.Trigger;
-pub const LogArgument = instruction.LogArgument;
-pub const Instruction = instruction.Instruction;
-pub const Body = instruction.Body;
-pub const Instance = instruction.Instance;
-pub const Policy = instruction.Policy;
-pub const Plan = instruction.Plan;
-pub const Reason = check.Reason;
-pub const Rejection = check.Rejection;
+pub const Register = ir.Register;
+pub const Local = ir.Local;
+pub const BodyId = ir.BodyId;
+pub const BlockId = ir.BlockId;
+pub const Slot = ir.Slot;
+pub const Opcode = ir.Opcode;
+pub const SignalKind = ir.SignalKind;
+pub const SignalRef = ir.SignalRef;
+pub const Origin = ir.Origin;
+pub const Trigger = ir.Trigger;
+pub const LogArgument = ir.LogArgument;
+pub const Instruction = ir.Instruction;
+pub const Body = ir.Body;
+pub const Instance = ir.Instance;
+pub const Policy = ir.Policy;
+pub const Plan = ir.Plan;
+pub const Reason = ir.Reason;
+pub const Rejection = ir.Rejection;
 pub const write = print.write;
-pub const writeCore = print.writeCore;
 
 pub const bootstrap_stub = false;
 
 pub fn checkSupport() api.Failure!void {}
 
-/// Validates the straight-line core plan without allocating.
-pub fn validate(plan: api.WitnessPlan) api.Failure!void {
-    return core.validate(plan);
-}
-
-/// Validates a full plan; `rejection` receives the first structural failure.
-pub fn validatePlan(allocator: std.mem.Allocator, plan: Plan, rejection: ?*Rejection) api.Failure!void {
+/// Validates a plan; `rejection` receives the first structural failure.
+pub fn validate(allocator: std.mem.Allocator, plan: Plan, rejection: ?*Rejection) api.Failure!void {
     return check.check(allocator, plan, rejection);
 }
 
@@ -107,9 +100,7 @@ pub fn wireSignals(allocator: std.mem.Allocator, signal_count: u32, signal_to_wi
 }
 
 test {
-    _ = instruction;
     _ = check;
-    _ = core;
     _ = print;
 }
 

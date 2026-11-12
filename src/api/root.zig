@@ -1,4 +1,5 @@
 const std = @import("std");
+pub const witness = @import("witness.zig");
 
 pub const version: u32 = 1;
 pub const oracle_revision = "ad44e915a12bb047b05745c2884aad9cc8326bc6";
@@ -28,7 +29,6 @@ pub const SignalId = Id(enum { signal });
 pub const WireId = Id(enum { wire });
 pub const TemplateId = Id(enum { template });
 pub const InstanceId = Id(enum { instance });
-pub const ValueId = Id(enum { value });
 pub const TypeId = Id(enum { type_id });
 
 pub const Span = struct {
@@ -197,7 +197,7 @@ pub const Knownness = enum { known, unknown };
 pub const Type = union(enum) { field, integer, signal, component: TemplateId, array: struct { element: TypeId, dimensions: []const u32 } };
 pub const Binding = struct { node: NodeId, name: NameId, value_type: TypeId, knownness: Knownness };
 pub const TypedProgram = struct { program: Program, types: []const Type, bindings: []const Binding };
-pub const Elaborated = struct { circuit: RawCircuit, witness: WitnessPlan };
+pub const Elaborated = struct { circuit: RawCircuit, witness: witness.Plan };
 pub const CompileOptions = struct { optimization: enum { O0, O1 } = .O1, field: enum { bn128 } = .bn128, observer: ?Observer = null };
 pub const ArtifactKind = enum { r1cs, sym, wtns };
 pub const ArtifactMetadata = struct { kind: ArtifactKind, path: []const u8, sha256: [32]u8, byte_length: u64 };
@@ -302,23 +302,7 @@ pub const ArtifactCircuit = struct {
     label_count: u64,
 };
 
-pub const WitnessInstruction = union(enum) {
-    constant: struct { result: ValueId, value: FieldElement },
-    load_signal: struct { result: ValueId, signal: SignalId },
-    unary: struct { result: ValueId, op: Operator, operand: ValueId },
-    binary: struct { result: ValueId, op: Operator, left: ValueId, right: ValueId },
-    store_signal: struct { signal: SignalId, value: ValueId },
-    assert_value: ValueId,
-};
-
 pub const SignalValue = struct { signal: SignalId, value: FieldElement };
-
-pub const WitnessPlan = struct {
-    instructions: []const WitnessInstruction,
-    value_count: u32,
-    signal_count: u32,
-    input_signals: []const SignalId,
-};
 
 pub const Stage = enum { source, parse, semantic, elaborate, o1, numbering, output, witness };
 
@@ -326,6 +310,10 @@ pub const Observer = struct {
     context: *anyopaque,
     eventFn: *const fn (*anyopaque, Stage, StageEvent, u64) void,
 };
+
+test {
+    _ = witness;
+}
 
 test "IDs are distinct and reject overflow" {
     try std.testing.expect(SourceId != NodeId);

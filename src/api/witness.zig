@@ -2,7 +2,7 @@
 //! (compiler/src/intermediate_representation): per-template code, per-instance signal layouts and
 //! input-counter-triggered subcomponent runs. Every slice is a borrowed view.
 const std = @import("std");
-const api = @import("api");
+const api = @import("root.zig");
 
 fn Index(comptime Tag: type) type {
     return enum(u32) {
@@ -210,6 +210,52 @@ pub const Plan = struct {
     /// The main instance's inputs, in its layout order.
     input_signals: []const api.SignalId,
     policy: Policy = .{},
+};
+
+pub const Reason = enum {
+    empty_signal_table,
+    main_out_of_range,
+    body_out_of_range,
+    instance_out_of_range,
+    layout_mismatch,
+    child_body_mismatch,
+    component_tree,
+    signal_out_of_range,
+    signal_constant_owned,
+    signal_owned_twice,
+    signal_unowned,
+    input_signals_mismatch,
+    missing_entry_block,
+    block_out_of_range,
+    block_order,
+    block_shared,
+    block_unreferenced,
+    register_out_of_range,
+    local_out_of_range,
+    slot_out_of_range,
+    undefined_register,
+    undefined_local,
+    opcode_arity,
+    noncanonical_constant,
+    signal_offset,
+    signal_kind_mixed,
+    unknown_index,
+    store_own_input,
+    store_component_target,
+    load_component_intermediate,
+    trigger_mismatch,
+    constrained_under_unknown_control,
+    component_under_unknown_control,
+    invalid_span,
+};
+
+/// Where validation stopped. Unset fields do not apply to the reason.
+pub const Rejection = struct {
+    reason: Reason,
+    body: ?BodyId = null,
+    block: ?BlockId = null,
+    instruction: ?u32 = null,
+    instance: ?api.InstanceId = null,
 };
 
 test "opcodes map one to one onto shared operators" {

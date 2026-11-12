@@ -3,7 +3,7 @@
 //! `@source:start..end`, constants as decimal residues.
 const std = @import("std");
 const api = @import("api");
-const ir = @import("instruction.zig");
+const ir = api.witness;
 
 const Writer = std.Io.Writer;
 
@@ -126,24 +126,6 @@ pub fn write(writer: *Writer, plan: ir.Plan) Writer.Error!void {
         try list(writer, "s", instance.signals);
         try writer.writeAll(" components=");
         try list(writer, "i", instance.components);
-        try writer.writeByte('\n');
-    }
-}
-
-pub fn writeCore(writer: *Writer, plan: api.WitnessPlan) Writer.Error!void {
-    try writer.print("core signals={d} values={d} inputs=", .{ plan.signal_count, plan.value_count });
-    try list(writer, "s", plan.input_signals);
-    try writer.writeByte('\n');
-    for (plan.instructions) |value| {
-        try writer.writeAll("  ");
-        switch (value) {
-            .constant => |op| try writer.print("%{d} = const {d}", .{ op.result.index(), residue(op.value) }),
-            .load_signal => |op| try writer.print("%{d} = load s{d}", .{ op.result.index(), op.signal.index() }),
-            .unary => |op| try writer.print("%{d} = {t} %{d}", .{ op.result.index(), op.op, op.operand.index() }),
-            .binary => |op| try writer.print("%{d} = {t} %{d}, %{d}", .{ op.result.index(), op.op, op.left.index(), op.right.index() }),
-            .store_signal => |op| try writer.print("store s{d} = %{d}", .{ op.signal.index(), op.value.index() }),
-            .assert_value => |operand| try writer.print("assert %{d}", .{operand.index()}),
-        }
         try writer.writeByte('\n');
     }
 }

@@ -2,56 +2,12 @@
 //! (division by zero, reads before assignment, input-counter states) stay with the interpreter.
 const std = @import("std");
 const api = @import("api");
-const ir = @import("instruction.zig");
+const ir = api.witness;
+const Reason = ir.Reason;
+const Rejection = ir.Rejection;
 
 /// Nested blocks deeper than this are rejected as `CapacityExceeded` rather than recursing further.
 pub const max_depth: u32 = 1024;
-
-pub const Reason = enum {
-    empty_signal_table,
-    main_out_of_range,
-    body_out_of_range,
-    instance_out_of_range,
-    layout_mismatch,
-    child_body_mismatch,
-    component_tree,
-    signal_out_of_range,
-    signal_constant_owned,
-    signal_owned_twice,
-    signal_unowned,
-    input_signals_mismatch,
-    missing_entry_block,
-    block_out_of_range,
-    block_order,
-    block_shared,
-    block_unreferenced,
-    register_out_of_range,
-    local_out_of_range,
-    slot_out_of_range,
-    undefined_register,
-    undefined_local,
-    opcode_arity,
-    noncanonical_constant,
-    signal_offset,
-    signal_kind_mixed,
-    unknown_index,
-    store_own_input,
-    store_component_target,
-    load_component_intermediate,
-    trigger_mismatch,
-    constrained_under_unknown_control,
-    component_under_unknown_control,
-    invalid_span,
-};
-
-/// Where validation stopped. Unset fields do not apply to the reason.
-pub const Rejection = struct {
-    reason: Reason,
-    body: ?ir.BodyId = null,
-    block: ?ir.BlockId = null,
-    instruction: ?u32 = null,
-    instance: ?api.InstanceId = null,
-};
 
 /// Ordered so that joining two defined cells takes the maximum.
 const Cell = enum(u2) { undefined, known, unknown };

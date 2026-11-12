@@ -7,7 +7,7 @@ Status: B00 in progress. `src/api/root.zig` declares the initial shared types. N
 - Zig 0.17.1, pinned as the Homebrew executable identified by binary SHA-256 in `tools/toolchain-pin.json`. The [verification record](bootstrap-verification.md) records the policy decision and historical 0.16.0 evidence.
 - Circom v2.2.3, source SHA `ad44e915a12bb047b05745c2884aad9cc8326bc6`.
 - BN128 scalar modulus `21888242871839275222246405745257275088548364400416034343698204186575808495617`, explicit O1.
-- Distinct 32-bit IDs for sources, tokens, nodes, names, signals, wires, templates, instances and witness values. Reject capacity overflow before narrowing. Original label identities and label counts remain 64-bit.
+- Distinct 32-bit IDs for sources, tokens, nodes, names, signals, wires, templates and instances, plus witness-plan registers, locals, bodies, blocks and slots. Reject capacity overflow before narrowing. Original label identities and label counts remain 64-bit.
 - No dependency or upstream runtime is incorporated by these declarations.
 
 ## Ownership
@@ -80,8 +80,8 @@ Every lane imports named `api`, `manifest` and `driver` modules. Prerequisite la
 | B09 | `algebra.combine`, `constrain`, `fixConstraint` | Quadratic expression, sign-converted constraint or explicitly cleaned constraint |
 | B10 | `semantic.analyze` | `TypedProgram`, explicit type table/bindings/knownness |
 | B11 | `o1.simplify` | `O1Result` with ordered original-ID rows |
-| B12 | `witness_plan.validate` | Allocation-free `Failure!void` |
-| B13 | `elaborate.elaborate` | `Elaborated` raw circuit and separate witness plan |
+| B12 | `witness_plan.validate`, `clone`, `wireSignals` | `Failure!void` with optional first `witness.Rejection`, owned plan copy, or final-wire extraction map |
+| B13 | `elaborate.elaborate` | `Elaborated` raw circuit and separate `witness.Plan` |
 | B14 | `numbering.number` | `ArtifactCircuit` from raw circuit plus O1 result |
 | B23 | `witness_runtime.execute` | Original-ID-indexed field values |
 | B25 | `witness_io.inputs`, `wtns` | Sparse signal/value pairs or final-wire-ordered WTNS bytes |
@@ -94,7 +94,7 @@ Corpus-only, future feature/audit/benchmark and witness-lowering roots expose on
 
 ## Witness and instrumentation
 
-Witness-plan instructions are separate from constraints. The initial instruction set is deliberately straight-line and core-only. Store and assertion instructions do not automatically add constraints. `input_signals` declares required original IDs. Inputs are explicit `(SignalId, FieldElement)` pairs, not a zero-filled array that could conceal missing inputs. Runtime validation rejects missing/duplicate inputs, out-of-range IDs, reads before assignment and unsupported instructions. Runtime output is indexed by original signal ID and includes constant one at index zero. B14/B27 apply final mapping before WTNS; `wtns` receives final-wire-ordered values including constant one. B23 must reject unsupported plans; B26 requires an explicit feature/instruction coverage map and prerequisites for missing runtime operations. A core plan type is not evidence of full witness coverage.
+`api.witness.Plan` (`src/api/witness.zig`) is the only witness-plan form, carried by `Elaborated` and executed by B23; B12 owns validation, cloning and printing. It follows the reference witness generator: per-template bodies of nested blocks with reassignable registers, locals, branches and loops, and per-instance layouts mapping body-local signal offsets to original IDs and slots to children run by input counters. Instructions are separate from constraints and carry spans. Stores record `<--` or `<==` origin and never add constraints; `===` is a runtime check under `Policy`, and `assert` is always checked. Validation is structural: it does not detect signal reads before assignment or repeated stores, which depend on run-time control flow. `input_signals` declares required original IDs in main-layout order. Inputs are explicit `(SignalId, FieldElement)` pairs, not a zero-filled array that could conceal missing inputs. Runtime validation rejects missing/duplicate inputs, out-of-range IDs, reads before assignment and unsupported instructions. Runtime output is indexed by original signal ID and includes constant one at index zero. B14/B27 apply final mapping before WTNS; `wtns` receives final-wire-ordered values including constant one. B23 must reject unsupported plans; B26 requires an explicit feature/instruction coverage map and prerequisites for missing runtime operations. A representable instruction is not evidence of full witness coverage.
 
 Observers are optional caller-owned callbacks. Stage events (`begin`, `end`, `failed`) carry a monotonic timestamp supplied by the driver's injected clock; units are nanoseconds. Enabled stages emit `begin`, then exactly one `end` or `failed`. The driver checks whether instrumentation is enabled before reading clocks or issuing callbacks. `observe` tests enforce this disabled fast path. No observer may change semantic ordering, retain borrowed phase data or fail the compilation. `AllocationCounters` records counts, cumulative allocated bytes and current retained bytes; process RSS is a separate measurement. No measured counter or timing is fabricated by the skeleton.
 
