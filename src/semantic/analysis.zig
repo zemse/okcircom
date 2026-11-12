@@ -207,6 +207,14 @@ const Designated = union(enum) {
     component: ?u32,
 };
 
+/// Whether an assignment target is a variable access rather than a multiple substitution.
+fn isAccess(data: Data) bool {
+    return switch (data) {
+        .name, .index, .member => true,
+        else => false,
+    };
+}
+
 fn join(a: api.Knownness, b: api.Knownness) api.Knownness {
     return if (a == .unknown or b == .unknown) .unknown else .known;
 }
@@ -344,6 +352,7 @@ pub const Analyzer = struct {
         defer self.leave();
         return switch (node.data) {
             .number => |span| try self.numberValue(span),
+            .literal => |value| value,
             .unary => |unary| field.unary(unary.op, (try self.constant(unary.operand)) orelse return null) catch null,
             .binary => |binary| field.binary(
                 binary.op,
@@ -365,7 +374,9 @@ pub const Analyzer = struct {
             switch (node.data) {
                 .pragma, .include => {},
                 .function => return self.unsupported(node.span, "function definitions are not supported"),
+                .bus_definition => return self.unsupported(node.span, "bus definitions are not supported"),
                 .template => |definition| {
+                    if (definition.parallel) return self.unsupported(node.span, "parallel templates are not supported");
                     for (definition.parameters) |name| _ = try self.canon(name, node.span);
                     const body = try self.get(definition.body);
                     if (body.data != .block) return self.malformed(body.span, "template body is not a block");
@@ -408,9 +419,11 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .block => |items| for (items) |item| try self.statementShape(item),
+            .block, .initialization => |items| for (items) |item| try self.statementShape(item),
             .declaration => |declaration| {
                 _ = try self.canon(declaration.name, node.span);
+                if (declaration.tags.len > 0) return self.unsupported(node.span, "signal tags are not supported");
+                if (declaration.bus != null) return self.unsupported(node.span, "bus declarations are not supported");
                 for (declaration.dimensions) |dimension| try self.expressionShape(dimension);
                 if (declaration.initializer) |value| {
                     if (declaration.kind != .variable and declaration.kind != .component)
@@ -419,6 +432,8 @@ pub const Analyzer = struct {
                 }
             },
             .assignment => |assignment| {
+                if (!isAccess((try self.get(assignment.target)).data))
+                    return self.unsupported(node.span, "multiple substitutions are not supported");
                 _ = try self.path(assignment.target);
                 try self.accessShape(assignment.target);
                 try self.expressionShape(assignment.value);
@@ -435,7 +450,10 @@ pub const Analyzer = struct {
             .while_statement, .for_statement => return self.unsupported(node.span, "loops are not supported"),
             .return_statement => |value| if (value) |expression| try self.expressionShape(expression),
             .assert_statement => |value| try self.expressionShape(value),
-            .log_statement => |arguments| for (arguments) |argument| try self.expressionShape(argument),
+            .log_statement => |arguments| for (arguments) |argument| {
+                if ((try self.get(argument)).data != .string) try self.expressionShape(argument);
+            },
+            .anonymous_component => return self.unsupported(node.span, "anonymous components are not supported"),
             else => return self.malformed(node.span, "expected a statement"),
         }
     }
@@ -453,6 +471,7 @@ pub const Analyzer = struct {
         defer self.leave();
         switch (node.data) {
             .number => |span| _ = try self.numberValue(span),
+            .literal => {},
             .name, .index, .member => try self.accessShape(id),
             .unary => |unary| try self.expressionShape(unary.operand),
             .binary => |binary| {
@@ -470,6 +489,11 @@ pub const Analyzer = struct {
                 _ = try self.canon(target.data.name, target.span);
                 for (call.arguments) |argument| try self.expressionShape(argument);
             },
+            .array_literal => return self.unsupported(node.span, "inline arrays are not supported"),
+            .tuple => return self.unsupported(node.span, "tuples are not supported"),
+            .underscore => return self.unsupported(node.span, "'_' is not supported"),
+            .parallel => return self.unsupported(node.span, "parallel expressions are not supported"),
+            .anonymous_component => return self.unsupported(node.span, "anonymous components are not supported"),
             else => return self.malformed(node.span, "expected an expression"),
         }
     }
@@ -480,7 +504,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .block => |items| for (items) |item| try self.collectWires(item, wires),
+            .block, .initialization => |items| for (items) |item| try self.collectWires(item, wires),
             .if_statement => |statement| {
                 try self.collectWires(statement.yes, wires);
                 if (statement.no) |no| try self.collectWires(no, wires);
@@ -539,6 +563,7 @@ pub const Analyzer = struct {
                 for (items) |item| try self.symbolStatement(scope, item);
                 scope.pop();
             },
+            .initialization => |items| for (items) |item| try self.symbolStatement(scope, item),
             .declaration => |declaration| {
                 for (declaration.dimensions) |dimension| try self.symbolExpression(scope, dimension);
                 try self.declareSymbol(scope, try self.canon(declaration.name, node.span), node.span);
@@ -562,7 +587,9 @@ pub const Analyzer = struct {
             },
             .return_statement => |value| if (value) |expression| try self.symbolExpression(scope, expression),
             .assert_statement => |value| try self.symbolExpression(scope, value),
-            .log_statement => |arguments| for (arguments) |argument| try self.symbolExpression(scope, argument),
+            .log_statement => |arguments| for (arguments) |argument| {
+                if ((try self.get(argument)).data != .string) try self.symbolExpression(scope, argument);
+            },
             else => return self.malformed(node.span, "expected a statement"),
         }
     }
@@ -572,7 +599,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .number => {},
+            .number, .literal => {},
             .name => |name| if (scope.find(try self.canon(name, node.span)) == null)
                 return self.reject(.non_existent_symbol, node.span, "T2021: undeclared symbol"),
             .index => |index| {
@@ -607,7 +634,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .block => |items| for (items) |item| try self.returns(item),
+            .block, .initialization => |items| for (items) |item| try self.returns(item),
             .if_statement => |statement| {
                 try self.returns(statement.yes);
                 if (statement.no) |no| try self.returns(no);
@@ -635,7 +662,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .block => |items| for (items) |item| try self.inferStatement(item, components, assigned),
+            .block, .initialization => |items| for (items) |item| try self.inferStatement(item, components, assigned),
             .if_statement => |statement| {
                 try self.inferStatement(statement.yes, components, assigned);
                 if (statement.no) |no| try self.inferStatement(no, components, assigned);
@@ -669,7 +696,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .block => |items| for (items) |item| try self.applyInference(item, assigned),
+            .block, .initialization => |items| for (items) |item| try self.applyInference(item, assigned),
             .if_statement => |statement| {
                 try self.applyInference(statement.yes, assigned);
                 if (statement.no) |no| try self.applyInference(no, assigned);
@@ -750,6 +777,7 @@ pub const Analyzer = struct {
                 for (items) |item| try self.typeStatement(scope, item);
                 scope.pop();
             },
+            .initialization => |items| for (items) |item| try self.typeStatement(scope, item),
             .declaration => |declaration| {
                 for (declaration.dimensions) |dimension| {
                     const folded = try self.typeExpression(scope, dimension);
@@ -792,6 +820,7 @@ pub const Analyzer = struct {
             .assert_statement => |value| if (!(try self.typeExpression(scope, value)).single())
                 return self.reject(.must_be_single_arithmetic, node.span, "T2044: assert takes a single arithmetic expression"),
             .log_statement => |arguments| for (arguments) |argument| {
+                if ((try self.get(argument)).data == .string) continue;
                 if (!(try self.typeExpression(scope, argument)).single())
                     return self.reject(.must_be_single_arithmetic, (try self.get(argument)).span, "T2044: log takes single arithmetic expressions");
             },
@@ -864,7 +893,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .number => return .{ .arithmetic = 0 },
+            .number, .literal => return .{ .arithmetic = 0 },
             .name, .index, .member => {
                 const access = try self.path(id);
                 try self.typeIndexes(scope, access);
@@ -939,6 +968,7 @@ pub const Analyzer = struct {
                 for (items) |item| exit.merge(try self.tagStatement(scope, modified, item));
                 scope.pop();
             },
+            .initialization => |items| for (items) |item| exit.merge(try self.tagStatement(scope, modified, item)),
             .declaration => |declaration| {
                 const name = try self.canon(declaration.name, node.span);
                 const kind: Kind = switch (declaration.kind) {
@@ -999,7 +1029,9 @@ pub const Analyzer = struct {
                 }
             },
             .assert_statement => |value| try self.recordUses(scope, value),
-            .log_statement => |arguments| for (arguments) |argument| try self.recordUses(scope, argument),
+            .log_statement => |arguments| for (arguments) |argument| {
+                if ((try self.get(argument)).data != .string) try self.recordUses(scope, argument);
+            },
             .return_statement => {},
             else => return self.malformed(node.span, "expected a statement"),
         }
@@ -1047,7 +1079,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         return switch (node.data) {
-            .number => .known,
+            .number, .literal => .known,
             .name, .index, .member => {
                 const access = try self.path(id);
                 const entry = scope.find(access.name) orelse return self.malformed(node.span, "use of an unresolved symbol");
@@ -1074,7 +1106,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         return switch (node.data) {
-            .number => false,
+            .number, .literal => false,
             .name, .index, .member => {
                 const access = try self.path(id);
                 for ([_][]const api.NodeId{ access.before, access.after }) |indexes| for (indexes) |index| {
@@ -1101,7 +1133,7 @@ pub const Analyzer = struct {
         try self.enter(node.span);
         defer self.leave();
         switch (node.data) {
-            .number => {},
+            .number, .literal => {},
             .name => |name| {
                 const entry = scope.find(try self.canon(name, node.span)) orelse return self.malformed(node.span, "use of an unresolved symbol");
                 try self.use_knownness.put(self.scratch, id, switch (entry.kind) {
@@ -1160,6 +1192,7 @@ pub const Analyzer = struct {
                 for (items) |item| try self.executeStatement(scope, assigned, pending, item);
                 scope.pop();
             },
+            .initialization => |items| for (items) |item| try self.executeStatement(scope, assigned, pending, item),
             .declaration => |declaration| {
                 try scope.entries.append(self.scratch, .{
                     .name = try self.canon(declaration.name, node.span),

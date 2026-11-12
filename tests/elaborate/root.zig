@@ -201,8 +201,8 @@ fn checkProducts(elaborated: api.Elaborated) !void {
 }
 
 const accepted = [_][]const u8{
-    "alias_graph",            "cancellation_zero", "components_simple", "constants_folding",           "io_private_only",
-    "io_public_outputs_only", "linear_quadratic",  "numbering_65536",   "probe_conflicting_constants", "public_private_io",
+    "alias_graph",            "arith_compound",   "cancellation_zero", "components_simple",           "constants_folding", "io_private_only",
+    "io_public_outputs_only", "linear_quadratic", "numbering_65536",   "probe_conflicting_constants", "public_private_io",
 };
 
 test "foundation programs elaborate to the O0 captures exactly" {

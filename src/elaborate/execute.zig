@@ -466,6 +466,7 @@ pub const Executor = struct {
                 for (statements) |item| try self.statement(frame, item);
                 frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
             },
+            .initialization => |statements| for (statements) |item| try self.statement(frame, item),
             .if_statement => |branch| try self.conditional(frame, branch.condition, branch.yes, branch.no),
             .assert_statement => |argument| {
                 const value = try self.eval(frame, argument);
@@ -476,6 +477,14 @@ pub const Executor = struct {
             .log_statement => |arguments| {
                 const registers = try self.scratch.alloc(ir.LogArgument, arguments.len);
                 for (arguments, registers) |argument, *slot| {
+                    const item = try self.get(argument);
+                    if (item.data == .string) {
+                        // `build_log_string`: the text between the quotes.
+                        const text = item.data.string.bytes(self.sourceOf(item.data.string) orelse return self.malformed(item.span)) catch return self.malformed(item.span);
+                        if (text.len < 2) return self.malformed(item.span);
+                        slot.* = .{ .text = text[1 .. text.len - 1] };
+                        continue;
+                    }
                     const value = try self.eval(frame, argument);
                     slot.* = .{ .value = (try self.single(value, node.span)).register };
                 }
@@ -863,6 +872,10 @@ pub const Executor = struct {
                 const hex = std.mem.startsWith(u8, bytes, "0x") or std.mem.startsWith(u8, bytes, "0X");
                 const parsed = field.parse(if (hex) bytes[2..] else bytes, if (hex) 16 else 10) catch return self.malformed(node.span);
                 const value = expression.residue(parsed);
+                return self.scalar(.{ .number = value }, try self.constant(frame, value));
+            },
+            .literal => |literal| {
+                const value = expression.residue(literal);
                 return self.scalar(.{ .number = value }, try self.constant(frame, value));
             },
             .name, .index, .member => return self.read(frame, id, node.span),

@@ -103,13 +103,13 @@ fn single(comptime name: []const u8, outcome: Outcome) Case {
 }
 
 /// B10 classification of every B04 foundation program. Reference rejections that B10 accepts happen in
-/// constraint generation (B13) or include resolution (B05); loop programs stop at the B08 parser on `i++`.
+/// constraint generation (B13) or include resolution (B05); loop programs stop at semantic analysis.
 const corpus = [_]Case{
     single("alias_graph", .accepted),
     single("arith_basic", .unsupported),
     single("arith_bitwise_shift", .unsupported),
     single("arith_compare", .unsupported),
-    single("arith_compound", .unsupported),
+    single("arith_compound", .accepted),
     single("cancellation_zero", .accepted),
     .{ .name = "components_nested", .files = &.{
         @embedFile("corpus/components_nested/main.circom"),
@@ -328,6 +328,15 @@ test "features outside the core subset fail closed" {
         "template T() { signal output o[2]; for (var i = 0; i < 2; i = i + 1) { o[i] <== i; } } component main = T();",
         "template P(v) { signal input i; } template T() { var v[2]; component c = P(v); } component main = T();",
         "template T() { signal input a; signal output o; o <== a.t; } component main = T();",
+        "template T() { var a[2] = [1, 2]; } component main = T();",
+        "template T() { var a; var b; (a, b) = (1, 2); } component main = T();",
+        "template T() { var (a, b) = (1, 2); } component main = T();",
+        "template A() { signal input i; signal output o; o <== i; } template T() { signal input x; signal output y; y <== A()(x); } component main = T();",
+        "template A() { signal input i; } template T() { signal input x; A()(x); } component main = T();",
+        "template A() { signal input i; signal output o; o <== i; } template T() { signal input x; signal output y; y <== parallel A()(x); } component main = T();",
+        "template parallel T() { signal output o; o <== 1; } component main = T();",
+        "template T() { signal input {binary} a; } component main = T();",
+        "template T() { signal output o; _ <== 1; o <== 1; } component main = T();",
         "template T() { signal output o; o <== 1; } component main = T(); ",
     };
     for (cases[0 .. cases.len - 1]) |source| {
@@ -335,6 +344,8 @@ test "features outside the core subset fail closed" {
         try expectSingle(source, .unsupported);
     }
     try expectSingle(cases[cases.len - 1], .accepted);
+    // `x++`, log strings and grouped declarations are core.
+    try expectSingle("template T() { signal input a; var i = 0; i++; i--; log(\"i\", i, a); var x, y = 2; } component main = T();", .accepted);
     var report: lane.Report = undefined;
     try std.testing.expectError(error.InvalidSource, compile(std.testing.allocator, &.{"template T( { }"}, &report));
     try std.testing.expectEqual(lane.Code.syntax, report.code);

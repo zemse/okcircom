@@ -150,10 +150,18 @@ fn copyNode(allocator: std.mem.Allocator, value: api.Node) error{OutOfMemory}!ap
     switch (copy.data) {
         .call => |*call| call.arguments = try allocator.dupe(api.NodeId, call.arguments),
         .block => |*items| items.* = try allocator.dupe(api.NodeId, items.*),
-        .declaration => |*declaration| declaration.dimensions = try allocator.dupe(api.NodeId, declaration.dimensions),
-        .log_statement => |*arguments| arguments.* = try allocator.dupe(api.NodeId, arguments.*),
+        .declaration => |*declaration| {
+            declaration.dimensions = try allocator.dupe(api.NodeId, declaration.dimensions);
+            declaration.tags = try allocator.dupe(api.NameId, declaration.tags);
+        },
+        .log_statement, .initialization, .array_literal, .tuple => |*items| items.* = try allocator.dupe(api.NodeId, items.*),
+        .anonymous_component => |*anonymous| {
+            anonymous.arguments = try allocator.dupe(api.NodeId, anonymous.arguments);
+            anonymous.inputs = try allocator.dupe(api.ComponentInput, anonymous.inputs);
+        },
         .template => |*template| template.parameters = try allocator.dupe(api.NameId, template.parameters),
         .function => |*function| function.parameters = try allocator.dupe(api.NameId, function.parameters),
+        .bus_definition => |*bus| bus.parameters = try allocator.dupe(api.NameId, bus.parameters),
         .main => |*main| main.public_inputs = try allocator.dupe(api.NameId, main.public_inputs),
         else => {},
     }

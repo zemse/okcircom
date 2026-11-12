@@ -18,20 +18,15 @@ pub fn parseStatement(context: *api.ParseContext) api.ParseError!api.NodeId {
 }
 
 /// Parses one block-level `ParseStatement3` of the pinned parser/src/lang.lalrpop, terminator included.
-/// A declaration that splits into several nodes (several symbols, or a signal initialized with `<==`/`<--`)
-/// only fits a block body and fails here as `UnsupportedFeature`. Failure reporting follows `parseProgramReport`.
+/// A declaration that splits into several nodes (several symbols, a signal initialized with `<==`/`<--`, or
+/// a tuple declaration) returns them as one `initialization` node. Failure reporting follows
+/// `parseProgramReport`.
 pub fn parseStatementReport(context: *api.ParseContext, report: ?*api.Diagnostic) api.ParseError!api.NodeId {
     var parser: Parser = .{ .context = context, .report = report };
     if (!try parser.declarationStart()) return (try parser.statement(.branch)).node;
-    const scratch = context.scratch_allocator;
-    const first = context.cursor.position;
-    var nodes: std.ArrayList(api.NodeId) = .empty;
-    defer nodes.deinit(scratch);
-    try parser.declaration(&nodes);
-    const semicolon = try parser.expect(.@";", "expected ';' after declaration");
-    if (nodes.items.len != 1)
-        return parser.fail(.unsupported, try parser.span(first, semicolon), "a declaration splitting into several statements needs a block body", error.UnsupportedFeature);
-    return nodes.items[0];
+    const node = try parser.grouped();
+    _ = try parser.expect(.@";", "expected ';' after declaration");
+    return node;
 }
 
 pub fn parseProgram(allocator: std.mem.Allocator, context: *api.ParseContext) api.Failure!api.Owned([]const api.NodeId) {
@@ -261,8 +256,13 @@ const Parser = struct {
         if (value == .bus) return self.unsupported(first, first, "bus definitions are not supported");
         self.advance();
         const modifier = self.context.cursor.position;
+        var parallel = false;
         if (value == .template) switch ((try self.peek()) orelse .template) {
-            .custom, .extern_c, .parallel => return self.unsupported(modifier, modifier, "custom, extern_c and parallel templates are not supported"),
+            .custom, .extern_c => return self.unsupported(modifier, modifier, "custom and extern_c templates are not supported"),
+            .parallel => {
+                parallel = true;
+                self.advance();
+            },
             else => {},
         };
         const name = try self.intern(try self.identifier("expected a definition name"));
@@ -271,7 +271,7 @@ const Parser = struct {
         if (value == .function or try self.peek() == .@"(") try self.parameterList(&parameters);
         const body = try self.block();
         return self.append(first, body.last, switch (value) {
-            .template => .{ .template = .{ .name = name, .parameters = parameters.items, .body = body.node } },
+            .template => .{ .template = .{ .name = name, .parameters = parameters.items, .body = body.node, .parallel = parallel } },
             else => .{ .function = .{ .name = name, .parameters = parameters.items, .body = body.node } },
         });
     }
@@ -396,9 +396,15 @@ const Parser = struct {
             else => unreachable,
         };
         const signal = kind != .variable and kind != .component;
-        const at = self.context.cursor.position;
-        if (signal and try self.peek() == .@"{") return self.unsupported(at, at, "signal tags are not supported");
-        if (try self.peek() == .@"(") return self.unsupported(at, at, "tuple declarations are not supported");
+        var tags: std.ArrayList(api.NameId) = .empty;
+        defer tags.deinit(scratch);
+        if (signal and try self.peek() == .@"{") {
+            // `ParseTagsList`.
+            self.advance();
+            try self.identifierList(&tags, "expected a tag name");
+            _ = try self.expect(.@"}", "expected ',' or '}' after signal tags");
+        }
+        if (try self.peek() == .@"(") return self.tupleDeclaration(first, kind, tags.items, out);
 
         var symbols: std.ArrayList(Symbol) = .empty;
         defer symbols.deinit(scratch);
@@ -442,6 +448,7 @@ const Parser = struct {
                 .name = name,
                 .dimensions = dimensions.items[symbol.dimensions[0]..symbol.dimensions[1]],
                 .initializer = if (signal) null else symbol.initializer,
+                .tags = tags.items,
             } });
             try out.append(scratch, declared.node);
             if (!signal) continue;
@@ -454,6 +461,77 @@ const Parser = struct {
             } });
             try out.append(scratch, assigned.node);
         }
+    }
+
+    /// `"(" SimpleSymbol ("," SimpleSymbol)* ")" TupleInitialization?` after the declaration header
+    /// (`split_declaration_into_single_nodes_and_multisubstitution`): one declaration per symbol, then one
+    /// assignment of the initializer to the single symbol or to the tuple of all symbols. Every node spans
+    /// the whole declaration.
+    fn tupleDeclaration(self: *Parser, first: usize, kind: DeclarationKind, tags: []const api.NameId, out: *std.ArrayList(api.NodeId)) api.ParseError!void {
+        const scratch = self.context.scratch_allocator;
+        self.advance();
+        const Simple = struct { name: usize, dimensions: [2]usize };
+        var symbols: std.ArrayList(Simple) = .empty;
+        defer symbols.deinit(scratch);
+        var dimensions: std.ArrayList(api.NodeId) = .empty;
+        defer dimensions.deinit(scratch);
+        while (true) {
+            const name = try self.identifier("expected a declared name");
+            const start = dimensions.items.len;
+            while (try self.peek() == .@"[") {
+                self.advance();
+                try dimensions.append(scratch, (try self.expression()).node);
+                _ = try self.expect(.@"]", "expected ']' after array dimension");
+            }
+            try symbols.append(scratch, .{ .name = name, .dimensions = .{ start, dimensions.items.len } });
+            if (try self.peek() != .@",") break;
+            self.advance();
+        }
+        _ = try self.expect(.@")", "expected ',' or ')' in a tuple declaration");
+        var initializer: ?struct { api.AssignmentKind, api.NodeId } = null;
+        if (try self.peek()) |op| switch (op) {
+            .@"=", .@"<==", .@"<--" => {
+                self.advance();
+                const value = (try self.expression()).node;
+                initializer = .{ switch (op) {
+                    .@"=" => .variable,
+                    .@"<--" => .witness_left,
+                    else => .constrain_left,
+                }, value };
+            },
+            else => {},
+        };
+        const last = self.context.cursor.position - 1;
+        var targets: std.ArrayList(api.NodeId) = .empty;
+        defer targets.deinit(scratch);
+        for (symbols.items) |symbol| {
+            const name = try self.intern(symbol.name);
+            const declared = try self.append(first, last, .{ .declaration = .{
+                .kind = kind,
+                .name = name,
+                .dimensions = dimensions.items[symbol.dimensions[0]..symbol.dimensions[1]],
+                .initializer = null,
+                .tags = tags,
+            } });
+            try out.append(scratch, declared.node);
+            try targets.append(scratch, (try self.append(symbol.name, symbol.name, .{ .name = name })).node);
+        }
+        const assignment = initializer orelse return;
+        const target = if (targets.items.len == 1) targets.items[0] else (try self.append(first, last, .{ .tuple = targets.items })).node;
+        const assigned = try self.append(first, last, .{ .assignment = .{ .kind = assignment[0], .target = target, .value = assignment[1] } });
+        try out.append(scratch, assigned.node);
+    }
+
+    /// A declaration without its terminator as one node: the single node it splits into, or an
+    /// `initialization` of all of them spanning the declaration.
+    fn grouped(self: *Parser) api.ParseError!api.NodeId {
+        const scratch = self.context.scratch_allocator;
+        const first = self.context.cursor.position;
+        var nodes: std.ArrayList(api.NodeId) = .empty;
+        defer nodes.deinit(scratch);
+        try self.declaration(&nodes);
+        if (nodes.items.len == 1) return nodes.items[0];
+        return (try self.append(first, self.context.cursor.position - 1, .{ .initialization = nodes.items })).node;
     }
 
     /// `ParseSignalType` after `signal`, consumed when present.
@@ -493,8 +571,14 @@ const Parser = struct {
             const semicolon = try self.expect(.@";", "expected ';' after constraint");
             return self.append(left.first, semicolon, .{ .constraint = .{ .left = left.node, .right = right.node } });
         }
-        if (try self.peek() == .@";")
-            return self.fail(.invalid_source, try self.span(left.first, left.last), "expression statements are not allowed", error.InvalidSource);
+        if (try self.peek() == .@";") {
+            // Only an anonymous component is an expression statement (`build_anonymous_component_statement`).
+            if (!try self.isAnonymous(left.first, left.last + 1))
+                return self.fail(.invalid_source, try self.span(left.first, left.last), "expression statements are not allowed", error.InvalidSource);
+            const semicolon = self.context.cursor.position;
+            self.advance();
+            return .{ .node = left.node, .first = left.first, .last = semicolon };
+        }
         const result = try self.substitutionAfter(left);
         // The node keeps the substitution meta; an enclosing statement's meta reaches the semicolon.
         const semicolon = try self.expect(.@";", "expected ';' after substitution");
@@ -518,7 +602,7 @@ const Parser = struct {
         const value = (try self.peek()) orelse return self.fail(.invalid_source, (try self.current()).span, "expected an assignment operator", error.InvalidSource);
         switch (value) {
             .@"=", .@"<--", .@"<==" => {
-                try self.substitutionTarget(left);
+                // A non-`Variable` target is a `MultSubstitution`, kept as an assignment to that expression.
                 self.advance();
                 const right = try self.expression();
                 const kind: AssignmentKind = switch (value) {
@@ -531,40 +615,46 @@ const Parser = struct {
             .@"-->", .@"==>" => {
                 self.advance();
                 const right = try self.expression();
-                try self.substitutionTarget(right);
                 const kind: AssignmentKind = if (value == .@"-->") .witness_right else .constrain_right;
                 return self.append(left.first, right.last, .{ .assignment = .{ .kind = kind, .target = right.node, .value = left.node } });
             },
             .@"++", .@"--" => {
+                // `ast_shortcuts::plusplus`/`subsub`: `x = x + 1` or `x = x - 1`, the operand a fresh parse.
                 try self.variable(left);
+                const operand = try self.reparse(left);
                 self.advance();
-                return self.unsupported(left.first, at, "x++ and x-- need a literal-one node the core AST does not declare");
+                var one: [32]u8 = @splat(0);
+                one[0] = 1;
+                const literal = try self.append(at, at, .{ .literal = .{ .little_endian = one } });
+                const combined = try self.append(left.first, at, .{ .binary = .{ .op = if (value == .@"++") .add else .sub, .left = operand.node, .right = literal.node } });
+                return self.append(left.first, at, .{ .assignment = .{ .kind = .variable, .target = left.node, .value = combined.node } });
             },
             else => {},
         }
         const op = compound(value) orelse return self.fail(.invalid_source, (try self.current()).span, "expected an assignment operator", error.InvalidSource);
         try self.variable(left);
         // `assign_with_op_shortcut`: `x op= e` is `x = x op e`; the operand is a fresh parse of the same tokens.
-        self.context.cursor.position = left.first;
-        const operand = try self.expression();
-        if (operand.last != left.last) return self.fail(.invalid_source, try self.span(left.first, left.last), "expression parser is not deterministic", error.InvalidSource);
+        const operand = try self.reparse(left);
         self.advance();
         const right = try self.expression();
         const combined = try self.append(left.first, right.last, .{ .binary = .{ .op = op, .left = operand.node, .right = right.node } });
         return self.append(left.first, right.last, .{ .assignment = .{ .kind = .variable, .target = left.node, .value = combined.node } });
     }
 
-    /// `ParseExpression` target of `=`, `<--`, `<==`, `-->` or `==>`: a `Variable` is a substitution, which
-    /// parentheses do not change; anything else is a `MultSubstitution`.
-    fn substitutionTarget(self: *Parser, parsed: Parsed) api.ParseError!void {
-        var first = parsed.first;
-        var end = parsed.last + 1;
-        while (try self.spellingAt(first) == .@"(" and try self.closing(first, end) == end) {
-            first += 1;
-            end -= 1;
-        }
-        if (!try self.isVariable(first, end))
-            return self.unsupported(parsed.first, parsed.last, "multiple substitutions (tuple or anonymous component targets) are not supported");
+    /// A fresh parse of the variable tokens of `parsed`, leaving the cursor after them.
+    fn reparse(self: *Parser, parsed: Parsed) api.ParseError!Parsed {
+        self.context.cursor.position = parsed.first;
+        const operand = try self.expression();
+        if (operand.last != parsed.last) return self.fail(.invalid_source, try self.span(parsed.first, parsed.last), "expression parser is not deterministic", error.InvalidSource);
+        return operand;
+    }
+
+    /// Whether tokens `first..end` are `IDENTIFIER "(" ... ")" "(" ... ")"`, an anonymous component.
+    fn isAnonymous(self: *Parser, first: usize, end: usize) api.ParseError!bool {
+        if ((try self.token(first)).kind != .identifier or try self.spellingAt(first + 1) != .@"(") return false;
+        const inputs = (try self.closing(first + 1, end)) orelse return false;
+        if (inputs >= end or try self.spellingAt(inputs) != .@"(") return false;
+        return try self.closing(inputs, end) == end;
     }
 
     /// `ParseVariable` target of a compound assignment, `++` or `--`; parentheses are not admitted.
@@ -611,19 +701,10 @@ const Parser = struct {
 
     /// `for (ParseDeclaration | ParseSubstitution; ParseExpression; ParseSubstitution) ParseStatement2`.
     fn forStatement(self: *Parser) api.ParseError!Parsed {
-        const scratch = self.context.scratch_allocator;
         const first = self.context.cursor.position;
         self.advance();
         _ = try self.expect(.@"(", "expected '(' after for");
-        const start = self.context.cursor.position;
-        const initializer = if (try self.declarationStart()) blk: {
-            var nodes: std.ArrayList(api.NodeId) = .empty;
-            defer nodes.deinit(scratch);
-            try self.declaration(&nodes);
-            if (nodes.items.len != 1)
-                return self.unsupported(start, self.context.cursor.position - 1, "a for initializer splitting into several statements is not supported");
-            break :blk nodes.items[0];
-        } else (try self.substitution()).node;
+        const initializer = if (try self.declarationStart()) try self.grouped() else (try self.substitution()).node;
         _ = try self.expect(.@";", "expected ';' after for initializer");
         const condition = try self.expression();
         _ = try self.expect(.@";", "expected ';' after for condition");
@@ -661,8 +742,7 @@ const Parser = struct {
         return self.append(first, semicolon, .{ .assert_statement = value.node });
     }
 
-    /// `ParseStatementLog`: arguments are expressions or whole string literals, which stay unsupported here
-    /// because the core AST has no string node.
+    /// `ParseStatementLog`: arguments are expressions or whole string literals (`string` nodes).
     fn logStatement(self: *Parser) api.ParseError!Parsed {
         const scratch = self.context.scratch_allocator;
         const first = self.context.cursor.position;
@@ -677,9 +757,8 @@ const Parser = struct {
                 const next = try self.peek();
                 if (next != .@"," and next != .@")")
                     return self.fail(.invalid_source, (try self.current()).span, "a log string must be a whole argument", error.InvalidSource);
-                return self.unsupported(at, at, "log string arguments are not supported");
-            }
-            try arguments.append(scratch, (try self.expression()).node);
+                try arguments.append(scratch, (try self.append(at, at, .{ .string = (try self.token(at)).span })).node);
+            } else try arguments.append(scratch, (try self.expression()).node);
             if (try self.peek() != .@",") break;
             self.advance();
         };

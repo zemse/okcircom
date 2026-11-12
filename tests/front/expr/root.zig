@@ -17,6 +17,11 @@ const Pool = struct {
         var copy = value;
         switch (copy.data) {
             .call => |*call| call.arguments = try self.retained.dupe(api.NodeId, call.arguments),
+            .array_literal, .tuple => |*items| items.* = try self.retained.dupe(api.NodeId, items.*),
+            .anonymous_component => |*anonymous| {
+                anonymous.arguments = try self.retained.dupe(api.NodeId, anonymous.arguments);
+                anonymous.inputs = try self.retained.dupe(api.ComponentInput, anonymous.inputs);
+            },
             else => {},
         }
         const id = try api.NodeId.fromIndex(self.nodes.items.len);
@@ -128,6 +133,34 @@ const Fixture = struct {
                 try out.appendSlice(gpa, "(. ");
                 try self.render(out, member.base);
                 try out.print(gpa, " {s})", .{self.pool.names.items[member.name.index()]});
+            },
+            .underscore => try out.append(gpa, '_'),
+            .parallel => |operand| {
+                try out.appendSlice(gpa, "(parallel ");
+                try self.render(out, operand);
+                try out.append(gpa, ')');
+            },
+            .array_literal, .tuple => |items| {
+                try out.appendSlice(gpa, if (self.pool.node(id).data == .tuple) "(tuple" else "(array");
+                for (items) |item| {
+                    try out.append(gpa, ' ');
+                    try self.render(out, item);
+                }
+                try out.append(gpa, ')');
+            },
+            .anonymous_component => |anonymous| {
+                try out.print(gpa, "(anon {s} (", .{self.pool.names.items[anonymous.template.index()]});
+                for (anonymous.arguments, 0..) |argument, index| {
+                    if (index > 0) try out.append(gpa, ' ');
+                    try self.render(out, argument);
+                }
+                try out.appendSlice(gpa, ") (");
+                for (anonymous.inputs, 0..) |input, index| {
+                    if (index > 0) try out.append(gpa, ' ');
+                    if (input.name) |name| try out.print(gpa, "{s} {t} ", .{ self.pool.names.items[name.index()], input.kind });
+                    try self.render(out, input.value);
+                }
+                try out.appendSlice(gpa, "))");
             },
             else => return error.UnexpectedNode,
         }
@@ -325,25 +358,34 @@ test "malformed expressions fail with spans" {
     try expectFailure("a + parallel b", error.InvalidSource, .invalid_source, "parallel");
 }
 
-test "unsupported syntax hooks report explicit diagnostics" {
-    try expectFailure("[1, 2]", error.UnsupportedFeature, .unsupported, "[1");
-    try expectFailure("a + [1]", error.UnsupportedFeature, .unsupported, "[1]");
-    try expectFailure("(a, b)", error.UnsupportedFeature, .unsupported, "(a,");
-    try expectFailure("f((a, b))", error.UnsupportedFeature, .unsupported, "(a,");
-    try expectFailure("T(1)(x)", error.UnsupportedFeature, .unsupported, "(x)");
-    try expectFailure("T()(a <== x)", error.UnsupportedFeature, .unsupported, "(a");
-    try expectFailure("parallel T(1)(x)", error.UnsupportedFeature, .unsupported, "parallel");
-    try expectFailure("(parallel T(1)(x))", error.UnsupportedFeature, .unsupported, "parallel");
-    try expectFailure("_", error.UnsupportedFeature, .unsupported, "_");
-    try expectFailure("a + _", error.UnsupportedFeature, .unsupported, "_");
+test "feature syntax parses into its nodes" {
+    try expectTree("[1, 2]", "(array 1 2)");
+    try expectTree("a + [1]", "(+ a (array 1))");
+    // Accesses apply to `ParseVariable` only, so an inline array takes no index.
+    try expectParse("[[a], [b, c]][0]", "(array (array a) (array b c))", "[0]");
+    try expectTree("(a, b)", "(tuple a b)");
+    try expectTree("f((a, (b), c))", "(call f (tuple a b c))");
+    try expectTree("T(1)(x)", "(anon T (1) (x))");
+    try expectTree("T()()", "(anon T () ())");
+    try expectTree("T()(a <== x, b = 1, c <-- y)", "(anon T () (a constrain_left x b variable 1 c witness_left y))");
+    try expectTree("parallel T(1)(x)", "(parallel (anon T (1) (x)))");
+    try expectTree("(parallel T(1)(x))", "(parallel (anon T (1) (x)))");
+    try expectTree("_", "_");
+    try expectTree("a + _", "(+ a _)");
+    try expectFailure("[]", error.InvalidSource, .invalid_source, "]");
+    try expectFailure("[1, 2", error.InvalidSource, .invalid_source, "");
+    try expectFailure("(a, )", error.InvalidSource, .invalid_source, ")");
+    try expectFailure("T()(a <== x, y)", error.InvalidSource, .invalid_source, "y");
+    try expectFailure("T()(y, a <== x)", error.InvalidSource, .invalid_source, "a <==");
 
     var fixture: Fixture = undefined;
-    try fixture.init(std.testing.allocator, "(a, b)");
+    try fixture.init(std.testing.allocator, "(a, b) + T(1)(x)");
     defer fixture.deinit();
     var context = fixture.context(std.testing.allocator);
-    var diagnostic: api.Diagnostic = undefined;
-    try std.testing.expectError(error.UnsupportedFeature, lane.parseReport(&context, &diagnostic));
-    try std.testing.expectEqualStrings("(a,", try diagnostic.span.?.bytes(fixture.sources[0]));
+    const root = try lane.parse(&context);
+    const sum = fixture.pool.node(root).data.binary;
+    try std.testing.expectEqualStrings("(a, b)", try fixture.text(sum.left));
+    try std.testing.expectEqualStrings("T(1)(x)", try fixture.text(sum.right));
 }
 
 test "every node spans its tokens, including operand parentheses" {

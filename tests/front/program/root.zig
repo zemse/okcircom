@@ -20,8 +20,11 @@ const Pool = struct {
         switch (copy.data) {
             .call => |*call| call.arguments = try gpa.dupe(api.NodeId, call.arguments),
             .block => |*items| items.* = try gpa.dupe(api.NodeId, items.*),
-            .declaration => |*declaration| declaration.dimensions = try gpa.dupe(api.NodeId, declaration.dimensions),
-            .log_statement => |*arguments| arguments.* = try gpa.dupe(api.NodeId, arguments.*),
+            .declaration => |*declaration| {
+                declaration.dimensions = try gpa.dupe(api.NodeId, declaration.dimensions);
+                declaration.tags = try gpa.dupe(api.NameId, declaration.tags);
+            },
+            .log_statement, .initialization, .tuple => |*items| items.* = try gpa.dupe(api.NodeId, items.*),
             .template => |*template| template.parameters = try gpa.dupe(api.NameId, template.parameters),
             .function => |*function| function.parameters = try gpa.dupe(api.NameId, function.parameters),
             .main => |*main| main.public_inputs = try gpa.dupe(api.NameId, main.public_inputs),
@@ -238,9 +241,12 @@ const Fixture = struct {
         const gpa = std.testing.allocator;
         const source = self.sources[0];
         switch (self.pool.node(id).data) {
-            .number => |span| try out.appendSlice(gpa, try span.bytes(source)),
+            .number, .string => |span| try out.appendSlice(gpa, try span.bytes(source)),
+            .literal => |value| try out.print(gpa, "#{d}", .{std.mem.readInt(u256, &value.little_endian, .little)}),
             .name => |name| try out.appendSlice(gpa, self.pool.name(name)),
             .unary => |unary| try self.list(out, "-", &.{unary.operand}),
+            .initialization => |items| try self.list(out, "init", items),
+            .tuple => |items| try self.list(out, "tuple", items),
             .binary => |binary| try self.list(out, symbol(binary.op), &.{ binary.left, binary.right }),
             .call => |call| {
                 try out.print(gpa, "(call {s}", .{try self.text(call.callee)});
@@ -259,6 +265,10 @@ const Fixture = struct {
             .block => |items| try self.list(out, "block", items),
             .declaration => |declaration| {
                 try out.print(gpa, "({s} {s}", .{ @tagName(declaration.kind), self.pool.name(declaration.name) });
+                if (declaration.tags.len > 0) {
+                    try out.append(gpa, ' ');
+                    try self.names(out, declaration.tags);
+                }
                 for (declaration.dimensions) |dimension| {
                     try out.appendSlice(gpa, " [");
                     try self.render(out, dimension);
@@ -288,7 +298,7 @@ const Fixture = struct {
             .assert_statement => |value| try self.list(out, "assert", &.{value}),
             .log_statement => |arguments| try self.list(out, "log", arguments),
             .template => |template| {
-                try out.print(gpa, "(template {s} ", .{self.pool.name(template.name)});
+                try out.print(gpa, "(template {s}{s} ", .{ if (template.parallel) "parallel " else "", self.pool.name(template.name) });
                 try self.names(out, template.parameters);
                 try out.append(gpa, ' ');
                 try self.render(out, template.body);
@@ -699,8 +709,7 @@ test "circom quirk: return needs a value and log admits empty and whole-string a
     try expectBodyFailure("return;", error.InvalidSource, .invalid_source, ";");
     try expectBodyFailure("log(a,);", error.InvalidSource, .invalid_source, ")");
     try expectBodyFailure("log(\"a\" b);", error.InvalidSource, .invalid_source, "b");
-    try expectBodyFailure("log(a, \"s\");", error.UnsupportedFeature, .unsupported, "\"s\"");
-    try expectBodyFailure("log(\"s\", a);", error.UnsupportedFeature, .unsupported, "\"s\"");
+    try expectBody("log(a, \"s\"); log(\"s\", a); log(\"v\"); log();", "(log a \"s\") (log \"s\" a) (log \"v\") (log)");
 }
 
 test "circom quirk: a for step is a substitution and the header needs both semicolons" {
@@ -714,34 +723,45 @@ test "circom quirk: a for step is a substitution and the header needs both semic
 test "unsupported constructs fail explicitly" {
     try expectFailure("pragma custom_templates;", error.UnsupportedFeature, .unsupported, "pragma custom_templates;");
     try expectFailure("template custom T() {}", error.UnsupportedFeature, .unsupported, "custom");
-    try expectFailure("template parallel T() {}", error.UnsupportedFeature, .unsupported, "parallel");
     try expectFailure("template extern_c T() {}", error.UnsupportedFeature, .unsupported, "extern_c");
+    // Buses parse once B19 freezes their context; their nodes (`bus_definition`, `declaration.bus`) are declared.
     try expectFailure("bus B() { signal x; }", error.UnsupportedFeature, .unsupported, "bus");
     try expectBodyFailure("B x;", error.UnsupportedFeature, .unsupported, "B");
     try expectBodyFailure("B(1, f(2)) output x;", error.UnsupportedFeature, .unsupported, "B");
     try expectBodyFailure("B {binary} x;", error.UnsupportedFeature, .unsupported, "B");
     try expectBodyFailure("input B() b;", error.UnsupportedFeature, .unsupported, "input B");
     try expectBodyFailure("output B b;", error.UnsupportedFeature, .unsupported, "output B");
-    try expectBodyFailure("signal {binary} x;", error.UnsupportedFeature, .unsupported, "{binary}");
-    try expectBodyFailure("signal input {a, b} x[2];", error.UnsupportedFeature, .unsupported, "{a");
-    try expectBodyFailure("var (a, b) = (1, 2);", error.UnsupportedFeature, .unsupported, "(a");
-    try expectBodyFailure("signal (a, b) <== f();", error.UnsupportedFeature, .unsupported, "(a");
-    try expectBodyFailure("component (a, b);", error.UnsupportedFeature, .unsupported, "(a");
-    try expectBodyFailure("x++;", error.UnsupportedFeature, .unsupported, "x++");
-    try expectBodyFailure("c.a[1]--;", error.UnsupportedFeature, .unsupported, "c.a[1]--");
-    try expectBodyFailure("a + b <== c;", error.UnsupportedFeature, .unsupported, "a + b");
-    try expectBodyFailure("c --> f(x);", error.UnsupportedFeature, .unsupported, "f(x)");
-    try expectBodyFailure("for (var i = 0, j = 0; i < 2; i += 1) {}", error.UnsupportedFeature, .unsupported, "var i");
-    try expectBodyFailure("for (signal s <== 1; s < 2; s <-- 1) {}", error.UnsupportedFeature, .unsupported, "signal s");
-    try expectBodyFailure("log(\"v\");", error.UnsupportedFeature, .unsupported, "\"v\"");
+}
+
+test "feature syntax parses into its nodes for later stages to accept or reject" {
+    try expectProgram("template parallel T() {}", "(template parallel T () (block))");
+    try expectBody("signal {binary} x; signal input {a, b} x[2];", "(signal_internal x (binary)) (signal_input x (a b) [2])");
+    try expectBody("signal output {t} y <== z;", "(signal_output y (t)) (<== y z)");
+    // `split_declaration_into_single_nodes_and_multisubstitution`: declarations, then one multiple substitution.
+    try expectBody("var (a, b) = c;", "(variable a) (variable b) (= (tuple a b) c)");
+    try expectBody("signal (a, b[2]) <== f();", "(signal_internal a) (signal_internal b [2]) (<== (tuple a b) (call f))");
+    try expectBody("component (a);", "(component a)");
+    try expectBody("var (a) = 1;", "(variable a) (= a 1)");
+    try expectBody("signal input {t} (a, b);", "(signal_input a (t)) (signal_input b (t))");
+    // `ast_shortcuts::plusplus`/`subsub`.
+    try expectBody("x++; c.a[1]--;", "(= x (+ x #1)) (= ([] (. c a) 1) (- ([] (. c a) 1) #1))");
+    // `MultSubstitution` targets stay assignments; semantic analysis accepts tuples and rejects the rest.
+    try expectBody("a + b <== c;", "(<== (+ a b) c)");
+    try expectBody("c --> f(x);", "(--> (call f x) c)");
+    try expectBody("for (var i = 0, j = 0; i < 2; i += 1) {}", "(for (init (variable i = 0) (variable j = 0)) (< i 2) (= i (+ i 1)) (block))");
+    try expectBody("for (signal s <== 1; s < 2; s <-- 1) {}", "(for (init (signal_internal s) (<== s 1)) (< s 2) (<-- s 1) (block))");
 
     var fixture: Fixture = undefined;
-    try fixture.init(std.testing.allocator, "var a, b;");
+    try fixture.init(std.testing.allocator, "var a, b; x");
     defer fixture.deinit();
     var context = fixture.context(std.testing.allocator);
-    var diagnostic: api.Diagnostic = undefined;
-    try std.testing.expectError(error.UnsupportedFeature, lane.parseStatementReport(&context, &diagnostic));
-    try std.testing.expectEqualStrings("var a, b;", try diagnostic.span.?.bytes(fixture.sources[0]));
+    const node = try lane.parseStatement(&context);
+    try std.testing.expectEqualStrings("var a, b", try fixture.text(node));
+    var out: std.ArrayList(u8) = .empty;
+    defer out.deinit(std.testing.allocator);
+    try fixture.render(&out, node);
+    try std.testing.expectEqualStrings("(init (variable a) (variable b))", out.items);
+    try std.testing.expectEqualStrings("x", fixture.rest());
     try expectStatement("var a = 1; x", "(variable a = 1)", "x");
 }
 

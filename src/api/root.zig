@@ -86,28 +86,63 @@ pub const Token = struct {
     span: Span,
 };
 
+pub const DeclarationKind = enum { variable, signal_input, signal_output, signal_internal, component };
+
+/// `=`, `<--`, `-->`, `<==`, `==>`. Right-pointing kinds keep the arrow's target as `target`.
+pub const AssignmentKind = enum { variable, witness_left, witness_right, constrain_left, constrain_right };
+
+/// One input of an anonymous component: `name op value` when named, else positional with a null name.
+pub const ComponentInput = struct { name: ?NameId, kind: AssignmentKind, value: NodeId };
+
+/// Syntax tree node. Every pinned v2.2.3 construct outside custom gates has a variant; a variant existing
+/// does not mean any stage supports it (see docs/contracts/features-v1.md for owners and dispatch).
 pub const Node = struct {
     span: Span,
     data: union(enum) {
         number: Span,
+        /// A constant the parser synthesizes rather than spells, such as the one of `x++` and `x--`.
+        literal: FieldElement,
+        /// A whole `log` string argument; the span includes the quotes.
+        string: Span,
         include: Span,
         pragma: Span,
         name: NameId,
         unary: struct { op: Operator, operand: NodeId },
         binary: struct { op: Operator, left: NodeId, right: NodeId },
         conditional: struct { condition: NodeId, yes: NodeId, no: NodeId },
+        /// A template, function or bus call; which one is resolved by name after parsing.
         call: struct { callee: NodeId, arguments: []const NodeId },
         index: struct { base: NodeId, index: NodeId },
+        /// `.name`: a component signal, bus field or tag, resolved after parsing.
         member: struct { base: NodeId, name: NameId },
+        /// `[a, b, ...]`, nonempty.
+        array_literal: []const NodeId,
+        /// `(a, b, ...)`, at least two elements; also a multiple-substitution target.
+        tuple: []const NodeId,
+        /// `_`, an ignored multiple-substitution element or anonymous component output.
+        underscore,
+        /// `parallel e`.
+        parallel: NodeId,
+        /// `T(arguments)(inputs)`: inputs are all named or all positional. In statement position it is the
+        /// anonymous component statement `T(...)(...);`.
+        anonymous_component: struct { template: NameId, arguments: []const NodeId, inputs: []const ComponentInput },
         block: []const NodeId,
         declaration: struct {
-            kind: enum { variable, signal_input, signal_output, signal_internal, component },
+            kind: DeclarationKind,
             name: NameId,
             dimensions: []const NodeId,
             initializer: ?NodeId,
+            /// Signal tags `{a, b}`, in source order.
+            tags: []const NameId = &.{},
+            /// Bus type (`B` or `B(args)`, a name or call node) of a bus declaration of `kind` signal_*.
+            bus: ?NodeId = null,
         },
+        /// The nodes one declaration splits into (declarations and their initializing assignments) where no
+        /// enclosing block can splice them: a `parseStatement` result or a `for` initializer. No new scope.
+        initialization: []const NodeId,
+        /// Any target expression: a variable access, or a `tuple`/`underscore` multiple substitution.
         assignment: struct {
-            kind: enum { variable, witness_left, witness_right, constrain_left, constrain_right },
+            kind: AssignmentKind,
             target: NodeId,
             value: NodeId,
         },
@@ -117,9 +152,11 @@ pub const Node = struct {
         for_statement: struct { initializer: NodeId, condition: NodeId, step: NodeId, body: NodeId },
         return_statement: ?NodeId,
         assert_statement: NodeId,
+        /// Expression or `string` arguments.
         log_statement: []const NodeId,
-        template: struct { name: NameId, parameters: []const NameId, body: NodeId },
+        template: struct { name: NameId, parameters: []const NameId, body: NodeId, parallel: bool = false },
         function: struct { name: NameId, parameters: []const NameId, body: NodeId },
+        bus_definition: struct { name: NameId, parameters: []const NameId, body: NodeId },
         main: struct { public_inputs: []const NameId, initializer: NodeId },
     },
 };

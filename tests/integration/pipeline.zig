@@ -18,7 +18,7 @@ const Expect = enum {
     exact,
     /// Reference rejection inside the core subset: rejected, no artifacts.
     rejected,
-    /// Programs outside the core subset (loops, `x++`): `UnsupportedFeature`, no artifacts.
+    /// Programs outside the core subset (loops): `UnsupportedFeature`, no artifacts.
     unsupported,
 };
 
@@ -26,6 +26,7 @@ const Base = struct { name: []const u8, expect: Expect, libs: []const []const u8
 
 const bases = [_]Base{
     .{ .name = "alias_graph", .expect = .exact },
+    .{ .name = "arith_compound", .expect = .exact },
     .{ .name = "cancellation_zero", .expect = .exact },
     .{ .name = "components_simple", .expect = .exact },
     .{ .name = "constants_folding", .expect = .exact },
@@ -51,8 +52,7 @@ const bases = [_]Base{
     .{ .name = "row_grouping", .expect = .unsupported },
     .{ .name = "reject_field_div_zero", .expect = .unsupported },
     .{ .name = "reject_int_div_zero", .expect = .unsupported },
-    // Outside the core subset (`x++`), whatever the reference outcome: accepted, crash or rejection.
-    .{ .name = "arith_compound", .expect = .unsupported },
+    // Outside the core subset (loops), whatever the reference outcome: crash or rejection.
     .{ .name = "probe_mod_zero", .expect = .unsupported },
     .{ .name = "probe_shift_left_2pow64", .expect = .unsupported },
     .{ .name = "probe_shift_right_2pow64", .expect = .unsupported },
@@ -237,7 +237,7 @@ test "a rejected compilation leaves prior output untouched" {
     const exe = try executable(arena);
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
-    const rejected = cases[2 * 10];
+    const rejected = cases[2 * 11];
     try testing.expectEqual(Expect.rejected, rejected.expect);
     try stage(tmp.dir, rejected);
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "out/main.r1cs", .data = "prior r1cs" });
