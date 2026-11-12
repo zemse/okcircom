@@ -26,3 +26,14 @@ pub fn constrain(allocator: std.mem.Allocator, expression: api.QuadraticExpressi
     _ = span;
     return error.UnsupportedFeature;
 }
+
+pub fn fixConstraint(allocator: std.mem.Allocator, constraint: api.Constraint) api.Failure!api.Owned(api.Constraint) {
+    _ = allocator;
+    _ = constraint;
+    return error.UnsupportedFeature;
+}
+
+test "constraint cleanup is an explicit unsupported boundary" {
+    const empty: api.LinearCombination = .{ .terms = &.{} };
+    try std.testing.expectError(error.UnsupportedFeature, fixConstraint(std.testing.allocator, .{ .a = empty, .b = empty, .c = empty }));
+}

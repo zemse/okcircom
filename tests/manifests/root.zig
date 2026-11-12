@@ -199,6 +199,7 @@ test "JSON schema types cannot be coerced from strings or byte arrays" {
         .{ "\"schema_version\": 1", "\"schema_version\": \"1\"" },
         .{ "\"byte_length\": 0", "\"byte_length\": \"0\"" },
         .{ "\"exit_code\": 0", "\"exit_code\": \"0\"" },
+        .{ "\"repetition\": 0", "\"repetition\": \"0\"" },
         .{ "\"case_id\": \"synthetic-schema-only\"", "\"case_id\": [115]" },
     };
     inline for (replacements) |replacement| {
@@ -206,6 +207,24 @@ test "JSON schema types cannot be coerced from strings or byte arrays" {
         defer std.testing.allocator.free(bytes);
         try std.testing.expectError(error.InvalidManifest, parse(std.testing.allocator, bytes));
     }
+}
+
+test "valid crash status rejects a quoted signal number" {
+    const parsed = try parse(std.testing.allocator, @embedFile("example-v1.json"));
+    defer parsed.deinit();
+    var crash = parsed.value;
+    crash.capture.?.classification = .reference_crash;
+    crash.capture.?.exit_code = null;
+    crash.capture.?.signal = 6;
+    crash.capture.?.artifacts = &.{};
+    const bytes = try std.json.Stringify.valueAlloc(std.testing.allocator, crash, .{});
+    defer std.testing.allocator.free(bytes);
+    const valid = try parse(std.testing.allocator, bytes);
+    defer valid.deinit();
+    const quoted = try std.mem.replaceOwned(u8, std.testing.allocator, bytes, "\"signal\":6", "\"signal\":\"6\"");
+    defer std.testing.allocator.free(quoted);
+    try std.testing.expect(!std.mem.eql(u8, bytes, quoted));
+    try std.testing.expectError(error.InvalidManifest, parse(std.testing.allocator, quoted));
 }
 
 test "capture paths cannot escape root" {

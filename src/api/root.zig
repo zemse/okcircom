@@ -147,6 +147,7 @@ pub const Names = struct {
 };
 
 pub const ParseContext = struct {
+    scratch_allocator: std.mem.Allocator,
     cursor: *TokenCursor,
     sink: AstSink,
     sources: []const Source,
@@ -230,6 +231,15 @@ pub const Term = struct {
 
 pub const LinearCombination = struct {
     terms: []const Term,
+
+    pub fn validate(self: LinearCombination) error{ InvalidCircuit, NonCanonical }!void {
+        for (self.terms, 0..) |term, index| {
+            _ = try FieldElement.fromCanonical(term.coefficient.little_endian);
+            for (self.terms[0..index]) |prior| {
+                if (prior.signal == term.signal) return error.InvalidCircuit;
+            }
+        }
+    }
 };
 
 pub const QuadraticExpression = struct {
@@ -342,6 +352,33 @@ test "field boundary rejects noncanonical residues" {
     _ = try FieldElement.fromCanonical(bytes);
     std.mem.writeInt(u256, &bytes, field_modulus, .little);
     try std.testing.expectError(error.NonCanonical, FieldElement.fromCanonical(bytes));
+}
+
+test "linear combination boundary checks preserve map entries without cleanup" {
+    const zero = try FieldElement.fromCanonical(@splat(0));
+    var one = zero;
+    one.little_endian[0] = 1;
+    const terms = [_]Term{
+        .{ .signal = @enumFromInt(9), .coefficient = zero },
+        .{ .signal = @enumFromInt(0), .coefficient = zero },
+        .{ .signal = @enumFromInt(3), .coefficient = one },
+    };
+    const combination: LinearCombination = .{ .terms = &terms };
+    try combination.validate();
+    try (LinearCombination{ .terms = &.{} }).validate();
+    const quadratic: QuadraticExpression = .{ .a = combination, .b = combination, .c = combination };
+    const raw_row: Constraint = .{ .a = quadratic.a, .b = quadratic.b, .c = quadratic.c };
+    const artifact_row = raw_row;
+    try raw_row.a.validate();
+    try artifact_row.c.validate();
+    try std.testing.expectEqual(@as(usize, 3), artifact_row.c.terms.len);
+    try std.testing.expectEqual(@as(usize, 9), artifact_row.c.terms[0].signal.index());
+    try std.testing.expectEqual(@as(u8, 0), artifact_row.c.terms[0].coefficient.little_endian[0]);
+    const duplicates = [_]Term{ terms[0], .{ .signal = terms[0].signal, .coefficient = one } };
+    try std.testing.expectError(error.InvalidCircuit, (LinearCombination{ .terms = &duplicates }).validate());
+    var invalid = terms;
+    std.mem.writeInt(u256, &invalid[2].coefficient.little_endian, field_modulus, .little);
+    try std.testing.expectError(error.NonCanonical, (LinearCombination{ .terms = &invalid }).validate());
 }
 
 test "owned results have stable allocator context and propagate allocation failures" {

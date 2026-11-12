@@ -32,6 +32,18 @@ Zig's typed JSON parser permits quoted integers and byte-array string encodings.
 - Final snapshot `build fmt` and source/test `diff -qr`: pass.
 - The full optimized aggregate results above are for 0853321; the changed manifest unit was rerun in both optimized modes. Full pinned aggregate checks remain pending.
 
+## Independent-review closure
+
+- Parser context now requires a scratch allocator. A synthetic standalone fragment adapter assembles argument/block/dimension/parameter lists, overwrites temporary payloads, resets scratch and verifies retained sink copies. Scratch exhaustion propagates without publishing a node.
+- Elaboration directly imports field and algebra; a lane test references both modules. The explicit B09 constraint-cleanup hook remains an `UnsupportedFeature` stub.
+- Linear combinations have unique original IDs and canonical coefficients, with explicit zero entries permitted. The representation validator checks without merging, pruning or sorting. The contract assigns map accumulation and reference-scheduled cleanup to producers, not writers/remappers.
+- B01 reference capture publication is explicitly separate from the nonempty compiled-artifact helper. Rejected captures keep their real streams/status and no artifacts; no filesystem transaction was added.
+- The numeric coercion implementation was already fixed in 918be5b. Regression coverage now adds repetition and a quoted signal in an otherwise valid crash capture, without changing the schema/parser interface.
+
+Provisional 0.16.0 targeted Debug checks: API 5/5, manifest 8/8, and snapshot `build integration test-elaborate test-algebra -j4` 11/11 tests pass. Final snapshot `build test -j2` passes 129/129 steps and 82/82 tests in Debug; `build fmt` and source/test `diff -qr` also pass. Full optimized aggregate evidence above remains historical, not a claim for these review changes.
+
+The first aggregate retry could not open its log because the filesystem was full. Only this worker's disposable snapshot `.zig-cache` was removed (2.5 GiB measured); sources, evidence logs and unrelated files were preserved. The aggregate was restarted with `-j2`.
+
 ## Remaining gate
 
 - Obtain explicit approval to download/unpack the official 0.17.1 toolchain into ignored `tools/local/`; do not change Homebrew Zig.
