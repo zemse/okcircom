@@ -101,7 +101,7 @@ pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.
 pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned(Compiled) {
     const tracker: Tracker = try .init(request.options, request.clock, report);
     tracker.begin(.source);
-    var sources = source.resolveIo(allocator, io, .{
+    var sources = source.resolve(allocator, io, .{
         .entry = request.entry,
         .include_dirs = request.include_dirs,
         .max_bytes = request.max_bytes,

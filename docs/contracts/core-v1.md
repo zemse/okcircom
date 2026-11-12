@@ -84,11 +84,11 @@ Every lane imports named `api`, `manifest` and `driver` modules. Prerequisite la
 | B01 | `reference.run(allocator, ReferenceRequest)` | Parsed/validated captured `Manifest`, with owned strings |
 | B02 | `artifact_diff.decode`, `symbols`, `compare` | `DecodedR1cs`, symbol slice, or optional first `Difference` |
 | B03 | `field.parse`, `encode`, `unary`, `binary` | Allocation-free `Failure!FieldElement` or 32-byte encoding |
-| B05 | `source.resolve`, `lexer.tokenize` | Source slice or token slice |
+| B05 | `source.resolve(allocator, io, SourceRequest)`, `lexer.tokenize` | Source slice or token slice; resolution reads through the caller's `std.Io` |
 | B06 | `output.r1cs`, `symbols` | Exact encoded byte slice; no filesystem mutation |
 | B07/B08 | `expr.parse`, `program.parseStatement`, `parseProgram` | `ParseError!NodeId` fragments or owned root-ID slice |
 | B09 | `algebra.combine`, `constrain`, `fixConstraint` | Quadratic expression, sign-converted constraint or explicitly cleaned constraint |
-| B10 | `semantic.analyze` | `TypedProgram`, explicit type table/bindings/knownness |
+| B10 | `semantic.analyze` | `TypedProgram`, explicit type table/bindings/knownness. `TemplateId` is the template ordinal among template definitions in root order; an array dimension is null when not a closed constant |
 | B11 | `o1.simplify` | `O1Result` with ordered original-ID rows |
 | B12 | `witness_plan.validate`, `clone`, `wireSignals` | `Failure!void` with optional first `witness.Rejection`, owned plan copy, or final-wire extraction map |
 | B13 | `elaborate.elaborate` | `Elaborated` raw circuit and separate `witness.Plan` |
@@ -118,7 +118,12 @@ B01 owns a separate reference-capture transaction inside `reference.run`; it doe
 
 Each reference process runs in its own process group under an explicit wall-clock limit, `reference.Limits` passed to `runIo`. The registered `run` applies `default_limits` (60 s). On expiry the runner sends SIGTERM to the group, SIGKILL after a 1 s grace, then reaps the leader; the leader stays unreaped until SIGKILL so its group ID cannot be reused. An expired run is the ordinary captured outcome `reference_timeout`: its output directory is discarded, its partial streams and reaped status are kept, and the capture is published like a rejection. B04's compile-time shifts by 2^32 and 2^40 are committed as such captures under a 30 s limit. No memory limit is applied; an allocation failure inside the reference surfaces as its own abort, classified by the existing crash rules.
 
-Filesystem providers (B01 for captures, B14 for candidate output) must stage into a fresh case-owned directory, reject escaping paths and symlinks, and never truncate prior successful output. Promote a complete immutable run directory on the same filesystem, then atomically replace the complete-set manifest/pointer last. On error, remove only the new staging/unreferenced run directory; do not touch the prior complete set. Abort preserves the primary error. A cleanup failure is separately reported by the provider, and any orphan remains unreferenced rather than being marked successful. Readers validate the manifest and hashes before use. Separate per-file renames are not a multi-file transaction. Crash durability is not promised without explicit filesystem syncs. B00 verifies callback ordering/cleanup, not an unimplemented filesystem provider; provider-specific I/O and crash tests belong to those buckets.
+Filesystem providers must stage into a fresh directory, reject escaping paths and symlinks, and never truncate prior successful output. On error, remove only the new staging or unreferenced run directory. Abort preserves the primary error. A cleanup failure is separately reported by the provider, and any orphan remains unreferenced rather than being marked successful. Crash durability is not promised without explicit filesystem syncs.
+
+- B01 captures: promote a complete immutable run directory on the same filesystem, then atomically replace the complete-set manifest/pointer last. Readers validate the manifest and hashes before use.
+- B14 `okcircom` output (`driver.files`): artifacts are written and synced into a fresh staging directory inside the output directory, then promoted one file at a time by rename. A prior regular file at a target name is first moved into staging and restored if any later promotion fails, so a failed publication leaves the prior set in place. These per-file renames are not one atomic multi-file operation: a crash mid-commit can leave a mixed old/new set, and no directory sync makes the promotion durable. There is no complete-set manifest or pointer for readers to validate.
+
+B00 verified callback ordering/cleanup only; provider-specific I/O and failure tests belong to those buckets.
 
 ## Fixture manifest v1
 

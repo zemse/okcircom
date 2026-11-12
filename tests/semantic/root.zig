@@ -2,7 +2,7 @@ const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
 const lexer = @import("lexer");
-const resolveIo = @import("source").resolveIo;
+const resolve = @import("source").resolve;
 
 // Corpus sources under corpus/ are byte copies of the B04 foundation programs (tests/corpus/foundation/fixtures,
 // `*_o1/sources` and `lib`), whose classifications were captured from Circom v2.2.3. Other expectations
@@ -42,7 +42,7 @@ fn compileResolved(allocator: std.mem.Allocator, names: []const []const u8, file
     for (names, files) |name, bytes| try tmp.dir.writeFile(std.testing.io, .{ .sub_path = name, .data = bytes });
     var entry_buffer: [128]u8 = undefined;
     const entry = try std.fmt.bufPrint(&entry_buffer, ".zig-cache/tmp/{s}/{s}", .{ &tmp.sub_path, names[0] });
-    var sources = try resolveIo(std.testing.allocator, std.testing.io, .{ .entry = entry, .include_dirs = &.{}, .max_bytes = 1 << 20, .max_files = 8 });
+    var sources = try resolve(std.testing.allocator, std.testing.io, .{ .entry = entry, .include_dirs = &.{}, .max_bytes = 1 << 20, .max_files = 8 });
     defer sources.deinit();
     return lexAndCheck(allocator, sources.value, report);
 }
@@ -95,7 +95,7 @@ test "lane registration accepts the core subset" {
     try std.testing.expect(!lane.bootstrap_stub);
 }
 
-/// A `names` list resolves `files` from a temporary directory through `resolveIo`.
+/// A `names` list resolves `files` from a temporary directory through `resolve`.
 const Case = struct { name: []const u8, files: []const []const u8, outcome: Outcome, names: []const []const u8 = &.{} };
 
 fn single(comptime name: []const u8, outcome: Outcome) Case {
@@ -383,7 +383,7 @@ test "bindings record types and knownness" {
     try std.testing.expectEqual(api.Type.signal, value.types[(try bindingOf(value, "s", true)).value_type.index()]);
     const array = value.types[(try bindingOf(value, "o", true)).value_type.index()].array;
     try std.testing.expectEqual(api.Type.signal, value.types[array.element.index()]);
-    try std.testing.expectEqualSlices(u32, &.{2}, array.dimensions);
+    try std.testing.expectEqualSlices(?u32, &.{2}, array.dimensions);
     for (value.bindings[1..], value.bindings[0 .. value.bindings.len - 1]) |later, earlier|
         try std.testing.expect(earlier.node.index() <= later.node.index());
     // The parameter binding sits on the template node.
@@ -404,7 +404,7 @@ test "component types name their template and parameter-sized arrays stay unreso
     const component = typed.value.types[(try bindingOf(typed.value, "c", true)).value_type.index()];
     try std.testing.expectEqual(@as(usize, 0), component.component.index());
     const array = typed.value.types[(try bindingOf(typed.value, "i", true)).value_type.index()].array;
-    try std.testing.expectEqualSlices(u32, &.{lane.unresolved_dimension}, array.dimensions);
+    try std.testing.expectEqualSlices(?u32, &.{null}, array.dimensions);
 }
 
 test "parsing composes the B07 expression parser" {

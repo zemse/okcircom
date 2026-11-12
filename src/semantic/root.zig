@@ -6,7 +6,6 @@ const analysis = @import("analysis.zig");
 
 pub const Code = analysis.Code;
 pub const Report = analysis.Report;
-pub const unresolved_dimension = analysis.unresolved_dimension;
 pub const max_depth = analysis.max_depth;
 
 pub const bootstrap_stub = false;
@@ -24,7 +23,8 @@ pub fn analyze(allocator: std.mem.Allocator, input: api.Program) api.Failure!api
 ///
 /// Type 0 is `field` (variables and parameters) and type 1 is `signal`. A `component` type's `TemplateId`
 /// is the template's position among the program's template definitions in root order. Array dimensions are
-/// the values of closed literal expressions, `unresolved_dimension` otherwise. Bindings are sorted by node:
+/// the values of closed literal expressions, null when a length depends on parameters (resolved per instance
+/// by elaboration). Bindings are sorted by node:
 /// one per declaration of a reached template, one per template parameter on the template node, and one per
 /// name use with the declared type of the symbol it resolves to and its knownness before that statement.
 /// Templates main never reaches get no bindings, as the reference drops them after type checking, and neither

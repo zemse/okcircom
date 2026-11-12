@@ -58,7 +58,7 @@ test "entry without includes keeps its spelling, bytes and first ID" {
     try tree.write("main.circom", "pragma circom 2.2.3;\ncomponent main = A();\n");
     const entry = try tree.path(std.testing.allocator, "main.circom");
     defer std.testing.allocator.free(entry);
-    var owned = try lane.resolve(std.testing.allocator, request(entry, &.{}));
+    var owned = try lane.resolve(std.testing.allocator, io, request(entry, &.{}));
     defer owned.deinit();
     try expectPaths(&tree, owned.value, entry, &.{});
     try std.testing.expectEqualStrings("pragma circom 2.2.3;\ncomponent main = A();\n", owned.value[0].bytes);
@@ -74,7 +74,7 @@ test "traversal pops the last pushed include first and loads each canonical file
     try tree.write("d.circom", "include \"./b.circom\";\n");
     const entry = try tree.path(std.testing.allocator, "main.circom");
     defer std.testing.allocator.free(entry);
-    var owned = try lane.resolveIo(std.testing.allocator, io, request(entry, &.{}));
+    var owned = try lane.resolve(std.testing.allocator, io, request(entry, &.{}));
     defer owned.deinit();
     // Stack [a, b] -> b pushes [c, d] -> d (b loaded) -> c pushes canonical main -> main again -> a.
     try expectPaths(&tree, owned.value, entry, &.{ "b.circom", "d.circom", "c.circom", "main.circom", "a.circom" });
@@ -87,7 +87,7 @@ test "entry included by its canonical path deduplicates when spelled canonically
     try tree.write("a.circom", "include \"a.circom\";\ninclude \"main.circom\";\n");
     const entry = try tree.canonical(std.testing.allocator, "main.circom");
     defer std.testing.allocator.free(entry);
-    var owned = try lane.resolveIo(std.testing.allocator, io, request(entry, &.{}));
+    var owned = try lane.resolve(std.testing.allocator, io, request(entry, &.{}));
     defer owned.deinit();
     try expectPaths(&tree, owned.value, entry, &.{"a.circom"});
 }
@@ -101,7 +101,7 @@ test "symlinked and dotted spellings share one canonical identity" {
     try tree.tmp.dir.symLink(io, "x.circom", "link.circom", .{});
     const entry = try tree.path(std.testing.allocator, "main.circom");
     defer std.testing.allocator.free(entry);
-    var owned = try lane.resolveIo(std.testing.allocator, io, request(entry, &.{}));
+    var owned = try lane.resolve(std.testing.allocator, io, request(entry, &.{}));
     defer owned.deinit();
     try expectPaths(&tree, owned.value, entry, &.{"x.circom"});
 }
@@ -122,7 +122,7 @@ test "includes search the including directory, then include directories in order
     try tree.write("two/nested.circom", "// two nested\n");
     const dirs = [_][]const u8{ try tree.path(allocator, "one"), try tree.path(allocator, "two"), try tree.path(allocator, "three") };
     const entry = try tree.path(allocator, "src/main.circom");
-    var owned = try lane.resolveIo(std.testing.allocator, io, request(entry, &dirs));
+    var owned = try lane.resolve(std.testing.allocator, io, request(entry, &dirs));
     defer owned.deinit();
     // A directory named like the include is skipped; nested includes search the canonical file's directory first.
     try expectPaths(&tree, owned.value, entry, &.{ "three/dir.circom", "two/nested.circom", "two/shared.circom", "src/local.circom" });
@@ -141,7 +141,7 @@ test "entry falls back to include directories but includes still search its spel
     try tree.write("b05-entry-fallback/helper.circom", "// beside the loaded entry\n");
     try tree.write("helper.circom", "// include directory\n");
     const dirs = [_][]const u8{try tree.path(allocator, "")};
-    var owned = try lane.resolveIo(std.testing.allocator, io, request(spelled, &dirs));
+    var owned = try lane.resolve(std.testing.allocator, io, request(spelled, &dirs));
     defer owned.deinit();
     try std.testing.expectEqual(@as(usize, 2), owned.value.len);
     try std.testing.expectEqualStrings(try std.fmt.allocPrint(allocator, "{s}/{s}", .{ dirs[0], spelled }), owned.value[0].path);
@@ -157,7 +157,7 @@ test "absolute include names replace the search directory" {
     try tree.write("deep/x.circom", "");
     const absolute = try tree.canonical(allocator, "deep/x.circom");
     try tree.write("main.circom", try std.fmt.allocPrint(allocator, "include \"{s}\";\n", .{absolute}));
-    var owned = try lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, "main.circom"), &.{}));
+    var owned = try lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, "main.circom"), &.{}));
     defer owned.deinit();
     try std.testing.expectEqualStrings(absolute, owned.value[1].path);
 }
@@ -181,7 +181,7 @@ test "only head directives include, with comments blanked and literals read afte
     try tree.write("a.circom", "pragma circom 2.0.0; include \"b.circom\"; pragma custom_templates; include \"never.circom\";");
     try tree.write("b.circom", "");
     try tree.write("sp     ce.circom", "");
-    var owned = try lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, "main.circom"), &.{}));
+    var owned = try lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, "main.circom"), &.{}));
     defer owned.deinit();
     try expectPaths(&tree, owned.value, owned.value[0].path, &.{ "sp     ce.circom", "a.circom", "b.circom" });
 }
@@ -195,10 +195,10 @@ test "repeated resolution preserves identity and order" {
     try tree.write("main.circom", "include \"a.circom\"; include \"b.circom\"; include \"c.circom\";");
     for ([_][]const u8{ "a.circom", "b.circom", "c.circom" }) |name| try tree.write(name, "include \"main.circom\";");
     const entry = try tree.path(allocator, "main.circom");
-    var first = try lane.resolveIo(std.testing.allocator, io, request(entry, &.{}));
+    var first = try lane.resolve(std.testing.allocator, io, request(entry, &.{}));
     defer first.deinit();
     for (0..3) |_| {
-        var again = try lane.resolveIo(std.testing.allocator, io, request(entry, &.{}));
+        var again = try lane.resolve(std.testing.allocator, io, request(entry, &.{}));
         defer again.deinit();
         try std.testing.expectEqual(first.value.len, again.value.len);
         for (first.value, again.value) |a, b| {
@@ -215,16 +215,16 @@ test "missing entries, missing includes and unreadable files fail explicitly" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
-    try std.testing.expectError(error.Io, lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, "absent.circom"), &.{})));
-    try std.testing.expectError(error.Io, lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, ""), &.{})));
+    try std.testing.expectError(error.Io, lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, "absent.circom"), &.{})));
+    try std.testing.expectError(error.Io, lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, ""), &.{})));
     try tree.write("missing.circom", "include \"absent.circom\";");
-    try std.testing.expectError(error.InvalidSource, lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, "missing.circom"), &.{})));
+    try std.testing.expectError(error.InvalidSource, lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, "missing.circom"), &.{})));
     try tree.write("empty.circom", "include \"\";");
-    try std.testing.expectError(error.InvalidSource, lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, "empty.circom"), &.{})));
+    try std.testing.expectError(error.InvalidSource, lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, "empty.circom"), &.{})));
     try tree.write("bad.circom", "\xff");
-    try std.testing.expectError(error.Io, lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, "bad.circom"), &.{})));
+    try std.testing.expectError(error.Io, lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, "bad.circom"), &.{})));
     try tree.write("includes_bad.circom", "include \"bad.circom\";");
-    try std.testing.expectError(error.Io, lane.resolveIo(std.testing.allocator, io, request(try tree.path(allocator, "includes_bad.circom"), &.{})));
+    try std.testing.expectError(error.Io, lane.resolve(std.testing.allocator, io, request(try tree.path(allocator, "includes_bad.circom"), &.{})));
 }
 
 test "file and byte limits are exact" {
@@ -239,21 +239,21 @@ test "file and byte limits are exact" {
     var limits = request(try tree.path(allocator, "main.circom"), &.{});
     limits.max_files = 2;
     limits.max_bytes = main.len + 5;
-    var owned = try lane.resolveIo(std.testing.allocator, io, limits);
+    var owned = try lane.resolve(std.testing.allocator, io, limits);
     owned.deinit();
     limits.max_files = 1;
-    try std.testing.expectError(error.CapacityExceeded, lane.resolveIo(std.testing.allocator, io, limits));
+    try std.testing.expectError(error.CapacityExceeded, lane.resolve(std.testing.allocator, io, limits));
     limits.max_files = 0;
-    try std.testing.expectError(error.CapacityExceeded, lane.resolveIo(std.testing.allocator, io, limits));
+    try std.testing.expectError(error.CapacityExceeded, lane.resolve(std.testing.allocator, io, limits));
     limits.max_files = 2;
     limits.max_bytes = main.len + 4;
-    try std.testing.expectError(error.CapacityExceeded, lane.resolveIo(std.testing.allocator, io, limits));
+    try std.testing.expectError(error.CapacityExceeded, lane.resolve(std.testing.allocator, io, limits));
     limits.max_bytes = main.len - 1;
-    try std.testing.expectError(error.CapacityExceeded, lane.resolveIo(std.testing.allocator, io, limits));
+    try std.testing.expectError(error.CapacityExceeded, lane.resolve(std.testing.allocator, io, limits));
 }
 
 fn resolveForFailures(allocator: std.mem.Allocator, entry: []const u8, dirs: []const []const u8) !void {
-    var owned = try lane.resolveIo(allocator, io, request(entry, dirs));
+    var owned = try lane.resolve(allocator, io, request(entry, dirs));
     defer owned.deinit();
     try std.testing.expectEqual(@as(usize, 4), owned.value.len);
 }

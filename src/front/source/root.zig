@@ -7,19 +7,13 @@ pub const bootstrap_stub = false;
 
 pub fn checkSupport() api.Failure!void {}
 
-/// Resolves through a private single-threaded `Io`; use `resolveIo` to supply one.
-pub fn resolve(allocator: std.mem.Allocator, request: api.SourceRequest) api.Failure!api.Owned([]const api.Source) {
-    var threaded: std.Io.Threaded = .init_single_threaded;
-    return resolveIo(allocator, threaded.io(), request);
-}
-
 /// Loads the entry and every included file in the reference `FileStack` order (parser/src/lib.rs and
 /// include_logic.rs): a LIFO stack of paths, each popped path loaded once, its includes pushed in source order
 /// unless already loaded. Includes search the including file's directory, then `include_dirs` in order, taking
 /// the first canonical regular file. The entry keeps its spelling as its identity, so a later include of the
 /// entry by canonical path loads it again, as the reference does. Relative paths resolve against the
 /// process working directory. `max_bytes` bounds the total of all source bytes.
-pub fn resolveIo(allocator: std.mem.Allocator, io: std.Io, request: api.SourceRequest) api.Failure!api.Owned([]const api.Source) {
+pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: api.SourceRequest) api.Failure!api.Owned([]const api.Source) {
     var owned = try api.Owned([]const api.Source).init(allocator);
     errdefer owned.deinit();
     const retained = owned.arena.allocator();
@@ -95,6 +89,6 @@ fn locate(scratch: std.mem.Allocator, io: std.Io, directory: []const u8, name: [
 
 test "lane root resolves nothing without an entry" {
     try checkSupport();
-    try std.testing.expectError(error.Io, resolve(std.testing.allocator, .{ .entry = "", .include_dirs = &.{}, .max_bytes = 1, .max_files = 1 }));
+    try std.testing.expectError(error.Io, resolve(std.testing.allocator, std.testing.io, .{ .entry = "", .include_dirs = &.{}, .max_bytes = 1, .max_files = 1 }));
     std.testing.refAllDecls(@This());
 }

@@ -111,9 +111,6 @@ pub const Code = enum {
 /// A rejection: its kind and the diagnostic with the offending span.
 pub const Report = struct { code: Code, diagnostic: api.Diagnostic };
 
-/// Dimension length recorded when it is not a closed compile-time expression (it depends on parameters).
-pub const unresolved_dimension = std.math.maxInt(u32);
-
 /// Nesting limit for statement and expression walks over a caller-supplied program.
 pub const max_depth = 4096;
 
@@ -706,14 +703,11 @@ pub const Analyzer = struct {
             },
         };
         if (declaration.dimensions.len == 0) return element;
-        const lengths = try self.retained.alloc(u32, declaration.dimensions.len);
+        const lengths = try self.retained.alloc(?u32, declaration.dimensions.len);
         for (declaration.dimensions, lengths) |dimension, *length| {
             const value = try self.constant(dimension);
-            length.* = unresolved_dimension;
-            if (value) |known| {
-                const integer = std.mem.readInt(u256, &known.little_endian, .little);
-                if (integer < unresolved_dimension) length.* = @intCast(integer);
-            }
+            length.* = null;
+            if (value) |known| length.* = std.math.cast(u32, std.mem.readInt(u256, &known.little_endian, .little));
         }
         return try self.typeId(.{ .array = .{ .element = element, .dimensions = lengths } });
     }

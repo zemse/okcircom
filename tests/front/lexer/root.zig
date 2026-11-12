@@ -228,7 +228,7 @@ test "resolved sources tokenize with their own identity" {
     try tmp.dir.writeFile(std.testing.io, .{ .sub_path = "a.circom", .data = "template A() {}\n" });
     var entry_buffer: [64]u8 = undefined;
     const entry = try std.fmt.bufPrint(&entry_buffer, ".zig-cache/tmp/{s}/main.circom", .{&tmp.sub_path});
-    var sources = try source.resolveIo(std.testing.allocator, std.testing.io, .{ .entry = entry, .include_dirs = &.{}, .max_bytes = 1 << 20, .max_files = 8 });
+    var sources = try source.resolve(std.testing.allocator, std.testing.io, .{ .entry = entry, .include_dirs = &.{}, .max_bytes = 1 << 20, .max_files = 8 });
     defer sources.deinit();
     for (sources.value) |src| {
         var tokens = try lane.tokenize(std.testing.allocator, src);
