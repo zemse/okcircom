@@ -96,7 +96,7 @@ Filesystem providers (B01 for captures, B14 for candidate output) must stage int
 
 ## Fixture manifest v1
 
-`tests/manifests/fixture-v1.schema.json` is the structural JSON Schema (draft 2020-12). `tests/manifests/root.zig` declares `Manifest`, strict owned JSON parsing and cross-field validation. Unknown fields and versions fail closed. `parse` returns `std.json.Parsed(Manifest)`; its arena owns all strings, and the caller calls `deinit`. `example-v1.json` is synthetic schema-only data with zero placeholder digests, not an upstream capture or compatibility evidence. Required groups are:
+`tests/manifests/fixture-v1.schema.json` is the structural JSON Schema (draft 2020-12). `tests/manifests/root.zig` declares `Manifest`, strict owned JSON parsing and cross-field validation. Unknown fields and versions fail closed. A shape pass rejects quoted integers and byte-array string encodings rather than accepting the typed JSON parser's coercions. `parse` returns `std.json.Parsed(Manifest)`; its arena owns all strings, and the caller calls `deinit`. `example-v1.json` is synthetic schema-only data with zero placeholder digests, not an upstream capture or compatibility evidence. Required groups are:
 
 - `schema_version`, unique case ID and mode (`O0` debug or `O1` acceptance), field and expected classification.
 - Entry path, ordered include directories, every source/dependency path and SHA-256, provenance and license.

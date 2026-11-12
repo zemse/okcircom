@@ -127,9 +127,34 @@ pub fn validate(manifest: Manifest) ValidationError!void {
     }
 }
 
+fn keyIn(key: []const u8, keys: []const []const u8) bool {
+    for (keys) |candidate| if (std.mem.eql(u8, key, candidate)) return true;
+    return false;
+}
+
+fn validateShape(value: std.json.Value, key: []const u8) ValidationError!void {
+    if (value == .null and keyIn(key, &.{ "capture", "counts", "exit_code", "signal" })) return;
+    if (keyIn(key, &.{ "schema_version", "byte_length", "repetition", "exit_code", "signal", "wires", "labels", "constraints", "nonzero_terms" })) {
+        if (value != .number_string) return error.InvalidManifest;
+    } else if (keyIn(key, &.{ "argv", "include_dirs" })) {
+        if (value != .array) return error.InvalidManifest;
+        for (value.array.items) |item| if (item != .string) return error.InvalidManifest;
+    } else if (keyIn(key, &.{ "sources", "toolchains", "environment", "artifacts" })) {
+        if (value != .array) return error.InvalidManifest;
+        for (value.array.items) |item| try validateShape(item, "object");
+    } else if (keyIn(key, &.{ "object", "oracle", "file", "capture", "counts", "stdout", "stderr" })) {
+        if (value != .object) return error.InvalidManifest;
+        var fields = value.object.iterator();
+        while (fields.next()) |field| try validateShape(field.value_ptr.*, field.key_ptr.*);
+    } else if (value != .string) return error.InvalidManifest;
+}
+
 pub fn parse(allocator: std.mem.Allocator, bytes: []const u8) !std.json.Parsed(Manifest) {
     const parsed = try std.json.parseFromSlice(Manifest, allocator, bytes, .{ .allocate = .alloc_always });
     errdefer parsed.deinit();
+    const raw = try std.json.parseFromSlice(std.json.Value, allocator, bytes, .{ .parse_numbers = false });
+    defer raw.deinit();
+    try validateShape(raw.value, "object");
     try validate(parsed.value);
     return parsed;
 }
@@ -167,6 +192,20 @@ test "fixture v1 roundtrip and fail-closed version, pin, paths and status" {
 test "manifest rejects unknown fields and malformed JSON" {
     try std.testing.expectError(error.UnknownField, parse(std.testing.allocator, "{\"unknown\":true}"));
     try std.testing.expectError(error.UnexpectedEndOfInput, parse(std.testing.allocator, "{"));
+}
+
+test "JSON schema types cannot be coerced from strings or byte arrays" {
+    const replacements = .{
+        .{ "\"schema_version\": 1", "\"schema_version\": \"1\"" },
+        .{ "\"byte_length\": 0", "\"byte_length\": \"0\"" },
+        .{ "\"exit_code\": 0", "\"exit_code\": \"0\"" },
+        .{ "\"case_id\": \"synthetic-schema-only\"", "\"case_id\": [115]" },
+    };
+    inline for (replacements) |replacement| {
+        const bytes = try std.mem.replaceOwned(u8, std.testing.allocator, @embedFile("example-v1.json"), replacement[0], replacement[1]);
+        defer std.testing.allocator.free(bytes);
+        try std.testing.expectError(error.InvalidManifest, parse(std.testing.allocator, bytes));
+    }
 }
 
 test "capture paths cannot escape root" {

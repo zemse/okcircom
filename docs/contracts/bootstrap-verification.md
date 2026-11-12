@@ -8,7 +8,7 @@ Installed `/opt/homebrew/bin/zig` reports 0.16.0. Original project sources/tests
 
 This checks original skeleton code using available tooling. It does not establish compatibility with the pinned compiler or execute any upstream project.
 
-## Observed checks
+## Bootstrap checks (0853321)
 
 | Check | Provisional result |
 | --- | --- |
@@ -22,6 +22,15 @@ This checks original skeleton code using available tooling. It does not establis
 | Actual repository `build test` on 0.16.0 | Rejected by exact-version compile error, as required |
 
 The tests cover 29 module registrations, explicit unsupported stubs, typed-ID separation/overflow, span bounds, canonical field boundaries, owning allocation failures, parser-fragment adapters/depth, strict manifest/schema invariants and all manifest allocation-failure points, publication callback/metadata failures, and disabled instrumentation avoiding clock reads. They do not test compiler algorithms, real artifacts, reference repeatability or performance.
+
+## Strict JSON follow-up
+
+Zig's typed JSON parser permits quoted integers and byte-array string encodings. A shape-validation pass now rejects those coercions so accepted JSON agrees with the structural schema. No manifest signature or schema version changed.
+
+- Final snapshot `build test`: 129/129 steps, 77/77 tests pass in Debug.
+- Final `zig test tests/manifests/root.zig`: 7/7 tests pass in each of Debug, `-O ReleaseSafe` and `-O ReleaseFast`, including the coercion regression and exhaustive allocation failures.
+- Final snapshot `build fmt` and source/test `diff -qr`: pass.
+- The full optimized aggregate results above are for 0853321; the changed manifest unit was rerun in both optimized modes. Full pinned aggregate checks remain pending.
 
 ## Remaining gate
 
