@@ -131,36 +131,36 @@ pub const Node = struct {
     /// Edge index of each witness slot.
     slot_edges: []const u32,
 
-    fn find(self: Node, name: api.NameId) ?Declared {
+    pub fn find(self: Node, name: api.NameId) ?Declared {
         for (self.declared) |declared| if (declared.name == name) return declared;
         return null;
     }
 };
 
-const Condition = struct { counter: u32, branch: bool };
+pub const Condition = struct { counter: u32, branch: bool };
 
 /// `AssignmentState` of a signal cell.
-const Assignment = union(enum) {
+pub const Assignment = union(enum) {
     none,
     assigned: ?api.Span,
     might: struct { conditions: []const Condition, span: ?api.Span },
 };
 
-const Cell = struct { value: Expression, register: ir.Register };
+pub const Cell = struct { value: Expression, register: ir.Register };
 
 /// An `AExpressionSlice`: row-major cells under `dims`.
-const Value = struct {
+pub const Value = struct {
     dims: []const usize,
     cells: []Cell,
 };
 
-const Variable = struct {
+pub const Variable = struct {
     dims: []const usize,
     cells: []Expression,
     first_local: u32,
 };
 
-const OwnSignal = struct {
+pub const OwnSignal = struct {
     name: api.NameId,
     kind: ir.SignalKind,
     dims: []const usize,
@@ -169,7 +169,7 @@ const OwnSignal = struct {
     states: []Assignment,
 };
 
-const ComponentCell = struct {
+pub const ComponentCell = struct {
     node: ?u32 = null,
     slot: u32 = 0,
     span: ?api.Span = null,
@@ -179,13 +179,13 @@ const ComponentCell = struct {
     remaining: usize = 0,
 };
 
-const Component = struct {
+pub const Component = struct {
     name: api.NameId,
     dims: []const usize,
     cells: []ComponentCell,
 };
 
-const Symbol = struct {
+pub const Symbol = struct {
     name: api.NameId,
     data: union(enum) {
         variable: *Variable,
@@ -195,43 +195,60 @@ const Symbol = struct {
 };
 
 /// `Connexion`: one initialized component cell.
-const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
+pub const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
 
-const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId };
+pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId };
 
-const Emitter = struct {
+pub const Emitter = struct {
     blocks: std.ArrayList(std.ArrayList(ir.Instruction)) = .empty,
     current: usize = 0,
     registers: u32 = 0,
     locals: u32 = 0,
     slots: u32 = 0,
 
-    fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{OutOfMemory}!void {
+    pub fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{OutOfMemory}!void {
         try self.blocks.items[self.current].append(gpa, instruction);
     }
 
-    fn register(self: *Emitter) error{CapacityExceeded}!ir.Register {
+    pub fn register(self: *Emitter) error{CapacityExceeded}!ir.Register {
         const result = try ir.Register.fromIndex(self.registers);
         self.registers = std.math.add(u32, self.registers, 1) catch return error.CapacityExceeded;
         return result;
     }
 
-    fn local(self: *Emitter, count: usize) error{CapacityExceeded}!u32 {
+    pub fn local(self: *Emitter, count: usize) error{CapacityExceeded}!u32 {
         const first = self.locals;
         const count32 = std.math.cast(u32, count) orelse return error.CapacityExceeded;
         self.locals = std.math.add(u32, self.locals, count32) catch return error.CapacityExceeded;
         return first;
     }
 
-    fn block(self: *Emitter, gpa: std.mem.Allocator) api.Failure!ir.BlockId {
+    pub fn block(self: *Emitter, gpa: std.mem.Allocator) api.Failure!ir.BlockId {
         const id = try ir.BlockId.fromIndex(self.blocks.items.len);
         try self.blocks.append(gpa, .empty);
         return id;
     }
 };
 
+/// One feature lane's elaboration handler. Every hook is optional; a null hook declines.
+pub const Handler = struct {
+    context: ?*anyopaque = null,
+    /// A `function` or `bus_definition` root, offered once by `prepare`. True accepts it.
+    definition: ?*const fn (?*anyopaque, *Executor, api.NodeId) api.Failure!bool = null,
+    /// Offered every statement before the core executes it. True means handled.
+    statement: ?*const fn (?*anyopaque, *Executor, *Frame, api.NodeId) api.Failure!bool = null,
+    /// Offered every expression before the core evaluates it. A value means handled.
+    expression: ?*const fn (?*anyopaque, *Executor, *Frame, api.NodeId) api.Failure!?Value = null,
+};
+
+/// Handlers by lane, offered in lane order; the first to accept wins.
+pub const Extensions = std.EnumArray(api.features.Lane, Handler);
+
+/// No feature support: every feature construct fails as `UnsupportedFeature`.
+pub const no_extensions: Extensions = .initFill(.{});
+
 /// One template under execution.
-const Frame = struct {
+pub const Frame = struct {
     template: u32,
     params: []const u256,
     public: []const api.NameId,
@@ -252,8 +269,10 @@ const Frame = struct {
     /// Nonzero while compiling the arms of a ternary with an unknown condition, which the reference
     /// folds to `NonQuadratic` without evaluating.
     speculative: u32 = 0,
+    /// Set by a feature handler's `return`; blocks stop executing statements while it is set.
+    returned: ?Value = null,
 
-    fn find(self: *Frame, name: api.NameId) ?*Symbol {
+    pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;
         while (index > 0) {
             index -= 1;
@@ -262,7 +281,7 @@ const Frame = struct {
         return null;
     }
 
-    fn key(self: *Frame, count: usize) error{CapacityExceeded}!u32 {
+    pub fn key(self: *Frame, count: usize) error{CapacityExceeded}!u32 {
         const first = self.next_key;
         const count32 = std.math.cast(u32, count) orelse return error.CapacityExceeded;
         self.next_key = std.math.add(u32, self.next_key, count32) catch return error.CapacityExceeded;
@@ -271,7 +290,7 @@ const Frame = struct {
 };
 
 /// A variable access `name ([index])* (.member ([index])*)?`, indexes in source order.
-const Path = struct {
+pub const Path = struct {
     name: api.NameId,
     span: api.Span,
     before: []const api.NodeId,
@@ -280,12 +299,15 @@ const Path = struct {
 };
 
 /// Evaluated indexes; `null` when one is not a known number (`undefined` access).
-const Indexes = ?[]const usize;
+pub const Indexes = ?[]const usize;
 
 pub const Executor = struct {
     scratch: std.mem.Allocator,
     program: api.Program,
     report: ?*Report,
+    extensions: *const Extensions = &no_extensions,
+    /// Witness code of functions, appended by feature handlers; published as `Plan.functions`.
+    functions: std.ArrayList(ir.Function) = .empty,
     canonical: []api.NameId = &.{},
     templates: std.ArrayList(Template) = .empty,
     nodes: std.ArrayList(Node) = .empty,
@@ -294,7 +316,7 @@ pub const Executor = struct {
 
     // ------------------------------------------------------------------ support
 
-    fn fail(self: *Executor, code: Code, span: ?api.Span) api.Failure {
+    pub fn fail(self: *Executor, code: Code, span: ?api.Span) api.Failure {
         const kind: DiagnosticKind, const err: api.Failure = switch (code) {
             .unsupported_feature => .{ .unsupported, error.UnsupportedFeature },
             .capacity => .{ .capacity, error.CapacityExceeded },
@@ -304,40 +326,80 @@ pub const Executor = struct {
         return err;
     }
 
-    fn unsupported(self: *Executor, span: ?api.Span, text: []const u8) api.Failure {
+    pub fn unsupported(self: *Executor, span: ?api.Span, text: []const u8) api.Failure {
         if (self.report) |out| out.* = .{ .code = .unsupported_feature, .diagnostic = .{ .kind = .unsupported, .span = span, .message = text } };
         return error.UnsupportedFeature;
     }
 
-    fn malformed(self: *Executor, span: ?api.Span) api.Failure {
+    pub fn malformed(self: *Executor, span: ?api.Span) api.Failure {
         return self.fail(.malformed_program, span);
     }
 
-    fn get(self: *Executor, id: api.NodeId) api.Failure!api.Node {
+    /// A node no handler and no core case accepts: unsupported when a feature lane owns it.
+    pub fn unhandled(self: *Executor, node: api.Node) api.Failure {
+        if (api.features.owner(node.data)) |lane| return self.unsupported(node.span, api.features.unsupported(lane));
+        return self.malformed(node.span);
+    }
+
+    pub fn offerStatement(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+        if (self.extensions == &no_extensions) return false;
+        for (&self.extensions.values) |*handler| {
+            const hook = handler.statement orelse continue;
+            if (try hook(handler.context, self, frame, id)) return true;
+        }
+        return false;
+    }
+
+    pub fn offerExpression(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
+        if (self.extensions == &no_extensions) return null;
+        for (&self.extensions.values) |*handler| {
+            const hook = handler.expression orelse continue;
+            if (try hook(handler.context, self, frame, id)) |value| return value;
+        }
+        return null;
+    }
+
+    pub fn offerDefinition(self: *Executor, id: api.NodeId) api.Failure!bool {
+        for (&self.extensions.values) |*handler| {
+            const hook = handler.definition orelse continue;
+            if (try hook(handler.context, self, id)) return true;
+        }
+        return false;
+    }
+
+    /// Runs statements in order until one of them returns.
+    pub fn statements(self: *Executor, frame: *Frame, items: []const api.NodeId) api.Failure!void {
+        for (items) |item| {
+            if (frame.returned != null) return;
+            try self.statement(frame, item);
+        }
+    }
+
+    pub fn get(self: *Executor, id: api.NodeId) api.Failure!api.Node {
         if (id.index() >= self.program.nodes.len) return self.malformed(null);
         return self.program.nodes[id.index()];
     }
 
-    fn canon(self: *Executor, id: api.NameId, span: ?api.Span) api.Failure!api.NameId {
+    pub fn canon(self: *Executor, id: api.NameId, span: ?api.Span) api.Failure!api.NameId {
         if (id.index() >= self.canonical.len) return self.malformed(span);
         return self.canonical[id.index()];
     }
 
-    fn nameText(self: *Executor, id: api.NameId) []const u8 {
+    pub fn nameText(self: *Executor, id: api.NameId) []const u8 {
         return self.program.names[id.index()];
     }
 
-    fn enter(self: *Executor, span: ?api.Span) api.Failure!void {
+    pub fn enter(self: *Executor, span: ?api.Span) api.Failure!void {
         if (self.depth >= max_depth) return self.fail(.capacity, span);
         self.depth += 1;
     }
 
-    fn leave(self: *Executor) void {
+    pub fn leave(self: *Executor) void {
         self.depth -= 1;
     }
 
     /// Maps B03/B09 arithmetic failures to the reference's runtime reports.
-    fn arithmetic(self: *Executor, err: api.Failure, span: api.Span) api.Failure {
+    pub fn arithmetic(self: *Executor, err: api.Failure, span: api.Span) api.Failure {
         return switch (err) {
             error.DivisionByZero => self.fail(.division_by_zero, span),
             error.UnsupportedFeature => self.unsupported(span, "operator is not supported"),
@@ -368,7 +430,7 @@ pub const Executor = struct {
                     .body = template.body,
                 }),
                 .main => |declaration| main = declaration,
-                .function => return self.unsupported(node.span, "functions are not supported"),
+                .function, .bus_definition => if (!try self.offerDefinition(root)) return self.unhandled(node),
                 .include, .pragma => {},
                 else => return self.malformed(node.span),
             }
@@ -376,7 +438,7 @@ pub const Executor = struct {
         return main orelse self.malformed(null);
     }
 
-    fn templateNamed(self: *Executor, name: api.NameId) ?u32 {
+    pub fn templateNamed(self: *Executor, name: api.NameId) ?u32 {
         for (self.templates.items, 0..) |template, index| {
             if (template.name == name) return @intCast(index);
         }
@@ -397,7 +459,7 @@ pub const Executor = struct {
     }
 
     /// Resolves a template call and its scalar arguments, which must be known.
-    fn callee(self: *Executor, frame: *Frame, call: @FieldType(Data, "call"), span: api.Span) api.Failure!struct { u32, []const u256 } {
+    pub fn callee(self: *Executor, frame: *Frame, call: @FieldType(Data, "call"), span: api.Span) api.Failure!struct { u32, []const u256 } {
         const target = try self.get(call.callee);
         if (target.data != .name) return self.malformed(target.span);
         const template = self.templateNamed(try self.canon(target.data.name, target.span)) orelse
@@ -415,7 +477,7 @@ pub const Executor = struct {
     }
 
     /// `execute_template_call`: reuses an executed node with equal template and parameters.
-    fn execute(self: *Executor, template: u32, params: []const u256, public: []const api.NameId, is_main: bool, span: api.Span) api.Failure!u32 {
+    pub fn execute(self: *Executor, template: u32, params: []const u256, public: []const api.NameId, is_main: bool, span: api.Span) api.Failure!u32 {
         for (self.nodes.items, 0..) |node, index| {
             if (node.template == template and std.mem.eql(u256, node.params, params)) return @intCast(index);
         }
@@ -437,7 +499,7 @@ pub const Executor = struct {
         }
         const body = try self.get(definition.body);
         if (body.data != .block) return self.malformed(body.span);
-        for (body.data.block) |item| try self.statement(&frame, item);
+        try self.statements(&frame, body.data.block);
         // `environment_check_all_components_assigned`, in declaration order.
         for (frame.components.items) |component| {
             for (component.cells) |cell| {
@@ -449,10 +511,11 @@ pub const Executor = struct {
 
     // ------------------------------------------------------------------ statements
 
-    fn statement(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!void {
+    pub fn statement(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offerStatement(frame, id)) return;
         switch (node.data) {
             .declaration => |declaration| try self.declare(frame, declaration, node.span),
             .assignment => |assignment| switch (assignment.kind) {
@@ -461,12 +524,12 @@ pub const Executor = struct {
                 .constrain_left, .constrain_right => try self.assignSignal(frame, assignment.target, assignment.value, .constrained, node.span),
             },
             .constraint => |equality| try self.constrainEqual(frame, equality.left, equality.right, node.span),
-            .block => |statements| {
+            .block => |items| {
                 try frame.marks.append(self.scratch, frame.symbols.items.len);
-                for (statements) |item| try self.statement(frame, item);
+                try self.statements(frame, items);
                 frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
             },
-            .initialization => |statements| for (statements) |item| try self.statement(frame, item),
+            .initialization => |items| try self.statements(frame, items),
             .if_statement => |branch| try self.conditional(frame, branch.condition, branch.yes, branch.no),
             .assert_statement => |argument| {
                 const value = try self.eval(frame, argument);
@@ -490,13 +553,11 @@ pub const Executor = struct {
                 }
                 try frame.emitter.emit(self.scratch, .{ .log = registers });
             },
-            .while_statement, .for_statement => return self.unsupported(node.span, "loops are not supported"),
-            .return_statement => return self.unsupported(node.span, "return statements are not supported"),
-            else => return self.malformed(node.span),
+            else => return self.unhandled(node),
         }
     }
 
-    fn dimensions(self: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure![]const usize {
+    pub fn dimensions(self: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure![]const usize {
         const dims = try self.scratch.alloc(usize, nodes.len);
         for (nodes, dims) |dimension, *slot| {
             const value = try self.eval(frame, dimension);
@@ -508,7 +569,7 @@ pub const Executor = struct {
         return dims;
     }
 
-    fn declare(self: *Executor, frame: *Frame, declaration: @FieldType(Data, "declaration"), span: api.Span) api.Failure!void {
+    pub fn declare(self: *Executor, frame: *Frame, declaration: @FieldType(Data, "declaration"), span: api.Span) api.Failure!void {
         const name = try self.canon(declaration.name, span);
         const dims = try self.dimensions(frame, declaration.dimensions, span);
         const count = try cellCount(dims);
@@ -554,7 +615,7 @@ pub const Executor = struct {
         }
     }
 
-    fn path(self: *Executor, id: api.NodeId) api.Failure!Path {
+    pub fn path(self: *Executor, id: api.NodeId) api.Failure!Path {
         var accesses: std.ArrayList(api.NodeId) = .empty;
         var member: ?api.NameId = null;
         var split: usize = 0;
@@ -592,7 +653,7 @@ pub const Executor = struct {
 
     /// `treat_accessing`: indexes must be known numbers to address a cell; one past the host range is
     /// out of bounds (`valid_indexing`).
-    fn indexes(self: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure!Indexes {
+    pub fn indexes(self: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure!Indexes {
         const result = try self.scratch.alloc(usize, nodes.len);
         var known = true;
         for (nodes, result) |node, *slot| {
@@ -607,11 +668,11 @@ pub const Executor = struct {
         return if (known) result else null;
     }
 
-    fn requireKnown(self: *Executor, access: Indexes, span: api.Span) api.Failure![]const usize {
+    pub fn requireKnown(self: *Executor, access: Indexes, span: api.Span) api.Failure![]const usize {
         return access orelse self.unsupported(span, "array indexes unknown at constraint generation are not supported");
     }
 
-    fn storeVariable(self: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
+    pub fn storeVariable(self: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
         const value = try self.eval(frame, value_node);
         const offset, const rest = locate(variable.dims, at) orelse return self.fail(.out_of_bounds, span);
         if (!std.mem.eql(usize, rest, value.dims)) {
@@ -624,7 +685,7 @@ pub const Executor = struct {
         }
     }
 
-    fn assignVariable(self: *Executor, frame: *Frame, target: api.NodeId, value: api.NodeId, span: api.Span) api.Failure!void {
+    pub fn assignVariable(self: *Executor, frame: *Frame, target: api.NodeId, value: api.NodeId, span: api.Span) api.Failure!void {
         const access = try self.path(target);
         const symbol = frame.find(access.name) orelse return self.malformed(span);
         switch (symbol.data) {
@@ -644,7 +705,7 @@ pub const Executor = struct {
 
     /// `c = T(args)`: with no tagged inputs the child runs at once (`is_ready_initialize`), then the
     /// connexion is recorded under the full symbol (`add_arrow`).
-    fn createComponent(self: *Executor, frame: *Frame, component: *Component, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
+    pub fn createComponent(self: *Executor, frame: *Frame, component: *Component, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
         const call_node = try self.get(value_node);
         if (call_node.data != .call) return self.unsupported(call_node.span, "only template calls initialize components");
         const template, const params = try self.callee(frame, call_node.data.call, call_node.span);
@@ -667,13 +728,13 @@ pub const Executor = struct {
         try frame.emitter.emit(self.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
     }
 
-    fn currentState(self: *Executor, frame: *Frame, span: api.Span) api.Failure!Assignment {
+    pub fn currentState(self: *Executor, frame: *Frame, span: api.Span) api.Failure!Assignment {
         if (frame.conditions.items.len == 0) return .{ .assigned = span };
         return .{ .might = .{ .conditions = try self.scratch.dupe(Condition, frame.conditions.items), .span = span } };
     }
 
     /// `perform_signal_assignment` on the cells of one target.
-    fn markAssigned(self: *Executor, states: []Assignment, state: Assignment, span: api.Span) api.Failure!void {
+    pub fn markAssigned(self: *Executor, states: []Assignment, state: Assignment, span: api.Span) api.Failure!void {
         for (states) |*previous| {
             switch (previous.*) {
                 .none => previous.* = state,
@@ -711,7 +772,7 @@ pub const Executor = struct {
     }
 
     /// `check_correct_dims` with `is_strict`: the value must fill the addressed cells exactly.
-    fn checkDims(self: *Executor, target: []const usize, at: []const usize, given: []const usize, span: api.Span) api.Failure![]const usize {
+    pub fn checkDims(self: *Executor, target: []const usize, at: []const usize, given: []const usize, span: api.Span) api.Failure![]const usize {
         if (at.len + given.len > target.len) return self.fail(.out_of_bounds, span);
         for (at, target[0..at.len]) |index, length| if (index >= length) return self.fail(.out_of_bounds, span);
         const rest = target[at.len..];
@@ -720,7 +781,7 @@ pub const Executor = struct {
         return rest;
     }
 
-    fn assignSignal(self: *Executor, frame: *Frame, target: api.NodeId, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    pub fn assignSignal(self: *Executor, frame: *Frame, target: api.NodeId, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
         const access = try self.path(target);
         const symbol = frame.find(access.name) orelse return self.malformed(span);
         const before = try self.requireKnown(try self.indexes(frame, access.before, span), span);
@@ -780,14 +841,14 @@ pub const Executor = struct {
         }
     }
 
-    fn addRow(self: *Executor, frame: *Frame, difference: Expression, span: api.Span) api.Failure!void {
+    pub fn addRow(self: *Executor, frame: *Frame, difference: Expression, span: api.Span) api.Failure!void {
         const row = (constraint.fromExpression(self.scratch, difference) catch |err| return self.arithmetic(err, span)) orelse
             return self.fail(.non_quadratic, span);
         try frame.rows.append(self.scratch, row);
         try frame.spans.append(self.scratch, span);
     }
 
-    fn constrainEqual(self: *Executor, frame: *Frame, left_node: api.NodeId, right_node: api.NodeId, span: api.Span) api.Failure!void {
+    pub fn constrainEqual(self: *Executor, frame: *Frame, left_node: api.NodeId, right_node: api.NodeId, span: api.Span) api.Failure!void {
         if (frame.unknown) return self.fail(.constraint_in_unknown, span);
         const left = try self.eval(frame, left_node);
         const right = try self.eval(frame, right_node);
@@ -803,7 +864,7 @@ pub const Executor = struct {
 
     /// `execute_conditional_statement`: a known condition runs one branch; an unknown one runs both
     /// under `BlockType::Unknown`, each into its own witness block.
-    fn conditional(self: *Executor, frame: *Frame, condition_node: api.NodeId, yes: api.NodeId, no: ?api.NodeId) api.Failure!void {
+    pub fn conditional(self: *Executor, frame: *Frame, condition_node: api.NodeId, yes: api.NodeId, no: ?api.NodeId) api.Failure!void {
         const span = (try self.get(condition_node)).span;
         const condition = try self.single(try self.eval(frame, condition_node), span);
         if (condition.value == .number) {
@@ -834,38 +895,39 @@ pub const Executor = struct {
 
     // ------------------------------------------------------------------ expressions
 
-    fn single(self: *Executor, value: Value, span: api.Span) api.Failure!Cell {
+    pub fn single(self: *Executor, value: Value, span: api.Span) api.Failure!Cell {
         if (value.dims.len != 0) return self.malformed(span);
         return value.cells[0];
     }
 
-    fn scalar(self: *Executor, value: Expression, register: ir.Register) api.Failure!Value {
+    pub fn scalar(self: *Executor, value: Expression, register: ir.Register) api.Failure!Value {
         const cells = try self.scratch.alloc(Cell, 1);
         cells[0] = .{ .value = value, .register = register };
         return .{ .dims = &.{}, .cells = cells };
     }
 
-    fn constant(self: *Executor, frame: *Frame, value: u256) api.Failure!ir.Register {
+    pub fn constant(self: *Executor, frame: *Frame, value: u256) api.Failure!ir.Register {
         const register = try frame.emitter.register();
         try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = register, .value = element(value) } });
         return register;
     }
 
-    fn componentCell(self: *Executor, component: *Component, at: []const usize, span: api.Span) api.Failure!*ComponentCell {
+    pub fn componentCell(self: *Executor, component: *Component, at: []const usize, span: api.Span) api.Failure!*ComponentCell {
         if (at.len != component.dims.len) return self.unsupported(span, "partial component array accesses are not supported");
         const offset, _ = locate(component.dims, at) orelse return self.fail(.out_of_bounds, span);
         return &component.cells[offset];
     }
 
-    fn componentKey(frame: *Frame, cell: *ComponentCell, local: u32) api.Failure!u32 {
+    pub fn componentKey(frame: *Frame, cell: *ComponentCell, local: u32) api.Failure!u32 {
         if (cell.keys[local] == 0) cell.keys[local] = try frame.key(1);
         return cell.keys[local];
     }
 
-    fn eval(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Value {
+    pub fn eval(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Value {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offerExpression(frame, id)) |value| return value;
         switch (node.data) {
             .number => |spelling| {
                 const bytes = spelling.bytes(self.sourceOf(spelling) orelse return self.malformed(node.span)) catch return self.malformed(node.span);
@@ -926,24 +988,24 @@ pub const Executor = struct {
                 return self.scalar(.non_quadratic, out);
             },
             .call => return self.unsupported(node.span, "calls outside component initialization are not supported"),
-            else => return self.malformed(node.span),
+            else => return self.unhandled(node),
         }
     }
 
     /// Arithmetic results; under a speculative arm a failing known operation is left to run time.
-    fn operate(self: *Executor, frame: *Frame, result: api.Failure!Expression, span: api.Span) api.Failure!Expression {
+    pub fn operate(self: *Executor, frame: *Frame, result: api.Failure!Expression, span: api.Span) api.Failure!Expression {
         return result catch |err| {
             if (frame.speculative != 0 and err == error.DivisionByZero) return .non_quadratic;
             return self.arithmetic(err, span);
         };
     }
 
-    fn sourceOf(self: *Executor, span: api.Span) ?api.Source {
+    pub fn sourceOf(self: *Executor, span: api.Span) ?api.Source {
         if (span.source.index() >= self.program.sources.len) return null;
         return self.program.sources[span.source.index()];
     }
 
-    fn read(self: *Executor, frame: *Frame, id: api.NodeId, span: api.Span) api.Failure!Value {
+    pub fn read(self: *Executor, frame: *Frame, id: api.NodeId, span: api.Span) api.Failure!Value {
         const access = try self.path(id);
         const symbol = frame.find(access.name) orelse return self.malformed(span);
         switch (symbol.data) {
@@ -1010,7 +1072,7 @@ pub const Executor = struct {
     /// `insert_in_dag`: lays out the locals, sorts the connexions, rewrites rows to node-local IDs and
     /// applies `clean_constraints` (dag/src/constraint_correctness_analysis.rs): zero entries go, then
     /// empty rows.
-    fn finish(self: *Executor, frame: *Frame) api.Failure!u32 {
+    pub fn finish(self: *Executor, frame: *Frame) api.Failure!u32 {
         const definition = self.templates.items[frame.template];
         // Temporary key to node-local ID (constant one stays zero).
         const correspondence = try self.scratch.alloc(u32, frame.next_key);
@@ -1139,7 +1201,7 @@ pub const Executor = struct {
         return index;
     }
 
-    fn cellName(self: *Executor, base: []const u8, dims: []const usize, index: usize) api.Failure![]const u8 {
+    pub fn cellName(self: *Executor, base: []const u8, dims: []const usize, index: usize) api.Failure![]const u8 {
         var name: std.ArrayList(u8) = .empty;
         try name.appendSlice(self.scratch, base);
         var stride: usize = 1;
@@ -1161,7 +1223,7 @@ fn rename(gpa: std.mem.Allocator, map: Map, correspondence: []const u32) error{O
     return result;
 }
 
-fn cellCount(dims: []const usize) error{CapacityExceeded}!usize {
+pub fn cellCount(dims: []const usize) error{CapacityExceeded}!usize {
     var count: usize = 1;
     for (dims) |length| count = std.math.mul(usize, count, length) catch return error.CapacityExceeded;
     if (count > std.math.maxInt(u32)) return error.CapacityExceeded;
@@ -1169,7 +1231,7 @@ fn cellCount(dims: []const usize) error{CapacityExceeded}!usize {
 }
 
 /// Row-major offset of the addressed cells and their remaining dimensions; null when out of bounds.
-fn locate(dims: []const usize, at: []const usize) ?struct { usize, []const usize } {
+pub fn locate(dims: []const usize, at: []const usize) ?struct { usize, []const usize } {
     if (at.len > dims.len) return null;
     var offset: usize = 0;
     for (at, dims[0..at.len]) |index, length| {

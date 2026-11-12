@@ -10,6 +10,12 @@ const ir = api.witness;
 
 pub const Code = execute.Code;
 pub const Report = execute.Report;
+pub const Executor = execute.Executor;
+pub const Frame = execute.Frame;
+pub const Value = execute.Value;
+pub const Handler = execute.Handler;
+pub const Extensions = execute.Extensions;
+pub const no_extensions = execute.no_extensions;
 pub const max_depth = execute.max_depth;
 
 pub const bootstrap_stub = false;
@@ -33,14 +39,27 @@ pub fn elaborate(allocator: std.mem.Allocator, program: api.TypedProgram) api.Fa
 /// empty rows. Witness instances follow the same depth-first order with main first; their bodies are
 /// indexed like the DAG nodes.
 pub fn elaborateReport(allocator: std.mem.Allocator, program: api.TypedProgram, report: ?*Report) api.Failure!api.Owned(api.Elaborated) {
+    return elaborateWith(allocator, program, report, &no_extensions);
+}
+
+/// `elaborateReport` with feature handlers offered every statement and expression first
+/// (docs/contracts/features-v1.md).
+pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, report: ?*Report, extensions: *const Extensions) api.Failure!api.Owned(api.Elaborated) {
     var owned = try api.Owned(api.Elaborated).init(allocator);
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
-    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .program = program.program, .report = report };
+    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .program = program.program, .report = report, .extensions = extensions };
     const main = try executor.prepare();
     const root = try executor.run(main);
     owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root);
+    const functions = try owned.arena.allocator().alloc(ir.Function, executor.functions.items.len);
+    for (functions, executor.functions.items) |*copy, function| {
+        copy.* = function;
+        copy.name = try owned.arena.allocator().dupe(u8, function.name);
+        copy.blocks = try copyBlocks(owned.arena.allocator(), function.blocks);
+    }
+    owned.value.witness.functions = functions;
     return owned;
 }
 
@@ -143,21 +162,37 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32) ap
 }
 
 fn copyBody(arena: std.mem.Allocator, body: ir.Body) error{OutOfMemory}!ir.Body {
-    const blocks = try arena.alloc([]const ir.Instruction, body.blocks.len);
-    for (body.blocks, blocks) |block, *copy| {
-        const instructions = try arena.dupe(ir.Instruction, block);
-        for (instructions) |*instruction| switch (instruction.*) {
-            .log => |arguments| instruction.* = .{ .log = try arena.dupe(ir.LogArgument, arguments) },
-            else => {},
-        };
-        copy.* = instructions;
-    }
     var copy = body;
     copy.name = try arena.dupe(u8, body.name);
     copy.signals = try arena.dupe(ir.SignalKind, body.signals);
     copy.components = try arena.dupe(ir.BodyId, body.components);
-    copy.blocks = blocks;
+    copy.blocks = try copyBlocks(arena, body.blocks);
     return copy;
+}
+
+fn copyBlocks(arena: std.mem.Allocator, blocks: []const []const ir.Instruction) error{OutOfMemory}![]const []const ir.Instruction {
+    const copies = try arena.alloc([]const ir.Instruction, blocks.len);
+    for (blocks, copies) |block, *copy| {
+        const instructions = try arena.dupe(ir.Instruction, block);
+        for (instructions) |*instruction| switch (instruction.*) {
+            .log => |arguments| {
+                const texts = try arena.dupe(ir.LogArgument, arguments);
+                for (texts) |*argument| switch (argument.*) {
+                    .text => |bytes| argument.* = .{ .text = try arena.dupe(u8, bytes) },
+                    .value => {},
+                };
+                instruction.* = .{ .log = texts };
+            },
+            .call => |*op| {
+                op.arguments = try arena.dupe(ir.Register, op.arguments);
+                op.results = try arena.dupe(ir.Register, op.results);
+            },
+            .@"return" => |values| instruction.* = .{ .@"return" = try arena.dupe(ir.Register, values) },
+            else => {},
+        };
+        copy.* = instructions;
+    }
+    return copies;
 }
 
 test "lane root" {

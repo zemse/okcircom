@@ -6,6 +6,12 @@ const analysis = @import("analysis.zig");
 
 pub const Code = analysis.Code;
 pub const Report = analysis.Report;
+pub const Analyzer = analysis.Analyzer;
+pub const Visit = analysis.Visit;
+pub const Outcome = analysis.Outcome;
+pub const Handler = analysis.Handler;
+pub const Extensions = analysis.Extensions;
+pub const no_extensions = analysis.no_extensions;
 pub const max_depth = analysis.max_depth;
 
 pub const bootstrap_stub = false;
@@ -30,6 +36,11 @@ pub fn analyze(allocator: std.mem.Allocator, input: api.Program) api.Failure!api
 /// Templates main never reaches get no bindings, as the reference drops them after type checking, and neither
 /// does a component never assigned a template call.
 pub fn analyzeReport(allocator: std.mem.Allocator, input: api.Program, report: ?*Report) api.Failure!api.Owned(api.TypedProgram) {
+    return analyzeWith(allocator, input, report, &no_extensions);
+}
+
+/// `analyzeReport` with feature handlers offered every node first (docs/contracts/features-v1.md).
+pub fn analyzeWith(allocator: std.mem.Allocator, input: api.Program, report: ?*Report, extensions: *const Extensions) api.Failure!api.Owned(api.TypedProgram) {
     var owned = try api.Owned(api.TypedProgram).init(allocator);
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
@@ -39,6 +50,7 @@ pub fn analyzeReport(allocator: std.mem.Allocator, input: api.Program, report: ?
         .retained = owned.arena.allocator(),
         .program = try copyProgram(owned.arena.allocator(), input),
         .report = report,
+        .extensions = extensions,
     };
     owned.value = try analyzer.run();
     return owned;
@@ -145,7 +157,8 @@ const Expression = struct {
     }
 };
 
-fn copyNode(allocator: std.mem.Allocator, value: api.Node) error{OutOfMemory}!api.Node {
+/// Copies a node's variable-length payloads into `allocator`.
+pub fn copyNode(allocator: std.mem.Allocator, value: api.Node) error{OutOfMemory}!api.Node {
     var copy = value;
     switch (copy.data) {
         .call => |*call| call.arguments = try allocator.dupe(api.NodeId, call.arguments),
@@ -168,7 +181,8 @@ fn copyNode(allocator: std.mem.Allocator, value: api.Node) error{OutOfMemory}!ap
     return copy;
 }
 
-fn copyProgram(allocator: std.mem.Allocator, input: api.Program) error{OutOfMemory}!api.Program {
+/// Copies a program, sources and names included, into `allocator`.
+pub fn copyProgram(allocator: std.mem.Allocator, input: api.Program) error{OutOfMemory}!api.Program {
     const sources = try allocator.alloc(api.Source, input.sources.len);
     for (input.sources, sources) |src, *copy| copy.* = .{ .id = src.id, .path = try allocator.dupe(u8, src.path), .bytes = try allocator.dupe(u8, src.bytes) };
     const names = try allocator.alloc([]const u8, input.names.len);

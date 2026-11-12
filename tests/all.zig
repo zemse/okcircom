@@ -56,4 +56,5 @@ test "an empty program is rejected and the manifest schema stays at the API vers
 test {
     _ = @import("integration/root.zig");
     _ = @import("integration/pipeline.zig");
+    _ = @import("integration/features.zig");
 }

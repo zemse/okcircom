@@ -2,8 +2,8 @@ const std = @import("std");
 const builtin = @import("builtin");
 const lanes = @import("src/api/lanes.zig");
 
-/// Lanes the `circom` pipeline module imports.
-const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output" };
+/// Lanes the `circom` pipeline module imports: the core stages, then the feature lanes it dispatches to.
+const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses" };
 
 pub fn build(b: *std.Build) void {
     comptime {
@@ -63,6 +63,8 @@ pub fn build(b: *std.Build) void {
         const tests = b.createModule(.{ .root_source_file = b.path(lane.tests), .target = target, .optimize = optimize });
         tests.addImport("lane", mod);
         tests.addImport("api", api);
+        // Test adapters: lane tests may drive the whole pipeline with their own handlers.
+        tests.addImport("circom", core);
         tests.addImport("manifest", manifest);
         tests.addImport("driver", driver);
         for (lane.dependencies) |dependency| {

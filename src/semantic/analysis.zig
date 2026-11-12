@@ -114,11 +114,11 @@ pub const Report = struct { code: Code, diagnostic: api.Diagnostic };
 /// Nesting limit for statement and expression walks over a caller-supplied program.
 pub const max_depth = 4096;
 
-const Kind = enum { parameter, variable, signal_input, signal_output, signal_intermediate, component };
+pub const Kind = enum { parameter, variable, signal_input, signal_output, signal_intermediate, component };
 
-const Wire = struct { name: api.NameId, output: bool, dimensions: u32 };
+pub const Wire = struct { name: api.NameId, output: bool, dimensions: u32 };
 
-const Template = struct {
+pub const Template = struct {
     node: api.NodeId,
     span: api.Span,
     name: api.NameId,
@@ -126,7 +126,7 @@ const Template = struct {
     body: []const api.NodeId,
     wires: []const Wire,
 
-    fn wire(self: Template, name: api.NameId) ?Wire {
+    pub fn wire(self: Template, name: api.NameId) ?Wire {
         var index = self.wires.len;
         while (index > 0) {
             index -= 1;
@@ -137,7 +137,7 @@ const Template = struct {
 };
 
 /// A variable access: `name ([index])* (.member ([index])*)?`; indexes in source order.
-const Path = struct {
+pub const Path = struct {
     root: api.NodeId,
     name: api.NameId,
     before: []const api.NodeId,
@@ -146,22 +146,22 @@ const Path = struct {
 };
 
 /// Block-structured symbol table; lookups see every open block, innermost first.
-fn Scope(comptime Entry: type) type {
+pub fn Scope(comptime Entry: type) type {
     return struct {
         entries: std.ArrayList(Entry) = .empty,
         marks: std.ArrayList(usize) = .empty,
 
         const Self = @This();
 
-        fn push(self: *Self, gpa: std.mem.Allocator) error{OutOfMemory}!void {
+        pub fn push(self: *Self, gpa: std.mem.Allocator) error{OutOfMemory}!void {
             try self.marks.append(gpa, self.entries.items.len);
         }
 
-        fn pop(self: *Self) void {
+        pub fn pop(self: *Self) void {
             self.entries.shrinkRetainingCapacity(self.marks.pop() orelse 0);
         }
 
-        fn find(self: *Self, name: api.NameId) ?*Entry {
+        pub fn find(self: *Self, name: api.NameId) ?*Entry {
             var index = self.entries.items.len;
             while (index > 0) {
                 index -= 1;
@@ -170,7 +170,7 @@ fn Scope(comptime Entry: type) type {
             return null;
         }
 
-        fn inInnermost(self: *const Self, name: api.NameId) bool {
+        pub fn inInnermost(self: *const Self, name: api.NameId) bool {
             const start = if (self.marks.items.len == 0) 0 else self.marks.items[self.marks.items.len - 1];
             for (self.entries.items[start..]) |entry| if (entry.name == name) return true;
             return false;
@@ -178,20 +178,20 @@ fn Scope(comptime Entry: type) type {
     };
 }
 
-const Typed = struct { name: api.NameId, kind: Kind, dimensions: u32, template: ?u32, declaration: api.NodeId };
-const Tagged = struct { name: api.NameId, kind: Kind, tag: api.Knownness, array: bool, declaration: api.NodeId };
-const Named = struct { name: api.NameId };
+pub const Typed = struct { name: api.NameId, kind: Kind, dimensions: u32, template: ?u32, declaration: api.NodeId };
+pub const Tagged = struct { name: api.NameId, kind: Kind, tag: api.Knownness, array: bool, declaration: api.NodeId };
+pub const Named = struct { name: api.NameId };
 
 /// Folded type of an expression: an arithmetic value or array of `dimensions`, or a component of a template.
-const Folded = union(enum) {
+pub const Folded = union(enum) {
     arithmetic: u32,
     template: u32,
 
-    fn single(self: Folded) bool {
+    pub fn single(self: Folded) bool {
         return self == .arithmetic and self.arithmetic == 0;
     }
 
-    fn same(self: Folded, other: Folded) bool {
+    pub fn same(self: Folded, other: Folded) bool {
         return switch (self) {
             .arithmetic => |dimensions| other == .arithmetic and other.arithmetic == dimensions,
             .template => |index| other == .template and other.template == index,
@@ -201,40 +201,102 @@ const Folded = union(enum) {
 
 /// What an access designates (`SymbolInformation` of type_check.rs) and how `unknown_known_analysis`
 /// reduces it.
-const Designated = union(enum) {
+pub const Designated = union(enum) {
     variable: u32,
     signal: u32,
     component: ?u32,
 };
 
 /// Whether an assignment target is a variable access rather than a multiple substitution.
-fn isAccess(data: Data) bool {
+pub fn isAccess(data: Data) bool {
     return switch (data) {
         .name, .index, .member => true,
         else => false,
     };
 }
 
-fn join(a: api.Knownness, b: api.Knownness) api.Knownness {
+pub fn join(a: api.Knownness, b: api.Knownness) api.Knownness {
     return if (a == .unknown or b == .unknown) .unknown else .known;
 }
 
 /// Per-statement summary of `unknown_known_analysis::ExitInformation`.
-const Exit = struct {
+pub const Exit = struct {
     constraints: bool = false,
     signals: bool = false,
 
-    fn merge(self: *Exit, other: Exit) void {
+    pub fn merge(self: *Exit, other: Exit) void {
         self.constraints = self.constraints or other.constraints;
         self.signals = self.signals or other.signals;
     }
 };
+
+/// The walk a feature handler is offered a node in, with that walk's state. Handlers recurse through
+/// `Analyzer.visitStatement`/`visitExpression` with the same value.
+pub const Visit = union(enum) {
+    /// `structure`: shape checks over every template body and main.
+    shape,
+    /// Input and output declarations of a template body.
+    wires: *std.ArrayList(Wire),
+    /// `symbol_analysis.rs`.
+    symbols: *Scope(Named),
+    /// `no_returns_in_template.rs`.
+    returns,
+    /// `component_type_inference.rs`, collecting the last template assigned to each component name.
+    infer: struct { components: *std.AutoHashMapUnmanaged(api.NameId, void), assigned: *std.AutoHashMapUnmanaged(api.NameId, u32) },
+    /// The template an expression instantiates, if any.
+    inference,
+    /// Attaching inferred templates to component declarations.
+    apply_inference: *std.AutoHashMapUnmanaged(api.NameId, u32),
+    /// `type_check.rs` over reached templates.
+    types: *Scope(Typed),
+    /// `unknown_known_analysis.rs` statements.
+    knownness: struct { scope: *Scope(Tagged), modified: *std.ArrayList(api.NameId) },
+    /// Knownness of an expression.
+    tag: *Scope(Tagged),
+    /// Whether an expression uses an unknown index.
+    unknown_index: *Scope(Tagged),
+    /// Recording the knownness of every name use.
+    uses: *Scope(Tagged),
+    /// Statically certain constraint-generation assignment errors.
+    execution: struct { scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(void), pending: *std.ArrayList(u32) },
+    /// Value of a closed constant expression.
+    constant,
+};
+
+/// A handled node's result for its `Visit`: `none` for statement walks, `shape`, `wires`, `symbols`,
+/// `returns`, `infer`, `apply_inference`, `uses` and `execution`; the named field otherwise.
+pub const Outcome = union(enum) {
+    none,
+    template: ?u32,
+    folded: Folded,
+    exit: Exit,
+    knownness: api.Knownness,
+    flag: bool,
+    constant: ?api.FieldElement,
+};
+
+/// One feature lane's semantic handler. Every hook is optional; a null hook declines.
+pub const Handler = struct {
+    context: ?*anyopaque = null,
+    /// A `function` or `bus_definition` root, or a `parallel` template, offered once during `structure`.
+    /// True accepts it: the lane owns a function or bus from then on; a parallel template continues as core.
+    definition: ?*const fn (?*anyopaque, *Analyzer, api.NodeId) api.Failure!bool = null,
+    /// Offered every statement and expression node of every walk before the core handles it. Null declines.
+    node: ?*const fn (?*anyopaque, *Analyzer, Visit, api.NodeId) api.Failure!?Outcome = null,
+};
+
+/// Handlers by lane, offered in lane order; the first to accept wins.
+pub const Extensions = std.EnumArray(api.features.Lane, Handler);
+
+/// No feature support: every feature construct fails as `UnsupportedFeature`.
+pub const no_extensions: Extensions = .initFill(.{});
 
 pub const Analyzer = struct {
     scratch: std.mem.Allocator,
     retained: std.mem.Allocator,
     program: api.Program,
     report: ?*Report,
+    extensions: *const Extensions = &no_extensions,
     depth: u32 = 0,
     canonical: []api.NameId = &.{},
     templates: std.ArrayList(Template) = .empty,
@@ -253,7 +315,7 @@ pub const Analyzer = struct {
 
     // ------------------------------------------------------------------ support
 
-    fn reject(self: *Analyzer, code: Code, span: ?api.Span, message: []const u8) api.Failure {
+    pub fn reject(self: *Analyzer, code: Code, span: ?api.Span, message: []const u8) api.Failure {
         const kind: DiagnosticKind, const err: api.Failure = switch (code) {
             .unsupported_feature => .{ .unsupported, error.UnsupportedFeature },
             .capacity => .{ .capacity, error.CapacityExceeded },
@@ -263,45 +325,116 @@ pub const Analyzer = struct {
         return err;
     }
 
-    fn malformed(self: *Analyzer, span: ?api.Span, message: []const u8) api.Failure {
+    pub fn malformed(self: *Analyzer, span: ?api.Span, message: []const u8) api.Failure {
         return self.reject(.malformed_program, span, message);
     }
 
-    fn unsupported(self: *Analyzer, span: ?api.Span, message: []const u8) api.Failure {
+    /// A node no handler and no core walk accepts: unsupported when a feature lane owns it.
+    pub fn unhandled(self: *Analyzer, node: api.Node, message: []const u8) api.Failure {
+        if (api.features.owner(node.data)) |lane| return self.reject(.unsupported_feature, node.span, api.features.unsupported(lane));
+        return self.malformed(node.span, message);
+    }
+
+    /// Offers `id` under `visit` to the feature handlers in lane order.
+    pub fn offer(self: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!?Outcome {
+        if (self.extensions == &no_extensions) return null;
+        for (&self.extensions.values) |*handler| {
+            const hook = handler.node orelse continue;
+            if (try hook(handler.context, self, visit, id)) |result| return result;
+        }
+        return null;
+    }
+
+    pub fn offerDefinition(self: *Analyzer, id: api.NodeId) api.Failure!bool {
+        for (&self.extensions.values) |*handler| {
+            const hook = handler.definition orelse continue;
+            if (try hook(handler.context, self, id)) return true;
+        }
+        return false;
+    }
+
+    /// The `tag` field of a handler's outcome; a mismatched outcome is a malformed handler.
+    pub fn outcome(self: *Analyzer, comptime want: std.meta.Tag(Outcome), value: Outcome) api.Failure!@FieldType(Outcome, @tagName(want)) {
+        if (value != want) return self.malformed(null, "a feature handler returned the wrong outcome for its walk");
+        return @field(value, @tagName(want));
+    }
+
+    /// Runs `visit` over a statement, as the core walks do for nested statements.
+    pub fn visitStatement(self: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!Outcome {
+        switch (visit) {
+            .shape => try self.statementShape(id),
+            .wires => |wires| try self.collectWires(id, wires),
+            .symbols => |scope| try self.symbolStatement(scope, id),
+            .returns => try self.returns(id),
+            .infer => |state| try self.inferStatement(id, state.components, state.assigned),
+            .apply_inference => |assigned| try self.applyInference(id, assigned),
+            .types => |scope| try self.typeStatement(scope, id),
+            .knownness => |state| return .{ .exit = try self.tagStatement(state.scope, state.modified, id) },
+            .execution => |state| try self.executeStatement(state.scope, state.assigned, state.pending, id),
+            .inference, .tag, .unknown_index, .uses, .constant => return self.malformed((try self.get(id)).span, "an expression walk visited a statement"),
+        }
+        return .none;
+    }
+
+    /// Runs `visit` over an expression, as the core walks do for subexpressions.
+    pub fn visitExpression(self: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!Outcome {
+        return switch (visit) {
+            .shape => blk: {
+                try self.expressionShape(id);
+                break :blk .none;
+            },
+            .symbols => |scope| blk: {
+                try self.symbolExpression(scope, id);
+                break :blk .none;
+            },
+            .inference => .{ .template = try self.inference(id) },
+            .types => |scope| .{ .folded = try self.typeExpression(scope, id) },
+            .tag => |scope| .{ .knownness = try self.tag(scope, id) },
+            .unknown_index => |scope| .{ .flag = try self.unknownIndex(scope, id) },
+            .uses => |scope| blk: {
+                try self.recordUses(scope, id);
+                break :blk .none;
+            },
+            .constant => .{ .constant = try self.constant(id) },
+            .wires, .returns, .infer, .apply_inference, .knownness, .execution => self.malformed((try self.get(id)).span, "a statement walk visited an expression"),
+        };
+    }
+
+    pub fn unsupported(self: *Analyzer, span: ?api.Span, message: []const u8) api.Failure {
         return self.reject(.unsupported_feature, span, message);
     }
 
-    fn get(self: *Analyzer, id: api.NodeId) api.Failure!api.Node {
+    pub fn get(self: *Analyzer, id: api.NodeId) api.Failure!api.Node {
         if (id.index() >= self.program.nodes.len) return self.malformed(null, "node ID outside the node pool");
         return self.program.nodes[id.index()];
     }
 
-    fn canon(self: *Analyzer, id: api.NameId, span: ?api.Span) api.Failure!api.NameId {
+    pub fn canon(self: *Analyzer, id: api.NameId, span: ?api.Span) api.Failure!api.NameId {
         if (id.index() >= self.canonical.len) return self.malformed(span, "name ID outside the name table");
         return self.canonical[id.index()];
     }
 
-    fn enter(self: *Analyzer, span: ?api.Span) api.Failure!void {
+    pub fn enter(self: *Analyzer, span: ?api.Span) api.Failure!void {
         if (self.depth >= max_depth) return self.reject(.capacity, span, "program nesting exceeds the semantic depth limit");
         self.depth += 1;
     }
 
-    fn leave(self: *Analyzer) void {
+    pub fn leave(self: *Analyzer) void {
         self.depth -= 1;
     }
 
-    fn template(self: *Analyzer, name: api.NameId) ?u32 {
+    pub fn template(self: *Analyzer, name: api.NameId) ?u32 {
         return self.by_name.get(name);
     }
 
     /// Template named by a call's callee, or null when the callee names no template.
-    fn callee(self: *Analyzer, call: @FieldType(Data, "call")) api.Failure!?u32 {
+    pub fn callee(self: *Analyzer, call: @FieldType(Data, "call")) api.Failure!?u32 {
         const node = try self.get(call.callee);
         if (node.data != .name) return self.malformed(node.span, "call target is not a name");
         return self.template(try self.canon(node.data.name, node.span));
     }
 
-    fn path(self: *Analyzer, id: api.NodeId) api.Failure!Path {
+    pub fn path(self: *Analyzer, id: api.NodeId) api.Failure!Path {
         var accesses: std.ArrayList(api.NodeId) = .empty;
         var member: ?api.NameId = null;
         var split: usize = 0;
@@ -337,7 +470,7 @@ pub const Analyzer = struct {
         }
     }
 
-    fn numberValue(self: *Analyzer, span: api.Span) api.Failure!api.FieldElement {
+    pub fn numberValue(self: *Analyzer, span: api.Span) api.Failure!api.FieldElement {
         const index = span.source.index();
         if (index >= self.program.sources.len) return self.malformed(span, "number names an unknown source");
         const bytes = span.bytes(self.program.sources[index]) catch return self.malformed(span, "number span outside its source");
@@ -346,10 +479,11 @@ pub const Analyzer = struct {
     }
 
     /// Value of a closed compile-time expression of literals and operators, or null.
-    fn constant(self: *Analyzer, id: api.NodeId) api.Failure!?api.FieldElement {
+    pub fn constant(self: *Analyzer, id: api.NodeId) api.Failure!?api.FieldElement {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.constant, id)) |result| return self.outcome(.constant, result);
         return switch (node.data) {
             .number => |span| try self.numberValue(span),
             .literal => |value| value,
@@ -367,16 +501,17 @@ pub const Analyzer = struct {
 
     /// Rejects unsupported and malformed constructs anywhere in the program, then mirrors the parser's main
     /// count checks and the merger's duplicate-callable check.
-    fn structure(self: *Analyzer) api.Failure!void {
+    pub fn structure(self: *Analyzer) api.Failure!void {
         var mains: usize = 0;
         for (self.program.roots) |id| {
             const node = try self.get(id);
             switch (node.data) {
                 .pragma, .include => {},
-                .function => return self.unsupported(node.span, "function definitions are not supported"),
-                .bus_definition => return self.unsupported(node.span, "bus definitions are not supported"),
+                .function => if (!try self.offerDefinition(id)) return self.unsupported(node.span, "function definitions are not supported"),
+                .bus_definition => if (!try self.offerDefinition(id)) return self.unsupported(node.span, "bus definitions are not supported"),
                 .template => |definition| {
-                    if (definition.parallel) return self.unsupported(node.span, "parallel templates are not supported");
+                    if (definition.parallel and !try self.offerDefinition(id))
+                        return self.unsupported(node.span, "parallel templates are not supported");
                     for (definition.parameters) |name| _ = try self.canon(name, node.span);
                     const body = try self.get(definition.body);
                     if (body.data != .block) return self.malformed(body.span, "template body is not a block");
@@ -414,10 +549,11 @@ pub const Analyzer = struct {
         }
     }
 
-    fn statementShape(self: *Analyzer, id: api.NodeId) api.Failure!void {
+    pub fn statementShape(self: *Analyzer, id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.shape, id)) |_| return;
         switch (node.data) {
             .block, .initialization => |items| for (items) |item| try self.statementShape(item),
             .declaration => |declaration| {
@@ -454,21 +590,22 @@ pub const Analyzer = struct {
                 if ((try self.get(argument)).data != .string) try self.expressionShape(argument);
             },
             .anonymous_component => return self.unsupported(node.span, "anonymous components are not supported"),
-            else => return self.malformed(node.span, "expected a statement"),
+            else => return self.unhandled(node, "expected a statement"),
         }
     }
 
     /// Index expressions of an access chain.
-    fn accessShape(self: *Analyzer, id: api.NodeId) api.Failure!void {
+    pub fn accessShape(self: *Analyzer, id: api.NodeId) api.Failure!void {
         const access = try self.path(id);
         for (access.before) |index| try self.expressionShape(index);
         for (access.after) |index| try self.expressionShape(index);
     }
 
-    fn expressionShape(self: *Analyzer, id: api.NodeId) api.Failure!void {
+    pub fn expressionShape(self: *Analyzer, id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.shape, id)) |_| return;
         switch (node.data) {
             .number => |span| _ = try self.numberValue(span),
             .literal => {},
@@ -494,15 +631,16 @@ pub const Analyzer = struct {
             .underscore => return self.unsupported(node.span, "'_' is not supported"),
             .parallel => return self.unsupported(node.span, "parallel expressions are not supported"),
             .anonymous_component => return self.unsupported(node.span, "anonymous components are not supported"),
-            else => return self.malformed(node.span, "expected an expression"),
+            else => return self.unhandled(node, "expected an expression"),
         }
     }
 
     /// Input and output declarations anywhere in a template body (`fill_inputs_and_outputs`).
-    fn collectWires(self: *Analyzer, id: api.NodeId, wires: *std.ArrayList(Wire)) api.Failure!void {
+    pub fn collectWires(self: *Analyzer, id: api.NodeId, wires: *std.ArrayList(Wire)) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .wires = wires }, id)) |_| return;
         switch (node.data) {
             .block, .initialization => |items| for (items) |item| try self.collectWires(item, wires),
             .if_statement => |statement| {
@@ -523,7 +661,7 @@ pub const Analyzer = struct {
 
     // ------------------------------------------------------------------ symbol_analysis.rs
 
-    fn symbols(self: *Analyzer) api.Failure!void {
+    pub fn symbols(self: *Analyzer) api.Failure!void {
         var scope: Scope(Named) = .{};
         const main = (try self.get(self.main.?)).data.main;
         const initializer = try self.get(main.initializer);
@@ -548,15 +686,16 @@ pub const Analyzer = struct {
         }
     }
 
-    fn declareSymbol(self: *Analyzer, scope: *Scope(Named), name: api.NameId, span: api.Span) api.Failure!void {
+    pub fn declareSymbol(self: *Analyzer, scope: *Scope(Named), name: api.NameId, span: api.Span) api.Failure!void {
         if (scope.inInnermost(name)) return self.reject(.same_symbol_declared_twice, span, "T2008: symbol declared twice");
         try scope.entries.append(self.scratch, .{ .name = name });
     }
 
-    fn symbolStatement(self: *Analyzer, scope: *Scope(Named), id: api.NodeId) api.Failure!void {
+    pub fn symbolStatement(self: *Analyzer, scope: *Scope(Named), id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .symbols = scope }, id)) |_| return;
         switch (node.data) {
             .block => |items| {
                 try scope.push(self.scratch);
@@ -590,14 +729,15 @@ pub const Analyzer = struct {
             .log_statement => |arguments| for (arguments) |argument| {
                 if ((try self.get(argument)).data != .string) try self.symbolExpression(scope, argument);
             },
-            else => return self.malformed(node.span, "expected a statement"),
+            else => return self.unhandled(node, "expected a statement"),
         }
     }
 
-    fn symbolExpression(self: *Analyzer, scope: *Scope(Named), id: api.NodeId) api.Failure!void {
+    pub fn symbolExpression(self: *Analyzer, scope: *Scope(Named), id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .symbols = scope }, id)) |_| return;
         switch (node.data) {
             .number, .literal => {},
             .name => |name| if (scope.find(try self.canon(name, node.span)) == null)
@@ -623,16 +763,17 @@ pub const Analyzer = struct {
                     return self.reject(.function_wrong_number_of_arguments, node.span, "T2012: calling a template with the wrong number of arguments");
                 for (call.arguments) |argument| try self.symbolExpression(scope, argument);
             },
-            else => return self.malformed(node.span, "expected an expression"),
+            else => return self.unhandled(node, "expected an expression"),
         }
     }
 
     // ------------------------------------------------------------------ no_returns_in_template.rs
 
-    fn returns(self: *Analyzer, id: api.NodeId) api.Failure!void {
+    pub fn returns(self: *Analyzer, id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.returns, id)) |_| return;
         switch (node.data) {
             .block, .initialization => |items| for (items) |item| try self.returns(item),
             .if_statement => |statement| {
@@ -648,7 +789,7 @@ pub const Analyzer = struct {
 
     /// Per template, the last template call assigned to each component name, attached to the first
     /// declaration of that name.
-    fn infer(self: *Analyzer) api.Failure!void {
+    pub fn infer(self: *Analyzer) api.Failure!void {
         for (self.templates.items) |definition| {
             var components: std.AutoHashMapUnmanaged(api.NameId, void) = .empty;
             var assigned: std.AutoHashMapUnmanaged(api.NameId, u32) = .empty;
@@ -657,10 +798,11 @@ pub const Analyzer = struct {
         }
     }
 
-    fn inferStatement(self: *Analyzer, id: api.NodeId, components: *std.AutoHashMapUnmanaged(api.NameId, void), assigned: *std.AutoHashMapUnmanaged(api.NameId, u32)) api.Failure!void {
+    pub fn inferStatement(self: *Analyzer, id: api.NodeId, components: *std.AutoHashMapUnmanaged(api.NameId, void), assigned: *std.AutoHashMapUnmanaged(api.NameId, u32)) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .infer = .{ .components = components, .assigned = assigned } }, id)) |_| return;
         switch (node.data) {
             .block, .initialization => |items| for (items) |item| try self.inferStatement(item, components, assigned),
             .if_statement => |statement| {
@@ -680,10 +822,11 @@ pub const Analyzer = struct {
         }
     }
 
-    fn inference(self: *Analyzer, id: api.NodeId) api.Failure!?u32 {
+    pub fn inference(self: *Analyzer, id: api.NodeId) api.Failure!?u32 {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.inference, id)) |result| return self.outcome(.template, result);
         return switch (node.data) {
             .conditional => |conditional| (try self.inference(conditional.yes)) orelse try self.inference(conditional.no),
             .call => |call| try self.callee(call),
@@ -691,10 +834,11 @@ pub const Analyzer = struct {
         };
     }
 
-    fn applyInference(self: *Analyzer, id: api.NodeId, assigned: *std.AutoHashMapUnmanaged(api.NameId, u32)) api.Failure!void {
+    pub fn applyInference(self: *Analyzer, id: api.NodeId, assigned: *std.AutoHashMapUnmanaged(api.NameId, u32)) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .apply_inference = assigned }, id)) |_| return;
         switch (node.data) {
             .block, .initialization => |items| for (items) |item| try self.applyInference(item, assigned),
             .if_statement => |statement| {
@@ -710,14 +854,14 @@ pub const Analyzer = struct {
 
     // ------------------------------------------------------------------ type_check.rs
 
-    fn typeId(self: *Analyzer, value: api.Type) api.Failure!api.TypeId {
+    pub fn typeId(self: *Analyzer, value: api.Type) api.Failure!api.TypeId {
         const id = try api.TypeId.fromIndex(self.types.items.len);
         try self.types.append(self.retained, value);
         return id;
     }
 
     /// Null for a component no template call is ever assigned to, which the reference cannot type either.
-    fn declarationType(self: *Analyzer, id: api.NodeId, declaration: @FieldType(Data, "declaration")) api.Failure!?api.TypeId {
+    pub fn declarationType(self: *Analyzer, id: api.NodeId, declaration: @FieldType(Data, "declaration")) api.Failure!?api.TypeId {
         const element: api.TypeId = switch (declaration.kind) {
             .variable => @fromBackingInt(0),
             .signal_input, .signal_output, .signal_internal => @fromBackingInt(1),
@@ -739,7 +883,7 @@ pub const Analyzer = struct {
         return try self.typeId(.{ .array = .{ .element = element, .dimensions = lengths } });
     }
 
-    fn typeMain(self: *Analyzer) api.Failure!void {
+    pub fn typeMain(self: *Analyzer) api.Failure!void {
         try self.types.appendSlice(self.retained, &.{ .field, .signal });
         self.reached = try self.scratch.alloc(bool, self.templates.items.len);
         @memset(self.reached, false);
@@ -753,7 +897,7 @@ pub const Analyzer = struct {
             return self.reject(.illegal_main_expression, initializer.span, "T2063: the main component should be a template");
     }
 
-    fn typeTemplate(self: *Analyzer, index: u32) api.Failure!void {
+    pub fn typeTemplate(self: *Analyzer, index: u32) api.Failure!void {
         if (self.reached[index]) return;
         self.reached[index] = true;
         const definition = self.templates.items[index];
@@ -767,10 +911,11 @@ pub const Analyzer = struct {
         for (definition.body) |item| try self.typeStatement(&scope, item);
     }
 
-    fn typeStatement(self: *Analyzer, scope: *Scope(Typed), id: api.NodeId) api.Failure!void {
+    pub fn typeStatement(self: *Analyzer, scope: *Scope(Typed), id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .types = scope }, id)) |_| return;
         switch (node.data) {
             .block => |items| {
                 try scope.push(self.scratch);
@@ -825,11 +970,11 @@ pub const Analyzer = struct {
                     return self.reject(.must_be_single_arithmetic, (try self.get(argument)).span, "T2044: log takes single arithmetic expressions");
             },
             .return_statement => return self.reject(.template_with_return_statement, node.span, "T2024: return found in template"),
-            else => return self.malformed(node.span, "expected a statement"),
+            else => return self.unhandled(node, "expected a statement"),
         }
     }
 
-    fn typeAssignment(self: *Analyzer, scope: *Scope(Typed), span: api.Span, kind: AssignmentKind, target: Path, value: api.NodeId) api.Failure!void {
+    pub fn typeAssignment(self: *Analyzer, scope: *Scope(Typed), span: api.Span, kind: AssignmentKind, target: Path, value: api.NodeId) api.Failure!void {
         const folded = try self.typeExpression(scope, value);
         try self.typeIndexes(scope, target);
         const designated = try self.designate(scope, target, span);
@@ -857,7 +1002,7 @@ pub const Analyzer = struct {
         }
     }
 
-    fn typeIndexes(self: *Analyzer, scope: *Scope(Typed), access: Path) api.Failure!void {
+    pub fn typeIndexes(self: *Analyzer, scope: *Scope(Typed), access: Path) api.Failure!void {
         for ([_][]const api.NodeId{ access.before, access.after }) |indexes| for (indexes) |index| {
             if (!(try self.typeExpression(scope, index)).single())
                 return self.reject(.invalid_array_size, (try self.get(index)).span, "T2033: array indexes must be single arithmetic expressions");
@@ -865,7 +1010,7 @@ pub const Analyzer = struct {
     }
 
     /// `apply_access_to_symbol` for the core subset: array accesses, then at most one component member.
-    fn designate(self: *Analyzer, scope: *Scope(Typed), access: Path, span: api.Span) api.Failure!Designated {
+    pub fn designate(self: *Analyzer, scope: *Scope(Typed), access: Path, span: api.Span) api.Failure!Designated {
         const symbol = (scope.find(access.name) orelse return self.reject(.non_existent_symbol, span, "T2021: undeclared symbol")).*;
         if (symbol.declaration != access.root) try self.uses.put(self.scratch, access.root, symbol.declaration);
         if (access.before.len > symbol.dimensions)
@@ -888,10 +1033,11 @@ pub const Analyzer = struct {
         };
     }
 
-    fn typeExpression(self: *Analyzer, scope: *Scope(Typed), id: api.NodeId) api.Failure!Folded {
+    pub fn typeExpression(self: *Analyzer, scope: *Scope(Typed), id: api.NodeId) api.Failure!Folded {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .types = scope }, id)) |result| return self.outcome(.folded, result);
         switch (node.data) {
             .number, .literal => return .{ .arithmetic = 0 },
             .name, .index, .member => {
@@ -934,13 +1080,13 @@ pub const Analyzer = struct {
                 try self.typeTemplate(index);
                 return .{ .template = index };
             },
-            else => return self.malformed(node.span, "expected an expression"),
+            else => return self.unhandled(node, "expected an expression"),
         }
     }
 
     // ------------------------------------------------------------------ unknown_known_analysis.rs
 
-    fn knownness(self: *Analyzer) api.Failure!void {
+    pub fn knownness(self: *Analyzer) api.Failure!void {
         for (self.templates.items, 0..) |definition, index| {
             if (!self.reached[index]) continue;
             var scope: Scope(Tagged) = .{};
@@ -952,15 +1098,16 @@ pub const Analyzer = struct {
         }
     }
 
-    fn setTag(self: *Analyzer, entry: *Tagged, value: api.Knownness) api.Failure!void {
+    pub fn setTag(self: *Analyzer, entry: *Tagged, value: api.Knownness) api.Failure!void {
         entry.tag = value;
         if (value == .unknown and entry.kind == .variable) try self.declared_knownness.put(self.scratch, entry.declaration, .unknown);
     }
 
-    fn tagStatement(self: *Analyzer, scope: *Scope(Tagged), modified: *std.ArrayList(api.NameId), id: api.NodeId) api.Failure!Exit {
+    pub fn tagStatement(self: *Analyzer, scope: *Scope(Tagged), modified: *std.ArrayList(api.NameId), id: api.NodeId) api.Failure!Exit {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .knownness = .{ .scope = scope, .modified = modified } }, id)) |result| return self.outcome(.exit, result);
         var exit: Exit = .{};
         switch (node.data) {
             .block => |items| {
@@ -1033,12 +1180,12 @@ pub const Analyzer = struct {
                 if ((try self.get(argument)).data != .string) try self.recordUses(scope, argument);
             },
             .return_statement => {},
-            else => return self.malformed(node.span, "expected a statement"),
+            else => return self.unhandled(node, "expected a statement"),
         }
         return exit;
     }
 
-    fn tagAssignment(self: *Analyzer, scope: *Scope(Tagged), modified: *std.ArrayList(api.NameId), span: api.Span, kind: AssignmentKind, target: Path, value: api.NodeId) api.Failure!Exit {
+    pub fn tagAssignment(self: *Analyzer, scope: *Scope(Tagged), modified: *std.ArrayList(api.NameId), span: api.Span, kind: AssignmentKind, target: Path, value: api.NodeId) api.Failure!Exit {
         var exit: Exit = .{};
         const expression = try self.tag(scope, value);
         var access: api.Knownness = .known;
@@ -1062,7 +1209,7 @@ pub const Analyzer = struct {
         return exit;
     }
 
-    fn tagSignalAssignment(self: *Analyzer, scope: *Scope(Tagged), exit: *Exit, span: api.Span, kind: AssignmentKind, value: api.NodeId, access: api.Knownness, component: bool) api.Failure!void {
+    pub fn tagSignalAssignment(self: *Analyzer, scope: *Scope(Tagged), exit: *Exit, span: api.Span, kind: AssignmentKind, value: api.NodeId, access: api.Knownness, component: bool) api.Failure!void {
         if (kind == .constrain_left or kind == .constrain_right) {
             exit.constraints = true;
             if (try self.unknownIndex(scope, value))
@@ -1074,10 +1221,11 @@ pub const Analyzer = struct {
     }
 
     /// `tag` of unknown_known_analysis.rs: variable arrays are known whatever their elements hold.
-    fn tag(self: *Analyzer, scope: *Scope(Tagged), id: api.NodeId) api.Failure!api.Knownness {
+    pub fn tag(self: *Analyzer, scope: *Scope(Tagged), id: api.NodeId) api.Failure!api.Knownness {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .tag = scope }, id)) |result| return self.outcome(.knownness, result);
         return switch (node.data) {
             .number, .literal => .known,
             .name, .index, .member => {
@@ -1096,15 +1244,16 @@ pub const Analyzer = struct {
                 for (call.arguments) |argument| if (try self.tag(scope, argument) == .unknown) return .unknown;
                 return .known;
             },
-            else => self.malformed(node.span, "expected an expression"),
+            else => self.unhandled(node, "expected an expression"),
         };
     }
 
     /// `unknown_index`: whether any access in the expression uses an unknown index.
-    fn unknownIndex(self: *Analyzer, scope: *Scope(Tagged), id: api.NodeId) api.Failure!bool {
+    pub fn unknownIndex(self: *Analyzer, scope: *Scope(Tagged), id: api.NodeId) api.Failure!bool {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .unknown_index = scope }, id)) |result| return self.outcome(.flag, result);
         return switch (node.data) {
             .number, .literal => false,
             .name, .index, .member => {
@@ -1122,16 +1271,17 @@ pub const Analyzer = struct {
                 for (call.arguments) |argument| if (try self.unknownIndex(scope, argument)) return true;
                 return false;
             },
-            else => self.malformed(node.span, "expected an expression"),
+            else => self.unhandled(node, "expected an expression"),
         };
     }
 
     /// Knownness of every name use in an expression, before the statement takes effect. Unlike `tag`, a
     /// variable array that ever held an unknown element is unknown.
-    fn recordUses(self: *Analyzer, scope: *Scope(Tagged), id: api.NodeId) api.Failure!void {
+    pub fn recordUses(self: *Analyzer, scope: *Scope(Tagged), id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .uses = scope }, id)) |_| return;
         switch (node.data) {
             .number, .literal => {},
             .name => |name| {
@@ -1157,7 +1307,7 @@ pub const Analyzer = struct {
                 try self.recordUses(scope, conditional.no);
             },
             .call => |call| for (call.arguments) |argument| try self.recordUses(scope, argument),
-            else => return self.malformed(node.span, "expected an expression"),
+            else => return self.unhandled(node, "expected an expression"),
         }
     }
 
@@ -1166,7 +1316,7 @@ pub const Analyzer = struct {
     /// Assignment errors constraint generation raises in every execution: statements outside any `if` of
     /// templates instantiated outside any `if`, starting at main. Indexed targets count only with literal
     /// indexes; anything less certain is left to elaboration.
-    fn executed(self: *Analyzer) api.Failure!void {
+    pub fn executed(self: *Analyzer) api.Failure!void {
         const visited = try self.scratch.alloc(bool, self.templates.items.len);
         @memset(visited, false);
         var pending: std.ArrayList(u32) = .empty;
@@ -1182,10 +1332,11 @@ pub const Analyzer = struct {
         }
     }
 
-    fn executeStatement(self: *Analyzer, scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(void), pending: *std.ArrayList(u32), id: api.NodeId) api.Failure!void {
+    pub fn executeStatement(self: *Analyzer, scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(void), pending: *std.ArrayList(u32), id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (try self.offer(.{ .execution = .{ .scope = scope, .assigned = assigned, .pending = pending } }, id)) |_| return;
         switch (node.data) {
             .block => |items| {
                 try scope.push(self.scratch);
@@ -1239,7 +1390,7 @@ pub const Analyzer = struct {
         }
     }
 
-    fn instantiate(self: *Analyzer, pending: *std.ArrayList(u32), value: api.NodeId) api.Failure!void {
+    pub fn instantiate(self: *Analyzer, pending: *std.ArrayList(u32), value: api.NodeId) api.Failure!void {
         const node = try self.get(value);
         if (node.data != .call) return;
         if (try self.callee(node.data.call)) |index| try pending.append(self.scratch, index);
@@ -1265,7 +1416,7 @@ pub const Analyzer = struct {
         return self.finish();
     }
 
-    fn finish(self: *Analyzer) api.Failure!api.TypedProgram {
+    pub fn finish(self: *Analyzer) api.Failure!api.TypedProgram {
         var declarations = self.declared.iterator();
         while (declarations.next()) |entry| {
             const declaration = (try self.get(entry.key_ptr.*)).data.declaration;
@@ -1290,7 +1441,7 @@ pub const Analyzer = struct {
         return .{ .program = self.program, .types = self.types.items, .bindings = self.bindings.items };
     }
 
-    fn less(_: void, a: api.Binding, b: api.Binding) bool {
+    pub fn less(_: void, a: api.Binding, b: api.Binding) bool {
         if (a.node != b.node) return a.node.index() < b.node.index();
         return a.name.index() < b.name.index();
     }

@@ -1,5 +1,5 @@
 //! B14: the vertical pipeline (source, parse, semantic, elaborate, O1, numbering, output) and the `okcircom`
-//! command that publishes its artifacts.
+//! command that publishes its artifacts. B15: explicit dispatch into the registered feature lanes.
 const std = @import("std");
 pub const api = @import("api");
 pub const driver = @import("driver");
@@ -11,6 +11,27 @@ const elaborate = @import("elaborate");
 const o1 = @import("o1");
 const numbering = @import("numbering");
 const output = @import("output");
+const functions = @import("functions");
+const arrays = @import("arrays");
+const sugar = @import("sugar");
+const tags = @import("tags");
+const buses = @import("buses");
+
+const Lane = api.features.Lane;
+
+/// Feature handlers the pipeline dispatches to, by lane (docs/contracts/features-v1.md).
+pub const Features = struct {
+    lowering: std.EnumArray(Lane, api.features.Lowering) = .initFill(.{}),
+    semantic: semantic.Extensions = semantic.no_extensions,
+    elaboration: elaborate.Extensions = elaborate.no_extensions,
+};
+
+/// The handlers every feature lane exports; `compile`, `compileSources`, `compileFiles` and `okcircom` use them.
+pub const registered_features: Features = .{
+    .lowering = .init(.{ .functions = functions.lowering, .arrays = arrays.lowering, .sugar = sugar.lowering, .tags = tags.lowering, .buses = buses.lowering }),
+    .semantic = .init(.{ .functions = functions.analysis, .arrays = arrays.analysis, .sugar = sugar.analysis, .tags = tags.analysis, .buses = buses.analysis }),
+    .elaboration = .init(.{ .functions = functions.elaboration, .arrays = arrays.elaboration, .sugar = sugar.elaboration, .tags = tags.elaboration, .buses = buses.elaboration }),
+};
 
 const cli = driver.cli;
 
@@ -93,7 +114,7 @@ pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.
     var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
     errdefer owned.deinit();
     const tracker: Tracker = try .init(options, null, null);
-    owned.value = try lower(owned.arena.allocator(), allocator, &tracker, program, options);
+    owned.value = try lower(owned.arena.allocator(), allocator, &tracker, program, options, &registered_features);
     return owned;
 }
 
@@ -120,6 +141,12 @@ pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, 
 /// Lexes, parses, checks, elaborates, simplifies (under `--O1`), numbers and serializes `sources`, whose IDs
 /// index the slice and whose first entry is the main file. Fails before producing any bytes on any error.
 pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report) api.Failure!api.Owned(Compiled) {
+    return compileSourcesWith(allocator, sources, options, clock, report, &registered_features);
+}
+
+/// `compileSources` dispatching to `features` instead of the registered handlers: the test adapter that
+/// lets a feature lane run its handlers through the whole pipeline.
+pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features) api.Failure!api.Owned(Compiled) {
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
     const arena = owned.arena.allocator();
@@ -141,7 +168,7 @@ pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source,
     defer program.deinit();
     tracker.end(.parse);
 
-    const circuit = try lower(arena, allocator, &tracker, program.value, options);
+    const circuit = try lower(arena, allocator, &tracker, program.value, options, features);
 
     tracker.begin(.output);
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
@@ -162,17 +189,32 @@ fn parseCode(err: api.Failure) []const u8 {
     });
 }
 
-/// Semantic analysis through numbering. The circuit is allocated in `arena`; intermediates in `allocator`.
-fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, program: api.Program, options: api.CompileOptions) api.Failure!api.ArtifactCircuit {
+/// Feature lowering and semantic analysis through numbering. The circuit is allocated in `arena`;
+/// intermediates in `allocator`.
+fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
     tracker.begin(.semantic);
+    // Lane lowerings run in lane order, each on the previous result; failures report code `lowering`.
+    var lowered: ?api.Owned(api.Program) = null;
+    defer if (lowered) |*owner| owner.deinit();
+    for (&features.lowering.values) |*lowering| {
+        const hook = lowering.lowerFn orelse continue;
+        var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
+        const current = if (lowered) |owner| owner.value else parsed;
+        const next = hook(lowering.context, allocator, current, &diagnostic) catch |err| return tracker.fail(.semantic, err, "lowering", diagnostic);
+        if (next) |result| {
+            if (lowered) |*owner| owner.deinit();
+            lowered = result;
+        }
+    }
+    const program = if (lowered) |owner| owner.value else parsed;
     var checked: semantic.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
-    var typed = semantic.analyzeReport(allocator, program, &checked) catch |err| return tracker.fail(.semantic, err, @tagName(checked.code), checked.diagnostic);
+    var typed = semantic.analyzeWith(allocator, program, &checked, &features.semantic) catch |err| return tracker.fail(.semantic, err, @tagName(checked.code), checked.diagnostic);
     defer typed.deinit();
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
     var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
-    var elaborated = elaborate.elaborateReport(allocator, typed.value, &executed) catch |err| return tracker.fail(.elaborate, err, @tagName(executed.code), executed.diagnostic);
+    var elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| return tracker.fail(.elaborate, err, @tagName(executed.code), executed.diagnostic);
     defer elaborated.deinit();
     tracker.end(.elaborate);
     const raw = elaborated.value.circuit;

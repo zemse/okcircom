@@ -1,3 +1,7 @@
+/// Prerequisites of every feature lane: the stages whose handler contracts it implements and their
+/// value types (docs/contracts/features-v1.md).
+const features = [_][]const u8{ "semantic", "elaborate", "witness_plan", "field", "algebra" };
+
 pub const Entry = struct { name: []const u8, bucket: []const u8, source: []const u8, tests: []const u8, dependencies: []const []const u8 = &.{} };
 pub const entries = [_]Entry{
     .{ .name = "reference", .bucket = "B01", .source = "tools/reference/root.zig", .tests = "tests/reference/root.zig" },
@@ -14,11 +18,11 @@ pub const entries = [_]Entry{
     .{ .name = "witness_plan", .bucket = "B12", .source = "src/witness/plan/root.zig", .tests = "tests/witness/plan/root.zig", .dependencies = &.{"algebra"} },
     .{ .name = "elaborate", .bucket = "B13", .source = "src/elaborate/root.zig", .tests = "tests/elaborate/root.zig", .dependencies = &.{ "semantic", "witness_plan", "field", "algebra", "o1", "artifact_diff", "output", "lexer" } },
     .{ .name = "numbering", .bucket = "B14", .source = "src/numbering/root.zig", .tests = "tests/numbering/root.zig", .dependencies = &.{ "output", "o1", "elaborate", "witness_plan", "artifact_diff" } },
-    .{ .name = "functions", .bucket = "B16", .source = "src/features/functions/root.zig", .tests = "tests/features/functions/root.zig" },
-    .{ .name = "arrays", .bucket = "B17", .source = "src/features/arrays/root.zig", .tests = "tests/features/arrays/root.zig" },
-    .{ .name = "sugar", .bucket = "B18", .source = "src/features/sugar/root.zig", .tests = "tests/features/sugar/root.zig" },
-    .{ .name = "tags", .bucket = "B20", .source = "src/features/tags/root.zig", .tests = "tests/features/tags/root.zig" },
-    .{ .name = "buses", .bucket = "B21", .source = "src/features/buses/root.zig", .tests = "tests/features/buses/root.zig" },
+    .{ .name = "functions", .bucket = "B16", .source = "src/features/functions/root.zig", .tests = "tests/features/functions/root.zig", .dependencies = &features },
+    .{ .name = "arrays", .bucket = "B17", .source = "src/features/arrays/root.zig", .tests = "tests/features/arrays/root.zig", .dependencies = &features },
+    .{ .name = "sugar", .bucket = "B18", .source = "src/features/sugar/root.zig", .tests = "tests/features/sugar/root.zig", .dependencies = &features },
+    .{ .name = "tags", .bucket = "B20", .source = "src/features/tags/root.zig", .tests = "tests/features/tags/root.zig", .dependencies = &features },
+    .{ .name = "buses", .bucket = "B21", .source = "src/features/buses/root.zig", .tests = "tests/features/buses/root.zig", .dependencies = &features },
     .{ .name = "language_audit", .bucket = "B22", .source = "tools/language_audit/root.zig", .tests = "tests/corpus/adversarial/root.zig" },
     .{ .name = "witness_runtime", .bucket = "B23", .source = "src/witness/runtime/root.zig", .tests = "tests/witness/runtime/root.zig", .dependencies = &.{ "witness_plan", "field" } },
     .{ .name = "witness_io", .bucket = "B25", .source = "src/witness/io/root.zig", .tests = "tests/witness/io/root.zig", .dependencies = &.{ "witness_runtime", "field" } },
