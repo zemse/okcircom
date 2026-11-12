@@ -3,7 +3,7 @@ const api = @import("api");
 const lane = @import("lane");
 const semantic = @import("semantic");
 const witness_plan = @import("witness_plan");
-const scan = @import("scan.zig");
+const lexer = @import("lexer");
 
 const testing = std.testing;
 
@@ -34,10 +34,10 @@ fn readCapture(arena: std.mem.Allocator, case: []const u8, file: []const u8) ![]
 
 fn elaborate(allocator: std.mem.Allocator, source: []const u8, report: *lane.Report) !api.Owned(api.Elaborated) {
     const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = source };
-    const tokens = try scan.tokenize(allocator, src);
-    defer allocator.free(tokens);
+    var tokens = try lexer.tokenize(allocator, src);
+    defer tokens.deinit();
     var checked: semantic.Report = undefined;
-    var typed = semantic.check(allocator, &.{src}, &.{tokens}, &checked) catch |err| {
+    var typed = semantic.check(allocator, &.{src}, &.{tokens.value}, &checked) catch |err| {
         std.debug.print("semantic {s}: {s}\n", .{ @tagName(checked.code), checked.diagnostic.message });
         return err;
     };
@@ -649,9 +649,9 @@ test "allocation failures propagate" {
         \\component main = T();
     ;
     const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = source };
-    const tokens = try scan.tokenize(testing.allocator, src);
-    defer testing.allocator.free(tokens);
-    var typed = try semantic.check(testing.allocator, &.{src}, &.{tokens}, null);
+    var tokens = try lexer.tokenize(testing.allocator, src);
+    defer tokens.deinit();
+    var typed = try semantic.check(testing.allocator, &.{src}, &.{tokens.value}, null);
     defer typed.deinit();
     try testing.checkAllAllocationFailures(testing.allocator, elaborateTyped, .{typed.value});
 }
