@@ -1,7 +1,8 @@
 const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
-const scan = @import("scan.zig");
+const lexer = @import("lexer");
+const resolveIo = @import("source").resolveIo;
 
 // Corpus sources under corpus/ are byte copies of the B04 foundation programs (tests/corpus/foundation/fixtures,
 // `*_o1/sources` and `lib`), whose classifications were captured from Circom v2.2.3. Other expectations
@@ -13,21 +14,50 @@ const Outcome = union(enum) {
     unsupported,
 };
 
+/// Lexes `sources`, then parses and analyzes them.
+fn lexAndCheck(allocator: std.mem.Allocator, sources: []const api.Source, report: *lane.Report) !api.Owned(api.TypedProgram) {
+    var lexed: [4]api.Owned([]const api.Token) = undefined;
+    var tokens: [4][]const api.Token = undefined;
+    var count: usize = 0;
+    defer for (lexed[0..count]) |*list| list.deinit();
+    for (sources) |src| {
+        lexed[count] = try lexer.tokenize(std.testing.allocator, src);
+        tokens[count] = lexed[count].value;
+        count += 1;
+    }
+    return lane.check(allocator, sources, tokens[0..count], report);
+}
+
 /// Lexes `files` as sources 0.., parses and analyzes them.
 fn compile(allocator: std.mem.Allocator, files: []const []const u8, report: *lane.Report) !api.Owned(api.TypedProgram) {
     var sources: [4]api.Source = undefined;
-    var tokens: [4][]const api.Token = undefined;
-    for (files, 0..) |bytes, index| {
-        sources[index] = .{ .id = @fromBackingInt(@intCast(index)), .path = "main.circom", .bytes = bytes };
-        tokens[index] = try scan.tokenize(std.testing.allocator, sources[index]);
-    }
-    defer for (tokens[0..files.len]) |list| std.testing.allocator.free(list);
-    return lane.check(allocator, sources[0..files.len], tokens[0..files.len], report);
+    for (files, 0..) |bytes, index| sources[index] = .{ .id = @fromBackingInt(@intCast(index)), .path = "main.circom", .bytes = bytes };
+    return lexAndCheck(allocator, sources[0..files.len], report);
+}
+
+/// Writes `files` under their `names` in a temporary directory and resolves `names[0]` with its includes.
+fn compileResolved(allocator: std.mem.Allocator, names: []const []const u8, files: []const []const u8, report: *lane.Report) !api.Owned(api.TypedProgram) {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    for (names, files) |name, bytes| try tmp.dir.writeFile(std.testing.io, .{ .sub_path = name, .data = bytes });
+    var entry_buffer: [128]u8 = undefined;
+    const entry = try std.fmt.bufPrint(&entry_buffer, ".zig-cache/tmp/{s}/{s}", .{ &tmp.sub_path, names[0] });
+    var sources = try resolveIo(std.testing.allocator, std.testing.io, .{ .entry = entry, .include_dirs = &.{}, .max_bytes = 1 << 20, .max_files = 8 });
+    defer sources.deinit();
+    return lexAndCheck(allocator, sources.value, report);
+}
+
+fn compileCase(allocator: std.mem.Allocator, case: Case, report: *lane.Report) !api.Owned(api.TypedProgram) {
+    if (case.names.len == 0) return compile(allocator, case.files, report);
+    return compileResolved(allocator, case.names, case.files, report);
 }
 
 fn expectOutcome(files: []const []const u8, expected: Outcome) !void {
     var report: lane.Report = undefined;
-    const result = compile(std.testing.allocator, files, &report);
+    return expectResult(compile(std.testing.allocator, files, &report), &report, expected);
+}
+
+fn expectResult(result: anyerror!api.Owned(api.TypedProgram), report: *const lane.Report, expected: Outcome) !void {
     switch (expected) {
         .accepted => {
             var typed = result catch |err| {
@@ -65,7 +95,8 @@ test "lane registration accepts the core subset" {
     try std.testing.expect(!lane.bootstrap_stub);
 }
 
-const Case = struct { name: []const u8, files: []const []const u8, outcome: Outcome };
+/// A `names` list resolves `files` from a temporary directory through `resolveIo`.
+const Case = struct { name: []const u8, files: []const []const u8, outcome: Outcome, names: []const []const u8 = &.{} };
 
 fn single(comptime name: []const u8, outcome: Outcome) Case {
     return .{ .name = name, .files = &.{@embedFile("corpus/" ++ name ++ ".circom")}, .outcome = outcome };
@@ -84,7 +115,7 @@ const corpus = [_]Case{
         @embedFile("corpus/components_nested/main.circom"),
         @embedFile("corpus/components_nested/inner.circom"),
         @embedFile("corpus/components_nested/outer.circom"),
-    }, .outcome = .unsupported },
+    }, .names = &.{ "main.circom", "inner.circom", "outer.circom" }, .outcome = .unsupported },
     single("components_simple", .accepted),
     single("constants_folding", .accepted),
     single("io_private_only", .accepted),
@@ -119,7 +150,8 @@ const corpus = [_]Case{
 test "foundation corpus classification" {
     for (corpus) |case| {
         errdefer std.debug.print("corpus case {s}\n", .{case.name});
-        try expectOutcome(case.files, case.outcome);
+        var report: lane.Report = undefined;
+        try expectResult(compileCase(std.testing.allocator, case, &report), &report, case.outcome);
     }
 }
 
@@ -127,8 +159,8 @@ test "foundation corpus diagnostics are deterministic" {
     for (corpus) |case| {
         var first: lane.Report = undefined;
         var second: lane.Report = undefined;
-        var a = compile(std.testing.allocator, case.files, &first);
-        const b = compile(std.testing.allocator, case.files, &second);
+        var a = compileCase(std.testing.allocator, case, &first);
+        const b = compileCase(std.testing.allocator, case, &second);
         if (a) |*typed| {
             defer typed.deinit();
             var other = try b;
@@ -377,9 +409,9 @@ test "component types name their template and parameter-sized arrays stay unreso
 
 test "parsing composes the B07 expression parser" {
     const source: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = "template T() { signal input a; signal output o; o <== a + a * 2; } component main = T();" };
-    const tokens = try scan.tokenize(std.testing.allocator, source);
-    defer std.testing.allocator.free(tokens);
-    var parsed = try lane.parse(std.testing.allocator, &.{source}, &.{tokens});
+    var tokens = try lexer.tokenize(std.testing.allocator, source);
+    defer tokens.deinit();
+    var parsed = try lane.parse(std.testing.allocator, &.{source}, &.{tokens.value});
     defer parsed.deinit();
     var sum: usize = 0;
     for (parsed.value.nodes) |node| if (node.data == .binary and node.data.binary.op == .add) {
@@ -402,8 +434,8 @@ fn checkWithFailures(allocator: std.mem.Allocator, sources: []const api.Source, 
 test "allocation failures propagate without leaks" {
     for ([_][]const u8{ @embedFile("corpus/components_simple.circom"), @embedFile("corpus/reject_unknown_branch.circom") }) |bytes| {
         const source: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = bytes };
-        const tokens = try scan.tokenize(std.testing.allocator, source);
-        defer std.testing.allocator.free(tokens);
-        try std.testing.checkAllAllocationFailures(std.testing.allocator, checkWithFailures, .{ &[_]api.Source{source}, &[_][]const api.Token{tokens} });
+        var tokens = try lexer.tokenize(std.testing.allocator, source);
+        defer tokens.deinit();
+        try std.testing.checkAllAllocationFailures(std.testing.allocator, checkWithFailures, .{ &[_]api.Source{source}, &[_][]const api.Token{tokens.value} });
     }
 }
