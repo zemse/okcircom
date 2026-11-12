@@ -2,7 +2,7 @@
 //! its manifest recorded (`circom` replaced by okcircom) three ways: `compileSources` over the embedded
 //! sources, the in-process CLI `run` and the built executable, both against a scratch directory. In-scope
 //! accepted cases must reproduce the golden `.r1cs` and `.sym` bytes exactly; reference rejections and
-//! loop programs must exit non-zero with no output files.
+//! programs outside the core subset must exit non-zero with no output files.
 const std = @import("std");
 const api = @import("api");
 const core = @import("circom");
@@ -18,7 +18,7 @@ const Expect = enum {
     exact,
     /// Reference rejection inside the core subset: rejected, no artifacts.
     rejected,
-    /// Loop programs, outside the core subset: `UnsupportedFeature`, no artifacts.
+    /// Programs outside the core subset (loops, `x++`): `UnsupportedFeature`, no artifacts.
     unsupported,
 };
 
@@ -51,6 +51,11 @@ const bases = [_]Base{
     .{ .name = "row_grouping", .expect = .unsupported },
     .{ .name = "reject_field_div_zero", .expect = .unsupported },
     .{ .name = "reject_int_div_zero", .expect = .unsupported },
+    // Outside the core subset (`x++`), whatever the reference outcome: accepted, crash or rejection.
+    .{ .name = "arith_compound", .expect = .unsupported },
+    .{ .name = "probe_mod_zero", .expect = .unsupported },
+    .{ .name = "probe_shift_left_2pow64", .expect = .unsupported },
+    .{ .name = "probe_shift_right_2pow64", .expect = .unsupported },
 };
 
 const File = struct { path: []const u8, bytes: []const u8 };
