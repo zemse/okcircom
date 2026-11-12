@@ -1,5 +1,7 @@
 const std = @import("std");
 const api = @import("api");
+pub const cli = @import("cli.zig");
+pub const files = @import("files.zig");
 
 pub const Publication = struct {
     context: *anyopaque,
@@ -33,6 +35,11 @@ pub fn publish(publication: Publication, artifacts: []const Artifact) api.Failur
         try publication.writeFn(publication.context, artifact.metadata, artifact.bytes);
     }
     try publication.commitFn(publication.context);
+}
+
+test {
+    _ = cli;
+    _ = files;
 }
 
 test "publication aborts on stage, write and commit failures" {
