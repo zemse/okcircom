@@ -201,8 +201,9 @@ fn checkProducts(elaborated: api.Elaborated) !void {
 }
 
 const accepted = [_][]const u8{
-    "alias_graph",            "arith_compound",   "cancellation_zero", "components_simple",           "constants_folding", "io_private_only",
-    "io_public_outputs_only", "linear_quadratic", "numbering_65536",   "probe_conflicting_constants", "public_private_io",
+    "alias_graph",            "arith_compound",    "cancellation_zero",       "components_simple",           "constants_folding", "io_private_only",
+    "io_public_outputs_only", "linear_quadratic",  "numbering_65536",         "probe_conflicting_constants", "public_private_io", "alias_cancellation",
+    "alias_cross_component",  "alias_cross_cycle", "alias_protected_cluster",
 };
 
 test "foundation programs elaborate to the O0 captures exactly" {
@@ -341,8 +342,13 @@ test "witness plans compute assignments that satisfy the raw rows" {
             try testing.expectError(error.CheckFailed, satisfies(result.value, &.{ 3, 7, 11 }));
             continue;
         }
-        // linear_quadratic constrains its inputs: `a * c === b + a * b`.
-        const inputs: []const u64 = if (std.mem.eql(u8, case, "linear_quadratic")) &.{ 3, 3, 4 } else &.{ 3, 7, 11, 13 };
+        // linear_quadratic constrains its inputs: `a * c === b + a * b`; alias_cross_cycle: `p1 === p2`.
+        const inputs: []const u64 = if (std.mem.eql(u8, case, "linear_quadratic"))
+            &.{ 3, 3, 4 }
+        else if (std.mem.eql(u8, case, "alias_cross_cycle"))
+            &.{ 3, 3, 7 }
+        else
+            &.{ 3, 7, 11, 13 };
         try satisfies(result.value, inputs);
     }
 }

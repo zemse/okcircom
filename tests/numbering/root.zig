@@ -17,10 +17,13 @@ test "lane is registered as implemented" {
 // numbering its O1 result must reproduce the O1 golden, byte for byte through the B06 writers.
 
 const accepted = [_][]const u8{
-    "alias_graph",            "arith_basic",       "arith_bitwise_shift", "arith_compare",     "arith_compound",
-    "cancellation_zero",      "components_nested", "components_simple",   "constants_folding", "io_private_only",
-    "io_public_outputs_only", "linear_quadratic",  "numbering_256",       "numbering_65536",   "probe_conflicting_constants",
-    "probe_shift_moderate",   "public_private_io", "row_grouping",
+    "alias_graph",            "arith_basic",             "arith_bitwise_shift", "arith_compare",      "arith_compound",
+    "cancellation_zero",      "components_nested",       "components_simple",   "constants_folding",  "io_private_only",
+    "io_public_outputs_only", "linear_quadratic",        "numbering_256",       "numbering_65536",    "probe_conflicting_constants",
+    "probe_shift_moderate",   "public_private_io",       "row_grouping",
+    // B15 O1 adversarial cases.
+           "alias_cancellation", "alias_cross_component",
+    "alias_cross_cycle",      "alias_protected_cluster",
 };
 
 /// Test runs inherit the `zig build` working directory, which may be below the build root.

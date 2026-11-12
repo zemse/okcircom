@@ -1,0 +1,16 @@
+1,1,2,main.x
+2,2,2,main.y
+3,3,2,main.z
+4,4,2,main.p
+5,-1,2,main.q
+6,5,2,main.r
+7,-1,1,main.t.o
+8,-1,1,main.t.i
+9,-1,0,main.t.a.o
+10,-1,0,main.t.a.i
+11,-1,0,main.t.b.o
+12,-1,0,main.t.b.i
+13,-1,0,main.u.o
+14,-1,0,main.u.i
+15,6,0,main.v.o
+16,-1,0,main.v.i

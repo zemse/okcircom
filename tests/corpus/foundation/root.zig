@@ -1,5 +1,6 @@
 //! B04 foundation corpus: original sources, planned manifests and goldens captured from
-//! the pinned Circom v2.2.3 reference under both --O0 and --O1. Tests need no reference binary.
+//! the pinned Circom v2.2.3 reference under both --O0 and --O1, plus B15's O1 adversarial cases.
+//! Tests need no reference binary.
 const std = @import("std");
 const api = @import("api");
 const manifest = @import("manifest");
@@ -48,9 +49,19 @@ pub const bases = [_]Base{
     .{ .name = "row_grouping", .classification = .accepted },
 };
 
+/// B15 O1 adversarial cases (alias clusters across component boundaries reaching protected signals,
+/// cancellation through aliases), recorded by the active host oracle in `repeatability-b15.json`.
+pub const o1_bases = [_]Base{
+    .{ .name = "alias_cancellation", .classification = .accepted },
+    .{ .name = "alias_cross_component", .classification = .accepted },
+    .{ .name = "alias_cross_cycle", .classification = .accepted },
+    .{ .name = "alias_protected_cluster", .classification = .accepted },
+};
+
 pub const cases = expand: {
-    var list: [bases.len * 2]Case = undefined;
-    for (bases, 0..) |base, index| {
+    const all = bases ++ o1_bases;
+    var list: [all.len * 2]Case = undefined;
+    for (all, 0..) |base, index| {
         list[2 * index] = .{ .id = base.name ++ "_o0", .mode = .O0, .base = base };
         list[2 * index + 1] = .{ .id = base.name ++ "_o1", .mode = .O1, .base = base };
     }
@@ -146,12 +157,19 @@ test "planned fixtures validate, pin the oracle and hash their committed sources
 }
 
 test "goldens match their plans, committed bytes and the repeatability record" {
+    // B04 goldens come from the B01 Linux oracle; B15's from the active host oracle.
     const record = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, @embedFile("repeatability.json"), .{});
     defer record.deinit();
     const recorded = try std.json.parseFromSlice(manifest.Oracle, std.testing.allocator, reference.equivalent_oracle_json, .{});
     defer recorded.deinit();
     try std.testing.expectEqualStrings(recorded.value.binary_sha256, record.value.object.get("oracle_binary_sha256").?.string);
-    const summaries = record.value.object.get("cases").?.array.items;
+    const b15 = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, @embedFile("repeatability-b15.json"), .{});
+    defer b15.deinit();
+    const active = try parseOracle(std.testing.allocator);
+    defer active.deinit();
+    try std.testing.expectEqualStrings(active.value.binary_sha256, b15.value.object.get("oracle_binary_sha256").?.string);
+    const summaries = try std.mem.concat(std.testing.allocator, std.json.Value, &.{ record.value.object.get("cases").?.array.items, b15.value.object.get("cases").?.array.items });
+    defer std.testing.allocator.free(summaries);
     try std.testing.expectEqual(cases.len, summaries.len);
     for (cases, embedded, summaries) |case, entry, summary_value| {
         const parsed = try manifest.parse(std.testing.allocator, entry.golden);

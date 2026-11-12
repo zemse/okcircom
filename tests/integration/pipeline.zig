@@ -36,6 +36,11 @@ const bases = [_]Base{
     .{ .name = "numbering_65536", .expect = .exact },
     .{ .name = "probe_conflicting_constants", .expect = .exact },
     .{ .name = "public_private_io", .expect = .exact },
+    // B15 O1 adversarial cases.
+    .{ .name = "alias_cancellation", .expect = .exact },
+    .{ .name = "alias_cross_component", .expect = .exact },
+    .{ .name = "alias_cross_cycle", .expect = .exact },
+    .{ .name = "alias_protected_cluster", .expect = .exact },
     .{ .name = "reject_dimension_mismatch", .expect = .rejected },
     .{ .name = "reject_index_out_of_bounds", .expect = .rejected },
     .{ .name = "reject_nonquadratic", .expect = .rejected },
@@ -230,6 +235,26 @@ test "the built executable publishes exactly the goldens or nothing" {
     }
 }
 
+test "repeated executable runs publish identical bytes" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const exe = try executable(arena);
+    // The single run above already matched the goldens; two more separate processes per exact case.
+    for (cases) |case| {
+        if (case.expect != .exact) continue;
+        for (0..2) |_| {
+            var tmp = testing.tmpDir(.{ .iterate = true });
+            defer tmp.cleanup();
+            try stage(tmp.dir, case);
+            const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, try arguments(arena, case) });
+            const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+            try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, result.term);
+            try expectOutput(arena, tmp.dir, case);
+        }
+    }
+}
+
 test "a rejected compilation leaves prior output untouched" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
@@ -237,7 +262,7 @@ test "a rejected compilation leaves prior output untouched" {
     const exe = try executable(arena);
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
-    const rejected = cases[2 * 11];
+    const rejected = cases[2 * 15];
     try testing.expectEqual(Expect.rejected, rejected.expect);
     try stage(tmp.dir, rejected);
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "out/main.r1cs", .data = "prior r1cs" });

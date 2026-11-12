@@ -1,0 +1,15 @@
+1,1,2,main.x
+2,2,2,main.y
+3,3,2,main.w
+4,4,2,main.p1
+5,5,2,main.p2
+6,6,2,main.q
+7,7,0,main.f.o1
+8,8,0,main.f.o2
+9,9,0,main.f.i
+10,10,0,main.g.o1
+11,11,0,main.g.o2
+12,12,0,main.g.i
+13,13,1,main.j.o
+14,14,1,main.j.a
+15,15,1,main.j.b

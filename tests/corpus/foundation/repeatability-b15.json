@@ -1,0 +1,105 @@
+{
+  "record_version": 1,
+  "recorded": "2026-11-12",
+  "oracle_binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+  "host": "macOS 27.2.1 (26B131), Darwin 27.2.0 arm64, 12 CPUs",
+  "sessions": [
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom tools/reference/capture.sh OUT 6 -- tests/corpus/foundation/fixtures/alias_{cancellation,cross_component,cross_cycle,protected_cluster}_{o0,o1}",
+      "runs_per_case": 6,
+      "timeout_ms": 60000,
+      "note": "B15 O1 adversarial cases, recorded by the active host oracle; reference-sanity found nothing"
+    }
+  ],
+  "committed_run": "repetition 0 of the session",
+  "cases": [
+    {
+      "case_id": "alias_cancellation_o0",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "00e504d4c6dabb61f594554b469b1dac8aa01a29fd8240af561dabe06c265e97",
+      "sym_sha256": "a832158386a5db90e710a3472c9063f25ddd6e68a13b592b036f7cb7c4ca54f1",
+      "stdout_sha256": "d124f78ee8d0b18f9d314a1377d34cd20bfb45c15ab0720b77c5ad6129eaba97",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "alias_cancellation_o1",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "705997665a366b192975128c7fcd4896f51c90760691a1f64f953eae90f08d70",
+      "sym_sha256": "3482d7c71f51dab27ab56dfb9ac1966c8ffc81e148a0fb90fee798b9db40385a",
+      "stdout_sha256": "c7f9258646dfc3090827112a74447f391b12837002cc0667fc1ceb119ad333de",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "alias_cross_component_o0",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "a6214779f60aedf87db36c738e8259f3ac68706d5376fede5f03e56584e895ed",
+      "sym_sha256": "a7a80fafd68cc3c29d9a181650f3d104396cb750815ddf17d3495082428df83c",
+      "stdout_sha256": "291f8a3b44adc518ecef7a97cea5964b8ff6825fb3eb4247109a37f16657bcdb",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "alias_cross_component_o1",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "de952436689116f4cfe0ad5edd6a9133aa63aa0cac2bc46f4f346d167341d174",
+      "sym_sha256": "befeaa2f5e1169835fb61c068f27e05f0f148c68bf89a37358448ad9a3c7ef61",
+      "stdout_sha256": "1770e8736363e852a951735d4bfa2676000ef6600f0471b8729df88c5a30b000",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "alias_cross_cycle_o0",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "0b13946ff391cadc2fda63584120fb3e2b286d01e24bb96e68782effd2828df6",
+      "sym_sha256": "f59a0bea60d8563d43c1fbbf6fe2444b3b96707f4cb68a522ba54dbda991b596",
+      "stdout_sha256": "c56708778fb74e4a45d57aad47d535fd75f3f621596cabe6c14ccb725ed1e6bb",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "alias_cross_cycle_o1",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "d14b8e391f968db35501d620da413669248473da5d6781c954f12c7755b97e64",
+      "sym_sha256": "fa41304d7ddbb1eda768f30c1a37ff01fd469ac0c0edca94fb7f351bf2521729",
+      "stdout_sha256": "c4bbe0195705e2c25eb1926a752e65460a99f8c286638d823fc68d08b0b1b72e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "alias_protected_cluster_o0",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "63b3ccd13c34cfe38d46cc6db5fc04cab7ba5ea6c3c26cad9e1290002c4cb21c",
+      "sym_sha256": "33d24df21fd7f8705330f0a2316a5276e8d64f67fab5b17400c90a2de5853d80",
+      "stdout_sha256": "992dbe98610b0b77bc12d98fdce4ceb06e4992d9b8edb1216903acc15ff1dce3",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "alias_protected_cluster_o1",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "1bf43c77f7587db6000b1747b8b5afbf23d37adfdf9391eb3fb1f2301c27d4da",
+      "sym_sha256": "f24afbb8967cd5abcac1af69192aee6e942c4e940f8fb3cf3f0dc565e7d5ce59",
+      "stdout_sha256": "9c7af2433d0814193239e992e2786ba3fe278daa4ef01664844a3a3513829a2f",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ]
+}

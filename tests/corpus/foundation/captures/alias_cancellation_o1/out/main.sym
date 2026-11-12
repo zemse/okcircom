@@ -1,0 +1,6 @@
+1,1,0,main.o
+2,2,0,main.p
+3,3,0,main.a
+4,4,0,main.b
+5,-1,0,main.x
+6,-1,0,main.y
