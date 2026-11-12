@@ -2,6 +2,9 @@ const std = @import("std");
 const builtin = @import("builtin");
 const lanes = @import("src/api/lanes.zig");
 
+/// Lanes the `circom` pipeline module imports.
+const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output" };
+
 pub fn build(b: *std.Build) void {
     comptime {
         if (!std.mem.eql(u8, builtin.zig_version_string, "0.17.1"))
@@ -14,10 +17,23 @@ pub fn build(b: *std.Build) void {
     const driver = b.addModule("driver", .{ .root_source_file = b.path("src/driver/root.zig"), .target = target, .optimize = optimize });
     driver.addImport("api", api);
     driver.addImport("manifest", manifest);
+
+    var modules: [lanes.entries.len]*std.Build.Module = undefined;
+    inline for (lanes.entries, 0..) |lane, index| {
+        modules[index] = b.addModule(lane.name, .{ .root_source_file = b.path(lane.source), .target = target, .optimize = optimize });
+        modules[index].addImport("api", api);
+        modules[index].addImport("manifest", manifest);
+        modules[index].addImport("driver", driver);
+    }
     const core = b.addModule("circom", .{ .root_source_file = b.path("src/root.zig"), .target = target, .optimize = optimize });
     core.addImport("api", api);
     core.addImport("manifest", manifest);
     core.addImport("driver", driver);
+    for (lanes.entries, modules) |lane, mod| {
+        for (pipeline) |stage| {
+            if (std.mem.eql(u8, stage, lane.name)) core.addImport(lane.name, mod);
+        }
+    }
     const exe = b.addExecutable(.{ .name = "okcircom", .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
@@ -27,7 +43,7 @@ pub fn build(b: *std.Build) void {
     b.installArtifact(exe);
 
     const unit = b.step("unit", "Run core and all registered lane unit tests");
-    const integration = b.step("integration", "Run skeleton integration tests (no oracle required)");
+    const integration = b.step("integration", "Run pipeline, CLI and golden integration tests (no oracle required)");
     const test_step = b.step("test", "Run unit and integration tests");
     test_step.dependOn(unit);
     test_step.dependOn(integration);
@@ -39,13 +55,9 @@ pub fn build(b: *std.Build) void {
     all.addImport("api", api);
     all.addImport("circom", core);
     all.addImport("manifest", manifest);
-    var modules: [lanes.entries.len]*std.Build.Module = undefined;
-    inline for (lanes.entries, 0..) |lane, index| {
-        modules[index] = b.addModule(lane.name, .{ .root_source_file = b.path(lane.source), .target = target, .optimize = optimize });
-        modules[index].addImport("api", api);
-        modules[index].addImport("manifest", manifest);
-        modules[index].addImport("driver", driver);
-    }
+    const build_options = b.addOptions();
+    build_options.addOptionPath("okcircom", exe.getEmittedBin());
+    all.addOptions("build_options", build_options);
     inline for (lanes.entries, 0..) |lane, index| {
         const mod = modules[index];
         const tests = b.createModule(.{ .root_source_file = b.path(lane.tests), .target = target, .optimize = optimize });

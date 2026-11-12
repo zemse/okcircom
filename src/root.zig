@@ -1,15 +1,334 @@
+//! B14: the vertical pipeline (source, parse, semantic, elaborate, O1, numbering, output) and the `okcircom`
+//! command that publishes its artifacts.
 const std = @import("std");
 pub const api = @import("api");
 pub const driver = @import("driver");
 pub const lanes = @import("api/lanes.zig");
+const source = @import("source");
+const lexer = @import("lexer");
+const semantic = @import("semantic");
+const elaborate = @import("elaborate");
+const o1 = @import("o1");
+const numbering = @import("numbering");
+const output = @import("output");
 
+const cli = driver.cli;
+
+/// Source resolution limits for `compileFiles`.
+pub const default_max_bytes: u64 = 1 << 30;
+pub const default_max_files: u32 = 1 << 16;
+
+pub const Request = struct {
+    entry: []const u8,
+    include_dirs: []const []const u8 = &.{},
+    options: api.CompileOptions = .{},
+    max_bytes: u64 = default_max_bytes,
+    max_files: u32 = default_max_files,
+    /// Required when `options.observer` is set.
+    clock: ?driver.Clock = null,
+};
+
+/// The first failure: its stage, the lane's error code name and static message, and its location rendered
+/// as `path:line:column` while the sources were still alive (empty when unknown).
+pub const Report = struct {
+    stage: api.Stage = .source,
+    code: []const u8 = "",
+    message: []const u8 = "",
+    location_buffer: [512]u8 = undefined,
+    location_len: usize = 0,
+
+    pub fn location(self: *const Report) []const u8 {
+        return self.location_buffer[0..self.location_len];
+    }
+};
+
+pub const Compiled = struct {
+    circuit: api.ArtifactCircuit,
+    /// Final-wire witness extraction map: entry `w` is the original signal whose value is wire `w`.
+    wire_signals: []const api.SignalId,
+    r1cs: []const u8,
+    sym: []const u8,
+};
+
+const Tracker = struct {
+    observer: ?api.Observer,
+    clock: ?driver.Clock,
+    report: ?*Report,
+    sources: []const api.Source = &.{},
+
+    fn init(options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report) api.Failure!Tracker {
+        if (options.observer != null and clock == null) return error.InvalidCircuit;
+        return .{ .observer = options.observer, .clock = clock, .report = report };
+    }
+
+    fn begin(self: *const Tracker, stage: api.Stage) void {
+        if (self.observer != null) driver.observe(self.observer, self.clock.?, stage, .begin);
+    }
+
+    fn end(self: *const Tracker, stage: api.Stage) void {
+        if (self.observer != null) driver.observe(self.observer, self.clock.?, stage, .end);
+    }
+
+    /// Records `err` at `stage` with the lane's code and diagnostic, if it reported one, and returns it.
+    fn fail(self: *const Tracker, stage: api.Stage, err: api.Failure, code: []const u8, diagnostic: ?api.Diagnostic) api.Failure {
+        if (self.observer != null) driver.observe(self.observer, self.clock.?, stage, .failed);
+        const out = self.report orelse return err;
+        out.* = .{ .stage = stage, .code = if (code.len > 0) code else @errorName(err), .message = if (diagnostic) |d| d.message else "" };
+        const span = (diagnostic orelse return err).span orelse return err;
+        if (span.source.index() >= self.sources.len) return err;
+        const src = self.sources[span.source.index()];
+        if (span.start > src.bytes.len) return err;
+        const before = src.bytes[0..span.start];
+        const line = std.mem.count(u8, before, "\n") + 1;
+        const column = span.start - (if (std.mem.lastIndexOfScalar(u8, before, '\n')) |at| at + 1 else 0) + 1;
+        const text = std.fmt.bufPrint(&out.location_buffer, "{s}:{d}:{d}", .{ src.path, line, column }) catch return err;
+        out.location_len = text.len;
+        return err;
+    }
+};
+
+/// Compiles a parsed program into the numbered artifact circuit. Instrumentation needs `compileSources` or
+/// `compileFiles`, which take a clock; an observer here is rejected.
 pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.CompileOptions) api.Failure!api.Owned(api.ArtifactCircuit) {
-    _ = allocator;
-    _ = program;
-    _ = options;
-    return error.UnsupportedFeature;
+    var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
+    errdefer owned.deinit();
+    const tracker: Tracker = try .init(options, null, null);
+    owned.value = try lower(owned.arena.allocator(), allocator, &tracker, program, options);
+    return owned;
 }
 
-test "bootstrap cannot report a successful compile" {
-    try std.testing.expectError(error.UnsupportedFeature, compile(std.testing.allocator, .{ .sources = &.{}, .names = &.{}, .nodes = &.{}, .roots = &.{} }, .{}));
+/// Resolves the entry and its includes from the filesystem, then runs `compileSources`.
+pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned(Compiled) {
+    const tracker: Tracker = try .init(request.options, request.clock, report);
+    tracker.begin(.source);
+    var sources = source.resolveIo(allocator, io, .{
+        .entry = request.entry,
+        .include_dirs = request.include_dirs,
+        .max_bytes = request.max_bytes,
+        .max_files = request.max_files,
+    }) catch |err| return tracker.fail(.source, err, "", .{ .kind = .io, .span = null, .message = switch (err) {
+        error.InvalidSource => "included file not found",
+        error.Io => "cannot read the input file",
+        error.CapacityExceeded => "source limits exceeded",
+        else => "",
+    } });
+    defer sources.deinit();
+    tracker.end(.source);
+    return compileSources(allocator, sources.value, request.options, request.clock, report);
+}
+
+/// Lexes, parses, checks, elaborates, simplifies (under `--O1`), numbers and serializes `sources`, whose IDs
+/// index the slice and whose first entry is the main file. Fails before producing any bytes on any error.
+pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report) api.Failure!api.Owned(Compiled) {
+    var owned = try api.Owned(Compiled).init(allocator);
+    errdefer owned.deinit();
+    const arena = owned.arena.allocator();
+    var tracker: Tracker = try .init(options, clock, report);
+    tracker.sources = sources;
+
+    tracker.begin(.parse);
+    var scratch_state = std.heap.ArenaAllocator.init(allocator);
+    defer scratch_state.deinit();
+    const tokens = try scratch_state.allocator().alloc([]const api.Token, sources.len);
+    for (sources, tokens) |src, *list| {
+        var lexical: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
+        // The token list lives in the scratch arena, never deinitialized separately.
+        const lexed = lexer.tokenizeReport(scratch_state.allocator(), src, &lexical) catch |err| return tracker.fail(.parse, err, parseCode(err), lexical);
+        list.* = lexed.value;
+    }
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
+    var program = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
+    defer program.deinit();
+    tracker.end(.parse);
+
+    const circuit = try lower(arena, allocator, &tracker, program.value, options);
+
+    tracker.begin(.output);
+    const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    tracker.end(.output);
+    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value };
+    return owned;
+}
+
+/// Parse failures use `semantic.check`'s codes.
+fn parseCode(err: api.Failure) []const u8 {
+    return @tagName(switch (err) {
+        error.UnsupportedFeature => semantic.Code.unsupported_feature,
+        error.CapacityExceeded => semantic.Code.capacity,
+        error.InvalidSource => semantic.Code.syntax,
+        else => return @errorName(err),
+    });
+}
+
+/// Semantic analysis through numbering. The circuit is allocated in `arena`; intermediates in `allocator`.
+fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, program: api.Program, options: api.CompileOptions) api.Failure!api.ArtifactCircuit {
+    tracker.begin(.semantic);
+    var checked: semantic.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
+    var typed = semantic.analyzeReport(allocator, program, &checked) catch |err| return tracker.fail(.semantic, err, @tagName(checked.code), checked.diagnostic);
+    defer typed.deinit();
+    tracker.end(.semantic);
+
+    tracker.begin(.elaborate);
+    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
+    var elaborated = elaborate.elaborateReport(allocator, typed.value, &executed) catch |err| return tracker.fail(.elaborate, err, @tagName(executed.code), executed.diagnostic);
+    defer elaborated.deinit();
+    tracker.end(.elaborate);
+    const raw = elaborated.value.circuit;
+
+    switch (options.optimization) {
+        .O0 => {
+            tracker.begin(.numbering);
+            // The result lives in `arena`, never deinitialized separately.
+            const numbered = numbering.identity(arena, raw) catch |err| return tracker.fail(.numbering, err, "", null);
+            tracker.end(.numbering);
+            return numbered.value;
+        },
+        .O1 => {
+            tracker.begin(.o1);
+            var simplified = o1.simplify(allocator, raw) catch |err| return tracker.fail(.o1, err, "", null);
+            defer simplified.deinit();
+            tracker.end(.o1);
+            tracker.begin(.numbering);
+            const numbered = numbering.number(arena, raw, simplified.value) catch |err| return tracker.fail(.numbering, err, "", null);
+            tracker.end(.numbering);
+            return numbered.value;
+        },
+    }
+}
+
+/// Exit status for rejected or unsupported compilations and failed publication.
+pub const exit_failure: u8 = 1;
+/// Exit status for malformed arguments.
+pub const exit_usage: u8 = 2;
+
+/// Runs `okcircom` with `args` (without the program name) against the working directory, writing progress to
+/// `out` and errors to `err`. Returns the process exit status. Artifacts are published only after the whole
+/// compilation succeeded, and then as one staged set.
+pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) u8 {
+    defer out.flush() catch {};
+    defer err.flush() catch {};
+    var failure: cli.Failure = .{};
+    const parsed = cli.parse(allocator, args, &failure) catch |e| {
+        if (e == error.OutOfMemory) {
+            complain(err, "OutOfMemory", "out of memory", "");
+            return exit_failure;
+        }
+        complain(err, @errorName(e), failure.message, failure.argument);
+        err.writeAll(cli.usage) catch {};
+        return if (e == error.Usage) exit_usage else exit_failure;
+    };
+    const command = switch (parsed) {
+        .help => {
+            out.writeAll(cli.usage) catch {};
+            return 0;
+        },
+        .compile => |command| command,
+    };
+    defer allocator.free(command.include_dirs);
+    var report: Report = .{};
+    var compiled = compileFiles(allocator, io, .{
+        .entry = command.entry,
+        .include_dirs = command.include_dirs,
+        .options = .{ .optimization = command.optimization },
+    }, &report) catch |e| {
+        const location = report.location();
+        err.print("okcircom: error[{t}/{s}]: {s}{s}{s}\n", .{ report.stage, report.code, if (report.message.len > 0) report.message else @errorName(e), if (location.len > 0) " at " else "", location }) catch {};
+        if (location.len == 0) err.print("  --> {s}\n", .{command.entry}) catch {};
+        return exit_failure;
+    };
+    defer compiled.deinit();
+    emit(allocator, io, command, compiled.value) catch |e| {
+        complain(err, @errorName(e), "cannot publish artifacts into", command.output_dir);
+        return exit_failure;
+    };
+    const names = [_]struct { bool, []const u8 }{ .{ command.r1cs, ".r1cs" }, .{ command.sym, ".sym" } };
+    for (names) |entry| {
+        if (!entry[0]) continue;
+        out.print("Written successfully: {s}/{s}{s}\n", .{ command.output_dir, std.fs.path.stem(command.entry), entry[1] }) catch {};
+    }
+    return 0;
+}
+
+fn complain(err: *std.Io.Writer, name: []const u8, message: []const u8, argument: []const u8) void {
+    err.print("okcircom: error[{s}]: {s}{s}{s}\n", .{ name, message, if (argument.len > 0) ": " else "", argument }) catch {};
+}
+
+/// Publishes the requested artifacts into the existing output directory as one staged set.
+fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled: Compiled) api.Failure!void {
+    var dir = std.Io.Dir.cwd().openDir(io, command.output_dir, .{}) catch return error.Io;
+    defer dir.close(io);
+    var names: [2][]u8 = .{ &.{}, &.{} };
+    defer for (names) |name| allocator.free(name);
+    var artifacts: [2]driver.Artifact = undefined;
+    var count: usize = 0;
+    const requested = [_]struct { bool, api.ArtifactKind, []const u8, []const u8 }{
+        .{ command.r1cs, .r1cs, ".r1cs", compiled.r1cs },
+        .{ command.sym, .sym, ".sym", compiled.sym },
+    };
+    for (requested) |entry| {
+        const wanted, const kind, const extension, const bytes = entry;
+        if (!wanted) continue;
+        names[count] = try cli.artifactName(allocator, command.entry, extension);
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+        artifacts[count] = .{ .metadata = .{ .kind = kind, .path = names[count], .sha256 = digest, .byte_length = bytes.len }, .bytes = bytes };
+        count += 1;
+    }
+    var directory: driver.files.Directory = .init(io, dir);
+    try driver.publish(directory.publication(), artifacts[0..count]);
+}
+
+test "an empty program is rejected rather than compiled" {
+    try std.testing.expectError(error.InvalidSource, compile(std.testing.allocator, .{ .sources = &.{}, .names = &.{}, .nodes = &.{}, .roots = &.{} }, .{}));
+}
+
+test "an observer without a clock is refused" {
+    const Fake = struct {
+        fn event(_: *anyopaque, _: api.Stage, _: api.StageEvent, _: u64) void {}
+    };
+    var context: u8 = 0;
+    const options: api.CompileOptions = .{ .observer = .{ .context = &context, .eventFn = Fake.event } };
+    try std.testing.expectError(error.InvalidCircuit, compileSources(std.testing.allocator, &.{}, options, null, null));
+}
+
+test "stages report begin and end in pipeline order" {
+    const Recorder = struct {
+        events: [32]struct { api.Stage, api.StageEvent } = undefined,
+        count: usize = 0,
+        ticks: u64 = 0,
+        fn event(raw: *anyopaque, stage: api.Stage, kind: api.StageEvent, _: u64) void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.events[self.count] = .{ stage, kind };
+            self.count += 1;
+        }
+        fn now(raw: *anyopaque) u64 {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.ticks += 1;
+            return self.ticks;
+        }
+    };
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = "template T() { signal input a; signal output b; b <== a * a; } component main = T();" };
+    var recorder: Recorder = .{};
+    const options: api.CompileOptions = .{ .observer = .{ .context = &recorder, .eventFn = Recorder.event } };
+    var compiled = try compileSources(std.testing.allocator, &.{src}, options, .{ .context = &recorder, .nowFn = Recorder.now }, null);
+    defer compiled.deinit();
+    const expected = [_]api.Stage{ .parse, .semantic, .elaborate, .o1, .numbering, .output };
+    try std.testing.expectEqual(expected.len * 2, recorder.count);
+    for (expected, 0..) |stage, index| {
+        try std.testing.expectEqual(stage, recorder.events[2 * index][0]);
+        try std.testing.expectEqual(api.StageEvent.begin, recorder.events[2 * index][1]);
+        try std.testing.expectEqual(api.StageEvent.end, recorder.events[2 * index + 1][1]);
+    }
+    try std.testing.expectEqual(@as(u64, expected.len * 2), recorder.ticks);
+}
+
+test "failures report their stage and location" {
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "loop.circom", .bytes = "template T() { signal input a; var i;\nfor (i = 0; i < 2; i++) {} } component main = T();" };
+    var report: Report = .{};
+    try std.testing.expectError(error.UnsupportedFeature, compileSources(std.testing.allocator, &.{src}, .{}, null, &report));
+    try std.testing.expect(report.stage == .semantic or report.stage == .parse);
+    try std.testing.expectEqualStrings("unsupported_feature", report.code);
+    try std.testing.expect(std.mem.startsWith(u8, report.location(), "loop.circom:"));
 }

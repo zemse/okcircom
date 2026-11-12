@@ -46,8 +46,8 @@ test "every lane root is registered and bootstrap stubs reject" {
     }
 }
 
-test "integration fails closed before artifacts exist" {
-    try std.testing.expectError(error.UnsupportedFeature, core.compile(std.testing.allocator, .{ .sources = &.{}, .names = &.{}, .nodes = &.{}, .roots = &.{} }, .{}));
+test "an empty program is rejected and the manifest schema stays at the API version" {
+    try std.testing.expectError(error.InvalidSource, core.compile(std.testing.allocator, .{ .sources = &.{}, .names = &.{}, .nodes = &.{}, .roots = &.{} }, .{}));
     const example = try manifest.parse(std.testing.allocator, @embedFile("manifests/example-v1.json"));
     defer example.deinit();
     try std.testing.expectEqual(@as(u32, api.version), example.value.schema_version);
@@ -55,4 +55,5 @@ test "integration fails closed before artifacts exist" {
 
 test {
     _ = @import("integration/root.zig");
+    _ = @import("integration/pipeline.zig");
 }
