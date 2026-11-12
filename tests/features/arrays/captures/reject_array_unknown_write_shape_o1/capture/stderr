@@ -1,0 +1,11 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Typing error found: mismatched dimensions.
+ Expected length: 2, given 3[0m
+  [0m[34m┌─[0m "sources/main.circom":9:5
+  [0m[34m│[0m
+[0m[34m9[0m [0m[34m│[0m     [0m[31mp[i] <-- [a, a, a][0m;
+  [0m[34m│[0m     [0m[31m^^^^^^^^^^^^^^^^^^[0m [0m[31mfound here[0m
+  [0m[34m│[0m
+  [0m[34m=[0m call trace:
+    ->RejectArrayUnknownWriteShape
+
+[31mprevious errors were found[0m

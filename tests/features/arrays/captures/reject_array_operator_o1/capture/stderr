@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2028][0m[1m: Typing error found[0m
+  [0m[34m┌─[0m "sources/main.circom":7:16
+  [0m[34m│[0m
+[0m[34m7[0m [0m[34m│[0m     var v[2] = [0m[31m[a, 2][0m + 1;
+  [0m[34m│[0m                [0m[31m^^^^^^[0m [0m[31mType not allowed by the operator[0m
+
+[31mprevious errors were found[0m

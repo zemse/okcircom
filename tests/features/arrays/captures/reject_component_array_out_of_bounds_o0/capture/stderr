@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Out of bounds exception[0m
+   [0m[34m┌─[0m "sources/main.circom":14:5
+   [0m[34m│[0m
+[0m[34m14[0m [0m[34m│[0m     [0m[31mc[2] = Copy()[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->RejectComponentArrayOutOfBounds
+
+[31mprevious errors were found[0m
