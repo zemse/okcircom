@@ -1,0 +1,690 @@
+//! B17 elaboration after constraint_generation/src/execute.rs and program_structure memory_slice.rs: inline
+//! arrays, array declarations (zero initialization and `usize` sizes), weak variable stores, unknown indexes
+//! and template calls with array arguments. Known accesses keep the core's evaluation and emission order.
+const std = @import("std");
+const api = @import("api");
+const algebra = @import("algebra");
+const field = @import("field");
+const elaborate = @import("elaborate");
+
+const execute = elaborate.execute;
+const Executor = execute.Executor;
+const Frame = execute.Frame;
+const Value = execute.Value;
+const Cell = execute.Cell;
+const Variable = execute.Variable;
+const Component = execute.Component;
+const Assignment = execute.Assignment;
+const Expression = algebra.Expression;
+const ir = api.witness;
+const Data = @FieldType(api.Node, "data");
+const Declaration = @FieldType(Data, "declaration");
+
+/// An access `name ([index])* (.member ([index])*)?` with no tag, bus or other lane form.
+const Access = struct {
+    name: api.NameId,
+    before: []const api.NodeId,
+    member: ?api.NameId,
+    after: []const api.NodeId,
+};
+
+/// An evaluated index: its number when known, and its witness register.
+const Index = struct { value: ?usize, register: ir.Register };
+
+// ------------------------------------------------------------------ hooks
+
+pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .declaration => |declaration| {
+            if (declaration.tags.len > 0 or declaration.bus != null) return false;
+            const array_call = if (declaration.kind == .component and declaration.initializer != null) try arrayCall(ex, frame, declaration.initializer.?) else false;
+            if (declaration.dimensions.len == 0 and !array_call) return false;
+            try declare(ex, frame, declaration, item.span);
+            return true;
+        },
+        .assignment => |assignment| {
+            const access = try accessOf(ex, assignment.target) orelse return false;
+            const symbol = frame.find(access.name) orelse return false;
+            switch (assignment.kind) {
+                .variable => switch (symbol.data) {
+                    .variable => |variable| if (access.member == null) {
+                        try assignVariable(ex, frame, variable, access, assignment.value, item.span);
+                        return true;
+                    },
+                    .component => |component| if (access.member == null and try arrayCall(ex, frame, assignment.value)) {
+                        const at = try known(ex, try indexes(ex, frame, access.before, item.span), item.span);
+                        try createComponent(ex, frame, component, at, assignment.value, item.span);
+                        return true;
+                    },
+                    .signal => {},
+                },
+                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and access.member == null and access.before.len > 0) {
+                    const origin: ir.Origin = if (assignment.kind == .witness_left or assignment.kind == .witness_right) .witness else .constrained;
+                    try assignSignal(ex, frame, symbol.data.signal, access, assignment.value, origin, item.span);
+                    return true;
+                },
+            }
+            return false;
+        },
+        else => return false,
+    }
+}
+
+pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .array_literal => |elements| return try arrayLiteral(ex, frame, elements, item.span),
+        // `InlineSwitchOp` over arrays: an unknown condition folds to one `NonQuadratic`, which cannot carry
+        // the selected array's witness values.
+        .conditional => |choice| {
+            if (!try arrayValued(ex, frame, choice.yes)) return null;
+            const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
+            if (condition.value == .number) return try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+            return ex.unsupported(item.span, "inline switches over arrays with an unknown condition are not supported");
+        },
+        .index, .member => {
+            const access = try accessOf(ex, id) orelse return null;
+            if (access.before.len == 0 and access.after.len == 0) return null;
+            return read(ex, frame, access, item.span);
+        },
+        else => return null,
+    }
+}
+
+/// The access chain of `id`, or null for any other target (tuples, tag or bus chains).
+fn accessOf(ex: *Executor, id: api.NodeId) api.Failure!?Access {
+    var accesses: std.ArrayList(api.NodeId) = .empty;
+    var member: ?api.NameId = null;
+    var split: usize = 0;
+    var current = id;
+    var steps: usize = 0;
+    while (steps < execute.max_depth) : (steps += 1) {
+        const item = try ex.get(current);
+        switch (item.data) {
+            .name => |name| {
+                std.mem.reverse(api.NodeId, accesses.items);
+                const before = if (member == null) accesses.items.len else accesses.items.len - split;
+                return .{ .name = try ex.canon(name, item.span), .before = accesses.items[0..before], .member = member, .after = accesses.items[before..] };
+            },
+            .index => |index| {
+                try accesses.append(ex.scratch, index.index);
+                current = index.base;
+            },
+            .member => |access| {
+                if (member != null) return null;
+                member = try ex.canon(access.name, item.span);
+                split = accesses.items.len;
+                current = access.base;
+            },
+            else => return null,
+        }
+    }
+    return null;
+}
+
+// ------------------------------------------------------------------ support
+
+/// A rejection the core has no code for: the closest code with the reference report message.
+fn reject(ex: *Executor, code: elaborate.Code, span: api.Span, message: []const u8) api.Failure {
+    const err = ex.fail(code, span);
+    if (ex.report) |out| out.diagnostic.message = message;
+    return err;
+}
+
+fn count(ex: *Executor, dims: []const usize, span: api.Span) api.Failure!usize {
+    return execute.cellCount(dims) catch return ex.fail(.capacity, span);
+}
+
+fn binary(ex: *Executor, frame: *Frame, opcode: ir.Opcode, left: ir.Register, right: ir.Register, span: api.Span) api.Failure!ir.Register {
+    const out = try frame.emitter.register();
+    try frame.emitter.emit(ex.scratch, .{ .binary = .{ .result = out, .opcode = opcode, .left = left, .right = right, .span = span } });
+    return out;
+}
+
+/// Opens a block run when `condition` holds; returns the block to restore with `close`.
+fn open(ex: *Executor, frame: *Frame, condition: ir.Register) api.Failure!usize {
+    const parent = frame.emitter.current;
+    const block = try frame.emitter.block(ex.scratch);
+    try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition, .then = block } });
+    frame.emitter.current = block.index();
+    return parent;
+}
+
+fn close(frame: *Frame, parent: usize) void {
+    frame.emitter.current = parent;
+}
+
+/// `treat_accessing`: every index is evaluated, then a known one must fit a host integer.
+fn indexes(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure![]Index {
+    const result = try ex.scratch.alloc(Index, nodes.len);
+    for (nodes, result) |id, *slot| {
+        const cell = try ex.single(try ex.eval(frame, id), span);
+        slot.* = .{ .value = null, .register = cell.register };
+        if (cell.value == .number) slot.value = std.math.cast(usize, cell.value.number) orelse return ex.fail(.out_of_bounds, span);
+    }
+    return result;
+}
+
+/// The numbers of fully known indexes, or null when one is unknown (`undefined` access).
+fn numbers(ex: *Executor, items: []const Index) api.Failure!?[]const usize {
+    const result = try ex.scratch.alloc(usize, items.len);
+    for (items, result) |item, *slot| slot.* = item.value orelse return null;
+    return result;
+}
+
+fn known(ex: *Executor, items: []const Index, span: api.Span) api.Failure![]const usize {
+    return (try numbers(ex, items)) orelse return ex.requireKnown(null, span);
+}
+
+/// Row-major cell number of an access with unknown indexes, asserting at run time that each index is in range.
+fn flatIndex(ex: *Executor, frame: *Frame, dims: []const usize, items: []const Index, span: api.Span) api.Failure!ir.Register {
+    if (items.len > dims.len) return ex.malformed(span);
+    var total: ?ir.Register = null;
+    for (items, 0..) |item, position| {
+        const length = dims[position];
+        if (item.value == null or item.value.? >= length) {
+            const in_range = try binary(ex, frame, .lt, item.register, try ex.constant(frame, length), span);
+            try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = in_range, .span = span } });
+        }
+        var stride: usize = 1;
+        for (dims[position + 1 ..]) |rest| stride = std.math.mul(usize, stride, rest) catch return ex.fail(.capacity, span);
+        const term = if (stride == 1) item.register else try binary(ex, frame, .mul, item.register, try ex.constant(frame, stride), span);
+        total = if (total) |sum| try binary(ex, frame, .add, sum, term, span) else term;
+    }
+    return total orelse return ex.constant(frame, 0);
+}
+
+/// The register equal to one exactly when `flat + shift` is `cell`.
+fn selects(ex: *Executor, frame: *Frame, flat: ir.Register, shift: usize, cell: usize, span: api.Span) api.Failure!ir.Register {
+    return binary(ex, frame, .eq, flat, try ex.constant(frame, cell - shift), span);
+}
+
+// ------------------------------------------------------------------ inline arrays and weak stores
+
+/// One cell copy planned by `insertPlan`: target cell from source cell.
+const Copy = struct { target: usize, source: usize };
+
+const Fit = enum { exact, weak };
+
+/// `MemorySlice::insert_values`: the value fills the addressed cells when its dimensions match; otherwise
+/// (`MismatchedDimensionsWeak`) each leading row is inserted recursively, ignoring rows that do not fit.
+fn insertPlan(gpa: std.mem.Allocator, dims: []const usize, access: []const usize, given: []const usize, base: usize, out: *std.ArrayList(Copy)) error{ OutOfBounds, OutOfMemory }!Fit {
+    if (access.len + given.len > dims.len) return error.OutOfBounds;
+    for (access, dims[0..access.len]) |index, length| if (index >= length) return error.OutOfBounds;
+    const rest = dims[access.len..];
+    if (std.mem.eql(usize, given, rest[0..given.len])) {
+        const start, _ = execute.locate(dims, access).?;
+        var cells: usize = 1;
+        for (given) |length| cells *= length;
+        for (0..cells) |offset| try out.append(gpa, .{ .target = start + offset, .source = base + offset });
+        return .exact;
+    }
+    var row: usize = 1;
+    for (given[1..]) |length| row *= length;
+    const deeper = try gpa.alloc(usize, access.len + 1);
+    @memcpy(deeper[0..access.len], access);
+    for (0..given[0]) |index| {
+        deeper[access.len] = index;
+        _ = insertPlan(gpa, dims, deeper, given[1..], base + index * row, out) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.OutOfBounds => continue,
+        };
+    }
+    return .weak;
+}
+
+/// `ArrayInLine`: rows padded with zeros to the largest length in each dimension.
+fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span: api.Span) api.Failure!Value {
+    if (elements.len == 0) return ex.malformed(span);
+    const values = try ex.scratch.alloc(Value, elements.len);
+    for (elements, values) |element, *value| value.* = try ex.eval(frame, element);
+    const dims = try ex.scratch.alloc(usize, values[0].dims.len + 1);
+    dims[0] = elements.len;
+    @memcpy(dims[1..], values[0].dims);
+    for (values[1..]) |value| {
+        if (value.dims.len != values[0].dims.len) return ex.malformed(span);
+        for (value.dims, dims[1..]) |length, *largest| largest.* = @max(largest.*, length);
+    }
+    const cells = try ex.scratch.alloc(Cell, try count(ex, dims, span));
+    const filled = try ex.scratch.alloc(bool, cells.len);
+    @memset(filled, false);
+    var copies: std.ArrayList(Copy) = .empty;
+    for (values, 0..) |value, row| {
+        copies.clearRetainingCapacity();
+        _ = insertPlan(ex.scratch, dims, &.{row}, value.dims, 0, &copies) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.OutOfBounds => return ex.malformed(span),
+        };
+        for (copies.items) |copy| {
+            cells[copy.target] = value.cells[copy.source];
+            filled[copy.target] = true;
+        }
+    }
+    var zero: ?ir.Register = null;
+    for (cells, filled) |*cell, done| if (!done) {
+        if (zero == null) zero = try ex.constant(frame, 0);
+        cell.* = .{ .value = .{ .number = 0 }, .register = zero.? };
+    };
+    return .{ .dims = dims, .cells = cells };
+}
+
+/// A variable store at known indexes (`perform_assign` with `is_strict` false). Inside an unknown block every
+/// stored cell is `NonQuadratic`.
+fn storeVariable(ex: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value: Value, span: api.Span) api.Failure!void {
+    var copies: std.ArrayList(Copy) = .empty;
+    _ = insertPlan(ex.scratch, variable.dims, at, value.dims, 0, &copies) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.OutOfBounds => return ex.fail(.out_of_bounds, span),
+    };
+    for (copies.items) |copy| {
+        const cell = value.cells[copy.source];
+        variable.cells[copy.target] = if (frame.unknown) .non_quadratic else cell.value;
+        try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(copy.target))), .value = cell.register } });
+    }
+}
+
+/// A variable store through unknown indexes: every cell of the variable becomes `NonQuadratic`, whatever
+/// the value's shape. The witness stores each value cell into the cell its run-time index selects.
+fn storeUnknown(ex: *Executor, frame: *Frame, variable: *Variable, items: []const Index, value: Value, span: api.Span) api.Failure!void {
+    if (items.len > variable.dims.len) return ex.malformed(span);
+    const rest = variable.dims[items.len..];
+    if (!std.mem.eql(usize, rest, value.dims)) return ex.unsupported(span, "variable stores of a different shape through unknown indexes are not supported");
+    const flat = try flatIndex(ex, frame, variable.dims, items, span);
+    for (value.cells, 0..) |cell, shift| {
+        for (shift..variable.cells.len) |target| {
+            const parent = try open(ex, frame, try selects(ex, frame, flat, shift, target, span));
+            try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(target))), .value = cell.register } });
+            close(frame, parent);
+        }
+    }
+    @memset(variable.cells, .non_quadratic);
+}
+
+fn assignVariable(ex: *Executor, frame: *Frame, variable: *Variable, access: Access, value_node: api.NodeId, span: api.Span) api.Failure!void {
+    const items = try indexes(ex, frame, access.before, span);
+    const value = try ex.eval(frame, value_node);
+    if (try numbers(ex, items)) |at| return storeVariable(ex, frame, variable, at, value, span);
+    return storeUnknown(ex, frame, variable, items, value, span);
+}
+
+// ------------------------------------------------------------------ declarations
+
+/// Array lengths: every one known (`valid_array_declaration`), then each a host integer (`ArraySizeTooBig`).
+fn dimensions(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure![]const usize {
+    const values = try ex.scratch.alloc(Expression, nodes.len);
+    for (nodes, values) |id, *slot| slot.* = (try ex.single(try ex.eval(frame, id), span)).value;
+    for (values) |value| if (value != .number) return ex.fail(.unknown_dimension, span);
+    const dims = try ex.scratch.alloc(usize, nodes.len);
+    for (values, dims) |value, *slot| {
+        slot.* = std.math.cast(usize, value.number) orelse return reject(ex, .unknown_dimension, span, "The size of the array is expected to be a usize");
+    }
+    _ = try count(ex, dims, span);
+    return dims;
+}
+
+/// `execute_declaration`: array variables start as zeros (`split_declaration_into_single_nodes`) before
+/// their initializer; signals and components as in the core.
+fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Span) api.Failure!void {
+    const name = try ex.canon(declaration.name, span);
+    const dims = try dimensions(ex, frame, declaration.dimensions, span);
+    const cells = try count(ex, dims, span);
+    switch (declaration.kind) {
+        .variable => {
+            const variable = try ex.scratch.create(Variable);
+            const values = try ex.scratch.alloc(Expression, cells);
+            @memset(values, .non_quadratic);
+            variable.* = .{ .dims = dims, .cells = values, .first_local = try frame.emitter.local(cells) };
+            try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .variable = variable } });
+            const zeros = try ex.scratch.alloc(Cell, cells);
+            if (cells > 0) @memset(zeros, .{ .value = .{ .number = 0 }, .register = try ex.constant(frame, 0) });
+            try storeVariable(ex, frame, variable, &.{}, .{ .dims = dims, .cells = zeros }, span);
+            if (declaration.initializer) |initializer| try storeVariable(ex, frame, variable, &.{}, try ex.eval(frame, initializer), span);
+        },
+        .signal_input, .signal_output, .signal_internal => {
+            if (frame.unknown) return ex.fail(.declaration_in_unknown, span);
+            const kind: ir.SignalKind = switch (declaration.kind) {
+                .signal_input => .input,
+                .signal_output => .output,
+                else => .intermediate,
+            };
+            const states = try ex.scratch.alloc(Assignment, cells);
+            @memset(states, if (kind == .input) Assignment{ .assigned = null } else .none);
+            const index: u32 = @intCast(frame.signals.items.len);
+            try frame.signals.append(ex.scratch, .{ .name = name, .kind = kind, .dims = dims, .first_key = try frame.key(cells), .states = states });
+            try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .signal = index } });
+        },
+        .component => {
+            if (frame.unknown) return ex.fail(.declaration_in_unknown, span);
+            const component = try ex.scratch.create(Component);
+            const values = try ex.scratch.alloc(execute.ComponentCell, cells);
+            @memset(values, .{});
+            component.* = .{ .name = name, .dims = dims, .cells = values };
+            try frame.components.append(ex.scratch, component);
+            try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .component = component } });
+            if (declaration.initializer) |initializer| {
+                if (try arrayCall(ex, frame, initializer))
+                    try createComponent(ex, frame, component, &.{}, initializer, span)
+                else
+                    try ex.createComponent(frame, component, &.{}, initializer, span);
+            }
+        },
+    }
+}
+
+// ------------------------------------------------------------------ signal stores
+
+/// `perform_assign` on an own signal with indexes. Known indexes behave as the core; an unknown one makes the
+/// whole signal the target (`perform_signal_assignment` with no access), checked strictly against the
+/// value's dimensions, and the witness stores each value cell where the run-time index selects.
+fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    const items = try indexes(ex, frame, access.before, span);
+    const value = try ex.eval(frame, value_node);
+    const state = try ex.currentState(frame, span);
+    const signal = &frame.signals.items[signal_index];
+    if (signal.kind == .input) return ex.fail(.assignment_input, span);
+    if (try numbers(ex, items)) |before| {
+        _ = try ex.checkDims(signal.dims, before, value.dims, span);
+        const offset, _ = execute.locate(signal.dims, before).?;
+        try ex.markAssigned(signal.states[offset .. offset + value.cells.len], state, span);
+        const keys = try ex.scratch.alloc(u32, value.cells.len);
+        for (keys, value.cells, 0..) |*slot, cell, position| {
+            slot.* = signal.first_key + @as(u32, @intCast(offset + position));
+            try frame.emitter.emit(ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = slot.* }, .value = cell.register, .origin = origin, .span = span } });
+        }
+        if (origin != .constrained) return;
+        if (frame.unknown) return ex.fail(.constraint_in_unknown, span);
+        for (value.cells, keys) |cell, key| {
+            if (cell.value == .non_quadratic) return ex.fail(.non_quadratic, span);
+            const difference = algebra.expression.sub(ex.scratch, .{ .signal = @fromBackingInt(key) }, cell.value) catch |err| return ex.arithmetic(err, span);
+            try ex.addRow(frame, difference, span);
+        }
+        return;
+    }
+    if (items.len > signal.dims.len) return ex.malformed(span);
+    if (value.dims.len > signal.dims.len) return ex.fail(.out_of_bounds, span);
+    for (value.dims, signal.dims[0..value.dims.len]) |given, length| if (given != length) return ex.fail(.mismatched_dimensions, span);
+    try ex.markAssigned(signal.states, state, span);
+    // Type checking rejects constraints through unknown indexes (T20462).
+    if (origin == .constrained) return ex.unsupported(span, "constraints through unknown indexes are not supported");
+    const rest = signal.dims[items.len..];
+    if (!std.mem.eql(usize, rest, value.dims)) return ex.unsupported(span, "signal stores of a different shape through unknown indexes are not supported");
+    const flat = try flatIndex(ex, frame, signal.dims, items, span);
+    for (value.cells, 0..) |cell, shift| {
+        for (shift..signal.states.len) |target| {
+            const parent = try open(ex, frame, try selects(ex, frame, flat, shift, target, span));
+            try frame.emitter.emit(ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = signal.first_key + @as(u32, @intCast(target)) }, .value = cell.register, .origin = origin, .span = span } });
+            close(frame, parent);
+        }
+    }
+}
+
+// ------------------------------------------------------------------ reads
+
+/// `execute_variable`, `execute_signal` and `execute_component` for an indexed access. Known indexes read as
+/// the core does; an unknown index reads a single `NonQuadratic` without any check, its witness value
+/// selected at run time.
+fn read(ex: *Executor, frame: *Frame, access: Access, span: api.Span) api.Failure!?Value {
+    const symbol = frame.find(access.name) orelse return ex.malformed(span);
+    switch (symbol.data) {
+        .variable => |variable| {
+            if (access.member != null) return null;
+            const items = try indexes(ex, frame, access.before, span);
+            const at = (try numbers(ex, items)) orelse {
+                if (items.len != variable.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
+                const flat = try flatIndex(ex, frame, variable.dims, items, span);
+                const out = try selectLocal(ex, frame, flat, variable.first_local, variable.cells.len, span);
+                return try ex.scalar(.non_quadratic, out);
+            };
+            const offset, const rest = execute.locate(variable.dims, at) orelse return ex.fail(.out_of_bounds, span);
+            const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
+            for (cells, 0..) |*cell, index| {
+                const value = variable.cells[offset + index];
+                cell.* = .{ .value = value, .register = if (value == .number) try ex.constant(frame, value.number) else blk: {
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(ex.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(offset + index))) } });
+                    break :blk out;
+                } };
+            }
+            return .{ .dims = rest, .cells = cells };
+        },
+        .signal => |index| {
+            if (access.member != null) return null;
+            const items = try indexes(ex, frame, access.before, span);
+            const signal = frame.signals.items[index];
+            const at = (try numbers(ex, items)) orelse {
+                if (items.len != signal.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
+                const flat = try flatIndex(ex, frame, signal.dims, items, span);
+                const local = try zeroLocal(ex, frame);
+                for (0..signal.states.len) |cell| {
+                    const parent = try open(ex, frame, try selects(ex, frame, flat, 0, cell, span));
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .offset = signal.first_key + @as(u32, @intCast(cell)) }, .span = span } });
+                    try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = out } });
+                    close(frame, parent);
+                }
+                return try ex.scalar(.non_quadratic, try loadLocal(ex, frame, local));
+            };
+            const offset, const rest = execute.locate(signal.dims, at) orelse return ex.fail(.out_of_bounds, span);
+            const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
+            for (cells, 0..) |*cell, position| {
+                if (signal.states[offset + position] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
+                const key = signal.first_key + @as(u32, @intCast(offset + position));
+                const out = try frame.emitter.register();
+                try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .offset = key }, .span = span } });
+                cell.* = .{ .value = .{ .signal = @fromBackingInt(key) }, .register = out };
+            }
+            return .{ .dims = rest, .cells = cells };
+        },
+        .component => |component| {
+            const member = access.member orelse return null;
+            const before = try indexes(ex, frame, access.before, span);
+            const after = try indexes(ex, frame, access.after, span);
+            const at = try numbers(ex, before);
+            const tail = try numbers(ex, after);
+            if (at == null or tail == null) return try readUnknownComponent(ex, frame, component, member, before, after, span);
+            const cell = try ex.componentCell(component, at.?, span);
+            const child_index = cell.node orelse return ex.fail(.uninitialized_component, span);
+            const child = ex.nodes.items[child_index];
+            const declared = child.find(member) orelse return ex.malformed(span);
+            if (declared.kind == .intermediate) return ex.malformed(span);
+            if (declared.kind == .output and cell.remaining != 0) return ex.fail(.missing_inputs, span);
+            const offset, const rest = execute.locate(declared.dims, tail.?) orelse return ex.fail(.out_of_bounds, span);
+            const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
+            for (cells, 0..) |*item, position| {
+                const local = declared.first + @as(u32, @intCast(offset + position));
+                if (cell.inputs[local] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
+                const key = try Executor.componentKey(frame, cell, local);
+                const out = try frame.emitter.register();
+                try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local }, .span = span } });
+                item.* = .{ .value = .{ .signal = @fromBackingInt(key) }, .register = out };
+            }
+            return .{ .dims = rest, .cells = cells };
+        },
+    }
+}
+
+/// A body local set to zero, so that a value selected under unknown branches is always defined.
+fn zeroLocal(ex: *Executor, frame: *Frame) api.Failure!u32 {
+    const local = try frame.emitter.local(1);
+    try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = try ex.constant(frame, 0) } });
+    return local;
+}
+
+fn loadLocal(ex: *Executor, frame: *Frame, local: u32) api.Failure!ir.Register {
+    const out = try frame.emitter.register();
+    try frame.emitter.emit(ex.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(local) } });
+    return out;
+}
+
+/// The variable cell `flat` selects, through a zeroed local.
+fn selectLocal(ex: *Executor, frame: *Frame, flat: ir.Register, first: u32, cells: usize, span: api.Span) api.Failure!ir.Register {
+    const local = try zeroLocal(ex, frame);
+    for (0..cells) |cell| {
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, cell, span));
+        const value = try loadLocal(ex, frame, first + @as(u32, @intCast(cell)));
+        try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = value } });
+        close(frame, parent);
+    }
+    return loadLocal(ex, frame, local);
+}
+
+/// A component signal read through an unknown index: `NonQuadratic` with no check. The witness reads the
+/// selected signal of each created component cell the run-time indexes may select.
+fn readUnknownComponent(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, span: api.Span) api.Failure!Value {
+    if (before.len != component.dims.len) return ex.malformed(span);
+    const flat = try flatIndex(ex, frame, component.dims, before, span);
+    const local = try zeroLocal(ex, frame);
+    for (component.cells, 0..) |*cell, position| {
+        const child_index = cell.node orelse continue;
+        const declared = ex.nodes.items[child_index].find(member) orelse return ex.malformed(span);
+        if (declared.kind == .intermediate) return ex.malformed(span);
+        if (after.len != declared.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, position, span));
+        const inner = try flatIndex(ex, frame, declared.dims, after, span);
+        var cells: usize = 1;
+        for (declared.dims) |length| cells *= length;
+        for (0..cells) |offset| {
+            const branch = try open(ex, frame, try selects(ex, frame, inner, 0, offset, span));
+            const out = try frame.emitter.register();
+            try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = declared.first + @as(u32, @intCast(offset)) }, .span = span } });
+            try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = out } });
+            close(frame, branch);
+        }
+        close(frame, parent);
+    }
+    return ex.scalar(.non_quadratic, try loadLocal(ex, frame, local));
+}
+
+// ------------------------------------------------------------------ array template arguments
+
+/// Whether a call argument is an array by its form: an inline array, a variable access with dimensions left,
+/// or an inline switch whose branches are. Other arguments go through the core.
+fn arrayValued(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    const item = try ex.get(id);
+    return switch (item.data) {
+        .array_literal => true,
+        .conditional => |choice| arrayValued(ex, frame, choice.yes),
+        .name, .index => {
+            const access = try accessOf(ex, id) orelse return false;
+            const symbol = frame.find(access.name) orelse return false;
+            return symbol.data == .variable and access.member == null and access.before.len < symbol.data.variable.dims.len;
+        },
+        else => false,
+    };
+}
+
+/// Whether `id` is a template call with an array argument.
+fn arrayCall(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    const item = try ex.get(id);
+    if (item.data != .call) return false;
+    const target = try ex.get(item.data.call.callee);
+    if (target.data != .name or ex.templateNamed(try ex.canon(target.data.name, target.span)) == null) return false;
+    for (item.data.call.arguments) |argument| if (try arrayValued(ex, frame, argument)) return true;
+    return false;
+}
+
+/// Parameter values with their shapes, encoded as the instance key in `Node.params`: per parameter its
+/// dimension count, lengths and cells. Every parameter takes at least two entries, so no key collides with
+/// the core's one entry per scalar parameter.
+fn instanceKey(ex: *Executor, values: []const Value) api.Failure![]const u256 {
+    var key: std.ArrayList(u256) = .empty;
+    for (values) |value| {
+        try key.append(ex.scratch, value.dims.len);
+        for (value.dims) |length| try key.append(ex.scratch, length);
+        for (value.cells) |cell| try key.append(ex.scratch, cell.value.number);
+    }
+    return key.items;
+}
+
+/// `c = T(args)` with array arguments: `createComponent` of the core, executing the instance itself.
+fn createComponent(ex: *Executor, frame: *Frame, component: *Component, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
+    const call_node = try ex.get(value_node);
+    const call = call_node.data.call;
+    const target = try ex.get(call.callee);
+    const template = ex.templateNamed(try ex.canon(target.data.name, target.span)).?;
+    if (call.arguments.len != ex.templates.items[template].parameters.len) return ex.malformed(call_node.span);
+    const values = try ex.scratch.alloc(Value, call.arguments.len);
+    for (call.arguments, values) |argument, *value| {
+        value.* = try ex.eval(frame, argument);
+        for (value.cells) |cell| if (cell.value != .number) return ex.fail(.unknown_template, call_node.span);
+    }
+    if (frame.unknown) return ex.unsupported(span, "components created under unknown conditions are not supported");
+    if (at.len != component.dims.len) return ex.unsupported(span, "partial component array assignments are not supported");
+    const offset, _ = execute.locate(component.dims, at) orelse return ex.fail(.out_of_bounds, span);
+    const cell = &component.cells[offset];
+    if (cell.node != null) return ex.fail(.component_assigned_twice, span);
+    const child_index = try executeInstance(ex, template, values, span);
+    const child = ex.nodes.items[child_index];
+    const inputs = try ex.scratch.alloc(Assignment, child.locals.len);
+    for (inputs, child.locals) |*state, local| state.* = if (local.kind == .input) .none else .{ .assigned = null };
+    const keys = try ex.scratch.alloc(u32, child.locals.len);
+    @memset(keys, 0);
+    const slot = frame.emitter.slots;
+    frame.emitter.slots += 1;
+    cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
+    try frame.slots.append(ex.scratch, @intCast(frame.links.items.len));
+    try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
+    try frame.emitter.emit(ex.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
+}
+
+/// `execute_template_call` with array parameters: an instance is reused when template and parameter slices
+/// (shapes included) are equal.
+fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: api.Span) api.Failure!u32 {
+    const key = try instanceKey(ex, values);
+    for (ex.nodes.items, 0..) |item, index| {
+        if (item.template == template and std.mem.eql(u256, item.params, key)) return @intCast(index);
+    }
+    try ex.enter(span);
+    defer ex.leave();
+    const definition = ex.templates.items[template];
+    var frame: Frame = .{ .template = template, .params = key, .public = &.{}, .is_main = false };
+    _ = try frame.emitter.block(ex.scratch);
+    try frame.marks.append(ex.scratch, 0);
+    for (definition.parameters, values) |name, value| {
+        const variable = try ex.scratch.create(Variable);
+        const cells = try ex.scratch.alloc(Expression, value.cells.len);
+        variable.* = .{ .dims = try ex.scratch.dupe(usize, value.dims), .cells = cells, .first_local = try frame.emitter.local(cells.len) };
+        for (cells, value.cells, 0..) |*slot, cell, position| {
+            slot.* = .{ .number = cell.value.number };
+            const constant = try ex.constant(&frame, cell.value.number);
+            try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(position))), .value = constant } });
+        }
+        try frame.symbols.append(ex.scratch, .{ .name = try ex.canon(name, span), .data = .{ .variable = variable } });
+    }
+    const body = try ex.get(definition.body);
+    if (body.data != .block) return ex.malformed(body.span);
+    try ex.statements(&frame, body.data.block);
+    for (frame.components.items) |component| {
+        for (component.cells) |cell| {
+            if (cell.node != null and cell.remaining != 0) return ex.fail(.unassigned_component_inputs, cell.span);
+        }
+    }
+    return ex.finish(&frame);
+}
+
+fn expectPlan(dims: []const usize, access: []const usize, given: []const usize, fit: Fit, expected: []const [2]usize) !void {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var copies: std.ArrayList(Copy) = .empty;
+    try std.testing.expectEqual(fit, try insertPlan(arena.allocator(), dims, access, given, 0, &copies));
+    try std.testing.expectEqual(expected.len, copies.items.len);
+    for (expected, copies.items) |pair, copy| try std.testing.expectEqual(Copy{ .target = pair[0], .source = pair[1] }, copy);
+}
+
+test "insert plans follow MemorySlice::insert_values" {
+    // Exact shapes copy in row-major order from the addressed cell.
+    try expectPlan(&.{ 2, 3 }, &.{1}, &.{3}, .exact, &.{ .{ 3, 0 }, .{ 4, 1 }, .{ 5, 2 } });
+    try expectPlan(&.{ 2, 3 }, &.{ 1, 2 }, &.{}, .exact, &.{.{ 5, 0 }});
+    // Shorter and longer rows keep what fits.
+    try expectPlan(&.{4}, &.{}, &.{2}, .weak, &.{ .{ 0, 0 }, .{ 1, 1 } });
+    try expectPlan(&.{2}, &.{}, &.{3}, .weak, &.{ .{ 0, 0 }, .{ 1, 1 } });
+    // Rows of a larger value whose inner length differs are inserted one by one.
+    try expectPlan(&.{ 2, 3 }, &.{}, &.{ 2, 4 }, .weak, &.{ .{ 0, 0 }, .{ 1, 1 }, .{ 2, 2 }, .{ 3, 4 }, .{ 4, 5 }, .{ 5, 6 } });
+    // Too many dimensions or an index past the end is out of bounds.
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var copies: std.ArrayList(Copy) = .empty;
+    try std.testing.expectError(error.OutOfBounds, insertPlan(arena.allocator(), &.{2}, &.{}, &.{ 2, 1 }, 0, &copies));
+    try std.testing.expectError(error.OutOfBounds, insertPlan(arena.allocator(), &.{2}, &.{2}, &.{}, 0, &copies));
+}
