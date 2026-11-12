@@ -1,0 +1,392 @@
+//! Circom v2.2.3 `--O1` simplification (constraint_list/src/constraint_simplification.rs `simplification`
+//! with `flag_s` set and no rounds, fed by dag/src/map_to_constraint_list.rs).
+const std = @import("std");
+const api = @import("api");
+const algebra = @import("algebra");
+
+const Map = algebra.Map;
+const Row = algebra.Constraint;
+const Substitution = algebra.Substitution;
+const expression = algebra.expression;
+const constraint = algebra.constraint;
+
+/// Which reference list produced a final row. Final rows are published group by group in this order.
+pub const Group = enum {
+    /// Non-linear rows still quadratic after the equality and constant frames (ConstraintStorage first).
+    non_linear,
+    /// Non-linear rows that `fix_constraint` turned linear (`obtain_and_simplify_non_linear` result).
+    became_linear,
+    /// Equalities kept between protected signals (`eq_simplification` constraints).
+    retained_equality,
+    /// Constant equalities on protected signals (`constant_eq_simplification` constraints).
+    retained_constant,
+    /// General linear rows, kept under O1 instead of eliminated.
+    linear,
+};
+
+pub const Origin = struct {
+    group: Group,
+    /// Raw constraint index, or null for a synthesized `s - representative` row of a larger cluster.
+    raw: ?u32,
+};
+
+/// What O1 did to one original signal.
+pub const Fate = enum {
+    kept,
+    /// Replaced by its equality-cluster representative (single-assignment frame).
+    equality,
+    /// Replaced by a constant (constant-assignment frame).
+    constant,
+    /// Not protected and absent from every final row (`rebuild_witness` with `remove_unused`).
+    unused,
+};
+
+pub const Detailed = struct {
+    result: api.O1Result,
+    /// Parallel to `result.constraints`.
+    origins: []const Origin,
+    /// Indexed by original signal ID.
+    fates: []const Fate,
+    /// Signals that keep a wire, ascending; position is the reference compacted wire ID.
+    witness: []const api.SignalId,
+    /// The reference's logged `no_private_inputs_witness`. The header still uses the raw count.
+    private_inputs_witness: u32,
+};
+
+const none = std.math.maxInt(u32);
+
+fn signalId(index: usize) api.SignalId {
+    return @fromBackingInt(@as(u32, @intCast(index)));
+}
+
+/// `take_cloned_signals_ordered`: distinct non-constant keys of A, B and C, ascending. Zero-valued
+/// entries count.
+fn signalsOf(gpa: std.mem.Allocator, row: Row, list: *std.ArrayList(api.SignalId)) error{OutOfMemory}!void {
+    list.clearRetainingCapacity();
+    for ([_]Map{ row.a, row.b, row.c }) |map| {
+        for (map.keys()) |signal| {
+            if (signal == expression.constant) continue;
+            if (std.mem.indexOfScalar(api.SignalId, list.items, signal) == null) try list.append(gpa, signal);
+        }
+    }
+    std.mem.sortUnstable(api.SignalId, list.items, {}, struct {
+        fn less(_: void, left: api.SignalId, right: api.SignalId) bool {
+            return left.index() < right.index();
+        }
+    }.less);
+}
+
+const Classified = struct {
+    constant_equalities: std.ArrayList(u32) = .empty,
+    equalities: std.ArrayList(u32) = .empty,
+    linear: std.ArrayList(u32) = .empty,
+    non_linear: std.ArrayList(u32) = .empty,
+};
+
+/// `map_tree`: constant equality, then equality, then linear; anything else is non-linear and
+/// stays in the DAG encoding. The raw order is already the reference's DAG tree order.
+fn classify(gpa: std.mem.Allocator, rows: []const Row) error{OutOfMemory}!Classified {
+    var lists: Classified = .{};
+    for (rows, 0..) |row, index| {
+        const id: u32 = @intCast(index);
+        if (row.isConstantEquality()) {
+            try lists.constant_equalities.append(gpa, id);
+        } else if (row.isEquality()) {
+            try lists.equalities.append(gpa, id);
+        } else if (row.isLinear()) {
+            try lists.linear.append(gpa, id);
+        } else {
+            try lists.non_linear.append(gpa, id);
+        }
+    }
+    return lists;
+}
+
+/// `build_clusters`: union of rows sharing a signal. A merge appends the older cluster after the
+/// destination's rows; surviving clusters are listed by arena slot, the slot of their newest row.
+fn buildClusters(gpa: std.mem.Allocator, rows: []const Row, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
+    var arena: std.ArrayList(?std.ArrayList(u32)) = .empty;
+    var current: std.ArrayList(u32) = .empty;
+    const signal_to_cluster = try gpa.alloc(u32, signal_count);
+    @memset(signal_to_cluster, none);
+    var signals: std.ArrayList(api.SignalId) = .empty;
+    for (members) |member| {
+        const row = rows[member];
+        if (row.isEmpty()) continue;
+        try signalsOf(gpa, row, &signals);
+        const dest: u32 = @intCast(arena.items.len);
+        var cluster: std.ArrayList(u32) = .empty;
+        try cluster.append(gpa, member);
+        try arena.append(gpa, cluster);
+        try current.append(gpa, dest);
+        for (signals.items) |signal| {
+            const previous = signal_to_cluster[signal.index()];
+            signal_to_cluster[signal.index()] = dest;
+            if (previous != none) try merge(gpa, arena.items, current.items, previous, dest);
+        }
+    }
+    var clusters: std.ArrayList([]const u32) = .empty;
+    for (arena.items) |slot| {
+        if (slot) |cluster| if (cluster.items.len != 0) try clusters.append(gpa, cluster.items);
+    }
+    return clusters.items;
+}
+
+fn find(current: []u32, origin: u32) u32 {
+    var root = origin;
+    while (current[root] != root) root = current[root];
+    var walk = origin;
+    while (current[walk] != root) {
+        const next = current[walk];
+        current[walk] = root;
+        walk = next;
+    }
+    return root;
+}
+
+fn merge(gpa: std.mem.Allocator, arena: []?std.ArrayList(u32), current: []u32, src: u32, dest: u32) error{OutOfMemory}!void {
+    const root_dest = find(current, dest);
+    const root_src = find(current, src);
+    var merged = arena[root_dest] orelse std.ArrayList(u32).empty;
+    arena[root_dest] = null;
+    const older = arena[root_src];
+    arena[root_src] = null;
+    if (older) |rows| try merged.appendSlice(gpa, rows.items);
+    arena[root_dest] = merged;
+    current[root_src] = root_dest;
+}
+
+const Forbidden = struct {
+    bits: std.DynamicBitSetUnmanaged,
+
+    fn has(self: Forbidden, signal: api.SignalId) bool {
+        return self.bits.isSet(signal.index());
+    }
+};
+
+const Retained = struct { row: Row, raw: ?u32 };
+
+/// `eq_cluster_simplification` for every cluster. A one-row cluster keeps its row when both signals
+/// are protected, else maps the unprotected one to the other (or the larger ID to the smaller). A
+/// larger cluster uses the least protected signal as representative, else the least signal, and keeps
+/// `s - representative` for every other protected `s`, ascending.
+fn simplifyEqualities(
+    gpa: std.mem.Allocator,
+    rows: []const Row,
+    clusters: []const []const u32,
+    forbidden: Forbidden,
+    representative: []?api.SignalId,
+    retained: *std.ArrayList(Retained),
+) api.Failure!void {
+    var signals: std.ArrayList(api.SignalId) = .empty;
+    var protected: std.ArrayList(api.SignalId) = .empty;
+    var removable: std.ArrayList(api.SignalId) = .empty;
+    for (clusters) |cluster| {
+        if (cluster.len == 1) {
+            const row = rows[cluster[0]];
+            try signalsOf(gpa, row, &signals);
+            if (signals.items.len != 2) return error.InvalidCircuit;
+            const s0 = signals.items[0];
+            const s1 = signals.items[1];
+            if (forbidden.has(s0) and forbidden.has(s1)) {
+                try retained.append(gpa, .{ .row = try row.clone(gpa), .raw = cluster[0] });
+            } else if (forbidden.has(s0)) {
+                representative[s1.index()] = s0;
+            } else if (forbidden.has(s1)) {
+                representative[s0.index()] = s1;
+            } else {
+                representative[s1.index()] = s0;
+            }
+            continue;
+        }
+        protected.clearRetainingCapacity();
+        removable.clearRetainingCapacity();
+        for (cluster) |member| {
+            try signalsOf(gpa, rows[member], &signals);
+            for (signals.items) |signal| {
+                const list = if (forbidden.has(signal)) &protected else &removable;
+                if (std.mem.indexOfScalar(api.SignalId, list.items, signal) == null) try list.append(gpa, signal);
+            }
+        }
+        for ([_]*std.ArrayList(api.SignalId){ &protected, &removable }) |list| {
+            std.mem.sortUnstable(api.SignalId, list.items, {}, struct {
+                fn less(_: void, left: api.SignalId, right: api.SignalId) bool {
+                    return left.index() < right.index();
+                }
+            }.less);
+        }
+        const rh = if (protected.items.len != 0) protected.orderedRemove(0) else removable.orderedRemove(0);
+        for (protected.items) |signal| {
+            var difference = try expression.sub(gpa, .{ .signal = signal }, .{ .signal = rh });
+            defer difference.deinit(gpa);
+            try retained.append(gpa, .{ .row = (try constraint.fromExpression(gpa, difference)).?, .raw = null });
+        }
+        for (removable.items) |signal| representative[signal.index()] = rh;
+    }
+}
+
+/// `fast_encoded_constraint_substitution` with one frame: substitutes every row signal the frame
+/// maps, returning whether any applied. Frames are flat, so application order is immaterial.
+fn applyFrame(gpa: std.mem.Allocator, row: *Row, frame: []const ?Map, signals: *std.ArrayList(api.SignalId)) api.Failure!bool {
+    try signalsOf(gpa, row.*, signals);
+    var applied = false;
+    for (signals.items) |signal| {
+        const to = frame[signal.index()] orelse continue;
+        try constraint.substitute(gpa, row, .{ .from = signal, .to = to });
+        applied = true;
+    }
+    return applied;
+}
+
+/// Runs O1 on `circuit`; every allocation goes to `gpa`, intended to be an arena.
+pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed {
+    const signal_count = circuit.signals.len;
+    _ = try api.SignalId.fromIndex(signal_count);
+    if (signal_count == 0) return error.InvalidCircuit;
+
+    var forbidden: Forbidden = .{ .bits = try .initEmpty(gpa, signal_count) };
+    forbidden.bits.set(0);
+    for (circuit.protected_signals) |signal| {
+        if (signal.index() >= signal_count) return error.InvalidCircuit;
+        forbidden.bits.set(signal.index());
+    }
+
+    const rows = try gpa.alloc(Row, circuit.constraints.len);
+    for (circuit.constraints, rows) |raw, *row| {
+        row.* = .{ .a = try algebra.mapFrom(gpa, raw.a), .b = try algebra.mapFrom(gpa, raw.b), .c = try algebra.mapFrom(gpa, raw.c) };
+        for ([_]Map{ row.a, row.b, row.c }) |map| {
+            for (map.keys()) |signal| if (signal.index() >= signal_count) return error.InvalidCircuit;
+        }
+    }
+
+    const lists = try classify(gpa, rows);
+    var signals: std.ArrayList(api.SignalId) = .empty;
+    const fates = try gpa.alloc(Fate, signal_count);
+    @memset(fates, .kept);
+
+    // Single-assignment frame.
+    var retained_equalities: std.ArrayList(Retained) = .empty;
+    const representative = try gpa.alloc(?api.SignalId, signal_count);
+    @memset(representative, null);
+    const clusters = try buildClusters(gpa, rows, lists.equalities.items, signal_count);
+    try simplifyEqualities(gpa, rows, clusters, forbidden, representative, &retained_equalities);
+    const equality_frame = try gpa.alloc(?Map, signal_count);
+    for (equality_frame, representative, fates) |*slot, target, *fate| {
+        slot.* = null;
+        if (target) |rh| {
+            var map: Map = .empty;
+            try map.put(gpa, rh, 1);
+            slot.* = map;
+            fate.* = .equality;
+        }
+    }
+    for (lists.linear.items) |index| {
+        if (try applyFrame(gpa, &rows[index], equality_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+    }
+    for (lists.constant_equalities.items) |index| {
+        if (try applyFrame(gpa, &rows[index], equality_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+    }
+
+    // Constant-assignment frame: a later constant for the same signal replaces an earlier one.
+    var retained_constants: std.ArrayList(Retained) = .empty;
+    const constant_frame = try gpa.alloc(?Map, signal_count);
+    @memset(constant_frame, null);
+    for (lists.constant_equalities.items) |index| {
+        try signalsOf(gpa, rows[index], &signals);
+        const signal = signals.pop() orelse return error.InvalidCircuit;
+        if (forbidden.has(signal)) {
+            try retained_constants.append(gpa, .{ .row = rows[index], .raw = index });
+        } else {
+            const cleared = try constraint.clearSignal(gpa, rows[index], signal);
+            constant_frame[signal.index()] = cleared.to;
+            fates[signal.index()] = .constant;
+        }
+    }
+    for (lists.linear.items) |index| {
+        if (try applyFrame(gpa, &rows[index], constant_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+    }
+
+    // Non-linear rows: both frames, then cleanup and reclassification.
+    var non_linear: std.ArrayList(Retained) = .empty;
+    var became_linear: std.ArrayList(Retained) = .empty;
+    for (lists.non_linear.items) |index| {
+        const row = &rows[index];
+        _ = try applyFrame(gpa, row, equality_frame, &signals);
+        _ = try applyFrame(gpa, row, constant_frame, &signals);
+        try constraint.fix(gpa, row);
+        try (if (row.isLinear()) &became_linear else &non_linear).append(gpa, .{ .row = row.*, .raw = index });
+    }
+
+    // Storage order, final cleanup of the linear groups, then empty-row removal.
+    var final: std.ArrayList(Retained) = .empty;
+    var origins: std.ArrayList(Origin) = .empty;
+    var used_bits: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
+    var linear_rows: std.ArrayList(Retained) = .empty;
+    for (lists.linear.items) |index| try linear_rows.append(gpa, .{ .row = rows[index], .raw = index });
+    const groups = [_]struct { Group, []const Retained }{
+        .{ .non_linear, non_linear.items },
+        .{ .became_linear, became_linear.items },
+        .{ .retained_equality, retained_equalities.items },
+        .{ .retained_constant, retained_constants.items },
+        .{ .linear, linear_rows.items },
+    };
+    for (groups) |entry| {
+        const group, const members = entry;
+        for (members) |member| {
+            var row = member.row;
+            if (group != .non_linear and group != .became_linear) try constraint.fix(gpa, &row);
+            try signalsOf(gpa, row, &signals);
+            for (signals.items) |signal| used_bits.set(signal.index());
+            if (row.isEmpty()) continue;
+            try final.append(gpa, .{ .row = row, .raw = member.raw });
+            try origins.append(gpa, .{ .group = group, .raw = member.raw });
+        }
+    }
+
+    // `rebuild_witness`.
+    var witness: std.ArrayList(api.SignalId) = .empty;
+    var survivors: std.ArrayList(api.SignalId) = .empty;
+    for (fates, 0..) |*fate, index| {
+        if (fate.* != .kept) continue;
+        try survivors.append(gpa, signalId(index));
+        if (!forbidden.bits.isSet(index) and !used_bits.isSet(index)) {
+            fate.* = .unused;
+        } else {
+            try witness.append(gpa, signalId(index));
+        }
+    }
+    const first_input = @as(u64, circuit.public_outputs) + 1;
+    const last_input = @as(u64, circuit.public_outputs) + circuit.public_inputs + circuit.private_inputs;
+    var deleted_inputs: u32 = 0;
+    for (fates, 0..) |fate, index| {
+        if (fate != .kept and index >= first_input and index <= last_input) deleted_inputs += 1;
+    }
+    if (deleted_inputs > circuit.private_inputs) return error.InvalidCircuit;
+
+    // Flattened substitutions: an equality target that later took a constant resolves to it.
+    var substitutions: std.ArrayList(api.Substitution) = .empty;
+    for (fates, 0..) |fate, index| {
+        const value = switch (fate) {
+            .equality => blk: {
+                const rh = representative[index].?;
+                break :blk constant_frame[rh.index()] orelse equality_frame[index].?;
+            },
+            .constant => constant_frame[index].?,
+            .kept, .unused => continue,
+        };
+        try substitutions.append(gpa, .{ .signal = signalId(index), .value = try algebra.combinationFrom(gpa, value) });
+    }
+
+    const published = try gpa.alloc(api.Constraint, final.items.len);
+    for (final.items, published) |member, *row| {
+        const span = if (member.raw) |raw| circuit.constraints[raw].span else null;
+        row.* = try algebra.publish(gpa, member.row, span);
+    }
+    return .{
+        .result = .{ .constraints = published, .substitutions = substitutions.items, .surviving_signals = survivors.items },
+        .origins = origins.items,
+        .fates = fates,
+        .witness = witness.items,
+        .private_inputs_witness = circuit.private_inputs - deleted_inputs,
+    };
+}
