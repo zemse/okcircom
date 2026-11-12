@@ -1,25 +1,56 @@
 const std = @import("std");
 const api = @import("api");
+const r1cs_format = @import("r1cs.zig");
+const sym_format = @import("sym.zig");
 
-pub const bootstrap_stub = true;
+pub const bootstrap_stub = false;
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
-}
+pub const Encoder = r1cs_format.Encoder;
+pub const termKey = r1cs_format.termKey;
+pub const section_order = r1cs_format.section_order;
+pub const writeSymbols = sym_format.write;
+pub const symbolsLength = sym_format.check;
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
-    std.testing.refAllDecls(@This());
-}
+pub fn checkSupport() api.Failure!void {}
 
+/// Serializes a final, already-numbered circuit; rows reference original signals resolved through `signal_to_wire`.
 pub fn r1cs(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
-    _ = allocator;
-    _ = circuit;
-    return error.UnsupportedFeature;
+    var encoder: Encoder = .init(allocator);
+    defer encoder.deinit();
+    return encodeR1cs(&encoder, allocator, circuit);
+}
+
+/// Like `r1cs`, reusing the encoder's scratch across calls.
+pub fn encodeR1cs(encoder: *Encoder, allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
+    const length = std.math.cast(usize, try encoder.check(circuit)) orelse return error.CapacityExceeded;
+    var owner = try api.Owned([]const u8).init(allocator);
+    errdefer owner.deinit();
+    const bytes = try owner.arena.allocator().alloc(u8, length);
+    var writer: std.Io.Writer = .fixed(bytes);
+    try encoder.write(circuit, &writer);
+    std.debug.assert(writer.end == length);
+    owner.value = bytes;
+    return owner;
 }
 
 pub fn symbols(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
-    _ = allocator;
-    _ = circuit;
-    return error.UnsupportedFeature;
+    const length = std.math.cast(usize, try sym_format.check(circuit)) orelse return error.CapacityExceeded;
+    var owner = try api.Owned([]const u8).init(allocator);
+    errdefer owner.deinit();
+    const bytes = try owner.arena.allocator().alloc(u8, length);
+    var writer: std.Io.Writer = .fixed(bytes);
+    try sym_format.write(circuit, &writer);
+    std.debug.assert(writer.end == length);
+    owner.value = bytes;
+    return owner;
+}
+
+test {
+    _ = r1cs_format;
+    _ = sym_format;
+}
+
+test "support is enabled and declarations compile" {
+    try checkSupport();
+    std.testing.refAllDecls(@This());
 }
