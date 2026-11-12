@@ -48,3 +48,7 @@ Circom is recorded as GPLv3 in the research inventory. B01 must verify the pinne
 The B00 pinned gate is every offline command above on Zig 0.17.1, a rejection-only CLI smoke (exit 1 and no artifacts), and a clean scoped commit. Debug/safe/fast mode spellings above are for the pin. 0.16.0 uses `Debug`, `ReleaseSafe`, `ReleaseFast` for provisional checks.
 
 No hosted CI or extra platform execution is claimed. Add CI only with a pinned, approved provisioning path; do not hide an unapproved download inside a workflow. [Provisional verification](../docs/contracts/bootstrap-verification.md) records the available-toolchain checks and remaining gate. Downstream dispatch remains gated on B00's pinned checks, not on provisional results.
+
+## Reference runner
+
+`tools/reference/capture.sh VM OUT_DIR REPETITIONS CPUSET... -- CASE_DIR...` drives a running reference VM; see the script header. `TIMEOUT_MS` (default 60000) sets the guest runner's per-process wall-clock limit and is recorded in `OUT_DIR/limits.txt` and every capture's `timeout_ms`. The guest runner takes it as an optional trailing argument: `reference-runner MANIFEST FIXTURE_ROOT CAPTURE_ROOT EXECUTABLE [REPETITIONS [TIMEOUT_MS]]`. On expiry it kills the reference's process group and publishes nothing. Each guest call is also bounded on the host as a backstop; that bound kills only `tart exec`, not processes already started in the guest.

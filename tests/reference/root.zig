@@ -228,6 +228,7 @@ const Harness = struct {
     arena: std.heap.ArenaAllocator,
     base: []const u8,
     json: []const u8,
+    limits: lane.Limits = lane.default_limits,
 
     fn init(script: []const u8) !Harness {
         var self: Harness = .{ .tmp = std.testing.tmpDir(.{}), .arena = .init(std.testing.allocator), .base = undefined, .json = undefined };
@@ -261,7 +262,7 @@ const Harness = struct {
     }
 
     fn run(self: *Harness) api.Failure!api.Owned(manifest.Manifest) {
-        return lane.runIo(std.testing.allocator, io, try self.request());
+        return lane.runIo(std.testing.allocator, io, try self.request(), self.limits);
     }
 
     fn mutate(self: *Harness, comptime edit: fn (*manifest.Manifest) void) !void {
@@ -318,6 +319,7 @@ test "accepted capture publishes artifacts, streams and pointer, then repeats in
     try std.testing.expectEqualStrings(lane.stdout_path, capture.stdout.path);
     try std.testing.expectEqual(@as(u64, 9), capture.stdout.byte_length);
     try std.testing.expectEqual(@as(u64, 0), capture.stderr.byte_length);
+    try std.testing.expectEqual(@as(?u64, lane.default_timeout_ms), capture.timeout_ms);
     try std.testing.expectEqualStrings("circom", first.value.argv[0]);
     try std.testing.expectEqualStrings("compiled\n", try harness.read("capture/runs/multiplier.0/capture/stdout"));
     try std.testing.expectEqualStrings("runs/multiplier.0/manifest.json\n", try harness.read("capture/current"));
@@ -484,12 +486,54 @@ test "the reference sees only declared environment overrides and declared source
     try std.testing.expectEqualStrings("./capture/stderr\n./capture/stdout\n./sources/main.circom\n", try harness.read("capture/runs/multiplier.0/capture/stderr"));
 }
 
+/// Long enough for `sh` to start, write and install traps before expiry on a loaded host.
+const short_limits: lane.Limits = .{ .timeout_ms = 2_000, .grace_ms = 100 };
+
+/// Runs `script` under `sh` in its own process group beneath `dir`, as the runner spawns the reference.
+fn waitScript(dir: Dir, script: []const u8, limits: lane.Limits) !lane.Waited {
+    var child = try std.process.spawn(io, .{ .argv = &.{ "/bin/sh", "-c", script }, .cwd = .{ .dir = dir }, .stdin = .ignore, .pgid = 0 });
+    return lane.waitBounded(io, &child, limits);
+}
+
+test "bounded wait reaps prompt exits and signals the whole group on expiry" {
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const exited = try waitScript(tmp.dir, "exit 3", short_limits);
+    try std.testing.expect(!exited.timed_out);
+    try std.testing.expectEqual(std.process.Child.Term{ .exited = 3 }, exited.term);
+
+    const start = std.Io.Timestamp.now(io, .awake);
+    const terminated = try waitScript(tmp.dir, "sleep 30", short_limits);
+    try std.testing.expect(terminated.timed_out);
+    try std.testing.expectEqual(std.process.Child.Term{ .signal = .TERM }, terminated.term);
+    try std.testing.expect(start.durationTo(std.Io.Timestamp.now(io, .awake)).toMilliseconds() < 10_000);
+
+    // The leader and a background member both ignore SIGTERM; SIGKILL reaches the group.
+    const killed = try waitScript(tmp.dir, "(trap '' TERM; sleep 3; touch survivor) & trap '' TERM; sleep 30", short_limits);
+    try std.testing.expect(killed.timed_out);
+    try std.testing.expectEqual(std.process.Child.Term{ .signal = .KILL }, killed.term);
+    try io.sleep(.fromMilliseconds(1_500), .awake);
+    try std.testing.expectError(error.FileNotFound, tmp.dir.statFile(io, "survivor", .{}));
+}
+
+test "an expired reference publishes nothing and a zero limit is refused" {
+    var harness = try Harness.init("printf r > out/main.r1cs\nprintf partial\nsleep 30");
+    defer harness.deinit();
+    harness.limits = short_limits;
+    try std.testing.expectError(error.CapacityExceeded, harness.run());
+    try std.testing.expect(!harness.exists("capture/runs/multiplier.0"));
+    try std.testing.expect(!harness.exists("capture/current"));
+    try harness.expectClean();
+    harness.limits = .{ .timeout_ms = 0 };
+    try std.testing.expectError(error.InvalidManifest, harness.run());
+}
+
 test "runner propagates allocation failure without publishing" {
     var harness = try Harness.init(accept_script);
     defer harness.deinit();
     var buffer: [0]u8 = .{};
     var failing = std.heap.FixedBufferAllocator.init(&buffer);
-    try std.testing.expectError(error.OutOfMemory, lane.runIo(failing.allocator(), io, try harness.request()));
+    try std.testing.expectError(error.OutOfMemory, lane.runIo(failing.allocator(), io, try harness.request(), lane.default_limits));
     try std.testing.expectError(error.OutOfMemory, lane.run(failing.allocator(), try harness.request()));
     try std.testing.expect(!harness.exists("capture/runs"));
 }

@@ -27,6 +27,8 @@ pub const Capture = struct {
     stderr: File,
     artifacts: []const Artifact,
     counts: ?Counts,
+    /// Wall-clock limit the runner applied, in milliseconds. Absent or null only in captures that predate the limit.
+    timeout_ms: ?u64 = null,
 };
 pub const Manifest = struct {
     schema_version: u32,
@@ -103,6 +105,7 @@ pub fn validate(manifest: Manifest) ValidationError!void {
         if (!identifier(capture.sample_id) or (capture.exit_code == null) == (capture.signal == null)) return error.InvalidManifest;
         if (capture.exit_code) |code| if (code < 0) return error.InvalidManifest;
         if (capture.signal) |signal| if (signal == 0) return error.InvalidManifest;
+        if (capture.timeout_ms) |limit| if (limit == 0) return error.InvalidManifest;
         try file(capture.stdout);
         try file(capture.stderr);
         if (std.mem.eql(u8, capture.stdout.path, capture.stderr.path)) return error.InvalidManifest;
@@ -133,8 +136,8 @@ fn keyIn(key: []const u8, keys: []const []const u8) bool {
 }
 
 fn validateShape(value: std.json.Value, key: []const u8) ValidationError!void {
-    if (value == .null and keyIn(key, &.{ "capture", "counts", "exit_code", "signal" })) return;
-    if (keyIn(key, &.{ "schema_version", "byte_length", "repetition", "exit_code", "signal", "wires", "labels", "constraints", "nonzero_terms" })) {
+    if (value == .null and keyIn(key, &.{ "capture", "counts", "exit_code", "signal", "timeout_ms" })) return;
+    if (keyIn(key, &.{ "schema_version", "byte_length", "repetition", "exit_code", "signal", "wires", "labels", "constraints", "nonzero_terms", "timeout_ms" })) {
         if (value != .number_string) return error.InvalidManifest;
     } else if (keyIn(key, &.{ "argv", "include_dirs" })) {
         if (value != .array) return error.InvalidManifest;
@@ -258,6 +261,25 @@ test "planned, rejected and crash captures remain distinguishable" {
     value = parsed.value;
     const artifacts = [_]Artifact{ value.capture.?.artifacts[0], value.capture.?.artifacts[0] };
     value.capture.?.artifacts = &artifacts;
+    try std.testing.expectError(error.InvalidManifest, validate(value));
+}
+
+test "capture timeout limit is optional, positive and an unquoted integer" {
+    const parsed = try parse(std.testing.allocator, @embedFile("example-v1.json"));
+    defer parsed.deinit();
+    try std.testing.expectEqual(@as(?u64, null), parsed.value.capture.?.timeout_ms);
+    var value = parsed.value;
+    value.capture.?.timeout_ms = 60_000;
+    const bytes = try std.json.Stringify.valueAlloc(std.testing.allocator, value, .{});
+    defer std.testing.allocator.free(bytes);
+    const reparsed = try parse(std.testing.allocator, bytes);
+    defer reparsed.deinit();
+    try std.testing.expectEqual(@as(?u64, 60_000), reparsed.value.capture.?.timeout_ms);
+    const quoted = try std.mem.replaceOwned(u8, std.testing.allocator, bytes, "\"timeout_ms\":60000", "\"timeout_ms\":\"60000\"");
+    defer std.testing.allocator.free(quoted);
+    try std.testing.expect(!std.mem.eql(u8, bytes, quoted));
+    try std.testing.expectError(error.InvalidManifest, parse(std.testing.allocator, quoted));
+    value.capture.?.timeout_ms = 0;
     try std.testing.expectError(error.InvalidManifest, validate(value));
 }
 

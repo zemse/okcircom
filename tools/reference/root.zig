@@ -1,8 +1,10 @@
 const std = @import("std");
+const builtin = @import("builtin");
 const api = @import("api");
 const manifest = @import("manifest");
 const Io = std.Io;
 const Dir = std.Io.Dir;
+const posix = std.posix;
 
 pub const bootstrap_stub = false;
 
@@ -18,6 +20,11 @@ pub const stdout_path = "capture/stdout";
 pub const stderr_path = "capture/stderr";
 /// Exit status of a Rust `panic!` under the default unwinding runtime.
 pub const panic_exit_code: u8 = 101;
+/// Wall-clock limit for one reference process when the caller does not choose one.
+pub const default_timeout_ms: u64 = 60_000;
+/// Time between SIGTERM and SIGKILL to the process group once the limit expires.
+pub const default_grace_ms: u64 = 1_000;
+const poll_ms: u64 = 10;
 const stream_dir = "capture";
 const max_file_bytes: usize = 1 << 32;
 const max_repetitions: u32 = 1 << 20;
@@ -25,6 +32,10 @@ const max_repetitions: u32 = 1 << 20;
 pub fn checkSupport() api.Failure!void {}
 
 pub const Invocation = struct { output_dir: []const u8, stem: []const u8 };
+
+/// Explicit per-run limits. `timeout_ms` is recorded in the capture.
+pub const Limits = struct { timeout_ms: u64, grace_ms: u64 = default_grace_ms };
+pub const default_limits: Limits = .{ .timeout_ms = default_timeout_ms };
 
 pub const Outcome = struct { classification: manifest.Classification, exit_code: ?i32, signal: ?u32 };
 
@@ -95,6 +106,57 @@ pub fn classify(term: std.process.Child.Term, stderr: []const u8) error{Io}!Outc
         .signal => |signal| .{ .classification = .reference_crash, .exit_code = null, .signal = std.math.cast(u32, @backingInt(signal)) orelse return error.Io },
         .stopped, .unknown => error.Io,
     };
+}
+
+pub const Waited = struct { term: std.process.Child.Term, timed_out: bool };
+
+/// Reaps `child` within `limits.timeout_ms`. On expiry signals the child's process group
+/// with SIGTERM, then SIGKILL after `limits.grace_ms`. The leader stays unreaped until
+/// SIGKILL, so its group ID cannot be reused while it is signalled.
+pub fn waitBounded(io: Io, child: *std.process.Child, limits: Limits) error{Io}!Waited {
+    const pid = child.id.?;
+    errdefer if (child.id != null) {
+        signalGroup(pid, .KILL);
+        _ = reap(child, 0) catch {};
+    };
+    const start = Io.Timestamp.now(io, .awake);
+    const limit = milliseconds(limits.timeout_ms);
+    while (true) {
+        if (try reap(child, posix.W.NOHANG)) |term| return .{ .term = term, .timed_out = false };
+        const elapsed = start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
+        if (elapsed >= limit) break;
+        io.sleep(.fromMilliseconds(@min(limit - elapsed, poll_ms)), .awake) catch return error.Io;
+    }
+    signalGroup(pid, .TERM);
+    io.sleep(.fromMilliseconds(milliseconds(limits.grace_ms)), .awake) catch return error.Io;
+    signalGroup(pid, .KILL);
+    return .{ .term = (try reap(child, 0)).?, .timed_out = true };
+}
+
+fn milliseconds(value: u64) i64 {
+    return std.math.cast(i64, value) orelse std.math.maxInt(i64);
+}
+
+/// A vanished group is not an error: every member has already exited.
+fn signalGroup(pid: posix.pid_t, signal: posix.SIG) void {
+    posix.kill(-pid, signal) catch {};
+}
+
+/// One `wait4` on the child. Null when `NOHANG` finds it still running.
+fn reap(child: *std.process.Child, comptime flags: comptime_int) error{Io}!?std.process.Child.Term {
+    var status: if (builtin.link_libc) c_int else i32 = undefined;
+    while (true) {
+        const result = posix.system.wait4(child.id.?, &status, flags, null);
+        switch (posix.errno(result)) {
+            .SUCCESS => {
+                if (result == 0) return null;
+                child.id = null;
+                return Io.Threaded.statusToTerm(@bitCast(status));
+            },
+            .INTR => continue,
+            else => return error.Io,
+        }
+    }
 }
 
 pub fn hex(digest: [32]u8) [64]u8 {
@@ -181,10 +243,11 @@ fn own(allocator: std.mem.Allocator, bytes: []const u8) api.Failure!api.Owned(ma
     return owner;
 }
 
+/// The registered entry point. It applies `default_limits`.
 pub fn run(allocator: std.mem.Allocator, request: api.ReferenceRequest) api.Failure!api.Owned(manifest.Manifest) {
     var threaded: Io.Threaded = .init(allocator, .{});
     defer threaded.deinit();
-    return runIo(allocator, threaded.io(), request);
+    return runIo(allocator, threaded.io(), request, default_limits);
 }
 
 fn ioError(err: anyerror) api.Failure {
@@ -192,7 +255,8 @@ fn ioError(err: anyerror) api.Failure {
 }
 
 /// Captures one reference process into a fresh run directory and publishes it by replacing `current` last.
-pub fn runIo(allocator: std.mem.Allocator, io: Io, request: api.ReferenceRequest) api.Failure!api.Owned(manifest.Manifest) {
+pub fn runIo(allocator: std.mem.Allocator, io: Io, request: api.ReferenceRequest, limits: Limits) api.Failure!api.Owned(manifest.Manifest) {
+    if (limits.timeout_ms == 0) return error.InvalidManifest;
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
     const arena = scratch.allocator();
@@ -272,8 +336,11 @@ pub fn runIo(allocator: std.mem.Allocator, io: Io, request: api.ReferenceRequest
             .stdin = .ignore,
             .stdout = .{ .file = stdout },
             .stderr = .{ .file = stderr },
+            .pgid = 0,
         }) catch return error.Io;
-        const term = child.wait(io) catch return error.Io;
+        const waited = try waitBounded(io, &child, limits);
+        if (waited.timed_out) return error.CapacityExceeded;
+        const term = waited.term;
         const diagnostics = stage.readFileAlloc(io, stderr_path, arena, .limited(max_file_bytes)) catch |err| return ioError(err);
         break :outcome try classify(term, diagnostics);
     };
@@ -313,6 +380,7 @@ pub fn runIo(allocator: std.mem.Allocator, io: Io, request: api.ReferenceRequest
         .stderr = record(arena, io, stage, stderr_path) catch |err| return ioError(err),
         .artifacts = artifacts,
         .counts = null,
+        .timeout_ms = limits.timeout_ms,
     };
     const json = try std.json.Stringify.valueAlloc(arena, captured, .{ .whitespace = .indent_2 });
     var owner = try own(allocator, json);

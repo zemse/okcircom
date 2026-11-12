@@ -8,6 +8,10 @@
 # processes under each CPU affinity (`all` or a taskset list such as `0`), copies the
 # capture roots back to OUT_DIR/captures/<cpuset>/<case>, then runs the host-side
 # sanity check over every copied run. Requires a running VM; never provisions it.
+#
+# TIMEOUT_MS (default 60000) is the guest runner's per-process wall-clock limit, recorded in
+# OUT_DIR/limits.txt and every capture. Each guest runner call is also bounded on the host
+# by REPETITIONS * (TIMEOUT_MS + 30 s); a host expiry kills `tart exec` and fails the script.
 set -eu
 [ $# -ge 6 ] || { echo "usage: $0 VM OUT_DIR REPETITIONS CPUSET... -- CASE_DIR..." >&2; exit 2; }
 vm=$1 out=$2 repetitions=$3
@@ -19,10 +23,36 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 zig=${ZIG:-/opt/homebrew/bin/zig}
 guest=${GUEST_ROOT:-/home/admin/b01}
 circom=${GUEST_CIRCOM:-/home/admin/circom/target/release/circom}
+timeout_ms=${TIMEOUT_MS:-60000}
+case $timeout_ms in '' | 0 | *[!0-9]*) echo "TIMEOUT_MS must be a positive integer" >&2; exit 2 ;; esac
+host_limit=$((repetitions * (timeout_ms / 1000 + 31)))
 modules="--dep api --dep manifest -Mroot=$repo/tools/reference/cli.zig -Mapi=$repo/src/api/root.zig -Mmanifest=$repo/tests/manifests/root.zig"
+
+# Runs a command, sending SIGTERM then SIGKILL if it outlives LIMIT seconds.
+bounded() {
+  limit=$1
+  shift
+  "$@" &
+  pid=$!
+  (
+    trap 'kill "$timer" 2>/dev/null; exit 0' TERM
+    sleep "$limit" & timer=$!
+    wait "$timer"
+    kill -TERM "$pid" 2>/dev/null
+    sleep 5
+    kill -KILL "$pid" 2>/dev/null
+  ) >/dev/null 2>&1 &
+  watchdog=$!
+  status=0
+  wait "$pid" || status=$?
+  kill "$watchdog" 2>/dev/null || true
+  [ "$status" -eq 0 ] || echo "host bound: exit $status after at most ${limit}s: $*" >&2
+  return "$status"
+}
 
 [ ! -e "$out" ] || { echo "$out exists; refusing to overwrite captures" >&2; exit 2; }
 mkdir -p "$out/bundle/fixtures"
+echo "timeout_ms=$timeout_ms host_limit_s=$host_limit" > "$out/limits.txt"
 # shellcheck disable=SC2086
 "$zig" build-exe -target aarch64-linux-musl -OReleaseSafe $modules --name reference-runner -femit-bin="$out/bundle/reference-runner"
 rm -f "$out/bundle/reference-runner.o"
@@ -40,9 +70,11 @@ for cpuset in $cpusets; do
   if [ "$cpuset" = all ]; then prefix=; else prefix="taskset -c $cpuset"; fi
   tart exec "$vm" sh -c "echo cpus=\$($prefix nproc)" > "$out/cpus-$cpuset.txt"
   for name in $cases; do
-    tart exec "$vm" $prefix "$guest/reference-runner" "$guest/fixtures/$name/manifest.json" "$guest/fixtures/$name" \
-      "$guest/captures/$cpuset/$name" "$circom" "$repetitions" | tee -a "$out/runs.log"
+    bounded "$host_limit" tart exec "$vm" $prefix "$guest/reference-runner" "$guest/fixtures/$name/manifest.json" "$guest/fixtures/$name" \
+      "$guest/captures/$cpuset/$name" "$circom" "$repetitions" "$timeout_ms" > "$out/run.out"
+    tee -a "$out/runs.log" < "$out/run.out"
   done
+  rm -f "$out/run.out"
 done
 
 tart exec "$vm" tar -C "$guest" -cf - captures > "$out/captures.tar"
