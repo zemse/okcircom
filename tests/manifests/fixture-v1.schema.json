@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:circom-zig:fixture:v1",
-  "title": "Circom Zig fixture v1",
+  "$id": "urn:okcircom:fixture:v1",
+  "title": "okcircom fixture v1",
   "$comment": "Structural schema. The Zig validator additionally checks path uniqueness, entry membership, explicit matching optimization flag, process outcome, timeout and artifact-set invariants.",
   "type": "object",
   "additionalProperties": false,

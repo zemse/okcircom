@@ -18,7 +18,7 @@ pub fn build(b: *std.Build) void {
     core.addImport("api", api);
     core.addImport("manifest", manifest);
     core.addImport("driver", driver);
-    const exe = b.addExecutable(.{ .name = "circom-zig", .root_module = b.createModule(.{
+    const exe = b.addExecutable(.{ .name = "okcircom", .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
         .optimize = optimize,

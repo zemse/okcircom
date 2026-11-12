@@ -1,4 +1,4 @@
-# Circom in Zig: research and implementation scope
+# okcircom: Circom in Zig, research and implementation scope
 
 Research date: 2026-11-12. Status: B00 bootstrap accepted. Original module/API/test roots exist, but no compiler algorithms, upstream execution, compatibility results or performance benchmarks exist. The pinned toolchain is Homebrew Zig 0.17.1, identified by binary hash; its official-archive provenance is not authenticated, by explicit policy decision. See the [bootstrap verification record](docs/contracts/bootstrap-verification.md) for version-matched checks and historical 0.16.0 evidence.
 
