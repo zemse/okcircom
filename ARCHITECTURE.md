@@ -81,6 +81,8 @@ An arena that retains every temporary until the end can make an allocation-heavy
 
 Implement a small independently testable field API before threading representation choices through the compiler. For the initial BN128 scope, compare explicit limbs with Zig's wide integer lowering on target hardware rather than assuming that `u256` multiplication/modulo is efficient. Multiplication needs a sufficiently wide intermediate and correct reduction; addition needs explicit carry behavior. Use Montgomery or another validated reduction strategy only after testing conversion boundaries and canonical serialization.
 
+B03 baseline: canonical `u256` residues; add/sub and language operators inline; mul/pow/inverse through `std.crypto.ff.Modulus(256)` with a comptime modulus (about 0.2 µs per mul versus 1.6 µs for `u512 % p` in a scratch ReleaseFast run). `ff` has no inverse, so inversion uses Fermat; it rejects zero exponents, so `pow(x, 0)` returns 1 as the reference does.
+
 Keep field division, integer division, residue comparison, signed-language comparison, bitwise masking and shifts as distinct semantic operations. Avoid unchecked wrapping as a substitute for modular arithmetic. The reference implements these separately. [Arithmetic reference](https://github.com/iden3/circom/blob/ad44e915a12bb047b05745c2884aad9cc8326bc6/circom_algebra/src/modular_arithmetic.rs).
 
 Do not write assembly, add a native dependency or specialize for one CPU before a portable implementation has differential coverage and a measured bottleneck. Compile-time compiler inputs can be public; a future witness runtime handles private values and needs its own side-channel threat model. Do not assume the compiler's timing policy is appropriate for witness execution.

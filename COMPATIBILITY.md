@@ -66,6 +66,8 @@ The algebra's quadratic expression representation uses `a*b+c`, while the stored
 
 Field division and integer division are different operations. Comparisons use the reference's signed interpretation of residues; shifts have field-dependent behavior. A fast modular multiplier does not implement all of these semantics. Separate canonical residues, literal parsing, host indexes and signed comparisons. Test zero divisors, negative literals, modulus boundaries and shift boundaries against the reference. [Arithmetic dispatch](https://github.com/iden3/circom/blob/ad44e915a12bb047b05745c2884aad9cc8326bc6/circom_algebra/src/algebra.rs#L452-L548), [modular operations and comparisons](https://github.com/iden3/circom/blob/ad44e915a12bb047b05745c2884aad9cc8326bc6/circom_algebra/src/modular_arithmetic.rs).
 
+Known divergences in `src/field` (B03), both cases where the reference crashes rather than producing an artifact: `x % 0` returns `DivisionByZero` (reference panics), and shift amounts from 254 up to 2^64 return 0 (reference computes 2^amount and may exhaust memory). Shift amounts of 2^64 or more return `DivisionByZero`, matching the reference's failed `usize` conversion. B04/B22 must capture the reference's actual classification for these cases.
+
 ## 5. Differential corpus
 
 Each case records source/dependency hashes, entry point, include paths and resolution order, field, every compiler setting, reference revision/binary hash, expected status, artifact hashes, size counts and provenance/license. Keep checked-in small fixtures offline and deterministic; obtain large external fixtures separately and retain their licenses.
