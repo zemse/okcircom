@@ -230,6 +230,123 @@ test "foundation programs elaborate to the O0 captures exactly" {
     try testing.expectEqual(@as(usize, 0), failures);
 }
 
+// ------------------------------------------------------------------ witness plans compute the circuit
+
+/// Test-only interpreter of the plan contract (B23 is not implemented yet): children run when their
+/// input counter reaches zero, or at creation without inputs.
+const Machine = struct {
+    gpa: std.mem.Allocator,
+    plan: api.witness.Plan,
+    values: []?api.FieldElement,
+    remaining: []u32,
+
+    const Error = error{ OutOfMemory, Unassigned, CheckFailed } || api.Failure;
+
+    fn signal(self: *Machine, instance: api.witness.Instance, ref: api.witness.SignalRef) api.SignalId {
+        std.debug.assert(ref.index == null);
+        const owner = switch (ref.owner) {
+            .self => instance,
+            .component => |slot| self.plan.instances[instance.components[slot.index()].index()],
+        };
+        return owner.signals[ref.offset];
+    }
+
+    fn run(self: *Machine, id: api.InstanceId) Error!void {
+        const instance = self.plan.instances[id.index()];
+        const body = self.plan.bodies[instance.body.index()];
+        const registers = try self.gpa.alloc(api.FieldElement, body.registers);
+        defer self.gpa.free(registers);
+        const locals = try self.gpa.alloc(api.FieldElement, body.locals);
+        defer self.gpa.free(locals);
+        try self.block(instance, body, registers, locals, 0);
+    }
+
+    fn block(self: *Machine, instance: api.witness.Instance, body: api.witness.Body, registers: []api.FieldElement, locals: []api.FieldElement, id: usize) Error!void {
+        for (body.blocks[id]) |instruction| switch (instruction) {
+            .constant => |op| registers[op.result.index()] = op.value,
+            .load_local => |op| registers[op.result.index()] = locals[op.local.index()],
+            .store_local => |op| locals[op.local.index()] = registers[op.value.index()],
+            .load_signal => |op| registers[op.result.index()] = self.values[self.signal(instance, op.signal).index()] orelse return error.Unassigned,
+            .store_signal => |op| {
+                self.values[self.signal(instance, op.signal).index()] = registers[op.value.index()];
+                if (op.trigger == .none) continue;
+                const child = instance.components[op.signal.owner.component.index()];
+                self.remaining[child.index()] -= 1;
+                if (self.remaining[child.index()] == 0 and op.trigger != .not_last) try self.run(child);
+            },
+            .unary => |op| registers[op.result.index()] = try @import("field").unary(op.opcode.operator(), registers[op.operand.index()]),
+            .binary => |op| registers[op.result.index()] = try @import("field").binary(op.opcode.operator(), registers[op.left.index()], registers[op.right.index()]),
+            .check_constraint => |op| if (!std.meta.eql(registers[op.left.index()], registers[op.right.index()])) return error.CheckFailed,
+            .assert => |op| if (std.mem.allEqual(u8, &registers[op.condition.index()].little_endian, 0)) return error.CheckFailed,
+            .branch => |op| {
+                if (!std.mem.allEqual(u8, &registers[op.condition.index()].little_endian, 0))
+                    try self.block(instance, body, registers, locals, op.then.index())
+                else if (op.otherwise) |other| try self.block(instance, body, registers, locals, other.index());
+            },
+            .loop => unreachable,
+            .create_component => |op| {
+                const child = instance.components[op.slot.index()];
+                const inputs = self.plan.bodies[self.plan.instances[child.index()].body.index()].inputCount();
+                self.remaining[child.index()] = inputs;
+                if (inputs == 0) try self.run(child);
+            },
+            .log => {},
+        };
+    }
+};
+
+fn combination(values: []const ?api.FieldElement, terms: api.LinearCombination) !api.FieldElement {
+    const field = @import("field");
+    var sum = try field.parse("0", 10);
+    for (terms.terms) |term| {
+        const value = values[term.signal.index()] orelse return error.Unassigned;
+        sum = try field.binary(.add, sum, try field.binary(.mul, term.coefficient, value));
+    }
+    return sum;
+}
+
+/// Runs the plan on `inputs` and checks every raw row `A*B - C = 0`.
+fn satisfies(elaborated: api.Elaborated, inputs: []const u64) !void {
+    const field = @import("field");
+    const plan = elaborated.witness;
+    const values = try testing.allocator.alloc(?api.FieldElement, plan.signal_count);
+    defer testing.allocator.free(values);
+    @memset(values, null);
+    values[0] = try field.parse("1", 10);
+    for (plan.input_signals, 0..) |signal, index| {
+        var digits: [24]u8 = undefined;
+        values[signal.index()] = try field.parse(try std.fmt.bufPrint(&digits, "{d}", .{inputs[index % inputs.len]}), 10);
+    }
+    const remaining = try testing.allocator.alloc(u32, plan.instances.len);
+    defer testing.allocator.free(remaining);
+    var machine: Machine = .{ .gpa = testing.allocator, .plan = plan, .values = values, .remaining = remaining };
+    try machine.run(plan.main);
+    for (elaborated.circuit.constraints) |row| {
+        const product = try field.binary(.mul, try combination(values, row.a), try combination(values, row.b));
+        try testing.expectEqual(try combination(values, row.c), product);
+    }
+}
+
+test "witness plans compute assignments that satisfy the raw rows" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for (accepted) |case| {
+        errdefer std.debug.print("case {s}\n", .{case});
+        var report: lane.Report = undefined;
+        var result = try elaborate(testing.allocator, try readCapture(arena, case, "sources/main.circom"), &report);
+        defer result.deinit();
+        if (std.mem.eql(u8, case, "probe_conflicting_constants")) {
+            // `fixed <== 1; fixed === 2;` is unsatisfiable; the plan's check fails.
+            try testing.expectError(error.CheckFailed, satisfies(result.value, &.{ 3, 7, 11 }));
+            continue;
+        }
+        // linear_quadratic constrains its inputs: `a * c === b + a * b`.
+        const inputs: []const u64 = if (std.mem.eql(u8, case, "linear_quadratic")) &.{ 3, 3, 4 } else &.{ 3, 7, 11, 13 };
+        try satisfies(result.value, inputs);
+    }
+}
+
 const Rejection = struct { case: []const u8, code: lane.Code, at: []const u8 };
 
 /// Classifications, codes and spans from the captured stderr of each `--O0` run.
@@ -259,4 +376,282 @@ test "constraint-generation rejections match the reference reports" {
         try testing.expect(std.mem.indexOf(u8, stderr, "error[T3001]") != null);
         try testing.expect(std.mem.indexOf(u8, stderr, report.code.message()) != null);
     }
+}
+
+// ------------------------------------------------------------------ targeted cases
+// Expectations below transcribe execute.rs, executed_template.rs and dag/src/lib.rs at the pinned revision;
+// they are reading-derived until B22 captures them.
+
+fn names(circuit: api.RawCircuit, buffer: []u8) ![]const u8 {
+    var writer: std.Io.Writer = .fixed(buffer);
+    for (circuit.signals[1..]) |signal| try writer.print("{d}:{s} ", .{ signal.instance.index(), signal.name });
+    return writer.buffered();
+}
+
+fn expectNames(source: []const u8, expected: []const u8) !void {
+    var report: lane.Report = undefined;
+    var result = try elaborate(testing.allocator, source, &report);
+    defer result.deinit();
+    try checkProducts(result.value);
+    try satisfies(result.value, &.{ 3, 7, 11, 13 });
+    var buffer: [2048]u8 = undefined;
+    try testing.expectEqualStrings(expected, try names(result.value.circuit, &buffer));
+}
+
+test "subcomponents follow name and index order; nodes follow completion order" {
+    // `b` runs first (node 0) but `a` sorts first; c[10] reuses a's node; c[2] sorts before c[10] by index
+    // vector.
+    try expectNames(
+        \\template P() { signal input i; signal output o; o <== i; }
+        \\template S(k) { signal input i; signal output o; o <== k * i; }
+        \\template Main() {
+        \\    signal input x;
+        \\    signal output y;
+        \\    component b = P();
+        \\    component a = S(2);
+        \\    component c[11];
+        \\    c[10] = S(2);
+        \\    c[2] = S(5);
+        \\    b.i <== x;
+        \\    a.i <== b.o;
+        \\    c[10].i <== a.o;
+        \\    c[2].i <== c[10].o;
+        \\    y <== c[2].o;
+        \\}
+        \\component main = Main();
+    , "3:main.y 3:main.x 1:main.a.o 1:main.a.i 0:main.b.o 0:main.b.i 2:main.c[2].o 2:main.c[2].i 1:main.c[10].o 1:main.c[10].i ");
+}
+
+test "nested components number depth first with their intermediates" {
+    try expectNames(
+        \\template In() { signal input x; signal t; signal output y; t <== x * x; y <== t + 1; }
+        \\template Mid() { signal input x; signal output y; component n = In(); n.x <== x; signal s; s <== n.y; y <== s; }
+        \\template Main() { signal input a; signal output b; signal m; component k = Mid(); k.x <== a; m <== k.y; b <== m; }
+        \\component main {public [a]} = Main();
+    , "2:main.b 2:main.a 2:main.m 1:main.k.y 1:main.k.x 1:main.k.s 0:main.k.n.y 0:main.k.n.x 0:main.k.n.t ");
+}
+
+test "main lists public inputs before private ones, each in declaration order" {
+    try expectNames(
+        \\template T() {
+        \\    signal input p;
+        \\    signal input q[2];
+        \\    signal output o;
+        \\    signal input r;
+        \\    o <== p + q[0] + q[1] + r;
+        \\}
+        \\component main {public [r, p]} = T();
+    , "0:main.o 0:main.p 0:main.r 0:main.q[0] 0:main.q[1] ");
+}
+
+fn render(allocator: std.mem.Allocator, plan: api.witness.Plan) ![]u8 {
+    var writer: std.Io.Writer.Allocating = .init(allocator);
+    defer writer.deinit();
+    try witness_plan.write(&writer.writer, plan);
+    return writer.toOwnedSlice();
+}
+
+test "witness plan mirrors statements, triggers and slots" {
+    const source =
+        \\template M() { signal input a; signal input b; signal output c; c <== a * b; }
+        \\template Main() {
+        \\    signal input x;
+        \\    signal output z;
+        \\    var k = 3;
+        \\    component m = M();
+        \\    m.a <== x;
+        \\    m.b <-- k;
+        \\    z <== m.c;
+        \\    z === m.c;
+        \\    assert(k == 3);
+        \\}
+        \\component main = Main();
+    ;
+    var report: lane.Report = undefined;
+    var result = try elaborate(testing.allocator, source, &report);
+    defer result.deinit();
+    try checkProducts(result.value);
+    const text = try render(testing.allocator, result.value.witness);
+    defer testing.allocator.free(text);
+    // Spans vary with the source; compare the instruction shapes in order.
+    const expected = [_][]const u8{
+        "plan signals=6 main=i0 inputs=[s2] constraint_checks=enforce",
+        "body b0 \"M\" template=t0",
+        "  signals [output input input]",
+        "body b1 \"Main\" template=t1",
+        "  signals [output input]",
+        "  slots [b0]",
+        "create c0",
+        "store.constrained c0[1] = r",
+        "trigger=not_last",
+        "store.witness c0[2] = r",
+        "trigger=last",
+        "check_constraint ",
+        "assert ",
+        "instance i0 body=b1 signals=[s1 s2] components=[i1]",
+        "instance i1 body=b0 signals=[s3 s4 s5] components=[]",
+    };
+    var from: usize = 0;
+    for (expected) |fragment| {
+        const found = std.mem.indexOfPos(u8, text, from, fragment) orelse {
+            std.debug.print("missing {s} in\n{s}\n", .{ fragment, text });
+            return error.TestUnexpectedResult;
+        };
+        from = found + fragment.len;
+    }
+    // `m.b <-- k` adds no row; `c <== a * b`, `m.a <== x`, `z <== m.c` and `z === m.c` do.
+    try testing.expectEqual(@as(usize, 4), result.value.circuit.constraints.len);
+}
+
+test "unknown conditions branch the witness and only allow witness assignments" {
+    const source =
+        \\template T() {
+        \\    signal input a;
+        \\    signal output o;
+        \\    signal inv;
+        \\    var v = 0;
+        \\    if (a == 0) { inv <-- 0; v = 1; } else { inv <-- 1 / a; }
+        \\    o <-- a != 0 ? v : 2;
+        \\    o * a === inv;
+        \\}
+        \\component main = T();
+    ;
+    var report: lane.Report = undefined;
+    var result = try elaborate(testing.allocator, source, &report);
+    defer result.deinit();
+    try checkProducts(result.value);
+    try testing.expectEqual(@as(usize, 1), result.value.circuit.constraints.len);
+    const text = try render(testing.allocator, result.value.witness);
+    defer testing.allocator.free(text);
+    try testing.expectEqual(@as(usize, 2), std.mem.count(u8, text, "branch "));
+}
+
+test "repeated specializations share one node and body" {
+    var report: lane.Report = undefined;
+    var result = try elaborate(testing.allocator,
+        \\template S(k) { signal input i; signal output o; o <== k * i; }
+        \\template Main() {
+        \\    signal input x;
+        \\    signal output y;
+        \\    component p = S(3);
+        \\    component q = S(3);
+        \\    component r = S(4);
+        \\    p.i <== x; q.i <== p.o; r.i <== q.o; y <== r.o;
+        \\}
+        \\component main = Main();
+    , &report);
+    defer result.deinit();
+    try checkProducts(result.value);
+    const plan = result.value.witness;
+    try testing.expectEqual(@as(usize, 3), plan.bodies.len);
+    try testing.expectEqual(@as(usize, 4), plan.instances.len);
+    try testing.expectEqual(plan.instances[1].body, plan.instances[2].body);
+    try testing.expect(plan.instances[1].body != plan.instances[3].body);
+    try testing.expectEqual(@as(usize, 7), result.value.circuit.constraints.len);
+}
+
+const Expected = struct { source: []const u8, code: lane.Code, at: []const u8 };
+
+fn expectRejected(case: Expected) !void {
+    var report: lane.Report = undefined;
+    const result = elaborate(testing.allocator, case.source, &report);
+    if (result) |value| {
+        var owned = value;
+        owned.deinit();
+        return error.TestExpectedError;
+    } else |err| {
+        if (report.code != case.code) std.debug.print("expected {s}, got {s}\n", .{ @tagName(case.code), @tagName(report.code) });
+        try testing.expectEqual(error.InvalidSource, err);
+        try testing.expectEqual(case.code, report.code);
+        try testing.expectEqualStrings("T3001", report.code.reference());
+        const span = report.diagnostic.span.?;
+        try testing.expectEqualStrings(case.at, case.source[span.start..span.end]);
+    }
+}
+
+test "runtime errors carry the reference report and span" {
+    const cases = [_]Expected{
+        .{ .source = "template T() { signal input a; signal output o[2]; var i = 0; o[i] <== a; o[0] <== a; o[1] <== a; } component main = T();", .code = .signal_assigned_twice, .at = "o[0] <== a" },
+        .{ .source = "template T() { signal input a; signal output o[2]; o[2] <== a; o[0] <== a; o[1] <== a; } component main = T();", .code = .out_of_bounds, .at = "o[2] <== a" },
+        .{ .source = "template T() { signal input a; signal output o; o <== a; o * o === a * a * a; } component main = T();", .code = .non_quadratic, .at = "o * o === a * a * a;" },
+        .{ .source = "template T() { signal input a; signal output o; assert(1 == 2); o <== a; } component main = T();", .code = .false_assert, .at = "assert(1 == 2);" },
+        .{ .source = "template T() { signal input a; signal output o; var z = 0; o <== a / z; } component main = T();", .code = .division_by_zero, .at = "a / z" },
+        .{ .source = "template T() { signal input a; signal output o; o <== a + 1 \\ 0; } component main = T();", .code = .division_by_zero, .at = "1 \\ 0" },
+        .{ .source = "template P() { signal input i; signal output o; o <== i; } template T() { signal input a; signal output o; component p = P(); o <== p.o; p.i <== a; } component main = T();", .code = .missing_inputs, .at = "p.o" },
+        .{ .source = "template P() { signal input i; signal output o; o <== i; } template T() { signal input a; signal output o; component p = P(); o <== a; } component main = T();", .code = .unassigned_component_inputs, .at = "component p = P()" },
+        .{ .source = "template T() { signal input a; signal output o; signal t; o <== t; t <== a; } component main = T();", .code = .uninitialized_signal, .at = "t" },
+        .{ .source = "template P() { signal input i; signal output o; o <== i; } template T() { signal input a; signal output o; component p; var f = 0; if (f == 1) { p = P(); p.i <== a; } o <== p.o; } component main = T();", .code = .uninitialized_component, .at = "p.o" },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("case {s}\n", .{case.source});
+        try expectRejected(case);
+    }
+}
+
+test "known arithmetic errors match the B04 division probes" {
+    // Loop-free forms of reject_field_div_zero, reject_int_div_zero and probe_shift_left_2pow64, whose
+    // captures report T3001 "Division by zero" at the operation.
+    const cases = [_]Expected{
+        .{ .source = "template T() { signal input x; signal output o[1]; var k[1]; k[0] = 5 / 0; o[0] <== k[0] * x; } component main = T();", .code = .division_by_zero, .at = "5 / 0" },
+        .{ .source = "template T() { signal input x; signal output o[1]; var k[1]; k[0] = 5 \\ 0; o[0] <== k[0] * x; } component main = T();", .code = .division_by_zero, .at = "5 \\ 0" },
+        .{ .source = "template T() { signal input x; signal output o[1]; var k[1]; k[0] = 3 << 18446744073709551616; o[0] <== k[0] * x; } component main = T();", .code = .division_by_zero, .at = "3 << 18446744073709551616" },
+    };
+    for (cases) |case| {
+        errdefer std.debug.print("case {s}\n", .{case.source});
+        try expectRejected(case);
+    }
+    // probe_mod_zero crashes the reference (exit 101); it is rejected without a reference report code.
+    const source = "template T() { signal input x; signal output o[1]; var k[1]; k[0] = 5 % 0; o[0] <== k[0] * x; } component main = T();";
+    var report: lane.Report = undefined;
+    try testing.expectError(error.InvalidSource, elaborate(testing.allocator, source, &report));
+    try testing.expectEqual(lane.Code.remainder_by_zero, report.code);
+    try testing.expectEqualStrings("", report.code.reference());
+}
+
+test "unsupported shapes fail explicitly" {
+    var report: lane.Report = undefined;
+    try testing.expectError(error.UnsupportedFeature, elaborate(testing.allocator,
+        \\template T() { signal input a[2]; signal input i; signal output o; o <-- a[i]; o * o === o * o; }
+        \\component main = T();
+    , &report));
+    try testing.expectEqual(lane.Code.unsupported_feature, report.code);
+    try testing.expectEqual(.unsupported, report.diagnostic.kind);
+    try testing.expectEqualStrings("", report.code.reference());
+}
+
+test "elaboration is deterministic" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const source = try readCapture(arena_state.allocator(), "components_simple", "sources/main.circom");
+    var report: lane.Report = undefined;
+    var first = try elaborate(testing.allocator, source, &report);
+    defer first.deinit();
+    var second = try elaborate(testing.allocator, source, &report);
+    defer second.deinit();
+    const a = try render(testing.allocator, first.value.witness);
+    defer testing.allocator.free(a);
+    const b = try render(testing.allocator, second.value.witness);
+    defer testing.allocator.free(b);
+    try testing.expectEqualStrings(a, b);
+    try testing.expectEqual(first.value.circuit.constraints.len, second.value.circuit.constraints.len);
+    for (first.value.circuit.signals, second.value.circuit.signals) |x, y| try testing.expectEqualStrings(x.name, y.name);
+}
+
+fn elaborateTyped(allocator: std.mem.Allocator, typed: api.TypedProgram) !void {
+    var result = try lane.elaborate(allocator, typed);
+    result.deinit();
+}
+
+test "allocation failures propagate" {
+    const source =
+        \\template P(k) { signal input i; signal output o; o <== k * i * i; }
+        \\template T() { signal input a; signal output o; component p = P(2); p.i <== a; o <== p.o; }
+        \\component main = T();
+    ;
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = source };
+    const tokens = try scan.tokenize(testing.allocator, src);
+    defer testing.allocator.free(tokens);
+    var typed = try semantic.check(testing.allocator, &.{src}, &.{tokens}, null);
+    defer typed.deinit();
+    try testing.checkAllAllocationFailures(testing.allocator, elaborateTyped, .{typed.value});
 }

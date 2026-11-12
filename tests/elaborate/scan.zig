@@ -1,5 +1,5 @@
 //! Test-only longest-match tokenizer standing in for B05's `lexer.tokenize`, which the elaborate lane's build
-//! graph does not import; a copy of tests/semantic/scan.zig. It covers the terminals the fixtures use:
+//! graph does not import; B10's former stand-in, kept here. It covers the terminals the fixtures use:
 //! identifiers, keywords, decimal and hex numbers, strings, `//` and `/* */` comments, and every fixed symbol
 //! of the pinned grammar.
 const std = @import("std");

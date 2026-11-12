@@ -18,7 +18,8 @@ const Data = @FieldType(api.Node, "data");
 const DiagnosticKind = @FieldType(api.Diagnostic, "kind");
 
 /// Elaboration failures. Every rejection the reference raises while generating constraints is its
-/// `RuntimeError` report, code T3001; the message names the reference report.
+/// `RuntimeError` report, code T3001; the message names the reference report. `remainder_by_zero` is a
+/// reference crash (an unchecked big-integer remainder panics), rejected here instead.
 pub const Code = enum {
     unsupported_feature,
     capacity,
@@ -40,13 +41,14 @@ pub const Code = enum {
     unknown_template,
     false_assert,
     division_by_zero,
+    remainder_by_zero,
 
     pub const Stage = enum { none, constraint_generation };
 
     /// The reference report code, or "" when the reference has no matching report.
     pub fn reference(self: Code) []const u8 {
         return switch (self) {
-            .unsupported_feature, .capacity, .malformed_program => "",
+            .unsupported_feature, .capacity, .malformed_program, .remainder_by_zero => "",
             else => "T3001",
         };
     }
@@ -81,6 +83,7 @@ pub const Code = enum {
             .unknown_template => "Every component instantiation must be resolved during the constraint generation phase.",
             .false_assert => "False assert reached",
             .division_by_zero => "Division by zero",
+            .remainder_by_zero => "remainder by zero; the reference panics",
         };
     }
 };
@@ -745,7 +748,7 @@ pub const Executor = struct {
                 keys = try self.scratch.alloc(u32, value.cells.len);
                 for (keys, value.cells, 0..) |*slot, item, position| {
                     const local = first + @as(u32, @intCast(position));
-                    slot.* = try self.componentKey(frame, cell, local);
+                    slot.* = try componentKey(frame, cell, local);
                     cell.remaining -|= 1;
                     const trigger: ir.Trigger = if (frame.unknown) .unknown else if (cell.remaining == 0) .last else .not_last;
                     try frame.emitter.emit(self.scratch, .{ .store_signal = .{
@@ -827,10 +830,9 @@ pub const Executor = struct {
         return value.cells[0];
     }
 
-    fn scalar(self: *Executor, frame: *Frame, value: Expression, register: ir.Register) api.Failure!Value {
+    fn scalar(self: *Executor, value: Expression, register: ir.Register) api.Failure!Value {
         const cells = try self.scratch.alloc(Cell, 1);
         cells[0] = .{ .value = value, .register = register };
-        _ = frame;
         return .{ .dims = &.{}, .cells = cells };
     }
 
@@ -846,8 +848,7 @@ pub const Executor = struct {
         return &component.cells[offset];
     }
 
-    fn componentKey(self: *Executor, frame: *Frame, cell: *ComponentCell, local: u32) api.Failure!u32 {
-        _ = self;
+    fn componentKey(frame: *Frame, cell: *ComponentCell, local: u32) api.Failure!u32 {
         if (cell.keys[local] == 0) cell.keys[local] = try frame.key(1);
         return cell.keys[local];
     }
@@ -862,29 +863,31 @@ pub const Executor = struct {
                 const hex = std.mem.startsWith(u8, bytes, "0x") or std.mem.startsWith(u8, bytes, "0X");
                 const parsed = field.parse(if (hex) bytes[2..] else bytes, if (hex) 16 else 10) catch return self.malformed(node.span);
                 const value = expression.residue(parsed);
-                return self.scalar(frame, .{ .number = value }, try self.constant(frame, value));
+                return self.scalar(.{ .number = value }, try self.constant(frame, value));
             },
             .name, .index, .member => return self.read(frame, id, node.span),
             .unary => |unary| {
                 const operand = try self.single(try self.eval(frame, unary.operand), node.span);
-                const result = self.operate(frame, expression.unary(self.scratch, unary.op, operand.value), node.span) catch |err| return err;
+                const result = try self.operate(frame, expression.unary(self.scratch, unary.op, operand.value), node.span);
                 const register = if (result == .number) try self.constant(frame, result.number) else blk: {
                     const out = try frame.emitter.register();
                     try frame.emitter.emit(self.scratch, .{ .unary = .{ .result = out, .opcode = ir.Opcode.fromOperator(unary.op), .operand = operand.register } });
                     break :blk out;
                 };
-                return self.scalar(frame, result, register);
+                return self.scalar(result, register);
             },
             .binary => |binary| {
                 const left = try self.single(try self.eval(frame, binary.left), node.span);
                 const right = try self.single(try self.eval(frame, binary.right), node.span);
-                const result = try self.operate(frame, expression.binary(self.scratch, binary.op, left.value, right.value), node.span);
+                const outcome = expression.binary(self.scratch, binary.op, left.value, right.value);
+                if (binary.op == .remainder and outcome == error.DivisionByZero and frame.speculative == 0) return self.fail(.remainder_by_zero, node.span);
+                const result = try self.operate(frame, outcome, node.span);
                 const register = if (result == .number) try self.constant(frame, result.number) else blk: {
                     const out = try frame.emitter.register();
                     try frame.emitter.emit(self.scratch, .{ .binary = .{ .result = out, .opcode = ir.Opcode.fromOperator(binary.op), .left = left.register, .right = right.register, .span = node.span } });
                     break :blk out;
                 };
-                return self.scalar(frame, result, register);
+                return self.scalar(result, register);
             },
             .conditional => |choice| {
                 const condition = try self.single(try self.eval(frame, choice.condition), node.span);
@@ -907,7 +910,7 @@ pub const Executor = struct {
                 try frame.emitter.emit(self.scratch, .{ .branch = .{ .condition = condition.register, .then = arms[0], .otherwise = arms[1] } });
                 const out = try frame.emitter.register();
                 try frame.emitter.emit(self.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(local) } });
-                return self.scalar(frame, .non_quadratic, out);
+                return self.scalar(.non_quadratic, out);
             },
             .call => return self.unsupported(node.span, "calls outside component initialization are not supported"),
             else => return self.malformed(node.span),
@@ -979,7 +982,7 @@ pub const Executor = struct {
                 for (cells, 0..) |*item, position| {
                     const local = declared.first + @as(u32, @intCast(offset + position));
                     if (cell.inputs[local] == .none and frame.speculative == 0) return self.fail(.uninitialized_signal, span);
-                    const key = try self.componentKey(frame, cell, local);
+                    const key = try componentKey(frame, cell, local);
                     const out = try frame.emitter.register();
                     try frame.emitter.emit(self.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local }, .span = span } });
                     item.* = .{ .value = .{ .signal = signalId(key) }, .register = out };
