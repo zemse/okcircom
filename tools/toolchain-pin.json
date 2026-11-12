@@ -3,7 +3,15 @@
   "version": "0.17.1",
   "index": "https://ziglang.org/download/index.json",
   "release_date": "2026-11-02",
-  "provisioning_status": "not-approved-not-installed",
+  "provisioning_status": "official-archive-not-authenticated",
+  "installed_observation": {
+    "date": "2026-11-12",
+    "path": "/opt/homebrew/Cellar/zig/0.17.1/bin/zig",
+    "reported_version": "0.17.1",
+    "binary_sha256": "59fc9a6973d151a65a7f523ac25abdb93ac9dd5088975c782098d0dd91fe7f9b",
+    "receipt_sha256": "2db20024fd1224e2aa7303b8ba5694c4c13c13a5fa8f402ad0623bcbc0747376",
+    "provenance": "unestablished; local Homebrew receipt and version output only, no archive or publisher signature verification"
+  },
   "platforms": {
     "aarch64-macos": {
       "url": "https://ziglang.org/download/0.17.1/zig-aarch64-macos-0.17.1.tar.xz",

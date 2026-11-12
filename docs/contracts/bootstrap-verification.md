@@ -1,10 +1,10 @@
 # B00 provisional verification
 
-Status: incomplete. Zig 0.17.1 has not been approved, downloaded or installed. No pinned acceptance or downstream readiness is claimed.
+Status: incomplete. A pre-existing Homebrew executable now reports Zig 0.17.1. Its archive/publisher provenance is unestablished, so version-matched checks below do not close the authenticated-toolchain gate. Independent B00 acceptance and downstream readiness remain pending.
 
 ## Method
 
-Installed `/opt/homebrew/bin/zig` reports 0.16.0. Original project sources/tests/tools were copied to an ignored session scratch directory. Only the scratch `build.zig` and `build.zig.zon` had their 0.17.1 version text changed to 0.16.0. The repository's exact pin and minimum remain 0.17.1. Final source and test directories were compared with the snapshot using `diff -qr`, with no differences.
+The earlier worker's installed `/opt/homebrew/bin/zig` reported 0.16.0. Original project sources/tests/tools were copied to an ignored session scratch directory. Only the scratch `build.zig` and `build.zig.zon` had their 0.17.1 version text changed to 0.16.0. The repository's exact pin and minimum remain 0.17.1. Final source and test directories were compared with the snapshot using `diff -qr`, with no differences.
 
 This checks original skeleton code using available tooling. It does not establish compatibility with the pinned compiler or execute any upstream project.
 
@@ -44,11 +44,54 @@ Provisional 0.16.0 targeted Debug checks: API 5/5, manifest 8/8, and snapshot `b
 
 The first aggregate retry could not open its log because the filesystem was full. Only this worker's disposable snapshot `.zig-cache` was removed (2.5 GiB measured); sources, evidence logs and unrelated files were preserved. The aggregate was restarted with `-j2`.
 
+## Version-matched continuation (2026-11-12)
+
+The continuation ran directly on `main`, not on a version-relaxed snapshot. No download, install, fetch, dependency change, upstream execution or cleanup was performed. No downstream bucket was implemented. The private backlog and unrelated untracked debug file were excluded from staging.
+
+### Toolchain identity and limits
+
+- `/opt/homebrew/bin/zig` resolves to `/opt/homebrew/Cellar/zig/0.17.1/bin/zig` and reports `0.17.1`.
+- Executable SHA-256: `59fc9a6973d151a65a7f523ac25abdb93ac9dd5088975c782098d0dd91fe7f9b`.
+- Local `INSTALL_RECEIPT.json` SHA-256: `2db20024fd1224e2aa7303b8ba5694c4c13c13a5fa8f402ad0623bcbc0747376`. It records a Homebrew bottle for arm64 and version 0.17.1. A local receipt is not independent authenticity evidence.
+- The installed `.brew/zig.rb` describes a source build with shared LLVM and an unofficial libc++ patch. It is not the official prebuilt archive in `toolchain-pin.json`; its text does not prove how the executable was built.
+- No official archive length/digest or publisher signature was verified. Historical index metadata was not fetched or reauthenticated. This is a version-matched check, not proof of the exact authenticated distribution required by the B00 provisioning policy.
+- Host: Darwin arm64, macOS 27.2.1, build 26B131. Linux smoke is compile-only, not platform execution or hosted CI.
+
+### Fix and contract preservation
+
+Initial `zig build --help` failed because `Fmt.Options.paths` now expects `Build.LazyPath`. Commit `ad9856c` supplies `b.path` entries. The installed formatter migrated `@enumFromInt`/`@intFromEnum` to backing-integer builtins in the API and adapter tests. The checked narrowing, distinct IDs, spans, ownership, map-entry/zero-term forms, parser scratch lifetime, publication callbacks and all test assertions remain intact. No version check, manifest schema, lane signature or unsupported stub was relaxed.
+
+All verification build steps below use the supported `-j1` bound, run serially, and retain `--summary all` logs in session `3357af2f-817b-4cf7-b77f-bf49cdafa873` scratch. Set `ZIG=/opt/homebrew/bin/zig`; commands below run from the repository root unless stated otherwise.
+
+| Command | Observed result |
+| --- | --- |
+| `"$ZIG" fmt build.zig build.zig.zon src tests tools/reference tools/artifact_diff tools/language_audit tools/witness_reference tools/bench tools/profile` | Pass; only builtin migrations above |
+| `"$ZIG" build fmt -j1 --summary all` | 2/2 steps |
+| `"$ZIG" build -j1 --summary all` | 3/3 steps, native debug executable |
+| `"$ZIG" build unit -j1 --summary all` | 125/125 steps, 77/77 tests executed and passed |
+| `"$ZIG" build integration -j1 --summary all` | 3/3 steps, 5/5 tests executed and passed |
+| `"$ZIG" build test -j1 --summary all` | 129/129 steps; cached unit/integration runs, 82 tests covered by the preceding executions |
+| `"$ZIG" build test -Doptimize=safe -j1 --summary all` | 129/129 steps, 82/82 tests executed and passed |
+| `"$ZIG" build test -Doptimize=fast -j1 --summary all` | First attempt: 111/129 steps, 8 failed steps due to `NoSpaceLeft`, 73/73 executed tests passed. Identical-command retry: 129/129 steps, remaining 9/9 tests passed, prior runs cached. All 82 tests covered across the two attempts. |
+| `"$ZIG" build test-field -j1 --summary all` | 5/5 steps, cached |
+| `"$ZIG" build test-expr -j1 --summary all` | 5/5 steps, cached |
+| `"$ZIG" build test-program -j1 --summary all` | 5/5 steps, cached |
+| `"$ZIG" build -Doptimize=safe -j1 -p "$BHAI_SCRATCH_DIR/native-safe" --summary all` | 3/3 steps, native safe executable |
+| `"$ZIG" build -Doptimize=fast -j1 -p "$BHAI_SCRATCH_DIR/native-fast" --summary all` | 3/3 steps, native fast executable |
+| `"$ZIG" build -Dtarget=aarch64-linux -j1 -p "$BHAI_SCRATCH_DIR/linux" --summary all` | 3/3 steps; `file` confirms a statically linked AArch64 ELF. Not executed. |
+
+Final `build fmt` and `build test` were repeated after the code commit: 2/2 and 129/129 steps respectively, with Debug test runs cached. Safe/fast builds also use that unchanged source snapshot.
+
+Native debug, safe and fast CLI smokes each ran from their own initially empty scratch directory, with stdout/stderr/status logs outside that directory. A 126-byte synthetic source lives in the parent scratch directory. Invocation for each executable: `circom-zig ../placeholder.circom --O1 --r1cs --sym -o .`. Each returned exactly 1, printed `UnsupportedFeature` on stderr, left stdout empty and left its working directory empty (`find -mindepth 1` checked). The source is original smoke input, not reference-accepted corpus evidence.
+
+Disk was measured before and between serial builds. Initial `df -h` available space was 6.3 GiB. The first fast aggregate hit `NoSpaceLeft`; after it exited, `df` showed 524 MiB available, then 854484 KiB before the cache-reusing retry. No cleanup was authorized or performed. At 07:19:22 local, after all build steps, available space was 660384 KiB (about 645 MiB). This is whole-volume availability, not attributed task consumption. The original failure log `test-fast.log` and successful retry `test-fast-retry.log` are retained separately. No test was skipped or weakened to fit disk.
+
+These tests exercise the bootstrap contracts and explicit rejection stubs, not compiler algorithms, exact Circom artifacts, reference repeatability, witnesses or performance. No hosted CI, Linux execution or authenticated official-toolchain equivalence is claimed.
+
 ## Remaining gate
 
-- Obtain explicit approval to download/unpack the official 0.17.1 toolchain into ignored `tools/local/`; do not change Homebrew Zig.
-- Verify archive length/hash against `tools/toolchain-pin.json`, verify publisher authenticity with a separately trusted key, and record executable digest/version.
-- Run the exact pinned format/build/unit/integration/test and safe/fast commands in `tools/README.md`. Fix any version-specific API differences without weakening the pin, then repeat the gate.
-- Repeat the CLI failure/no-output smoke and record pinned evidence before the coordinator marks B00 complete or dispatches B01/B02/B03.
+- Authenticate the documented official provision with explicit download/unpack approval and a separately trusted publisher key, or obtain an explicit user-approved provenance-policy change. Do not silently treat a Homebrew version string or local receipt as that evidence.
+- Have an independent verifier review the committed `main` snapshot, exact requirements, provenance limitation and evidence. B00 acceptance checkboxes stay open until that review and the toolchain gate are resolved.
+- Do not dispatch B01/B02/B03 or claim compiler compatibility from bootstrap checks.
 
-Filesystem publication providers remain explicitly assigned to B01/B14; this bootstrap verifies their callback contract, not an invented filesystem implementation. Advanced language/backend/measurement contracts remain at their existing serial scope gates. No private backlog edit, upstream provisioning, dependency installation or remote push is part of this checkpoint.
+Filesystem publication providers remain explicitly assigned to B01/B14; this bootstrap verifies their callback contract, not an invented filesystem implementation. Advanced language/backend/measurement contracts remain at their existing serial scope gates. The private backlog records the continuation evidence without ticking acceptance. No upstream provisioning, dependency installation or remote push is part of this checkpoint.

@@ -1,6 +1,6 @@
 # Circom in Zig: research and implementation scope
 
-Research date: 2026-11-12. Status: B00 bootstrap in progress. Original module/API/test roots exist, but no compiler algorithms, upstream execution, compatibility results or performance benchmarks exist. Pinned Zig 0.17.1 verification is pending approved provisioning; installed 0.16.0 checks are provisional only.
+Research date: 2026-11-12. Status: B00 bootstrap in progress. Original module/API/test roots exist, but no compiler algorithms, upstream execution, compatibility results or performance benchmarks exist. The installed Homebrew executable now reports Zig 0.17.1, but publisher/archive provenance and independent B00 acceptance remain open. See the [bootstrap verification record](docs/contracts/bootstrap-verification.md) for version-matched checks and historical 0.16.0 evidence.
 
 ## Recommendation
 

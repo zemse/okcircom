@@ -1,6 +1,6 @@
 # Build and provisioning
 
-Status: B00 skeleton. No compiler algorithm, pinned oracle or compatibility result exists. Zig 0.17.1 provisioning is awaiting approval. Installed Zig 0.16.0 can provide provisional own-code checks only.
+Status: B00 skeleton. No compiler algorithm, pinned oracle or compatibility result exists. The installed Homebrew executable now reports Zig 0.17.1; its publisher/archive provenance is unestablished. Version-matched own-code checks do not close that authentication gate. See the [verification record](../docs/contracts/bootstrap-verification.md).
 
 ## Offline commands
 
@@ -9,17 +9,19 @@ Set `ZIG` to the absolute path of an already provisioned Zig 0.17.1 executable. 
 ```sh
 "$ZIG" version
 "$ZIG" fmt build.zig build.zig.zon src tests tools/reference tools/artifact_diff tools/language_audit tools/witness_reference tools/bench tools/profile
-"$ZIG" build fmt
-"$ZIG" build
-"$ZIG" build unit
-"$ZIG" build integration
-"$ZIG" build test
-"$ZIG" build test -Doptimize=safe
-"$ZIG" build test -Doptimize=fast
-"$ZIG" build test-field
-"$ZIG" build test-expr
-"$ZIG" build test-program
+"$ZIG" build fmt -j1
+"$ZIG" build -j1
+"$ZIG" build unit -j1
+"$ZIG" build integration -j1
+"$ZIG" build test -j1
+"$ZIG" build test -Doptimize=safe -j1
+"$ZIG" build test -Doptimize=fast -j1
+"$ZIG" build test-field -j1
+"$ZIG" build test-expr -j1
+"$ZIG" build test-program -j1
 ```
+
+Run builds serially and measure free disk between modes; `-j1` is the supported concurrent-job bound. Add `--summary all` to retain step/test counts. Linux compile-only smoke uses `"$ZIG" build -Dtarget=aarch64-linux -j1 -p /absolute/scratch/linux` and does not execute the result. Native optimized binaries can use separate scratch prefixes for rejection/no-output checks without replacing the default debug binary.
 
 `build fmt` checks formatting without changing files. `test` includes `unit` and `integration`. All steps are offline and use only the Zig standard library. No dependency fetch or install is part of the graph. `src/api/lanes.zig` records module names, paths, bucket ownership and prerequisite imports. Every entry has a `test-NAME` step, compiling both the lane source root and its test root. Tool-only lanes use their own root for tests. The build rejects any version other than 0.17.1.
 
@@ -31,7 +33,7 @@ The executable is a rejection-only placeholder. It exits 1, prints `UnsupportedF
 
 After explicit approval, the coordinator may download the matching official archive into ignored `tools/local/`, verify its byte length and digest, verify its publisher signature using a separately trusted key, then unpack there and record the binary digest and `zig version`. Do not replace Homebrew Zig or silently select another release. Expected Apple silicon executable location after unpacking is `tools/local/zig-aarch64-macos-0.17.1/zig`.
 
-No binary download, unpacking, dependency installation or upstream execution has been approved or performed by B00. Text-only inspection of the tagged build template and testing helpers informed the graph. [Official build template](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/init/build.zig), [testing helpers](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/testing.zig).
+This B00 continuation did not download, unpack or install a toolchain and did not execute upstream code. It observed an existing Homebrew installation, which is not the documented authenticated archive provision. The historical 0.16.0 checks and the new version-matched checks are separate evidence. Text-only inspection of the tagged build template and testing helpers informed the initial graph; the installed 0.17.1 `Fmt.Options.paths` requires `Build.LazyPath` values, now supplied with `b.path`. [Official build template](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/init/build.zig), [testing helpers](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/testing.zig).
 
 Circom v2.2.3 and external workloads require separate approval and a disposable Tart VM. The existing `ubuntu-24.04-base` image is an available base, not evidence of a provisioned reference. Clone and build pinned upstream code only inside a disposable clone, without host keys, secrets or broad directory mounts. Record source archive/checkout, binary, toolchain and platform hashes before running differential tests. An existing host `circom` is not an oracle. Compare both compilers in the same environment for benchmarks.
 

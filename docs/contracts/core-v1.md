@@ -4,7 +4,7 @@ Status: B00 in progress. `src/api/root.zig` declares the initial shared types. N
 
 ## Pins and limits
 
-- Zig 0.17.1; the installed 0.16.0 is not a substitute for its acceptance gate.
+- Zig 0.17.1; version output alone does not authenticate the installed toolchain. The [verification record](bootstrap-verification.md) separates current version-matched checks, unresolved provenance and historical 0.16.0 evidence.
 - Circom v2.2.3, source SHA `ad44e915a12bb047b05745c2884aad9cc8326bc6`.
 - BN128 scalar modulus `21888242871839275222246405745257275088548364400416034343698204186575808495617`, explicit O1.
 - Distinct 32-bit IDs for sources, tokens, nodes, names, signals, wires, templates, instances and witness values. Reject capacity overflow before narrowing. Original label identities and label counts remain 64-bit.
