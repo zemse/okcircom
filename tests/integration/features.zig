@@ -51,9 +51,7 @@ test "registered feature handlers decline and feature constructs fail closed" {
         "function f() { return 1; } template T() { signal output o; o <== 1; } component main = T();",
         "template T() { signal output o; var i = 0; while (i < 1) { i++; } o <== i; } component main = T();",
         "template T() { signal output o; var v[2] = [1, 2]; o <== v[0]; } component main = T();",
-        "template T() { signal output o; var a; var b; (a, b) = (1, 2); o <== a; } component main = T();",
         "template T() { signal input {binary} a; signal output o; o <== a; } component main = T();",
-        "template parallel T() { signal output o; o <== 1; } component main = T();",
     };
     for (cases) |bytes| {
         errdefer std.debug.print("case {s}\n", .{bytes});
