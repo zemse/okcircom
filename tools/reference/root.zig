@@ -8,9 +8,115 @@ const posix = std.posix;
 
 pub const bootstrap_stub = false;
 
-/// Pinned oracle identity and its full provisioning record.
+/// Active pinned oracle identity and its full provisioning record. Planned fixtures name it.
 pub const oracle_json = @embedFile("oracle.json");
 pub const provenance_json = @embedFile("provenance.json");
+/// The B01 Linux oracle that recorded the committed goldens, and the record showing the
+/// active oracle reproduces every one of them byte for byte.
+pub const equivalent_oracle_json = @embedFile("oracle-linux.json");
+pub const equivalent_provenance_json = @embedFile("provenance-linux.json");
+pub const equivalence_json = @embedFile("equivalence.json");
+
+fn sameOracle(allocator: std.mem.Allocator, json: []const u8, oracle: manifest.Oracle) !bool {
+    const known = try std.json.parseFromSlice(manifest.Oracle, allocator, json, .{});
+    defer known.deinit();
+    const expected = try std.json.Stringify.valueAlloc(allocator, known.value, .{});
+    defer allocator.free(expected);
+    const actual = try std.json.Stringify.valueAlloc(allocator, oracle, .{});
+    defer allocator.free(actual);
+    return std.mem.eql(u8, expected, actual);
+}
+
+fn jsonField(object: std.json.ObjectMap, name: []const u8) error{InvalidManifest}!std.json.Value {
+    return object.get(name) orelse error.InvalidManifest;
+}
+
+fn jsonString(object: std.json.ObjectMap, name: []const u8) error{InvalidManifest}![]const u8 {
+    return switch (try jsonField(object, name)) {
+        .string => |value| value,
+        else => error.InvalidManifest,
+    };
+}
+
+/// Null when the record holds JSON null.
+fn jsonOptionalString(object: std.json.ObjectMap, name: []const u8) error{InvalidManifest}!?[]const u8 {
+    return switch (try jsonField(object, name)) {
+        .string => |value| value,
+        .null => null,
+        else => error.InvalidManifest,
+    };
+}
+
+fn jsonOptionalInteger(object: std.json.ObjectMap, name: []const u8) error{InvalidManifest}!?i64 {
+    return switch (try jsonField(object, name)) {
+        .integer => |value| value,
+        .null => null,
+        else => error.InvalidManifest,
+    };
+}
+
+fn widen(value: anytype) ?i64 {
+    return if (value) |known| known else null;
+}
+
+fn eqlOptional(expected: ?[]const u8, actual: ?[]const u8) bool {
+    if (expected == null or actual == null) return expected == null and actual == null;
+    return std.mem.eql(u8, expected.?, actual.?);
+}
+
+/// Accepts a committed golden recorded by the active oracle, or by the equivalent oracle when
+/// `equivalence.json` shows the active one reproduced its classification, status, stdout and
+/// artifacts in at least three runs, and its stderr unless a listed difference covers the case.
+pub fn checkGoldenOracle(allocator: std.mem.Allocator, golden: manifest.Manifest) !void {
+    const capture = golden.capture orelse return error.InvalidManifest;
+    if (try sameOracle(allocator, oracle_json, golden.oracle)) return;
+    if (!try sameOracle(allocator, equivalent_oracle_json, golden.oracle)) return error.InvalidManifest;
+    const evidence = try std.json.parseFromSlice(std.json.Value, allocator, equivalence_json, .{});
+    defer evidence.deinit();
+    if (evidence.value != .object) return error.InvalidManifest;
+    const root = evidence.value.object;
+    const active = try std.json.parseFromSlice(manifest.Oracle, allocator, oracle_json, .{});
+    defer active.deinit();
+    if (!std.mem.eql(u8, try jsonString(root, "active_binary_sha256"), active.value.binary_sha256)) return error.InvalidManifest;
+    if (!std.mem.eql(u8, try jsonString(root, "equivalent_binary_sha256"), golden.oracle.binary_sha256)) return error.InvalidManifest;
+    const cases = switch (try jsonField(root, "cases")) {
+        .array => |array| array.items,
+        else => return error.InvalidManifest,
+    };
+    const entry = for (cases) |item| {
+        if (item != .object) return error.InvalidManifest;
+        if (std.mem.eql(u8, try jsonString(item.object, "case_id"), golden.case_id)) break item.object;
+    } else return error.InvalidManifest;
+    const runs = try jsonOptionalInteger(entry, "host_runs") orelse return error.InvalidManifest;
+    if (runs < 3) return error.InvalidManifest;
+    if (!std.mem.eql(u8, try jsonString(entry, "classification"), @tagName(capture.classification))) return error.InvalidManifest;
+    if (try jsonOptionalInteger(entry, "exit_code") != widen(capture.exit_code)) return error.InvalidManifest;
+    if (try jsonOptionalInteger(entry, "signal") != widen(capture.signal)) return error.InvalidManifest;
+    if (!std.mem.eql(u8, try jsonString(entry, "stdout_sha256"), capture.stdout.sha256)) return error.InvalidManifest;
+    if (!std.mem.eql(u8, try jsonString(entry, "stderr_sha256"), capture.stderr.sha256)) return error.InvalidManifest;
+    var r1cs: ?[]const u8 = null;
+    var sym: ?[]const u8 = null;
+    for (capture.artifacts) |artifact| switch (artifact.kind) {
+        .r1cs => r1cs = artifact.file.sha256,
+        .sym => sym = artifact.file.sha256,
+        .wtns => return error.InvalidManifest,
+    };
+    if (!eqlOptional(try jsonOptionalString(entry, "r1cs_sha256"), r1cs) or !eqlOptional(try jsonOptionalString(entry, "sym_sha256"), sym)) return error.InvalidManifest;
+    if (std.mem.eql(u8, try jsonString(entry, "stderr"), "identical")) return;
+    const differences = switch (try jsonField(root, "stderr_differences")) {
+        .array => |array| array.items,
+        else => return error.InvalidManifest,
+    };
+    for (differences) |difference| {
+        if (difference != .object) return error.InvalidManifest;
+        const listed = switch (try jsonField(difference.object, "cases")) {
+            .array => |array| array.items,
+            else => return error.InvalidManifest,
+        };
+        for (listed) |name| if (name == .string and std.mem.eql(u8, name.string, golden.case_id)) return;
+    }
+    return error.InvalidManifest;
+}
 
 pub const runs_dir = "runs";
 pub const staging_dir = "staging";

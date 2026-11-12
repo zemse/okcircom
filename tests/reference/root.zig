@@ -54,9 +54,9 @@ const captures = [_]Captured{
 test "committed reference captures match their planned fixtures, hashes and repeatability record" {
     const record = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, @embedFile("captures/repeatability.json"), .{});
     defer record.deinit();
-    const oracle = try parseOracle(std.testing.allocator);
-    defer oracle.deinit();
-    try std.testing.expectEqualStrings(oracle.value.binary_sha256, record.value.object.get("oracle_binary_sha256").?.string);
+    const recorded = try std.json.parseFromSlice(manifest.Oracle, std.testing.allocator, lane.equivalent_oracle_json, .{});
+    defer recorded.deinit();
+    try std.testing.expectEqualStrings(recorded.value.binary_sha256, record.value.object.get("oracle_binary_sha256").?.string);
     const summaries = record.value.object.get("cases").?.array.items;
     try std.testing.expectEqual(cases.len, summaries.len);
     inline for (cases, planned_json, captures, 0..) |name, plan, capture_fixture, index| {
@@ -91,9 +91,11 @@ test "committed reference captures match their planned fixtures, hashes and repe
             try std.testing.expect(summary.get("r1cs_sha256").? == .null);
             try std.testing.expect(std.mem.indexOf(u8, try embedded(capture_fixture, "capture/stderr"), "Non quadratic constraints are not allowed!") != null);
         }
+        try lane.checkGoldenOracle(std.testing.allocator, value);
         value.capture = null;
         const planned = try manifest.parse(std.testing.allocator, plan);
         defer planned.deinit();
+        value.oracle = planned.value.oracle;
         const expected = try std.json.Stringify.valueAlloc(std.testing.allocator, planned.value, .{});
         defer std.testing.allocator.free(expected);
         const actual = try std.json.Stringify.valueAlloc(std.testing.allocator, value, .{});
@@ -136,7 +138,9 @@ test "committed timeout captures record their limit, no artifacts and their plan
             try std.testing.expectEqualStrings(file.sha256, &lane.hex(digest));
             try std.testing.expectEqual(file.byte_length, @as(u64, bytes.len));
         }
+        try lane.checkGoldenOracle(std.testing.allocator, value);
         value.capture = null;
+        value.oracle = planned.value.oracle;
         const expected = try std.json.Stringify.valueAlloc(std.testing.allocator, planned.value, .{});
         defer std.testing.allocator.free(expected);
         const actual = try std.json.Stringify.valueAlloc(std.testing.allocator, value, .{});
@@ -154,20 +158,48 @@ fn parseOracle(allocator: std.mem.Allocator) !std.json.Parsed(manifest.Oracle) {
     return std.json.parseFromSlice(manifest.Oracle, allocator, lane.oracle_json, .{ .allocate = .alloc_always });
 }
 
-test "committed oracle record is the pinned release and matches its provenance" {
-    const oracle = try parseOracle(std.testing.allocator);
-    defer oracle.deinit();
-    try std.testing.expectEqualStrings("v2.2.3", oracle.value.release);
-    try std.testing.expectEqualStrings(api.oracle_revision, oracle.value.revision);
-    const provenance = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, lane.provenance_json, .{});
-    defer provenance.deinit();
-    const source = provenance.value.object.get("source").?.object;
-    const build = provenance.value.object.get("build").?.object;
-    try std.testing.expectEqualStrings(api.oracle_revision, source.get("tag_commit").?.string);
-    try std.testing.expectEqualStrings(api.oracle_revision, source.get("checkout_head").?.string);
-    try std.testing.expectEqualStrings(oracle.value.source_sha256, source.get("archive_sha256").?.string);
-    try std.testing.expectEqualStrings(oracle.value.binary_sha256, build.get("binary_sha256").?.string);
-    try std.testing.expectEqualStrings("circom compiler 2.2.3", build.get("version_output").?.string);
+test "committed oracle records are the pinned release and match their provenance" {
+    inline for (.{ .{ lane.oracle_json, lane.provenance_json, "oracle.json" }, .{ lane.equivalent_oracle_json, lane.equivalent_provenance_json, "oracle-linux.json" } }) |pair| {
+        const oracle = try std.json.parseFromSlice(manifest.Oracle, std.testing.allocator, pair[0], .{ .allocate = .alloc_always });
+        defer oracle.deinit();
+        try std.testing.expectEqualStrings("v2.2.3", oracle.value.release);
+        try std.testing.expectEqualStrings(api.oracle_revision, oracle.value.revision);
+        const provenance = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, pair[1], .{});
+        defer provenance.deinit();
+        try std.testing.expectEqualStrings(pair[2], provenance.value.object.get("oracle").?.string);
+        const source = provenance.value.object.get("source").?.object;
+        const build = provenance.value.object.get("build").?.object;
+        try std.testing.expectEqualStrings(api.oracle_revision, source.get("tag_commit").?.string);
+        try std.testing.expectEqualStrings(api.oracle_revision, source.get("checkout_head").?.string);
+        try std.testing.expectEqualStrings("4dd2d29caf7eb31a2e4c2aed32348f05a31ec45b", source.get("tree").?.string);
+        try std.testing.expectEqualStrings(oracle.value.source_sha256, source.get("archive_sha256").?.string);
+        try std.testing.expectEqualStrings(oracle.value.binary_sha256, build.get("binary_sha256").?.string);
+        try std.testing.expectEqualStrings("circom compiler 2.2.3", build.get("version_output").?.string);
+    }
+}
+
+test "equivalence record names both oracles and covers every committed reference capture" {
+    const record = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, lane.equivalence_json, .{});
+    defer record.deinit();
+    const root = record.value.object;
+    try std.testing.expectEqualStrings("oracle.json", root.get("active_oracle").?.string);
+    try std.testing.expectEqualStrings("oracle-linux.json", root.get("equivalent_oracle").?.string);
+    // 6 accepted or rejected, 2 timeout and 60 foundation captures.
+    try std.testing.expectEqual(@as(usize, 68), root.get("cases").?.array.items.len);
+    const golden = try manifest.parse(std.testing.allocator, captures[0].json);
+    defer golden.deinit();
+    try lane.checkGoldenOracle(std.testing.allocator, golden.value);
+    var altered = golden.value;
+    var capture = altered.capture.?;
+    capture.stdout.sha256 = capture.stderr.sha256;
+    altered.capture = capture;
+    try std.testing.expectError(error.InvalidManifest, lane.checkGoldenOracle(std.testing.allocator, altered));
+    altered = golden.value;
+    altered.case_id = "unrecorded";
+    try std.testing.expectError(error.InvalidManifest, lane.checkGoldenOracle(std.testing.allocator, altered));
+    altered = golden.value;
+    altered.oracle.binary_sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+    try std.testing.expectError(error.InvalidManifest, lane.checkGoldenOracle(std.testing.allocator, altered));
 }
 
 test "planned fixtures validate, pin the oracle and hash their committed sources" {

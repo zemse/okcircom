@@ -1,5 +1,5 @@
 //! B04 foundation corpus: original sources, planned manifests and goldens captured from
-//! the pinned Circom v2.2.3 reference under both --O0 and --O1. Tests need no VM.
+//! the pinned Circom v2.2.3 reference under both --O0 and --O1. Tests need no reference binary.
 const std = @import("std");
 const api = @import("api");
 const manifest = @import("manifest");
@@ -148,9 +148,9 @@ test "planned fixtures validate, pin the oracle and hash their committed sources
 test "goldens match their plans, committed bytes and the repeatability record" {
     const record = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, @embedFile("repeatability.json"), .{});
     defer record.deinit();
-    const oracle = try parseOracle(std.testing.allocator);
-    defer oracle.deinit();
-    try std.testing.expectEqualStrings(oracle.value.binary_sha256, record.value.object.get("oracle_binary_sha256").?.string);
+    const recorded = try std.json.parseFromSlice(manifest.Oracle, std.testing.allocator, reference.equivalent_oracle_json, .{});
+    defer recorded.deinit();
+    try std.testing.expectEqualStrings(recorded.value.binary_sha256, record.value.object.get("oracle_binary_sha256").?.string);
     const summaries = record.value.object.get("cases").?.array.items;
     try std.testing.expectEqual(cases.len, summaries.len);
     for (cases, embedded, summaries) |case, entry, summary_value| {
@@ -195,9 +195,11 @@ test "goldens match their plans, committed bytes and the repeatability record" {
             try std.testing.expect(summary.get("r1cs_sha256").? == .null and summary.get("sym_sha256").? == .null);
         }
 
+        try reference.checkGoldenOracle(std.testing.allocator, value);
         value.capture = null;
         const planned = try manifest.parse(std.testing.allocator, entry.plan);
         defer planned.deinit();
+        value.oracle = planned.value.oracle;
         const expected = try std.json.Stringify.valueAlloc(std.testing.allocator, planned.value, .{});
         defer std.testing.allocator.free(expected);
         const actual = try std.json.Stringify.valueAlloc(std.testing.allocator, value, .{});

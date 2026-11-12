@@ -1,10 +1,10 @@
 # B04 foundation corpus and baseline record
 
-Status: golden corpus recorded; time/RSS baseline **not recorded**. Recorded 2026-11-12 against the pinned Circom v2.2.3 binary (`c34c8fe9…faa4`, see `tools/reference/oracle.json`) in VM `circom-ref-v2.2.3`. The corpus lives in `tests/corpus/foundation/`; the `test-foundation` step checks it offline without the VM.
+Status: golden corpus recorded; time/RSS baseline **not recorded**. Recorded 2026-11-12 against the pinned Circom v2.2.3 Linux binary (`c34c8fe9…faa4`, see `tools/reference/oracle-linux.json`) in the since-retired VM `circom-ref-v2.2.3`. The active oracle is now the host build (`96b5c221…3574`, `tools/reference/oracle.json`), which reproduces every golden; see [Host oracle](#host-oracle). The corpus lives in `tests/corpus/foundation/`; the `test-foundation` step checks it offline without any reference binary.
 
 ## Time and memory baseline
 
-No timing or peak-RSS baseline has been recorded. A trustworthy baseline needs an exclusive measurement window on the host and VM, and other lanes were building concurrently during this work. The probe timeouts below bound termination only and are not measurements. Record the baseline later, in a separately versioned measurement record, as the [performance proposal](../../COMPATIBILITY.md#7-performance-acceptance-proposal) requires.
+No timing or peak-RSS baseline has been recorded. A trustworthy baseline needs an exclusive measurement window on the host, and other lanes were building concurrently during this work. The probe timeouts below bound termination only and are not measurements. Record the baseline later, in a separately versioned measurement record, as the [performance proposal](../../COMPATIBILITY.md#7-performance-acceptance-proposal) requires.
 
 ## Provenance
 
@@ -64,7 +64,7 @@ Rejections exit 1 with an ANSI-coloured report on stderr and publish no artifact
 | Shift by 2^40 | no exit within 90 s, killed by timeout while resident memory grew past 1.8 GiB | 0 |
 | Shift by 2^64, left or right | rejected: `error[T3001]: Division by zero` | `DivisionByZero` |
 
-The reference builds `2^amount` as a big integer before masking, so its cost grows with the amount. Shifts of 2^32 and above have no reference outcome within a bounded run. B01's runner has no timeout, so those probes were run directly with `timeout -s KILL` and are not committed. The candidate's 0 for these amounts is a known divergence from a non-terminating reference, not from a recorded result.
+The reference builds `2^amount` as a big integer before masking, so its cost grows with the amount. Shifts of 2^32 and above have no reference outcome within a bounded run. These rows were first run directly with `timeout -s KILL`; B01 now commits 2^32 and 2^40 as `reference_timeout` captures under a 30 s limit in `tests/reference/`. The candidate's 0 for these amounts is a known divergence from a non-terminating reference, not from a recorded result.
 
 ## Reference observations worth testing against
 
@@ -97,6 +97,10 @@ B01's `reference-sanity` (rehash, `artifact_diff` decode, term-order check and c
 Covered: wire IDs 255/256 inside one row (O0 and O1), per-row term count above 256, wire, label and constraint counts above 256, wire IDs 65535/65536 inside one row (O0), wire-map label values above 65536 (O1), and `.sym` labels above 65536.
 
 Deferred: constraint counts above 65536 and per-row term counts above 65536. Each needs more than 65536 rows or terms, so several MB of R1CS per mode. Cover them with writer unit tests, or with an external fixture set fetched on demand.
+
+## Host oracle
+
+The host build of the same checkout (macOS 27.2.1, Rust 1.99.1, `tools/reference/provenance.json`) reran every corpus fixture in two sessions of 3 runs each, 6 runs per case, with fixtures naming the host oracle. Every run matched its Linux golden in classification, exit code, signal, stdout, R1CS bytes and `.sym` bytes. Stderr matched in 58 of 60 cases. `probe_mod_zero_o0` and `_o1` differ only in Rust's panic line: the newer std inserts the OS thread ID (`thread 'main' (N) panicked`, a different N each run) and the path names the build's cargo home instead of `/home/admin/.cargo`. Goldens keep the Linux bytes; tests check only the `panicked at` diagnostic and exit 101. `reference-sanity` over the 60 goldens and all 360 host runs, goldens first, reported `findings=0`. `tools/reference/equivalence.json` holds the per-case record that tests check each golden against.
 
 ## Checks
 
