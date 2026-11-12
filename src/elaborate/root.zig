@@ -1,19 +1,167 @@
+//! B13: core template elaboration. Executes the program like Circom v2.2.3 constraint generation and
+//! publishes the raw circuit the reference DAG exports (dag/src/r1cs_porting.rs, sym_porting.rs) plus the
+//! witness plan, as separate products.
 const std = @import("std");
 const api = @import("api");
+const algebra = @import("algebra");
+pub const execute = @import("execute.zig");
 
-pub const bootstrap_stub = true;
+const ir = api.witness;
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
-}
+pub const Code = execute.Code;
+pub const Report = execute.Report;
+pub const max_depth = execute.max_depth;
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
-    std.testing.refAllDecls(@This());
-}
+pub const bootstrap_stub = false;
+
+pub fn checkSupport() api.Failure!void {}
 
 pub fn elaborate(allocator: std.mem.Allocator, program: api.TypedProgram) api.Failure!api.Owned(api.Elaborated) {
-    _ = allocator;
-    _ = program;
-    return error.UnsupportedFeature;
+    return elaborateReport(allocator, program, null);
+}
+
+/// Elaborates a typed core program. Rejections the reference raises during constraint generation
+/// return `InvalidSource` with a T3001 `Code`; unsupported constructs return `UnsupportedFeature`.
+/// On failure a non-null `report` receives the code and span of the first error in execution order.
+///
+/// Signal IDs are the reference DAG signal numbers, so the raw circuit equals the `--O0` export: constant
+/// one is zero, then each component's outputs, inputs (main's public ones first) and intermediates in
+/// declaration order, followed by its subcomponents sorted by name then index, depth first. A signal's
+/// `instance` is its template specialization's DAG node, numbered in execution completion order (the
+/// `.sym` node column); names are the full `.sym` names. Rows are each component's constraints in
+/// generation order, depth first in the same order, after `clean_constraints` removed zero entries and
+/// empty rows. Witness instances follow the same depth-first order with main first; their bodies are
+/// indexed like the DAG nodes.
+pub fn elaborateReport(allocator: std.mem.Allocator, program: api.TypedProgram, report: ?*Report) api.Failure!api.Owned(api.Elaborated) {
+    var owned = try api.Owned(api.Elaborated).init(allocator);
+    errdefer owned.deinit();
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .program = program.program, .report = report };
+    const main = try executor.prepare();
+    const root = try executor.run(main);
+    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root);
+    return owned;
+}
+
+const Assembly = struct {
+    arena: std.mem.Allocator,
+    nodes: []const execute.Node,
+    root: u32,
+    signals: []api.Signal,
+    rows: std.ArrayList(api.Constraint) = .empty,
+    instances: std.ArrayList(ir.Instance) = .empty,
+
+    /// Visits one component subtree at `offset`; returns its witness instance.
+    fn visit(self: *Assembly, node_index: u32, offset: u32, path: []const u8) api.Failure!api.InstanceId {
+        const node = self.nodes[node_index];
+        const instance = try api.InstanceId.fromIndex(self.instances.items.len);
+        try self.instances.append(self.arena, undefined);
+        const main = node_index == self.root and offset == 0;
+        const owned = try self.arena.alloc(api.SignalId, node.locals.len);
+        for (node.locals, owned, 1..) |local, *slot, position| {
+            const id = offset + @as(u32, @intCast(position));
+            slot.* = @fromBackingInt(id);
+            self.signals[id] = .{
+                .id = slot.*,
+                .label = id,
+                .instance = try api.InstanceId.fromIndex(node_index),
+                .name = try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, local.name }),
+                .kind = if (!main) .internal else switch (local.kind) {
+                    .output => .public_output,
+                    .input => if (local.public) .public_input else .private_input,
+                    .intermediate => .internal,
+                },
+            };
+        }
+        for (node.rows, node.spans) |row, span| try self.rows.append(self.arena, .{
+            .a = try shifted(self.arena, row.a, offset),
+            .b = try shifted(self.arena, row.b, offset),
+            .c = try shifted(self.arena, row.c, offset),
+            .span = span,
+        });
+        const children = try self.arena.alloc(api.InstanceId, node.edges.len);
+        for (node.edges, children) |edge, *child| {
+            const child_path = try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, edge.label });
+            child.* = try self.visit(edge.child, offset + edge.in_number, child_path);
+        }
+        const components = try self.arena.alloc(api.InstanceId, node.slot_edges.len);
+        for (node.slot_edges, components) |edge, *slot| slot.* = children[edge];
+        self.instances.items[instance.index()] = .{ .body = try ir.BodyId.fromIndex(node_index), .signals = owned, .components = components };
+        return instance;
+    }
+};
+
+/// `apply_offset`: the constant key stays zero.
+fn shifted(arena: std.mem.Allocator, map: algebra.Map, offset: u32) error{OutOfMemory}!api.LinearCombination {
+    const terms = try arena.alloc(api.Term, map.count());
+    for (terms, map.keys(), map.values()) |*term, signal, coefficient| term.* = .{
+        .signal = if (signal.index() == 0) signal else @fromBackingInt(@as(u32, @intCast(signal.index())) + offset),
+        .coefficient = algebra.expression.element(coefficient),
+    };
+    return .{ .terms = terms };
+}
+
+fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32) api.Failure!api.Elaborated {
+    const main = nodes[root];
+    const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
+    _ = try api.SignalId.fromIndex(count);
+    const signals = try arena.alloc(api.Signal, count);
+    signals[0] = .{ .id = @fromBackingInt(0), .label = 0, .instance = @fromBackingInt(0), .name = "", .kind = .constant };
+    var assembly: Assembly = .{ .arena = arena, .nodes = nodes, .root = root, .signals = signals };
+    const main_instance = try assembly.visit(root, 0, "main");
+
+    const protected = try arena.alloc(api.SignalId, 1 + main.outputs + main.public_inputs);
+    for (protected, 0..) |*signal, index| signal.* = @fromBackingInt(@as(u32, @intCast(index)));
+    const inputs = try arena.alloc(api.SignalId, main.inputs);
+    var position: usize = 0;
+    for (main.locals, 1..) |local, id| {
+        if (local.kind != .input) continue;
+        inputs[position] = @fromBackingInt(@as(u32, @intCast(id)));
+        position += 1;
+    }
+    const bodies = try arena.alloc(ir.Body, nodes.len);
+    for (nodes, bodies) |node, *body| body.* = try copyBody(arena, node.body);
+    return .{
+        .circuit = .{
+            .signals = signals,
+            .constraints = assembly.rows.items,
+            .protected_signals = protected,
+            .public_outputs = main.outputs,
+            .public_inputs = main.public_inputs,
+            .private_inputs = main.inputs - main.public_inputs,
+            .label_count = count,
+        },
+        .witness = .{
+            .bodies = bodies,
+            .instances = assembly.instances.items,
+            .main = main_instance,
+            .signal_count = count,
+            .input_signals = inputs,
+        },
+    };
+}
+
+fn copyBody(arena: std.mem.Allocator, body: ir.Body) error{OutOfMemory}!ir.Body {
+    const blocks = try arena.alloc([]const ir.Instruction, body.blocks.len);
+    for (body.blocks, blocks) |block, *copy| {
+        const instructions = try arena.dupe(ir.Instruction, block);
+        for (instructions) |*instruction| switch (instruction.*) {
+            .log => |arguments| instruction.* = .{ .log = try arena.dupe(ir.LogArgument, arguments) },
+            else => {},
+        };
+        copy.* = instructions;
+    }
+    var copy = body;
+    copy.name = try arena.dupe(u8, body.name);
+    copy.signals = try arena.dupe(ir.SignalKind, body.signals);
+    copy.components = try arena.dupe(ir.BodyId, body.components);
+    copy.blocks = blocks;
+    return copy;
+}
+
+test "lane root" {
+    try checkSupport();
+    std.testing.refAllDecls(@This());
+    std.testing.refAllDecls(execute);
 }

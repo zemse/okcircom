@@ -1,0 +1,1166 @@
+//! Circom v2.2.3 constraint generation (constraint_generation/src/execute.rs) over the core subset: scalar
+//! template parameters, signal, variable and component arrays with known indexes, known and unknown `if`,
+//! `assert` and `log`. Each executed template specialization becomes one DAG node
+//! (execution_data/executed_template.rs `insert_in_dag`) carrying its own rows and witness body.
+const std = @import("std");
+const api = @import("api");
+const algebra = @import("algebra");
+const field = @import("field");
+const ir = api.witness;
+
+const Expression = algebra.Expression;
+const Map = algebra.Map;
+const Row = algebra.Constraint;
+const expression = algebra.expression;
+const constraint = algebra.constraint;
+
+const Data = @FieldType(api.Node, "data");
+const DiagnosticKind = @FieldType(api.Diagnostic, "kind");
+
+/// Elaboration failures. Every rejection the reference raises while generating constraints is its
+/// `RuntimeError` report, code T3001; the message names the reference report.
+pub const Code = enum {
+    unsupported_feature,
+    capacity,
+    malformed_program,
+    non_quadratic,
+    constraint_in_unknown,
+    declaration_in_unknown,
+    out_of_bounds,
+    mismatched_dimensions,
+    signal_assigned_twice,
+    component_assigned_twice,
+    assignment_input,
+    assignment_output,
+    uninitialized_signal,
+    uninitialized_component,
+    missing_inputs,
+    unassigned_component_inputs,
+    unknown_dimension,
+    unknown_template,
+    false_assert,
+    division_by_zero,
+
+    pub const Stage = enum { none, constraint_generation };
+
+    /// The reference report code, or "" when the reference has no matching report.
+    pub fn reference(self: Code) []const u8 {
+        return switch (self) {
+            .unsupported_feature, .capacity, .malformed_program => "",
+            else => "T3001",
+        };
+    }
+
+    pub fn stage(self: Code) Stage {
+        return switch (self) {
+            .unsupported_feature, .capacity, .malformed_program => .none,
+            else => .constraint_generation,
+        };
+    }
+
+    /// The reference report message, without its formatted details.
+    pub fn message(self: Code) []const u8 {
+        return switch (self) {
+            .unsupported_feature => "unsupported feature",
+            .capacity => "capacity exceeded",
+            .malformed_program => "malformed program",
+            .non_quadratic => "Non quadratic constraints are not allowed!",
+            .constraint_in_unknown => "There are constraints depending on the value of a condition that can be unknown during the constraint generation phase",
+            .declaration_in_unknown => "There are signal or component declarations depending on the value of a condition that can be unknown during the constraint generation phase",
+            .out_of_bounds => "Out of bounds exception",
+            .mismatched_dimensions => "Typing error found: mismatched dimensions.",
+            .signal_assigned_twice => "Exception caused by invalid assignment\n Signal has been already assigned",
+            .component_assigned_twice => "Exception caused by invalid assignment\n The component has been assigned previously",
+            .assignment_input => "Invalid assignment: input signals of a template already have a value when the template is executed and cannot be re-assigned.",
+            .assignment_output => "Exception caused by invalid assignment: trying to assign a value to an output signal of a component",
+            .uninitialized_signal => "Exception caused by invalid access: trying to access to a signal that is not initialized",
+            .uninitialized_component => "Exception caused by invalid access: trying to access to a component that is not initialized",
+            .missing_inputs => "Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.",
+            .unassigned_component_inputs => "Component is created but not all its inputs are initialized",
+            .unknown_dimension => "Array dimension with unknown size",
+            .unknown_template => "Every component instantiation must be resolved during the constraint generation phase.",
+            .false_assert => "False assert reached",
+            .division_by_zero => "Division by zero",
+        };
+    }
+};
+
+pub const Report = struct { code: Code, diagnostic: api.Diagnostic };
+
+/// Nesting limit for expressions, statements and component instantiation.
+pub const max_depth = 1024;
+
+fn signalId(key: u32) api.SignalId {
+    return @fromBackingInt(key);
+}
+
+fn element(value: u256) api.FieldElement {
+    return expression.element(value);
+}
+
+/// Body-local signal of a finished node, in DAG local order (outputs, public inputs, private inputs,
+/// intermediates; `build_wires`).
+pub const Local = struct { name: []const u8, kind: ir.SignalKind, public: bool };
+
+/// A declared signal of a finished node: its cells are contiguous locals from `first`.
+pub const Declared = struct { name: api.NameId, kind: ir.SignalKind, dims: []const usize, first: u32 };
+
+/// `Edge` of dag/src/lib.rs: a subcomponent subtree at `in_number` past the node's first signal.
+pub const Edge = struct { label: []const u8, child: u32, in_number: u32 };
+
+/// One executed template specialization: an `ExecutedTemplate` with its DAG node and witness body.
+pub const Node = struct {
+    template: u32,
+    name: []const u8,
+    params: []const u256,
+    locals: []const Local,
+    declared: []const Declared,
+    outputs: u32,
+    inputs: u32,
+    public_inputs: u32,
+    /// `number_of_signals`: locals plus every subtree, constant one excluded.
+    total: u32,
+    edges: []const Edge,
+    /// Cleaned rows over node-local signal IDs (1-based locals, subtrees at their `in_number`).
+    rows: []const Row,
+    spans: []const ?api.Span,
+    body: ir.Body,
+    /// Edge index of each witness slot.
+    slot_edges: []const u32,
+
+    fn find(self: Node, name: api.NameId) ?Declared {
+        for (self.declared) |declared| if (declared.name == name) return declared;
+        return null;
+    }
+};
+
+const Condition = struct { counter: u32, branch: bool };
+
+/// `AssignmentState` of a signal cell.
+const Assignment = union(enum) {
+    none,
+    assigned: ?api.Span,
+    might: struct { conditions: []const Condition, span: ?api.Span },
+};
+
+const Cell = struct { value: Expression, register: ir.Register };
+
+/// An `AExpressionSlice`: row-major cells under `dims`.
+const Value = struct {
+    dims: []const usize,
+    cells: []Cell,
+};
+
+const Variable = struct {
+    dims: []const usize,
+    cells: []Expression,
+    first_local: u32,
+};
+
+const OwnSignal = struct {
+    name: api.NameId,
+    kind: ir.SignalKind,
+    dims: []const usize,
+    /// Temporary key of cell zero; the cells use consecutive keys.
+    first_key: u32,
+    states: []Assignment,
+};
+
+const ComponentCell = struct {
+    node: ?u32 = null,
+    slot: u32 = 0,
+    span: ?api.Span = null,
+    /// Per child local: input assignment states and temporary keys (zero when unused).
+    inputs: []Assignment = &.{},
+    keys: []u32 = &.{},
+    remaining: usize = 0,
+};
+
+const Component = struct {
+    name: api.NameId,
+    dims: []const usize,
+    cells: []ComponentCell,
+};
+
+const Symbol = struct {
+    name: api.NameId,
+    data: union(enum) {
+        variable: *Variable,
+        signal: u32,
+        component: *Component,
+    },
+};
+
+/// `Connexion`: one initialized component cell.
+const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
+
+const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId };
+
+const Emitter = struct {
+    blocks: std.ArrayList(std.ArrayList(ir.Instruction)) = .empty,
+    current: usize = 0,
+    registers: u32 = 0,
+    locals: u32 = 0,
+    slots: u32 = 0,
+
+    fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{OutOfMemory}!void {
+        try self.blocks.items[self.current].append(gpa, instruction);
+    }
+
+    fn register(self: *Emitter) error{CapacityExceeded}!ir.Register {
+        const result = try ir.Register.fromIndex(self.registers);
+        self.registers = std.math.add(u32, self.registers, 1) catch return error.CapacityExceeded;
+        return result;
+    }
+
+    fn local(self: *Emitter, count: usize) error{CapacityExceeded}!u32 {
+        const first = self.locals;
+        const count32 = std.math.cast(u32, count) orelse return error.CapacityExceeded;
+        self.locals = std.math.add(u32, self.locals, count32) catch return error.CapacityExceeded;
+        return first;
+    }
+
+    fn block(self: *Emitter, gpa: std.mem.Allocator) api.Failure!ir.BlockId {
+        const id = try ir.BlockId.fromIndex(self.blocks.items.len);
+        try self.blocks.append(gpa, .empty);
+        return id;
+    }
+};
+
+/// One template under execution.
+const Frame = struct {
+    template: u32,
+    params: []const u256,
+    public: []const api.NameId,
+    is_main: bool,
+    symbols: std.ArrayList(Symbol) = .empty,
+    marks: std.ArrayList(usize) = .empty,
+    signals: std.ArrayList(OwnSignal) = .empty,
+    components: std.ArrayList(*Component) = .empty,
+    links: std.ArrayList(Link) = .empty,
+    rows: std.ArrayList(Row) = .empty,
+    spans: std.ArrayList(?api.Span) = .empty,
+    /// Slot to link index.
+    slots: std.ArrayList(u32) = .empty,
+    next_key: u32 = 1,
+    emitter: Emitter = .{},
+    unknown: bool = false,
+    conditions: std.ArrayList(Condition) = .empty,
+    /// Nonzero while compiling the arms of a ternary with an unknown condition, which the reference
+    /// folds to `NonQuadratic` without evaluating.
+    speculative: u32 = 0,
+
+    fn find(self: *Frame, name: api.NameId) ?*Symbol {
+        var index = self.symbols.items.len;
+        while (index > 0) {
+            index -= 1;
+            if (self.symbols.items[index].name == name) return &self.symbols.items[index];
+        }
+        return null;
+    }
+
+    fn key(self: *Frame, count: usize) error{CapacityExceeded}!u32 {
+        const first = self.next_key;
+        const count32 = std.math.cast(u32, count) orelse return error.CapacityExceeded;
+        self.next_key = std.math.add(u32, self.next_key, count32) catch return error.CapacityExceeded;
+        return first;
+    }
+};
+
+/// A variable access `name ([index])* (.member ([index])*)?`, indexes in source order.
+const Path = struct {
+    name: api.NameId,
+    span: api.Span,
+    before: []const api.NodeId,
+    member: ?api.NameId,
+    after: []const api.NodeId,
+};
+
+/// Evaluated indexes; `null` when one is not a known number (`undefined` access).
+const Indexes = ?[]const usize;
+
+pub const Executor = struct {
+    scratch: std.mem.Allocator,
+    program: api.Program,
+    report: ?*Report,
+    canonical: []api.NameId = &.{},
+    templates: std.ArrayList(Template) = .empty,
+    nodes: std.ArrayList(Node) = .empty,
+    unknown_counter: u32 = 0,
+    depth: u32 = 0,
+
+    // ------------------------------------------------------------------ support
+
+    fn fail(self: *Executor, code: Code, span: ?api.Span) api.Failure {
+        const kind: DiagnosticKind, const err: api.Failure = switch (code) {
+            .unsupported_feature => .{ .unsupported, error.UnsupportedFeature },
+            .capacity => .{ .capacity, error.CapacityExceeded },
+            else => .{ .invalid_source, error.InvalidSource },
+        };
+        if (self.report) |out| out.* = .{ .code = code, .diagnostic = .{ .kind = kind, .span = span, .message = code.message() } };
+        return err;
+    }
+
+    fn unsupported(self: *Executor, span: ?api.Span, text: []const u8) api.Failure {
+        if (self.report) |out| out.* = .{ .code = .unsupported_feature, .diagnostic = .{ .kind = .unsupported, .span = span, .message = text } };
+        return error.UnsupportedFeature;
+    }
+
+    fn malformed(self: *Executor, span: ?api.Span) api.Failure {
+        return self.fail(.malformed_program, span);
+    }
+
+    fn get(self: *Executor, id: api.NodeId) api.Failure!api.Node {
+        if (id.index() >= self.program.nodes.len) return self.malformed(null);
+        return self.program.nodes[id.index()];
+    }
+
+    fn canon(self: *Executor, id: api.NameId, span: ?api.Span) api.Failure!api.NameId {
+        if (id.index() >= self.canonical.len) return self.malformed(span);
+        return self.canonical[id.index()];
+    }
+
+    fn nameText(self: *Executor, id: api.NameId) []const u8 {
+        return self.program.names[id.index()];
+    }
+
+    fn enter(self: *Executor, span: ?api.Span) api.Failure!void {
+        if (self.depth >= max_depth) return self.fail(.capacity, span);
+        self.depth += 1;
+    }
+
+    fn leave(self: *Executor) void {
+        self.depth -= 1;
+    }
+
+    /// Maps B03/B09 arithmetic failures to the reference's runtime reports.
+    fn arithmetic(self: *Executor, err: api.Failure, span: api.Span) api.Failure {
+        return switch (err) {
+            error.DivisionByZero => self.fail(.division_by_zero, span),
+            error.UnsupportedFeature => self.unsupported(span, "operator is not supported"),
+            else => err,
+        };
+    }
+
+    // ------------------------------------------------------------------ program
+
+    /// Indexes templates by canonical name and returns the main declaration.
+    pub fn prepare(self: *Executor) api.Failure!@FieldType(Data, "main") {
+        const canonical = try self.scratch.alloc(api.NameId, self.program.names.len);
+        var first: std.StringHashMapUnmanaged(api.NameId) = .empty;
+        for (self.program.names, canonical, 0..) |name, *slot, index| {
+            const entry = try first.getOrPut(self.scratch, name);
+            if (!entry.found_existing) entry.value_ptr.* = try api.NameId.fromIndex(index);
+            slot.* = entry.value_ptr.*;
+        }
+        self.canonical = canonical;
+        var main: ?@FieldType(Data, "main") = null;
+        for (self.program.roots) |root| {
+            const node = try self.get(root);
+            switch (node.data) {
+                .template => |template| try self.templates.append(self.scratch, .{
+                    .node = root,
+                    .name = try self.canon(template.name, node.span),
+                    .parameters = template.parameters,
+                    .body = template.body,
+                }),
+                .main => |declaration| main = declaration,
+                .function => return self.unsupported(node.span, "functions are not supported"),
+                .include, .pragma => {},
+                else => return self.malformed(node.span),
+            }
+        }
+        return main orelse self.malformed(null);
+    }
+
+    fn templateNamed(self: *Executor, name: api.NameId) ?u32 {
+        for (self.templates.items, 0..) |template, index| {
+            if (template.name == name) return @intCast(index);
+        }
+        return null;
+    }
+
+    /// Executes `component main = T(args)`; returns the main node.
+    pub fn run(self: *Executor, main: @FieldType(Data, "main")) api.Failure!u32 {
+        const call_node = try self.get(main.initializer);
+        if (call_node.data != .call) return self.malformed(call_node.span);
+        var frame: Frame = .{ .template = 0, .params = &.{}, .public = &.{}, .is_main = false };
+        _ = try frame.emitter.block(self.scratch);
+        const call = call_node.data.call;
+        const template, const params = try self.callee(&frame, call, call_node.span);
+        const public = try self.scratch.alloc(api.NameId, main.public_inputs.len);
+        for (main.public_inputs, public) |name, *slot| slot.* = try self.canon(name, call_node.span);
+        return self.execute(template, params, public, true, call_node.span);
+    }
+
+    /// Resolves a template call and its scalar arguments, which must be known.
+    fn callee(self: *Executor, frame: *Frame, call: @FieldType(Data, "call"), span: api.Span) api.Failure!struct { u32, []const u256 } {
+        const target = try self.get(call.callee);
+        if (target.data != .name) return self.malformed(target.span);
+        const template = self.templateNamed(try self.canon(target.data.name, target.span)) orelse
+            return self.unsupported(target.span, "only template calls are supported");
+        if (call.arguments.len != self.templates.items[template].parameters.len) return self.malformed(span);
+        const params = try self.scratch.alloc(u256, call.arguments.len);
+        for (call.arguments, params) |argument, *param| {
+            const value = try self.eval(frame, argument);
+            if (value.dims.len != 0) return self.unsupported(span, "array template arguments are not supported");
+            const cell = value.cells[0].value;
+            if (cell != .number) return self.fail(.unknown_template, span);
+            param.* = cell.number;
+        }
+        return .{ template, params };
+    }
+
+    /// `execute_template_call`: reuses an executed node with equal template and parameters.
+    fn execute(self: *Executor, template: u32, params: []const u256, public: []const api.NameId, is_main: bool, span: api.Span) api.Failure!u32 {
+        for (self.nodes.items, 0..) |node, index| {
+            if (node.template == template and std.mem.eql(u256, node.params, params)) return @intCast(index);
+        }
+        try self.enter(span);
+        defer self.leave();
+        const definition = self.templates.items[template];
+        var frame: Frame = .{ .template = template, .params = params, .public = public, .is_main = is_main };
+        _ = try frame.emitter.block(self.scratch);
+        try frame.marks.append(self.scratch, 0);
+        for (definition.parameters, params) |name, value| {
+            const variable = try self.scratch.create(Variable);
+            const cells = try self.scratch.alloc(Expression, 1);
+            cells[0] = .{ .number = value };
+            variable.* = .{ .dims = &.{}, .cells = cells, .first_local = try frame.emitter.local(1) };
+            const register = try frame.emitter.register();
+            try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = register, .value = element(value) } });
+            try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local), .value = register } });
+            try frame.symbols.append(self.scratch, .{ .name = try self.canon(name, span), .data = .{ .variable = variable } });
+        }
+        const body = try self.get(definition.body);
+        if (body.data != .block) return self.malformed(body.span);
+        for (body.data.block) |item| try self.statement(&frame, item);
+        // `environment_check_all_components_assigned`, in declaration order.
+        for (frame.components.items) |component| {
+            for (component.cells) |cell| {
+                if (cell.node != null and cell.remaining != 0) return self.fail(.unassigned_component_inputs, cell.span);
+            }
+        }
+        return self.finish(&frame);
+    }
+
+    // ------------------------------------------------------------------ statements
+
+    fn statement(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!void {
+        const node = try self.get(id);
+        try self.enter(node.span);
+        defer self.leave();
+        switch (node.data) {
+            .declaration => |declaration| try self.declare(frame, declaration, node.span),
+            .assignment => |assignment| switch (assignment.kind) {
+                .variable => try self.assignVariable(frame, assignment.target, assignment.value, node.span),
+                .witness_left, .witness_right => try self.assignSignal(frame, assignment.target, assignment.value, .witness, node.span),
+                .constrain_left, .constrain_right => try self.assignSignal(frame, assignment.target, assignment.value, .constrained, node.span),
+            },
+            .constraint => |equality| try self.constrainEqual(frame, equality.left, equality.right, node.span),
+            .block => |statements| {
+                try frame.marks.append(self.scratch, frame.symbols.items.len);
+                for (statements) |item| try self.statement(frame, item);
+                frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+            },
+            .if_statement => |branch| try self.conditional(frame, branch.condition, branch.yes, branch.no),
+            .assert_statement => |argument| {
+                const value = try self.eval(frame, argument);
+                const cell = try self.single(value, node.span);
+                if (cell.value == .number and !field.language.truth(cell.value.number)) return self.fail(.false_assert, node.span);
+                try frame.emitter.emit(self.scratch, .{ .assert = .{ .condition = cell.register, .span = node.span } });
+            },
+            .log_statement => |arguments| {
+                const registers = try self.scratch.alloc(ir.LogArgument, arguments.len);
+                for (arguments, registers) |argument, *slot| {
+                    const value = try self.eval(frame, argument);
+                    slot.* = .{ .value = (try self.single(value, node.span)).register };
+                }
+                try frame.emitter.emit(self.scratch, .{ .log = registers });
+            },
+            .while_statement, .for_statement => return self.unsupported(node.span, "loops are not supported"),
+            .return_statement => return self.unsupported(node.span, "return statements are not supported"),
+            else => return self.malformed(node.span),
+        }
+    }
+
+    fn dimensions(self: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure![]const usize {
+        const dims = try self.scratch.alloc(usize, nodes.len);
+        for (nodes, dims) |dimension, *slot| {
+            const value = try self.eval(frame, dimension);
+            const cell = try self.single(value, span);
+            if (cell.value != .number) return self.fail(.unknown_dimension, span);
+            slot.* = std.math.cast(usize, cell.value.number) orelse return self.unsupported(span, "array size does not fit a host integer");
+        }
+        _ = try cellCount(dims);
+        return dims;
+    }
+
+    fn declare(self: *Executor, frame: *Frame, declaration: @FieldType(Data, "declaration"), span: api.Span) api.Failure!void {
+        const name = try self.canon(declaration.name, span);
+        const dims = try self.dimensions(frame, declaration.dimensions, span);
+        const count = try cellCount(dims);
+        switch (declaration.kind) {
+            .variable => {
+                const variable = try self.scratch.create(Variable);
+                const cells = try self.scratch.alloc(Expression, count);
+                @memset(cells, .non_quadratic);
+                variable.* = .{ .dims = dims, .cells = cells, .first_local = try frame.emitter.local(count) };
+                try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .variable = variable } });
+                if (declaration.initializer) |initializer| {
+                    try self.storeVariable(frame, variable, &.{}, initializer, span);
+                } else {
+                    // Uninitialized cells read as zero at run time.
+                    const zero = try frame.emitter.register();
+                    try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = zero, .value = element(0) } });
+                    for (0..count) |index| try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(index))), .value = zero } });
+                }
+            },
+            .signal_input, .signal_output, .signal_internal => {
+                if (frame.unknown) return self.fail(.declaration_in_unknown, span);
+                const kind: ir.SignalKind = switch (declaration.kind) {
+                    .signal_input => .input,
+                    .signal_output => .output,
+                    else => .intermediate,
+                };
+                const states = try self.scratch.alloc(Assignment, count);
+                @memset(states, if (kind == .input) Assignment{ .assigned = null } else .none);
+                const index: u32 = @intCast(frame.signals.items.len);
+                try frame.signals.append(self.scratch, .{ .name = name, .kind = kind, .dims = dims, .first_key = try frame.key(count), .states = states });
+                try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .signal = index } });
+            },
+            .component => {
+                if (frame.unknown) return self.fail(.declaration_in_unknown, span);
+                const component = try self.scratch.create(Component);
+                const cells = try self.scratch.alloc(ComponentCell, count);
+                @memset(cells, .{});
+                component.* = .{ .name = name, .dims = dims, .cells = cells };
+                try frame.components.append(self.scratch, component);
+                try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .component = component } });
+                if (declaration.initializer) |initializer| try self.createComponent(frame, component, &.{}, initializer, span);
+            },
+        }
+    }
+
+    fn path(self: *Executor, id: api.NodeId) api.Failure!Path {
+        var accesses: std.ArrayList(api.NodeId) = .empty;
+        var member: ?api.NameId = null;
+        var split: usize = 0;
+        var current = id;
+        var steps: usize = 0;
+        while (true) : (steps += 1) {
+            const node = try self.get(current);
+            if (steps >= max_depth) return self.fail(.capacity, node.span);
+            switch (node.data) {
+                .name => |name| {
+                    std.mem.reverse(api.NodeId, accesses.items);
+                    const before = if (member == null) accesses.items.len else accesses.items.len - split;
+                    return .{
+                        .name = try self.canon(name, node.span),
+                        .span = (try self.get(id)).span,
+                        .before = accesses.items[0..before],
+                        .member = member,
+                        .after = accesses.items[before..],
+                    };
+                },
+                .index => |index| {
+                    try accesses.append(self.scratch, index.index);
+                    current = index.base;
+                },
+                .member => |access| {
+                    if (member != null) return self.unsupported(node.span, "tag and bus field accesses are not supported");
+                    member = try self.canon(access.name, node.span);
+                    split = accesses.items.len;
+                    current = access.base;
+                },
+                else => return self.malformed(node.span),
+            }
+        }
+    }
+
+    /// `treat_accessing`: indexes must be known numbers to address a cell; one past the host range is
+    /// out of bounds (`valid_indexing`).
+    fn indexes(self: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure!Indexes {
+        const result = try self.scratch.alloc(usize, nodes.len);
+        var known = true;
+        for (nodes, result) |node, *slot| {
+            const value = try self.eval(frame, node);
+            const cell = try self.single(value, span);
+            if (cell.value != .number) {
+                known = false;
+                continue;
+            }
+            slot.* = std.math.cast(usize, cell.value.number) orelse return self.fail(.out_of_bounds, span);
+        }
+        return if (known) result else null;
+    }
+
+    fn requireKnown(self: *Executor, access: Indexes, span: api.Span) api.Failure![]const usize {
+        return access orelse self.unsupported(span, "array indexes unknown at constraint generation are not supported");
+    }
+
+    fn storeVariable(self: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
+        const value = try self.eval(frame, value_node);
+        const offset, const rest = locate(variable.dims, at) orelse return self.fail(.out_of_bounds, span);
+        if (!std.mem.eql(usize, rest, value.dims)) {
+            if (value.dims.len > rest.len) return self.fail(.out_of_bounds, span);
+            return self.unsupported(span, "variable assignments of a different shape are not supported");
+        }
+        for (value.cells, 0..) |cell, index| {
+            variable.cells[offset + index] = if (frame.unknown) .non_quadratic else cell.value;
+            try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(offset + index))), .value = cell.register } });
+        }
+    }
+
+    fn assignVariable(self: *Executor, frame: *Frame, target: api.NodeId, value: api.NodeId, span: api.Span) api.Failure!void {
+        const access = try self.path(target);
+        const symbol = frame.find(access.name) orelse return self.malformed(span);
+        switch (symbol.data) {
+            .variable => |variable| {
+                if (access.member != null) return self.malformed(span);
+                const at = try self.requireKnown(try self.indexes(frame, access.before, span), span);
+                try self.storeVariable(frame, variable, at, value, span);
+            },
+            .component => |component| {
+                if (access.member != null) return self.malformed(span);
+                const at = try self.requireKnown(try self.indexes(frame, access.before, span), span);
+                try self.createComponent(frame, component, at, value, span);
+            },
+            .signal => return self.malformed(span),
+        }
+    }
+
+    /// `c = T(args)`: with no tagged inputs the child runs at once (`is_ready_initialize`), then the
+    /// connexion is recorded under the full symbol (`add_arrow`).
+    fn createComponent(self: *Executor, frame: *Frame, component: *Component, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
+        const call_node = try self.get(value_node);
+        if (call_node.data != .call) return self.unsupported(call_node.span, "only template calls initialize components");
+        const template, const params = try self.callee(frame, call_node.data.call, call_node.span);
+        if (frame.unknown) return self.unsupported(span, "components created under unknown conditions are not supported");
+        if (at.len != component.dims.len) return self.unsupported(span, "partial component array assignments are not supported");
+        const offset, _ = locate(component.dims, at) orelse return self.fail(.out_of_bounds, span);
+        const cell = &component.cells[offset];
+        if (cell.node != null) return self.fail(.component_assigned_twice, span);
+        const child_index = try self.execute(template, params, &.{}, false, span);
+        const child = self.nodes.items[child_index];
+        const inputs = try self.scratch.alloc(Assignment, child.locals.len);
+        for (inputs, child.locals) |*state, local| state.* = if (local.kind == .input) .none else .{ .assigned = null };
+        const keys = try self.scratch.alloc(u32, child.locals.len);
+        @memset(keys, 0);
+        const slot = frame.emitter.slots;
+        frame.emitter.slots += 1;
+        cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
+        try frame.slots.append(self.scratch, @intCast(frame.links.items.len));
+        try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
+        try frame.emitter.emit(self.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
+    }
+
+    fn currentState(self: *Executor, frame: *Frame, span: api.Span) api.Failure!Assignment {
+        if (frame.conditions.items.len == 0) return .{ .assigned = span };
+        return .{ .might = .{ .conditions = try self.scratch.dupe(Condition, frame.conditions.items), .span = span } };
+    }
+
+    /// `perform_signal_assignment` on the cells of one target.
+    fn markAssigned(self: *Executor, states: []Assignment, state: Assignment, span: api.Span) api.Failure!void {
+        for (states) |*previous| {
+            switch (previous.*) {
+                .none => previous.* = state,
+                .assigned => return self.fail(.signal_assigned_twice, span),
+                .might => |old| switch (state) {
+                    .assigned => return self.fail(.signal_assigned_twice, span),
+                    .might => |new| {
+                        const shared = @min(old.conditions.len, new.conditions.len);
+                        var subset = true;
+                        var until_last = false;
+                        var branches = false;
+                        for (0..shared) |i| {
+                            if (std.meta.eql(old.conditions[i], new.conditions[i])) continue;
+                            subset = false;
+                            if (old.conditions[i].counter == new.conditions[i].counter) {
+                                branches = true;
+                                if (i == shared - 1 and old.conditions.len == new.conditions.len) until_last = true;
+                            }
+                            break;
+                        }
+                        if (subset) return self.fail(.signal_assigned_twice, span);
+                        if (until_last) {
+                            previous.* = if (new.conditions.len == 1)
+                                .{ .assigned = new.span }
+                            else
+                                .{ .might = .{ .conditions = new.conditions[0 .. shared - 1], .span = new.span } };
+                        } else if (branches) {
+                            previous.* = state;
+                        } else return self.fail(.signal_assigned_twice, span);
+                    },
+                    .none => unreachable,
+                },
+            }
+        }
+    }
+
+    /// `check_correct_dims` with `is_strict`: the value must fill the addressed cells exactly.
+    fn checkDims(self: *Executor, target: []const usize, at: []const usize, given: []const usize, span: api.Span) api.Failure![]const usize {
+        if (at.len + given.len > target.len) return self.fail(.out_of_bounds, span);
+        for (at, target[0..at.len]) |index, length| if (index >= length) return self.fail(.out_of_bounds, span);
+        const rest = target[at.len..];
+        for (given, rest[0..given.len]) |a, b| if (a != b) return self.fail(.mismatched_dimensions, span);
+        if (given.len != rest.len) return self.unsupported(span, "assigning a value to a larger signal array is not supported");
+        return rest;
+    }
+
+    fn assignSignal(self: *Executor, frame: *Frame, target: api.NodeId, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+        const access = try self.path(target);
+        const symbol = frame.find(access.name) orelse return self.malformed(span);
+        const before = try self.requireKnown(try self.indexes(frame, access.before, span), span);
+        const after = if (access.member != null) try self.requireKnown(try self.indexes(frame, access.after, span), span) else &.{};
+        const value = try self.eval(frame, value_node);
+        const state = try self.currentState(frame, span);
+        // Keys of the assigned cells, then the witness stores.
+        var keys: []u32 = undefined;
+        switch (symbol.data) {
+            .signal => |index| {
+                if (access.member != null) return self.malformed(span);
+                const signal = &frame.signals.items[index];
+                if (signal.kind == .input) return self.fail(.assignment_input, span);
+                _ = try self.checkDims(signal.dims, before, value.dims, span);
+                const offset, _ = locate(signal.dims, before).?;
+                try self.markAssigned(signal.states[offset .. offset + value.cells.len], state, span);
+                keys = try self.scratch.alloc(u32, value.cells.len);
+                for (keys, value.cells, 0..) |*slot, cell, position| {
+                    slot.* = signal.first_key + @as(u32, @intCast(offset + position));
+                    try frame.emitter.emit(self.scratch, .{ .store_signal = .{ .signal = .{ .offset = slot.* }, .value = cell.register, .origin = origin, .span = span } });
+                }
+            },
+            .component => |component| {
+                const member = access.member orelse return self.malformed(span);
+                const cell = try self.componentCell(component, before, span);
+                if (cell.node == null) return self.unsupported(span, "assignments to components before their creation are not supported");
+                const child = self.nodes.items[cell.node.?];
+                const declared = child.find(member) orelse return self.malformed(span);
+                if (declared.kind != .input) return self.fail(.assignment_output, span);
+                _ = try self.checkDims(declared.dims, after, value.dims, span);
+                const offset, _ = locate(declared.dims, after).?;
+                const first = declared.first + @as(u32, @intCast(offset));
+                try self.markAssigned(cell.inputs[first .. first + value.cells.len], state, span);
+                keys = try self.scratch.alloc(u32, value.cells.len);
+                for (keys, value.cells, 0..) |*slot, item, position| {
+                    const local = first + @as(u32, @intCast(position));
+                    slot.* = try self.componentKey(frame, cell, local);
+                    cell.remaining -|= 1;
+                    const trigger: ir.Trigger = if (frame.unknown) .unknown else if (cell.remaining == 0) .last else .not_last;
+                    try frame.emitter.emit(self.scratch, .{ .store_signal = .{
+                        .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local },
+                        .value = item.register,
+                        .origin = origin,
+                        .trigger = trigger,
+                        .span = span,
+                    } });
+                }
+            },
+            .variable => return self.malformed(span),
+        }
+        if (origin != .constrained) return;
+        if (frame.unknown) return self.fail(.constraint_in_unknown, span);
+        for (value.cells, keys) |cell, key| {
+            if (cell.value == .non_quadratic) return self.fail(.non_quadratic, span);
+            const difference = expression.sub(self.scratch, .{ .signal = signalId(key) }, cell.value) catch |err| return self.arithmetic(err, span);
+            try self.addRow(frame, difference, span);
+        }
+    }
+
+    fn addRow(self: *Executor, frame: *Frame, difference: Expression, span: api.Span) api.Failure!void {
+        const row = (constraint.fromExpression(self.scratch, difference) catch |err| return self.arithmetic(err, span)) orelse
+            return self.fail(.non_quadratic, span);
+        try frame.rows.append(self.scratch, row);
+        try frame.spans.append(self.scratch, span);
+    }
+
+    fn constrainEqual(self: *Executor, frame: *Frame, left_node: api.NodeId, right_node: api.NodeId, span: api.Span) api.Failure!void {
+        if (frame.unknown) return self.fail(.constraint_in_unknown, span);
+        const left = try self.eval(frame, left_node);
+        const right = try self.eval(frame, right_node);
+        if (left.dims.len != right.dims.len) return self.fail(.out_of_bounds, span);
+        for (left.dims, right.dims) |a, b| if (a != b) return self.fail(.mismatched_dimensions, span);
+        for (left.cells, right.cells) |l, r| {
+            const difference = expression.sub(self.scratch, l.value, r.value) catch |err| return self.arithmetic(err, span);
+            if (difference == .non_quadratic) return self.fail(.non_quadratic, span);
+            try self.addRow(frame, difference, span);
+            try frame.emitter.emit(self.scratch, .{ .check_constraint = .{ .left = l.register, .right = r.register, .span = span } });
+        }
+    }
+
+    /// `execute_conditional_statement`: a known condition runs one branch; an unknown one runs both
+    /// under `BlockType::Unknown`, each into its own witness block.
+    fn conditional(self: *Executor, frame: *Frame, condition_node: api.NodeId, yes: api.NodeId, no: ?api.NodeId) api.Failure!void {
+        const span = (try self.get(condition_node)).span;
+        const condition = try self.single(try self.eval(frame, condition_node), span);
+        if (condition.value == .number) {
+            if (field.language.truth(condition.value.number)) return self.statement(frame, yes);
+            if (no) |other| return self.statement(frame, other);
+            return;
+        }
+        const previous_unknown = frame.unknown;
+        frame.unknown = true;
+        defer frame.unknown = previous_unknown;
+        try frame.conditions.append(self.scratch, .{ .counter = self.unknown_counter, .branch = true });
+        self.unknown_counter += 1;
+        defer _ = frame.conditions.pop();
+        const parent = frame.emitter.current;
+        const then_block = try frame.emitter.block(self.scratch);
+        frame.emitter.current = then_block.index();
+        try self.statement(frame, yes);
+        var else_block: ?ir.BlockId = null;
+        if (no) |other| {
+            frame.conditions.items[frame.conditions.items.len - 1].branch = false;
+            else_block = try frame.emitter.block(self.scratch);
+            frame.emitter.current = else_block.?.index();
+            try self.statement(frame, other);
+        }
+        frame.emitter.current = parent;
+        try frame.emitter.emit(self.scratch, .{ .branch = .{ .condition = condition.register, .then = then_block, .otherwise = else_block } });
+    }
+
+    // ------------------------------------------------------------------ expressions
+
+    fn single(self: *Executor, value: Value, span: api.Span) api.Failure!Cell {
+        if (value.dims.len != 0) return self.malformed(span);
+        return value.cells[0];
+    }
+
+    fn scalar(self: *Executor, frame: *Frame, value: Expression, register: ir.Register) api.Failure!Value {
+        const cells = try self.scratch.alloc(Cell, 1);
+        cells[0] = .{ .value = value, .register = register };
+        _ = frame;
+        return .{ .dims = &.{}, .cells = cells };
+    }
+
+    fn constant(self: *Executor, frame: *Frame, value: u256) api.Failure!ir.Register {
+        const register = try frame.emitter.register();
+        try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = register, .value = element(value) } });
+        return register;
+    }
+
+    fn componentCell(self: *Executor, component: *Component, at: []const usize, span: api.Span) api.Failure!*ComponentCell {
+        if (at.len != component.dims.len) return self.unsupported(span, "partial component array accesses are not supported");
+        const offset, _ = locate(component.dims, at) orelse return self.fail(.out_of_bounds, span);
+        return &component.cells[offset];
+    }
+
+    fn componentKey(self: *Executor, frame: *Frame, cell: *ComponentCell, local: u32) api.Failure!u32 {
+        _ = self;
+        if (cell.keys[local] == 0) cell.keys[local] = try frame.key(1);
+        return cell.keys[local];
+    }
+
+    fn eval(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Value {
+        const node = try self.get(id);
+        try self.enter(node.span);
+        defer self.leave();
+        switch (node.data) {
+            .number => |spelling| {
+                const bytes = spelling.bytes(self.sourceOf(spelling) orelse return self.malformed(node.span)) catch return self.malformed(node.span);
+                const hex = std.mem.startsWith(u8, bytes, "0x") or std.mem.startsWith(u8, bytes, "0X");
+                const parsed = field.parse(if (hex) bytes[2..] else bytes, if (hex) 16 else 10) catch return self.malformed(node.span);
+                const value = expression.residue(parsed);
+                return self.scalar(frame, .{ .number = value }, try self.constant(frame, value));
+            },
+            .name, .index, .member => return self.read(frame, id, node.span),
+            .unary => |unary| {
+                const operand = try self.single(try self.eval(frame, unary.operand), node.span);
+                const result = self.operate(frame, expression.unary(self.scratch, unary.op, operand.value), node.span) catch |err| return err;
+                const register = if (result == .number) try self.constant(frame, result.number) else blk: {
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(self.scratch, .{ .unary = .{ .result = out, .opcode = ir.Opcode.fromOperator(unary.op), .operand = operand.register } });
+                    break :blk out;
+                };
+                return self.scalar(frame, result, register);
+            },
+            .binary => |binary| {
+                const left = try self.single(try self.eval(frame, binary.left), node.span);
+                const right = try self.single(try self.eval(frame, binary.right), node.span);
+                const result = try self.operate(frame, expression.binary(self.scratch, binary.op, left.value, right.value), node.span);
+                const register = if (result == .number) try self.constant(frame, result.number) else blk: {
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(self.scratch, .{ .binary = .{ .result = out, .opcode = ir.Opcode.fromOperator(binary.op), .left = left.register, .right = right.register, .span = node.span } });
+                    break :blk out;
+                };
+                return self.scalar(frame, result, register);
+            },
+            .conditional => |choice| {
+                const condition = try self.single(try self.eval(frame, choice.condition), node.span);
+                if (condition.value == .number) {
+                    return self.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+                }
+                // `InlineSwitchOp` with an unknown condition is `NonQuadratic`; the arms only feed the witness.
+                const local = try frame.emitter.local(1);
+                const parent = frame.emitter.current;
+                frame.speculative += 1;
+                defer frame.speculative -= 1;
+                var arms: [2]ir.BlockId = undefined;
+                for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *slot| {
+                    slot.* = try frame.emitter.block(self.scratch);
+                    frame.emitter.current = slot.index();
+                    const value = try self.single(try self.eval(frame, arm), node.span);
+                    try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = value.register } });
+                }
+                frame.emitter.current = parent;
+                try frame.emitter.emit(self.scratch, .{ .branch = .{ .condition = condition.register, .then = arms[0], .otherwise = arms[1] } });
+                const out = try frame.emitter.register();
+                try frame.emitter.emit(self.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(local) } });
+                return self.scalar(frame, .non_quadratic, out);
+            },
+            .call => return self.unsupported(node.span, "calls outside component initialization are not supported"),
+            else => return self.malformed(node.span),
+        }
+    }
+
+    /// Arithmetic results; under a speculative arm a failing known operation is left to run time.
+    fn operate(self: *Executor, frame: *Frame, result: api.Failure!Expression, span: api.Span) api.Failure!Expression {
+        return result catch |err| {
+            if (frame.speculative != 0 and err == error.DivisionByZero) return .non_quadratic;
+            return self.arithmetic(err, span);
+        };
+    }
+
+    fn sourceOf(self: *Executor, span: api.Span) ?api.Source {
+        if (span.source.index() >= self.program.sources.len) return null;
+        return self.program.sources[span.source.index()];
+    }
+
+    fn read(self: *Executor, frame: *Frame, id: api.NodeId, span: api.Span) api.Failure!Value {
+        const access = try self.path(id);
+        const symbol = frame.find(access.name) orelse return self.malformed(span);
+        switch (symbol.data) {
+            .variable => |variable| {
+                if (access.member != null) return self.malformed(span);
+                const at = try self.requireKnown(try self.indexes(frame, access.before, span), span);
+                const offset, const rest = locate(variable.dims, at) orelse return self.fail(.out_of_bounds, span);
+                const count = try cellCount(rest);
+                const cells = try self.scratch.alloc(Cell, count);
+                for (cells, 0..) |*cell, index| {
+                    const value = variable.cells[offset + index];
+                    cell.* = .{ .value = value, .register = if (value == .number) try self.constant(frame, value.number) else blk: {
+                        const out = try frame.emitter.register();
+                        try frame.emitter.emit(self.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(offset + index))) } });
+                        break :blk out;
+                    } };
+                }
+                return .{ .dims = rest, .cells = cells };
+            },
+            .signal => |index| {
+                if (access.member != null) return self.malformed(span);
+                const at = try self.requireKnown(try self.indexes(frame, access.before, span), span);
+                const signal = frame.signals.items[index];
+                const offset, const rest = locate(signal.dims, at) orelse return self.fail(.out_of_bounds, span);
+                const count = try cellCount(rest);
+                const cells = try self.scratch.alloc(Cell, count);
+                for (cells, 0..) |*cell, position| {
+                    if (signal.states[offset + position] == .none and frame.speculative == 0) return self.fail(.uninitialized_signal, span);
+                    const key = signal.first_key + @as(u32, @intCast(offset + position));
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(self.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .offset = key }, .span = span } });
+                    cell.* = .{ .value = .{ .signal = signalId(key) }, .register = out };
+                }
+                return .{ .dims = rest, .cells = cells };
+            },
+            .component => |component| {
+                const member = access.member orelse return self.unsupported(span, "component values are not supported here");
+                const at = try self.requireKnown(try self.indexes(frame, access.before, span), span);
+                const after = try self.requireKnown(try self.indexes(frame, access.after, span), span);
+                const cell = try self.componentCell(component, at, span);
+                const child_index = cell.node orelse return self.fail(.uninitialized_component, span);
+                const child = self.nodes.items[child_index];
+                const declared = child.find(member) orelse return self.malformed(span);
+                if (declared.kind == .intermediate) return self.malformed(span);
+                if (declared.kind == .output and cell.remaining != 0) return self.fail(.missing_inputs, span);
+                const offset, const rest = locate(declared.dims, after) orelse return self.fail(.out_of_bounds, span);
+                const count = try cellCount(rest);
+                const cells = try self.scratch.alloc(Cell, count);
+                for (cells, 0..) |*item, position| {
+                    const local = declared.first + @as(u32, @intCast(offset + position));
+                    if (cell.inputs[local] == .none and frame.speculative == 0) return self.fail(.uninitialized_signal, span);
+                    const key = try self.componentKey(frame, cell, local);
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(self.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local }, .span = span } });
+                    item.* = .{ .value = .{ .signal = signalId(key) }, .register = out };
+                }
+                return .{ .dims = rest, .cells = cells };
+            },
+        }
+    }
+
+    // ------------------------------------------------------------------ finishing
+
+    /// `insert_in_dag`: lays out the locals, sorts the connexions, rewrites rows to node-local IDs and
+    /// applies `clean_constraints` (dag/src/constraint_correctness_analysis.rs): zero entries go, then
+    /// empty rows.
+    fn finish(self: *Executor, frame: *Frame) api.Failure!u32 {
+        const definition = self.templates.items[frame.template];
+        // Temporary key to node-local ID (constant one stays zero).
+        const correspondence = try self.scratch.alloc(u32, frame.next_key);
+        @memset(correspondence, 0);
+        var locals: std.ArrayList(Local) = .empty;
+        var declared: std.ArrayList(Declared) = .empty;
+        var counts: [3]u32 = .{ 0, 0, 0 };
+        const passes = [_]struct { kind: ir.SignalKind, public: ?bool }{
+            .{ .kind = .output, .public = null },
+            .{ .kind = .input, .public = true },
+            .{ .kind = .input, .public = false },
+            .{ .kind = .intermediate, .public = null },
+        };
+        for (passes) |pass| {
+            for (frame.signals.items) |signal| {
+                if (signal.kind != pass.kind) continue;
+                const public = frame.is_main and signal.kind == .input and std.mem.indexOfScalar(api.NameId, frame.public, signal.name) != null;
+                if (pass.public) |wanted| if (wanted != public) continue;
+                const first: u32 = @intCast(locals.items.len);
+                try declared.append(self.scratch, .{ .name = signal.name, .kind = signal.kind, .dims = signal.dims, .first = first });
+                const count = try cellCount(signal.dims);
+                for (0..count) |index| {
+                    correspondence[signal.first_key + index] = @intCast(locals.items.len + 1);
+                    try locals.append(self.scratch, .{ .name = try self.cellName(self.nameText(signal.name), signal.dims, index), .kind = signal.kind, .public = public });
+                }
+                counts[@backingInt(signal.kind)] += @intCast(count);
+            }
+        }
+        const public_inputs: u32 = blk: {
+            var total: u32 = 0;
+            for (locals.items) |local| total += @intFromBool(local.public);
+            break :blk total;
+        };
+        // `build_connexions`: sort by component name, then by index vector.
+        const order = try self.scratch.alloc(u32, frame.links.items.len);
+        for (order, 0..) |*slot, index| slot.* = @intCast(index);
+        std.mem.sort(u32, order, frame.links.items, struct {
+            fn less(links: []const Link, l: u32, r: u32) bool {
+                const left = links[l];
+                const right = links[r];
+                return switch (std.mem.order(u8, left.name, right.name)) {
+                    .lt => true,
+                    .gt => false,
+                    .eq => std.mem.order(usize, left.indexes, right.indexes) == .lt,
+                };
+            }
+        }.less);
+        var total: u32 = @intCast(locals.items.len);
+        const edges = try self.scratch.alloc(Edge, order.len);
+        const link_edge = try self.scratch.alloc(u32, order.len);
+        for (order, edges, 0..) |link_index, *edge, position| {
+            const link = frame.links.items[link_index];
+            const cell = link.component.cells[link.cell];
+            const child = self.nodes.items[cell.node.?];
+            var label: std.ArrayList(u8) = .empty;
+            try label.appendSlice(self.scratch, link.name);
+            for (link.indexes) |index| try label.print(self.scratch, "[{d}]", .{index});
+            edge.* = .{ .label = label.items, .child = cell.node.?, .in_number = total };
+            for (cell.keys, 0..) |key, local| {
+                if (key != 0) correspondence[key] = total + @as(u32, @intCast(local)) + 1;
+            }
+            total = std.math.add(u32, total, child.total) catch return error.CapacityExceeded;
+            link_edge[link_index] = @intCast(position);
+        }
+        // Rows, renamed then cleaned.
+        var rows: std.ArrayList(Row) = .empty;
+        var spans: std.ArrayList(?api.Span) = .empty;
+        for (frame.rows.items, frame.spans.items) |row, span| {
+            var renamed: Row = .{
+                .a = try rename(self.scratch, row.a, correspondence),
+                .b = try rename(self.scratch, row.b, correspondence),
+                .c = try rename(self.scratch, row.c, correspondence),
+            };
+            constraint.removeZeroes(self.scratch, &renamed) catch return error.OutOfMemory;
+            if (renamed.isEmpty()) continue;
+            try rows.append(self.scratch, renamed);
+            try spans.append(self.scratch, span);
+        }
+        // Witness body: own signal references move from temporary keys to layout offsets.
+        const blocks = try self.scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
+        for (frame.emitter.blocks.items, blocks) |list, *out| {
+            for (list.items) |*instruction| switch (instruction.*) {
+                .load_signal => |*op| if (op.signal.owner == .self) {
+                    op.signal.offset = correspondence[op.signal.offset] - 1;
+                },
+                .store_signal => |*op| if (op.signal.owner == .self) {
+                    op.signal.offset = correspondence[op.signal.offset] - 1;
+                },
+                else => {},
+            };
+            out.* = list.items;
+        }
+        const kinds = try self.scratch.alloc(ir.SignalKind, locals.items.len);
+        for (kinds, locals.items) |*kind, local| kind.* = local.kind;
+        const components = try self.scratch.alloc(ir.BodyId, frame.slots.items.len);
+        const slot_edges = try self.scratch.alloc(u32, frame.slots.items.len);
+        for (frame.slots.items, components, slot_edges) |link_index, *body, *edge| {
+            edge.* = link_edge[link_index];
+            body.* = try ir.BodyId.fromIndex(edges[edge.*].child);
+        }
+        const index: u32 = @intCast(self.nodes.items.len);
+        try self.nodes.append(self.scratch, .{
+            .template = frame.template,
+            .name = self.nameText(definition.name),
+            .params = frame.params,
+            .locals = locals.items,
+            .declared = declared.items,
+            .outputs = counts[@backingInt(ir.SignalKind.output)],
+            .inputs = counts[@backingInt(ir.SignalKind.input)],
+            .public_inputs = public_inputs,
+            .total = total,
+            .edges = edges,
+            .rows = rows.items,
+            .spans = spans.items,
+            .body = .{
+                .name = self.nameText(definition.name),
+                .template = try api.TemplateId.fromIndex(frame.template),
+                .signals = kinds,
+                .components = components,
+                .registers = frame.emitter.registers,
+                .locals = frame.emitter.locals,
+                .blocks = blocks,
+            },
+            .slot_edges = slot_edges,
+        });
+        return index;
+    }
+
+    fn cellName(self: *Executor, base: []const u8, dims: []const usize, index: usize) api.Failure![]const u8 {
+        var name: std.ArrayList(u8) = .empty;
+        try name.appendSlice(self.scratch, base);
+        var stride: usize = 1;
+        for (dims) |length| stride *= length;
+        var rest = index;
+        for (dims) |length| {
+            stride /= length;
+            try name.print(self.scratch, "[{d}]", .{rest / stride});
+            rest %= stride;
+        }
+        return name.items;
+    }
+};
+
+fn rename(gpa: std.mem.Allocator, map: Map, correspondence: []const u32) error{OutOfMemory}!Map {
+    var result: Map = .empty;
+    try result.ensureTotalCapacity(gpa, map.count());
+    for (map.keys(), map.values()) |key, value| result.putAssumeCapacity(signalId(correspondence[key.index()]), value);
+    return result;
+}
+
+fn cellCount(dims: []const usize) error{CapacityExceeded}!usize {
+    var count: usize = 1;
+    for (dims) |length| count = std.math.mul(usize, count, length) catch return error.CapacityExceeded;
+    if (count > std.math.maxInt(u32)) return error.CapacityExceeded;
+    return count;
+}
+
+/// Row-major offset of the addressed cells and their remaining dimensions; null when out of bounds.
+fn locate(dims: []const usize, at: []const usize) ?struct { usize, []const usize } {
+    if (at.len > dims.len) return null;
+    var offset: usize = 0;
+    for (at, dims[0..at.len]) |index, length| {
+        if (index >= length) return null;
+        offset = offset * length + index;
+    }
+    const rest = dims[at.len..];
+    for (rest) |length| offset *= length;
+    return .{ offset, rest };
+}
