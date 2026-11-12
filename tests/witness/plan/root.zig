@@ -683,3 +683,55 @@ test "printing reports writer failure" {
     var writer: std.Io.Writer = .fixed(&buffer);
     try testing.expectError(error.WriteFailed, lane.write(&writer, nested));
 }
+
+// function sq(x) { return x * x; } template T() { signal input a; signal output o; o <-- sq(a); }
+test "function calls and returns validate, print and clone" {
+    const square_code = [_]Instruction{
+        .{ .load_local = .{ .result = r(0), .local = v(0) } },
+        .{ .binary = .{ .result = r(1), .opcode = .mul, .left = r(0), .right = r(0), .span = at(30) } },
+        .{ .@"return" = &.{r(1)} },
+    };
+    const functions = [_]lane.Function{.{ .name = "sq", .parameters = 1, .results = 1, .registers = 2, .locals = 1, .blocks = &.{&square_code} }};
+    const code = [_]Instruction{
+        .{ .load_signal = .{ .result = r(0), .signal = own(1), .span = at(60) } },
+        .{ .call = .{ .function = @fromBackingInt(0), .arguments = &.{r(0)}, .results = &.{r(1)}, .span = at(57) } },
+        .{ .store_signal = .{ .signal = own(0), .value = r(1), .origin = .witness, .span = at(52) } },
+    };
+    var single: Single = .{};
+    var plan = single.plan(&.{ .output, .input }, &.{&code}, 2, 0);
+    plan.functions = &functions;
+    try lane.validate(gpa, plan, null);
+    var buffer: [1024]u8 = undefined;
+    const text = try render(plan, buffer[0..512]);
+    try testing.expect(std.mem.indexOf(u8, text, "[r1] = call f0 [r0] @0:57..58\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "function f0 \"sq\" parameters=1 results=1 registers=2 locals=1\n") != null);
+    try testing.expect(std.mem.indexOf(u8, text, "return [r1]\n") != null);
+    var copy = try lane.clone(gpa, plan);
+    defer copy.deinit();
+    try testing.expectEqualStrings(text, try render(copy.value, buffer[512..]));
+
+    // A call needs a defined function and matching arity; a return belongs to function code.
+    const wrong_arity = [_]Instruction{ code[0], .{ .call = .{ .function = @fromBackingInt(0), .arguments = &.{ r(0), r(0) }, .results = &.{r(1)}, .span = at(57) } } };
+    plan = single.plan(&.{ .output, .input }, &.{&wrong_arity}, 2, 0);
+    plan.functions = &functions;
+    _ = try expectRejected(plan, .call_arity);
+    plan.functions = &.{};
+    _ = try expectRejected(plan, .function_out_of_range);
+    const stray = [_]Instruction{ code[0], .{ .@"return" = &.{r(0)} } };
+    _ = try expectRejected(single.plan(&.{ .output, .input }, &.{&stray}, 1, 0), .return_outside_function);
+    const short = [_]lane.Function{.{ .name = "sq", .parameters = 1, .results = 2, .registers = 2, .locals = 1, .blocks = &.{&square_code} }};
+    plan = single.plan(&.{ .output, .input }, &.{&code}, 2, 0);
+    plan.functions = &short;
+    _ = try expectRejected(plan, .call_arity);
+    const two = [_]Instruction{ code[0], .{ .call = .{ .function = @fromBackingInt(0), .arguments = &.{r(0)}, .results = &.{ r(1), r(2) }, .span = at(57) } } };
+    plan = single.plan(&.{ .output, .input }, &.{&two}, 3, 0);
+    plan.functions = &short;
+    const rejection = try expectRejected(plan, .return_arity);
+    try testing.expectEqual(@as(?lane.FunctionId, @fromBackingInt(0)), rejection.function);
+    const reads_signal = [_]Instruction{ .{ .load_signal = .{ .result = r(0), .signal = own(0), .span = at(1) } }, .{ .@"return" = &.{r(0)} } };
+    const impure = [_]lane.Function{.{ .name = "f", .parameters = 0, .results = 1, .registers = 1, .locals = 0, .blocks = &.{&reads_signal} }};
+    const call_impure = [_]Instruction{.{ .call = .{ .function = @fromBackingInt(0), .arguments = &.{}, .results = &.{r(0)}, .span = at(57) } }};
+    plan = single.plan(&.{ .output, .input }, &.{&call_impure}, 1, 0);
+    plan.functions = &impure;
+    _ = try expectRejected(plan, .signal_in_function);
+}

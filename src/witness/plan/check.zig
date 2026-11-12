@@ -29,6 +29,8 @@ const Checker = struct {
     rejection: ?*Rejection,
     body_id: ir.BodyId = undefined,
     body: ir.Body = undefined,
+    /// Set while checking function code; `body` then carries its blocks and counts with no signals.
+    function: ?ir.FunctionId = null,
     depth: u32 = 0,
 
     fn fail(self: *Checker, rejection: Rejection) error{InvalidCircuit} {
@@ -37,6 +39,7 @@ const Checker = struct {
     }
 
     fn failAt(self: *Checker, at: At, reason: Reason) error{InvalidCircuit} {
+        if (self.function) |function| return self.fail(.{ .reason = reason, .function = function, .block = at.block, .instruction = at.instruction });
         return self.fail(.{ .reason = reason, .body = self.body_id, .block = at.block, .instruction = at.instruction });
     }
 
@@ -91,6 +94,10 @@ const Checker = struct {
         defer self.depth -= 1;
         for (self.body.blocks[id.index()], 0..) |instruction, position| {
             const at: At = .{ .block = id, .instruction = @intCast(position) };
+            if (self.function != null) switch (instruction) {
+                .load_signal, .store_signal, .create_component, .check_constraint => return self.failAt(at, .signal_in_function),
+                else => {},
+            };
             switch (instruction) {
                 .constant => |op| {
                     _ = api.FieldElement.fromCanonical(op.value.little_endian) catch return self.failAt(at, .noncanonical_constant);
@@ -164,6 +171,21 @@ const Checker = struct {
                     .value => |register| _ = try self.read(at, state, register),
                     .text => {},
                 },
+                .call => |op| {
+                    try self.span(at, op.span);
+                    if (op.function.index() >= self.plan.functions.len) return self.failAt(at, .function_out_of_range);
+                    const callee = self.plan.functions[op.function.index()];
+                    if (op.arguments.len != callee.parameters or op.results.len != callee.results) return self.failAt(at, .call_arity);
+                    // Functions read no signal, so a result is unknown only when an argument is.
+                    var value: Cell = .known;
+                    for (op.arguments) |argument| value = join(value, try self.read(at, state, argument));
+                    for (op.results) |result| try self.write(at, state, result, value, control);
+                },
+                .@"return" => |values| {
+                    const function = self.function orelse return self.failAt(at, .return_outside_function);
+                    if (values.len != self.plan.functions[function.index()].results) return self.failAt(at, .return_arity);
+                    for (values) |register| _ = try self.read(at, state, register);
+                },
             }
         }
     }
@@ -193,7 +215,10 @@ const Checker = struct {
 
 fn checkBlocks(checker: *Checker, scratch: std.mem.Allocator) api.Failure!void {
     const body = checker.body;
-    if (body.blocks.len == 0) return checker.fail(.{ .reason = .missing_entry_block, .body = checker.body_id });
+    if (body.blocks.len == 0) {
+        if (checker.function) |function| return checker.fail(.{ .reason = .missing_entry_block, .function = function });
+        return checker.fail(.{ .reason = .missing_entry_block, .body = checker.body_id });
+    }
     const referenced = try scratch.alloc(bool, body.blocks.len);
     @memset(referenced, false);
     for (body.blocks, 0..) |block, parent| {
@@ -215,7 +240,11 @@ fn checkBlocks(checker: *Checker, scratch: std.mem.Allocator) api.Failure!void {
         }
     }
     for (referenced[1..], 1..) |seen, index| {
-        if (!seen) return checker.fail(.{ .reason = .block_unreferenced, .body = checker.body_id, .block = try ir.BlockId.fromIndex(index) });
+        if (!seen) {
+            const block = try ir.BlockId.fromIndex(index);
+            if (checker.function) |function| return checker.fail(.{ .reason = .block_unreferenced, .function = function, .block = block });
+            return checker.fail(.{ .reason = .block_unreferenced, .body = checker.body_id, .block = block });
+        }
     }
 }
 
@@ -311,4 +340,17 @@ pub fn check(allocator: std.mem.Allocator, plan: ir.Plan, rejection: ?*Rejection
         @memset(state, .undefined);
         try checker.walk(@fromBackingInt(0), state, .known);
     }
+    for (plan.functions, 0..) |function, index| {
+        checker.function = try ir.FunctionId.fromIndex(index);
+        checker.body = .{ .name = function.name, .template = @fromBackingInt(0), .signals = &.{}, .components = &.{}, .registers = function.registers, .locals = function.locals, .blocks = function.blocks };
+        try checkBlocks(&checker, scratch);
+        if (function.parameters > function.locals) return checker.fail(.{ .reason = .local_out_of_range, .function = checker.function });
+        const cells = std.math.add(usize, function.registers, function.locals) catch return error.CapacityExceeded;
+        const state = try scratch.alloc(Cell, cells);
+        @memset(state, .undefined);
+        // Arguments may be unknown at any call site.
+        @memset(state[function.registers..][0..function.parameters], .unknown);
+        try checker.walk(@fromBackingInt(0), state, .known);
+    }
+    checker.function = null;
 }

@@ -9,6 +9,8 @@ pub const Local = ir.Local;
 pub const BodyId = ir.BodyId;
 pub const BlockId = ir.BlockId;
 pub const Slot = ir.Slot;
+pub const FunctionId = ir.FunctionId;
+pub const Function = ir.Function;
 pub const Opcode = ir.Opcode;
 pub const SignalKind = ir.SignalKind;
 pub const SignalRef = ir.SignalRef;
@@ -40,27 +42,17 @@ pub fn clone(allocator: std.mem.Allocator, plan: Plan) api.Failure!api.Owned(Pla
     const arena = owned.arena.allocator();
     const bodies = try arena.alloc(Body, plan.bodies.len);
     for (bodies, plan.bodies) |*copy, body| {
-        const blocks = try arena.alloc([]const Instruction, body.blocks.len);
-        for (blocks, body.blocks) |*block_copy, block| {
-            const instructions = try arena.dupe(Instruction, block);
-            for (instructions) |*item| switch (item.*) {
-                .log => |arguments| {
-                    const copied = try arena.dupe(LogArgument, arguments);
-                    for (copied) |*argument| switch (argument.*) {
-                        .text => |bytes| argument.* = .{ .text = try arena.dupe(u8, bytes) },
-                        .value => {},
-                    };
-                    item.* = .{ .log = copied };
-                },
-                else => {},
-            };
-            block_copy.* = instructions;
-        }
         copy.* = body;
         copy.name = try arena.dupe(u8, body.name);
         copy.signals = try arena.dupe(SignalKind, body.signals);
         copy.components = try arena.dupe(BodyId, body.components);
-        copy.blocks = blocks;
+        copy.blocks = try copyBlocks(arena, body.blocks);
+    }
+    const functions = try arena.alloc(Function, plan.functions.len);
+    for (functions, plan.functions) |*copy, function| {
+        copy.* = function;
+        copy.name = try arena.dupe(u8, function.name);
+        copy.blocks = try copyBlocks(arena, function.blocks);
     }
     const instances = try arena.alloc(Instance, plan.instances.len);
     for (instances, plan.instances) |*copy, instance| copy.* = .{
@@ -72,7 +64,33 @@ pub fn clone(allocator: std.mem.Allocator, plan: Plan) api.Failure!api.Owned(Pla
     owned.value.bodies = bodies;
     owned.value.instances = instances;
     owned.value.input_signals = try arena.dupe(api.SignalId, plan.input_signals);
+    owned.value.functions = functions;
     return owned;
+}
+
+fn copyBlocks(arena: std.mem.Allocator, blocks: []const []const Instruction) error{OutOfMemory}![]const []const Instruction {
+    const copies = try arena.alloc([]const Instruction, blocks.len);
+    for (copies, blocks) |*block_copy, block| {
+        const instructions = try arena.dupe(Instruction, block);
+        for (instructions) |*item| switch (item.*) {
+            .log => |arguments| {
+                const copied = try arena.dupe(LogArgument, arguments);
+                for (copied) |*argument| switch (argument.*) {
+                    .text => |bytes| argument.* = .{ .text = try arena.dupe(u8, bytes) },
+                    .value => {},
+                };
+                item.* = .{ .log = copied };
+            },
+            .call => |*op| {
+                op.arguments = try arena.dupe(ir.Register, op.arguments);
+                op.results = try arena.dupe(ir.Register, op.results);
+            },
+            .@"return" => |values| item.* = .{ .@"return" = try arena.dupe(ir.Register, values) },
+            else => {},
+        };
+        block_copy.* = instructions;
+    }
+    return copies;
 }
 
 /// Extraction map from the final numbering: entry `w` is the original signal whose computed value

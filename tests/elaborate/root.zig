@@ -284,7 +284,7 @@ const Machine = struct {
                     try self.block(instance, body, registers, locals, op.then.index())
                 else if (op.otherwise) |other| try self.block(instance, body, registers, locals, other.index());
             },
-            .loop => unreachable,
+            .loop, .call, .@"return" => unreachable,
             .create_component => |op| {
                 const child = instance.components[op.slot.index()];
                 const inputs = self.plan.bodies[self.plan.instances[child.index()].body.index()].inputCount();

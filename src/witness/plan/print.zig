@@ -1,5 +1,5 @@
 //! Deterministic line-oriented text for fixtures: `s` original signals, `i` instances, `b` bodies,
-//! `k` blocks, `r` registers, `v` locals, `c` slots, `t` templates. Spans print as
+//! `k` blocks, `r` registers, `v` locals, `c` slots, `t` templates, `f` functions. Spans print as
 //! `@source:start..end`, constants as decimal residues.
 const std = @import("std");
 const api = @import("api");
@@ -85,6 +85,16 @@ fn instruction(writer: *Writer, value: ir.Instruction) Writer.Error!void {
                 }
             }
         },
+        .call => |op| {
+            try list(writer, "r", op.results);
+            try writer.print(" = call f{d} ", .{op.function.index()});
+            try list(writer, "r", op.arguments);
+            try span(writer, op.span);
+        },
+        .@"return" => |values| {
+            try writer.writeAll("return ");
+            try list(writer, "r", values);
+        },
     }
     try writer.writeByte('\n');
 }
@@ -96,6 +106,16 @@ fn list(writer: *Writer, comptime prefix: []const u8, items: anytype) Writer.Err
         try writer.print(prefix ++ "{d}", .{item.index()});
     }
     try writer.writeByte(']');
+}
+
+fn blocks(writer: *Writer, items: []const []const ir.Instruction) Writer.Error!void {
+    for (items, 0..) |block, block_index| {
+        try writer.print("  k{d}:\n", .{block_index});
+        for (block) |value| {
+            try writer.writeAll("    ");
+            try instruction(writer, value);
+        }
+    }
 }
 
 pub fn write(writer: *Writer, plan: ir.Plan) Writer.Error!void {
@@ -113,13 +133,13 @@ pub fn write(writer: *Writer, plan: ir.Plan) Writer.Error!void {
         try writer.writeAll("]\n  slots ");
         try list(writer, "b", body.components);
         try writer.writeByte('\n');
-        for (body.blocks, 0..) |block, block_index| {
-            try writer.print("  k{d}:\n", .{block_index});
-            for (block) |value| {
-                try writer.writeAll("    ");
-                try instruction(writer, value);
-            }
-        }
+        try blocks(writer, body.blocks);
+    }
+    for (plan.functions, 0..) |function, index| {
+        try writer.print("function f{d} ", .{index});
+        try text(writer, function.name);
+        try writer.print(" parameters={d} results={d} registers={d} locals={d}\n", .{ function.parameters, function.results, function.registers, function.locals });
+        try blocks(writer, function.blocks);
     }
     for (plan.instances, 0..) |instance, index| {
         try writer.print("instance i{d} body=b{d} signals=", .{ index, instance.body.index() });

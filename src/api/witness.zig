@@ -29,6 +29,8 @@ pub const BodyId = Index(enum { body });
 pub const BlockId = Index(enum { block });
 /// Subcomponent position in a body; an instance binds each slot to one child instance.
 pub const Slot = Index(enum { slot });
+/// Position in `Plan.functions`.
+pub const FunctionId = Index(enum { function });
 
 /// Distinct opcodes for field arithmetic and Circom's integer operations on residues.
 /// B03 `field.unary`/`field.binary` define each operator's pinned semantics.
@@ -168,6 +170,11 @@ pub const Instruction = union(enum) {
     /// A child without inputs runs immediately.
     create_component: struct { slot: Slot, span: api.Span },
     log: []const LogArgument,
+    /// Runs `function` with `arguments` copied into its first locals, then writes its returned values to
+    /// `results` in order. Array arguments and results are flattened row-major.
+    call: struct { function: FunctionId, arguments: []const Register, results: []const Register, span: api.Span },
+    /// Ends the enclosing function body, returning one register per result. Only valid in `Function` code.
+    @"return": []const Register,
 };
 
 /// Code shared by every instance of one template specialization.
@@ -185,6 +192,17 @@ pub const Body = struct {
         for (self.signals) |kind| count += @intFromBool(kind == .input);
         return count;
     }
+};
+
+/// Code of one Circom function specialization. Its first `parameters` locals hold the arguments on entry;
+/// it touches no signal or component and ends with `return`. Block zero is the entry.
+pub const Function = struct {
+    name: []const u8,
+    parameters: u32,
+    results: u32,
+    registers: u32,
+    locals: u32,
+    blocks: []const []const Instruction,
 };
 
 /// One component: maps body-local signal offsets to original signal IDs and slots to children.
@@ -210,6 +228,8 @@ pub const Plan = struct {
     /// The main instance's inputs, in its layout order.
     input_signals: []const api.SignalId,
     policy: Policy = .{},
+    /// Function code reached by `call`; empty until B16 lowers functions.
+    functions: []const Function = &.{},
 };
 
 pub const Reason = enum {
@@ -247,6 +267,11 @@ pub const Reason = enum {
     constrained_under_unknown_control,
     component_under_unknown_control,
     invalid_span,
+    function_out_of_range,
+    call_arity,
+    return_outside_function,
+    return_arity,
+    signal_in_function,
 };
 
 /// Where validation stopped. Unset fields do not apply to the reason.
@@ -256,6 +281,7 @@ pub const Rejection = struct {
     block: ?BlockId = null,
     instruction: ?u32 = null,
     instance: ?api.InstanceId = null,
+    function: ?FunctionId = null,
 };
 
 test "opcodes map one to one onto shared operators" {
