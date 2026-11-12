@@ -26,6 +26,82 @@ const fixture_sources = [_]FixtureSource{
     .{ .case = "rejected_cubic", .path = "sources/main.circom", .bytes = @embedFile("fixtures/rejected_cubic/sources/main.circom") },
 };
 
+const CapturedFile = struct { path: []const u8, bytes: []const u8 };
+const Captured = struct { json: []const u8, files: []const CapturedFile };
+
+fn captured(comptime name: []const u8, comptime paths: []const []const u8) Captured {
+    comptime var files: [paths.len]CapturedFile = undefined;
+    inline for (paths, &files) |path, *file| file.* = .{ .path = path, .bytes = @embedFile("captures/" ++ name ++ "/" ++ path) };
+    const frozen = files;
+    return .{ .json = @embedFile("captures/" ++ name ++ "/manifest.json"), .files = &frozen };
+}
+
+fn embedded(fixture: Captured, path: []const u8) ![]const u8 {
+    for (fixture.files) |file| if (std.mem.eql(u8, file.path, path)) return file.bytes;
+    return error.TestUnexpectedResult;
+}
+
+const accepted_files = [_][]const u8{ "sources/main.circom", "capture/stdout", "capture/stderr", "out/main.r1cs", "out/main.sym" };
+const captures = [_]Captured{
+    captured("multiplier", &accepted_files),
+    captured("alias_chain", &accepted_files),
+    captured("linear_constant", &accepted_files),
+    captured("public_mix", &accepted_files),
+    captured("nested_component", &(accepted_files ++ .{"lib/square.circom"})),
+    captured("rejected_cubic", &.{ "sources/main.circom", "capture/stdout", "capture/stderr" }),
+};
+
+test "committed reference captures match their planned fixtures, hashes and repeatability record" {
+    const record = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, @embedFile("captures/repeatability.json"), .{});
+    defer record.deinit();
+    const oracle = try parseOracle(std.testing.allocator);
+    defer oracle.deinit();
+    try std.testing.expectEqualStrings(oracle.value.binary_sha256, record.value.object.get("oracle_binary_sha256").?.string);
+    const summaries = record.value.object.get("cases").?.array.items;
+    try std.testing.expectEqual(cases.len, summaries.len);
+    inline for (cases, planned_json, captures, 0..) |name, plan, capture_fixture, index| {
+        const parsed = try manifest.parse(std.testing.allocator, capture_fixture.json);
+        defer parsed.deinit();
+        var value = parsed.value;
+        const capture = value.capture.?;
+        try std.testing.expectEqualStrings(name ++ ".0", capture.sample_id);
+        try std.testing.expectEqual(value.expected, capture.classification);
+        var declared: std.ArrayList(manifest.File) = .empty;
+        defer declared.deinit(std.testing.allocator);
+        for (value.sources) |source| try declared.append(std.testing.allocator, source.file);
+        try declared.appendSlice(std.testing.allocator, &.{ capture.stdout, capture.stderr });
+        for (capture.artifacts) |artifact| try declared.append(std.testing.allocator, artifact.file);
+        try std.testing.expectEqual(capture_fixture.files.len, declared.items.len);
+        for (declared.items) |file| {
+            const bytes = try embedded(capture_fixture, file.path);
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+            try std.testing.expectEqualStrings(file.sha256, &lane.hex(digest));
+            try std.testing.expectEqual(file.byte_length, @as(u64, bytes.len));
+        }
+        const summary = summaries[index].object;
+        try std.testing.expectEqualStrings(name, summary.get("case_id").?.string);
+        try std.testing.expectEqualStrings(@tagName(capture.classification), summary.get("classification").?.string);
+        try std.testing.expectEqual(@as(i64, 1), summary.get("distinct_outcomes").?.integer);
+        if (capture.classification == .accepted) {
+            try std.testing.expectEqualStrings(capture.artifacts[0].file.sha256, summary.get("r1cs_sha256").?.string);
+            try std.testing.expectEqualStrings(capture.artifacts[1].file.sha256, summary.get("sym_sha256").?.string);
+            try std.testing.expectEqualStrings("r1cs", (try embedded(capture_fixture, "out/main.r1cs"))[0..4]);
+        } else {
+            try std.testing.expect(summary.get("r1cs_sha256").? == .null);
+            try std.testing.expect(std.mem.indexOf(u8, try embedded(capture_fixture, "capture/stderr"), "Non quadratic constraints are not allowed!") != null);
+        }
+        value.capture = null;
+        const planned = try manifest.parse(std.testing.allocator, plan);
+        defer planned.deinit();
+        const expected = try std.json.Stringify.valueAlloc(std.testing.allocator, planned.value, .{});
+        defer std.testing.allocator.free(expected);
+        const actual = try std.json.Stringify.valueAlloc(std.testing.allocator, value, .{});
+        defer std.testing.allocator.free(actual);
+        try std.testing.expectEqualStrings(expected, actual);
+    }
+}
+
 test "lane is registered as implemented" {
     try std.testing.expect(!lane.bootstrap_stub);
     try lane.checkSupport();

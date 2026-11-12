@@ -1,0 +1,64 @@
+{
+  "record_version": 1,
+  "recorded": "2026-11-12",
+  "oracle_binary_sha256": "c34c8fe98c8e4f4b33e595fc3eab988fc39361fb462942eac06d9df09564faa4",
+  "vm": "circom-ref-v2.2.3",
+  "command": "tools/reference/capture.sh circom-ref-v2.2.3 OUT 5 all 0 0,1 -- tests/reference/fixtures/*",
+  "cpu_settings": [
+    { "cpuset": "all", "nproc": 4 },
+    { "cpuset": "0", "nproc": 1 },
+    { "cpuset": "0,1", "nproc": 2 }
+  ],
+  "repetitions_per_setting": 5,
+  "committed_run": "cpuset all, repetition 0",
+  "cases": [
+    {
+      "case_id": "multiplier",
+      "runs": 15,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "r1cs_sha256": "18e7e2acedabd39db3efaa8a9b457e3dbd3883ae1c421be4a725eec530574ee2",
+      "sym_sha256": "052e3ee4ca66c92265d846e2668ad64261d19e24f08abd6afc7507928441547d"
+    },
+    {
+      "case_id": "alias_chain",
+      "runs": 15,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "r1cs_sha256": "ace8b8608c69104cde778ae0317ff99f6689ec8c31c6c806dd2104a1bc4457b9",
+      "sym_sha256": "b81c403383fa9b033acf1e8ad141f41ae8baa37db75006c26977b651a137c5af"
+    },
+    {
+      "case_id": "linear_constant",
+      "runs": 15,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "r1cs_sha256": "a41139e12ef3400c722c5d984840f5f421de80cd3fd5426b6e68dd148688cdb4",
+      "sym_sha256": "cf87533156a3816321fbeafac2d0a66bf0f3c25fbb92f4019f4dc848adc2c082"
+    },
+    {
+      "case_id": "public_mix",
+      "runs": 15,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "r1cs_sha256": "c05c8cf4d66bf5093dd354ce1fe445733845e7530afe96be3eaeb19ffb59a4fe",
+      "sym_sha256": "07d14f30ce84bd092964421d8f668b118135fc075181438ac84bf1035148754b"
+    },
+    {
+      "case_id": "nested_component",
+      "runs": 15,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "r1cs_sha256": "53455702fb0fb985761bdd20407ea84de65aa2ea7d58abf217e3c14517cb76ce",
+      "sym_sha256": "0b3505328c19370917ce20dbc9013de9431ae36f2250c9fd7083edf73ed5d336"
+    },
+    {
+      "case_id": "rejected_cubic",
+      "runs": 15,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null
+    }
+  ]
+}

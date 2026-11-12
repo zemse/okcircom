@@ -1,0 +1,10 @@
+1,1,1,main.total
+2,2,1,main.values[0]
+3,3,1,main.values[1]
+4,4,1,main.values[2]
+5,5,0,main.squares[0].out
+6,-1,0,main.squares[0].in
+7,6,0,main.squares[1].out
+8,-1,0,main.squares[1].in
+9,7,0,main.squares[2].out
+10,-1,0,main.squares[2].in
