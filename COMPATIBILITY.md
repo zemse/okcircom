@@ -103,7 +103,7 @@ Instrumentation starts in M0, not M6. Optimize a proven hotspot as soon as its c
 
 Compare native optimized builds, the same source hashes, identical flags and artifacts, the same machine, and the same process boundary. Report R1CS-only and R1CS-plus-symbols separately from witness-code generation. Separate cold process/file-cache runs, warm runs, and future incremental results. Do not compare cached Zig builds with fresh reference compilations.
 
-Provision and execute untrusted upstream builds in an approved disposable environment. Measure both compilers inside the same environment and report its limits; never compare a VM-hosted reference with a host-native candidate as if the conditions were equal. This research did not provision or execute either compiler.
+The reference is the pinned Circom build on the host (`tools/local/circom-v2.2.3/`, see `tools/README.md`), by user decision. Measure both compilers on the same host under the same conditions and report its limits; never compare runs from different environments as if the conditions were equal.
 
 For each workload: first establish exact correctness, then warm up, alternate compiler order, run repeated pairs, retain raw samples, report medians and spread, peak RSS, allocation counts/bytes where instrumentable, artifact bytes and rows/nonzero terms. Record CPU, OS, toolchains, build modes, thread counts and storage. Include parser-heavy, arithmetic-heavy, alias-heavy and output-heavy inputs at several scales. Do not pool failed or unsupported fixtures into a speedup statistic.
 
