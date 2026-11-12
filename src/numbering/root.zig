@@ -1,20 +1,128 @@
+//! B14: final wire numbering. Compacts a raw circuit and its O1 result into the artifact circuit the B06
+//! writers serialize, as the reference does when it rebuilds the witness (`rebuild_witness` with
+//! `remove_unused`) and exports R1CS and symbols.
 const std = @import("std");
 const api = @import("api");
+const witness_plan = @import("witness_plan");
 
-pub const bootstrap_stub = true;
+pub const bootstrap_stub = false;
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
+pub fn checkSupport() api.Failure!void {}
+
+/// `--O0`: every original signal keeps a wire, wire ID equal to signal ID, over the raw rows.
+pub fn identity(allocator: std.mem.Allocator, raw: api.RawCircuit) api.Failure!api.Owned(api.ArtifactCircuit) {
+    var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
+    errdefer owned.deinit();
+    try checkRaw(raw);
+    const kept = try owned.arena.allocator().alloc(api.SignalId, raw.signals.len);
+    for (kept, 0..) |*signal, index| signal.* = try api.SignalId.fromIndex(index);
+    owned.value = try assemble(owned.arena.allocator(), raw, raw.constraints, kept);
+    return owned;
 }
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
-    std.testing.refAllDecls(@This());
-}
-
+/// `--O1`: a surviving signal keeps a wire when it is protected or occurs in a final row; wires follow
+/// ascending original signal ID. Eliminated and unused signals keep their symbol with no wire, so an
+/// unused private input loses its wire and an unused public input keeps one. Header counts stay the raw
+/// counts (outputs, public inputs, private inputs, labels), not counts of surviving wires.
 pub fn number(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api.O1Result) api.Failure!api.Owned(api.ArtifactCircuit) {
-    _ = allocator;
-    _ = raw;
-    _ = simplified;
-    return error.UnsupportedFeature;
+    var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
+    errdefer owned.deinit();
+    const arena = owned.arena.allocator();
+    owned.value = try assemble(arena, raw, simplified.constraints, try keptSignals(arena, raw, simplified));
+    return owned;
+}
+
+/// The O1 signals that keep a wire, ascending; position is the final wire ID. Rejects a result that
+/// eliminates a protected signal, lists a survivor twice, substitutes a survivor or keeps a row term on a
+/// non-surviving signal.
+pub fn keptSignals(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api.O1Result) api.Failure![]api.SignalId {
+    try checkRaw(raw);
+    const count = raw.signals.len;
+    var scratch_state = std.heap.ArenaAllocator.init(allocator);
+    defer scratch_state.deinit();
+    const scratch = scratch_state.allocator();
+    var surviving = try std.DynamicBitSetUnmanaged.initEmpty(scratch, count);
+    var used = try std.DynamicBitSetUnmanaged.initEmpty(scratch, count);
+    for (simplified.surviving_signals) |signal| {
+        if (signal.index() >= count or surviving.isSet(signal.index())) return error.InvalidCircuit;
+        surviving.set(signal.index());
+    }
+    used.set(0);
+    for (raw.protected_signals) |signal| {
+        if (signal.index() >= count) return error.InvalidCircuit;
+        used.set(signal.index());
+    }
+    if (!surviving.isSet(0)) return error.InvalidCircuit;
+    var protected = used.iterator(.{});
+    while (protected.next()) |index| if (!surviving.isSet(index)) return error.InvalidCircuit;
+    for (simplified.substitutions) |substitution| {
+        if (substitution.signal.index() >= count or surviving.isSet(substitution.signal.index())) return error.InvalidCircuit;
+    }
+    for (simplified.constraints) |row| {
+        for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| {
+            for (combination.terms) |term| {
+                if (term.signal.index() >= count or !surviving.isSet(term.signal.index())) return error.InvalidCircuit;
+                used.set(term.signal.index());
+            }
+        }
+    }
+    const kept = try allocator.alloc(api.SignalId, used.count());
+    var iterator = used.iterator(.{});
+    for (kept) |*signal| signal.* = try api.SignalId.fromIndex(iterator.next().?);
+    return kept;
+}
+
+/// Witness extraction map for `circuit`: entry `w` is the original signal whose value is final wire `w`.
+pub fn extraction(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const api.SignalId) {
+    const count = std.math.cast(u32, circuit.signal_to_wire.len) orelse return error.CapacityExceeded;
+    return witness_plan.wireSignals(allocator, count, circuit.signal_to_wire);
+}
+
+fn checkRaw(raw: api.RawCircuit) api.Failure!void {
+    _ = try api.SignalId.fromIndex(raw.signals.len);
+    if (raw.signals.len == 0 or raw.signals[0].kind != .constant) return error.InvalidCircuit;
+    for (raw.signals, 0..) |signal, index| if (signal.id.index() != index) return error.InvalidCircuit;
+    const io = @as(u64, raw.public_outputs) + raw.public_inputs + raw.private_inputs;
+    if (io >= raw.signals.len or raw.label_count < raw.signals.len) return error.InvalidCircuit;
+}
+
+/// Builds a standalone artifact: `kept` ascending gives the wires, rows are copied, every non-constant
+/// signal keeps its symbol with its original label and full name.
+fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Constraint, kept: []const api.SignalId) api.Failure!api.ArtifactCircuit {
+    const signal_to_wire = try arena.alloc(?api.WireId, raw.signals.len);
+    @memset(signal_to_wire, null);
+    const wire_to_label = try arena.alloc(u64, kept.len);
+    for (kept, wire_to_label, 0..) |signal, *label, wire| {
+        signal_to_wire[signal.index()] = try api.WireId.fromIndex(wire);
+        label.* = raw.signals[signal.index()].label;
+    }
+    const symbols = try arena.alloc(api.Symbol, raw.signals.len - 1);
+    for (symbols, raw.signals[1..]) |*symbol, signal| symbol.* = .{
+        .label = signal.label,
+        .wire = signal_to_wire[signal.id.index()],
+        .instance = signal.instance,
+        .name = try arena.dupe(u8, signal.name),
+    };
+    const copies = try arena.alloc(api.Constraint, rows.len);
+    for (rows, copies) |row, *copy| copy.* = .{
+        .a = .{ .terms = try arena.dupe(api.Term, row.a.terms) },
+        .b = .{ .terms = try arena.dupe(api.Term, row.b.terms) },
+        .c = .{ .terms = try arena.dupe(api.Term, row.c.terms) },
+        .span = row.span,
+    };
+    return .{
+        .constraints = copies,
+        .signal_to_wire = signal_to_wire,
+        .wire_to_label = wire_to_label,
+        .symbols = symbols,
+        .public_outputs = raw.public_outputs,
+        .public_inputs = raw.public_inputs,
+        .private_inputs = raw.private_inputs,
+        .label_count = raw.label_count,
+    };
+}
+
+test "lane root" {
+    try checkSupport();
+    std.testing.refAllDecls(@This());
 }
