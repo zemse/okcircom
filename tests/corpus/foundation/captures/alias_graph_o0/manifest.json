@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "case_id": "alias_graph_o0",
+  "mode": "O0",
+  "field": "bn128",
+  "expected": "accepted",
+  "entry": "sources/main.circom",
+  "include_dirs": [],
+  "sources": [
+    {
+      "file": {
+        "path": "sources/main.circom",
+        "sha256": "6f1ba67921b8196cde0e25b83fb41bfbcbfb2a1653673e8159f9479cee2e9e1a",
+        "byte_length": 957
+      },
+      "provenance": "Original circom-zig B04 foundation corpus source",
+      "license": "project-original, no distribution license selected"
+    }
+  ],
+  "oracle": {
+    "release": "v2.2.3",
+    "revision": "ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "binary_sha256": "c34c8fe98c8e4f4b33e595fc3eab988fc39361fb462942eac06d9df09564faa4",
+    "source_sha256": "8a1bc628c071ff8e9023fe465cd659cc5b7878d4898ad54b175462e9d3abb911",
+    "source_url": "https://github.com/iden3/circom/tree/ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "toolchains": [
+      {
+        "name": "rustc",
+        "version": "1.90.0 (1159e78c4 2025-09-14)"
+      },
+      {
+        "name": "cargo",
+        "version": "1.90.0 (840b83a10 2025-07-30)"
+      },
+      {
+        "name": "gcc",
+        "version": "13.3.0-6ubuntu2~24.04.1"
+      },
+      {
+        "name": "glibc",
+        "version": "2.39-0ubuntu8.8"
+      }
+    ],
+    "os": "Ubuntu 24.04.4 LTS, Linux 7.0.0-30-generic",
+    "architecture": "aarch64"
+  },
+  "argv": [
+    "circom",
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out"
+  ],
+  "environment": [],
+  "capture": {
+    "sample_id": "alias_graph_o0.0",
+    "repetition": 0,
+    "classification": "accepted",
+    "exit_code": 0,
+    "signal": null,
+    "stdout": {
+      "path": "capture/stdout",
+      "sha256": "240d03ca03fe7275abf07e981eb249779d09da7ff6cb95bb1d3c7486657b12d5",
+      "byte_length": 273
+    },
+    "stderr": {
+      "path": "capture/stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byte_length": 0
+    },
+    "artifacts": [
+      {
+        "kind": "r1cs",
+        "file": {
+          "path": "out/main.r1cs",
+          "sha256": "7e966a964be888f28c766a93a67c97df565b6f8b095a6bf284d65b4c37996414",
+          "byte_length": 1940
+        }
+      },
+      {
+        "kind": "sym",
+        "file": {
+          "path": "out/main.sym",
+          "sha256": "f454b88b096583af7421c3802f62bb3055564db51dbd8879be0ca54b8907bbda",
+          "byte_length": 315
+        }
+      }
+    ],
+    "counts": null
+  }
+}

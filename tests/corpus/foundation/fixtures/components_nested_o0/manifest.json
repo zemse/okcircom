@@ -1,0 +1,82 @@
+{
+  "schema_version": 1,
+  "case_id": "components_nested_o0",
+  "mode": "O0",
+  "field": "bn128",
+  "expected": "accepted",
+  "entry": "sources/main.circom",
+  "include_dirs": [
+    "lib"
+  ],
+  "sources": [
+    {
+      "file": {
+        "path": "sources/main.circom",
+        "sha256": "7a5aaceee1db62d1b90a7597f9f83b76201fdadb649cf8be77dd88b8c8fe88f6",
+        "byte_length": 575
+      },
+      "provenance": "Original circom-zig B04 foundation corpus source",
+      "license": "project-original, no distribution license selected"
+    },
+    {
+      "file": {
+        "path": "lib/inner.circom",
+        "sha256": "cee82391f059f87af4903106db6de22ca9a902c3b8dafc6e473cba183917f3fe",
+        "byte_length": 155
+      },
+      "provenance": "Original circom-zig B04 foundation corpus source",
+      "license": "project-original, no distribution license selected"
+    },
+    {
+      "file": {
+        "path": "lib/outer.circom",
+        "sha256": "30fbf9992b219298c5530636605fd5a128ea6fecf6fd9429852b7b9c3d5851f0",
+        "byte_length": 261
+      },
+      "provenance": "Original circom-zig B04 foundation corpus source",
+      "license": "project-original, no distribution license selected"
+    }
+  ],
+  "oracle": {
+    "release": "v2.2.3",
+    "revision": "ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "binary_sha256": "c34c8fe98c8e4f4b33e595fc3eab988fc39361fb462942eac06d9df09564faa4",
+    "source_sha256": "8a1bc628c071ff8e9023fe465cd659cc5b7878d4898ad54b175462e9d3abb911",
+    "source_url": "https://github.com/iden3/circom/tree/ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "toolchains": [
+      {
+        "name": "rustc",
+        "version": "1.90.0 (1159e78c4 2025-09-14)"
+      },
+      {
+        "name": "cargo",
+        "version": "1.90.0 (840b83a10 2025-07-30)"
+      },
+      {
+        "name": "gcc",
+        "version": "13.3.0-6ubuntu2~24.04.1"
+      },
+      {
+        "name": "glibc",
+        "version": "2.39-0ubuntu8.8"
+      }
+    ],
+    "os": "Ubuntu 24.04.4 LTS, Linux 7.0.0-30-generic",
+    "architecture": "aarch64"
+  },
+  "argv": [
+    "circom",
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-l",
+    "lib",
+    "-o",
+    "out"
+  ],
+  "environment": [],
+  "capture": null
+}

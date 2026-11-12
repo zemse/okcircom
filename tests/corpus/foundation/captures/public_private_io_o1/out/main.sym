@@ -1,0 +1,11 @@
+1,1,0,main.oa
+2,2,0,main.ob[0]
+3,3,0,main.ob[1]
+4,4,0,main.pa
+5,5,0,main.pb[0]
+6,6,0,main.pb[1]
+7,7,0,main.unused_pub
+8,8,0,main.sa
+9,9,0,main.sb[0]
+10,10,0,main.sb[1]
+11,-1,0,main.unused_priv

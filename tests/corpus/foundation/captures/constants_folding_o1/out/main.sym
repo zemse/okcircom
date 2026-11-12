@@ -1,0 +1,10 @@
+1,1,0,main.o[0]
+2,2,0,main.o[1]
+3,3,0,main.o[2]
+4,4,0,main.o[3]
+5,5,0,main.o[4]
+6,6,0,main.x
+7,-1,0,main.k1
+8,7,0,main.k2
+9,8,0,main.k3
+10,-1,0,main.unused_const

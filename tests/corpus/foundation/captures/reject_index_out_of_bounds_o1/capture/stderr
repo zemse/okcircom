@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Out of bounds exception[0m
+  [0m[34m┌─[0m "sources/main.circom":6:18
+  [0m[34m│[0m
+[0m[34m6[0m [0m[34m│[0m     o <== a[0] * [0m[31ma[2][0m;
+  [0m[34m│[0m                  [0m[31m^^^^[0m [0m[31mfound here[0m
+  [0m[34m│[0m
+  [0m[34m=[0m call trace:
+    ->RejectIndexOutOfBounds
+
+[31mprevious errors were found[0m
