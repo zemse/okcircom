@@ -7,7 +7,7 @@
     {
       "command": "GUEST_ROOT=/home/admin/b04 tools/reference/capture.sh circom-ref-v2.2.3 OUT 3 all 0 -- tests/corpus/foundation/fixtures/*",
       "runs_per_case": 6,
-      "note": "numbering_65536 runs superseded by the fifth session"
+      "note": "numbering_65536 runs superseded by the fourth session after a comment-only source change"
     },
     {
       "command": "GUEST_ROOT=/home/admin/b04 tools/reference/capture.sh circom-ref-v2.2.3 OUT 2 0,1 all -- tests/corpus/foundation/fixtures/*",
@@ -60,7 +60,7 @@
     {
       "source": "o <== (3 << 268435456) * x",
       "mode": "O1",
-      "outcome": "accepted, about 160 MiB peak resident memory; not committed",
+      "outcome": "accepted with exit 0; run directly, not committed",
       "committed": false
     }
   ],
