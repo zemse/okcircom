@@ -51,6 +51,16 @@ A term references an original `SignalId`. Signal zero is constant one, with orig
 
 B14 owns compaction. `signal_to_wire` is indexed by original signal ID, with null for eliminated signals. `wire_to_label` is indexed by final wire ID and contains records only for surviving wires. Artifact constraints still reference original signal IDs; B06 resolves them through `signal_to_wire` and rejects unmapped row terms. Each symbol retains its original label and full name; a null wire serializes as `-1`. Header private-input counts and original label count are explicit metadata, not inferred from retained symbols.
 
+### Numbering (B14)
+
+- `--O0` (`identity`): every original signal keeps a wire, wire ID equal to signal ID, over the raw rows.
+- `--O1` (`number`): a signal keeps a wire when it survives O1 and is protected (constant one, outputs, public inputs) or occurs in a final row. Kept signals take wires in ascending original ID, as `rebuild_witness` with `remove_unused` does. An unused private input therefore loses its wire; an unused public input keeps one.
+- Symbols: one per non-constant signal, in signal order, with original label, `.sym` component (DAG node) and full name; eliminated and unused signals serialize wire `-1`.
+- Header: raw output, public-input, private-input and label counts, never counts of kept wires.
+- `wire_to_label` lists the kept signals' original labels. Rows and names are copied into the result.
+- `number` rejects O1 results that drop a protected signal, repeat or substitute a survivor, or keep a row term on a non-surviving signal.
+- `extraction` is `witness_plan.wireSignals` over `signal_to_wire`: entry `w` is the original signal computed for wire `w`.
+
 Writers preserve the reference's physical section order and little-endian byte-key term order. Decoders in B02 remain independent of writer implementation.
 
 ### Linear-combination forms and cleanup ownership
@@ -82,7 +92,7 @@ Every lane imports named `api`, `manifest` and `driver` modules. Prerequisite la
 | B11 | `o1.simplify` | `O1Result` with ordered original-ID rows |
 | B12 | `witness_plan.validate`, `clone`, `wireSignals` | `Failure!void` with optional first `witness.Rejection`, owned plan copy, or final-wire extraction map |
 | B13 | `elaborate.elaborate` | `Elaborated` raw circuit and separate `witness.Plan` |
-| B14 | `numbering.number` | `ArtifactCircuit` from raw circuit plus O1 result |
+| B14 | `numbering.identity`, `number`, `keptSignals`, `extraction` | `ArtifactCircuit` from a raw circuit (O0) or raw circuit plus O1 result, kept-signal order, or final-wire extraction map |
 | B23 | `witness_runtime.execute` | Original-ID-indexed field values |
 | B25 | `witness_io.inputs`, `wtns` | Sparse signal/value pairs or final-wire-ordered WTNS bytes |
 
@@ -90,7 +100,7 @@ The Zig declarations are the exact signatures. `ReferenceRequest` carries portab
 
 Source resolution limits are explicit (`max_bytes`, `max_files`); exceeding them returns `CapacityExceeded`. Lexer output terminates in EOF. Algebra's `constrain` converts `a*b+c` into `a*b-c=0` by negating the constant-side combination, not by swapping factors. No API claims language coverage merely because a node/operator can be represented.
 
-Corpus-only, future feature/audit/benchmark and witness-lowering roots expose only `bootstrap_stub` and `checkSupport`. Their algorithm signatures are deliberately deferred to the serial B15/B19, B26 coverage/backend decision or measurement scope gates in the backlog. A completed lane sets `bootstrap_stub = false`, makes `checkSupport` succeed for its declared subset, and replaces its own rejection tests with real acceptance/error tests. Shared registration tests account for this transition; they do not require implemented lanes to keep rejecting. Partial feature operations still reject explicitly. Root pipeline compilation remains unsupported until B14 integrates it.
+Corpus-only, future feature/audit/benchmark and witness-lowering roots expose only `bootstrap_stub` and `checkSupport`. Their algorithm signatures are deliberately deferred to the serial B15/B19, B26 coverage/backend decision or measurement scope gates in the backlog. A completed lane sets `bootstrap_stub = false`, makes `checkSupport` succeed for its declared subset, and replaces its own rejection tests with real acceptance/error tests. Shared registration tests account for this transition; they do not require implemented lanes to keep rejecting. Partial feature operations still reject explicitly. B14 integrates the root pipeline (`compile`, `compileSources`, `compileFiles`) and the `okcircom` command.
 
 ## Witness and instrumentation
 
