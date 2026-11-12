@@ -1,24 +1,713 @@
 const std = @import("std");
 const api = @import("api");
+const source = @import("source");
+const lexer = @import("lexer");
 
-pub const bootstrap_stub = true;
+const Spelling = source.lexical.Spelling;
+const Data = @FieldType(api.Node, "data");
+const DiagnosticKind = @FieldType(api.Diagnostic, "kind");
+const DeclarationKind = @FieldType(@FieldType(Data, "declaration"), "kind");
+const AssignmentKind = @FieldType(@FieldType(Data, "assignment"), "kind");
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
-}
+pub const bootstrap_stub = false;
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
-    std.testing.refAllDecls(@This());
-}
+pub fn checkSupport() api.Failure!void {}
 
 pub fn parseStatement(context: *api.ParseContext) api.ParseError!api.NodeId {
-    _ = context;
-    return error.UnsupportedFeature;
+    return parseStatementReport(context, null);
+}
+
+/// Parses one block-level `ParseStatement3` of the pinned parser/src/lang.lalrpop, terminator included.
+/// A declaration that splits into several nodes (several symbols, or a signal initialized with `<==`/`<--`)
+/// only fits a block body and fails here as `UnsupportedFeature`. Failure reporting follows `parseProgramReport`.
+pub fn parseStatementReport(context: *api.ParseContext, report: ?*api.Diagnostic) api.ParseError!api.NodeId {
+    var parser: Parser = .{ .context = context, .report = report };
+    if (!try parser.declarationStart()) return (try parser.statement(.branch)).node;
+    const scratch = context.scratch_allocator;
+    const first = context.cursor.position;
+    var nodes: std.ArrayList(api.NodeId) = .empty;
+    defer nodes.deinit(scratch);
+    try parser.declaration(&nodes);
+    const semicolon = try parser.expect(.@";", "expected ';' after declaration");
+    if (nodes.items.len != 1)
+        return parser.fail(.unsupported, try parser.span(first, semicolon), "a declaration splitting into several statements needs a block body", error.UnsupportedFeature);
+    return nodes.items[0];
 }
 
 pub fn parseProgram(allocator: std.mem.Allocator, context: *api.ParseContext) api.Failure!api.Owned([]const api.NodeId) {
-    _ = allocator;
-    _ = context;
-    return error.UnsupportedFeature;
+    return parseProgramReport(allocator, context, null);
+}
+
+/// Parses `ParseAst` through EOF: pragmas, then includes, then definitions, then at most one main component,
+/// returning root nodes in source order. Statement nodes span what the reference metas cover, so `===`,
+/// `return`, `assert`, `log`, pragma and main spans include their `;` while declarations and substitutions do
+/// not. A declaration splits per symbol in source order (`split_declaration_into_single_nodes`); every node it
+/// produces spans the whole declaration. Expressions come from the injected `context.expression`. On a failure,
+/// a non-null `report` receives the offending span; an adapter failure reports the expression's first token
+/// unless the adapter writes the same report, and sink and name-table failures propagate without one.
+pub fn parseProgramReport(allocator: std.mem.Allocator, context: *api.ParseContext, report: ?*api.Diagnostic) api.Failure!api.Owned([]const api.NodeId) {
+    var owned = try api.Owned([]const api.NodeId).init(allocator);
+    errdefer owned.deinit();
+    var roots: std.ArrayList(api.NodeId) = .empty;
+    var parser: Parser = .{ .context = context, .report = report };
+    try parser.program(owned.arena.allocator(), &roots);
+    owned.value = roots.items;
+    return owned;
+}
+
+/// A node with the token range it was parsed from.
+const Parsed = struct { node: api.NodeId, first: usize, last: usize };
+
+/// Statement positions below a block. `ParseStatement0`/`ParseStatement1` (if branches) admit `if`;
+/// `ParseStatement2` (for and while bodies) does not. Neither admits a declaration.
+const Level = enum { branch, loop };
+
+const Symbol = struct { name: usize, dimensions: [2]usize, initializer: ?api.NodeId };
+
+const Parser = struct {
+    context: *api.ParseContext,
+    report: ?*api.Diagnostic,
+
+    fn fail(self: *Parser, kind: DiagnosticKind, span_: ?api.Span, message: []const u8, err: api.ParseError) api.ParseError {
+        if (self.report) |out| out.* = .{ .kind = kind, .span = span_, .message = message };
+        return err;
+    }
+
+    fn token(self: *Parser, index: usize) api.ParseError!api.Token {
+        const tokens = self.context.cursor.tokens;
+        if (index >= tokens.len) return self.fail(.invalid_source, null, "token cursor past the end of input", error.InvalidSource);
+        return tokens[index];
+    }
+
+    fn current(self: *Parser) api.ParseError!api.Token {
+        return self.token(self.context.cursor.position);
+    }
+
+    /// EOF is never consumed.
+    fn advance(self: *Parser) void {
+        const cursor = self.context.cursor;
+        if (cursor.tokens[cursor.position].kind != .eof) cursor.position += 1;
+    }
+
+    fn sourceOf(self: *Parser, value: api.Token) api.ParseError!api.Source {
+        const index = value.span.source.index();
+        const sources = self.context.sources;
+        if (index >= sources.len or sources[index].id != value.span.source)
+            return self.fail(.invalid_source, value.span, "token names an unknown source", error.InvalidSource);
+        return sources[index];
+    }
+
+    /// Terminal of the token at `index`, or null for identifiers, numbers, strings and EOF.
+    fn spellingAt(self: *Parser, index: usize) api.ParseError!?Spelling {
+        const value = try self.token(index);
+        return lexer.spelling(try self.sourceOf(value), value) catch
+            return self.fail(.invalid_source, value.span, "token span outside its source", error.InvalidSource);
+    }
+
+    fn peek(self: *Parser) api.ParseError!?Spelling {
+        return self.spellingAt(self.context.cursor.position);
+    }
+
+    fn expect(self: *Parser, value: Spelling, message: []const u8) api.ParseError!usize {
+        const at = self.context.cursor.position;
+        if (try self.peek() != value) return self.fail(.invalid_source, (try self.current()).span, message, error.InvalidSource);
+        self.advance();
+        return at;
+    }
+
+    fn identifier(self: *Parser, message: []const u8) api.ParseError!usize {
+        const at = self.context.cursor.position;
+        const value = try self.current();
+        if (value.kind != .identifier) return self.fail(.invalid_source, value.span, message, error.InvalidSource);
+        self.advance();
+        return at;
+    }
+
+    fn span(self: *Parser, first: usize, last: usize) api.ParseError!api.Span {
+        const start = (try self.token(first)).span;
+        const end = (try self.token(last)).span;
+        if (start.source != end.source) return self.fail(.invalid_source, end, "construct spans more than one source", error.InvalidSource);
+        return .{ .source = start.source, .start = start.start, .end = end.end };
+    }
+
+    fn append(self: *Parser, first: usize, last: usize, data: Data) api.ParseError!Parsed {
+        const node = try self.context.sink.append(.{ .span = try self.span(first, last), .data = data });
+        return .{ .node = node, .first = first, .last = last };
+    }
+
+    fn intern(self: *Parser, index: usize) api.ParseError!api.NameId {
+        const value = try self.token(index);
+        const bytes = value.span.bytes(try self.sourceOf(value)) catch
+            return self.fail(.invalid_source, value.span, "token span outside its source", error.InvalidSource);
+        const names = self.context.names;
+        return names.internFn(names.context, bytes);
+    }
+
+    fn unsupported(self: *Parser, first: usize, last: usize, message: []const u8) api.ParseError {
+        return self.fail(.unsupported, try self.span(first, last), message, error.UnsupportedFeature);
+    }
+
+    /// Takes one nesting level for a block or statement body; the caller restores it.
+    fn enter(self: *Parser) api.ParseError!void {
+        const context = self.context;
+        if (context.depth >= context.max_depth)
+            return self.fail(.capacity, (try self.current()).span, "statement nesting exceeds the depth limit", error.CapacityExceeded);
+        context.depth += 1;
+    }
+
+    /// One `ParseExpression` through the injected fragment, which must consume at least one token. The report
+    /// is primed with the expression's first token so an adapter failure has a span unless the adapter writes
+    /// its own.
+    fn expression(self: *Parser) api.ParseError!Parsed {
+        const context = self.context;
+        const first = context.cursor.position;
+        const at = try self.current();
+        const fragment = context.expression orelse
+            return self.fail(.unsupported, at.span, "no expression parser is injected", error.UnsupportedFeature);
+        if (context.depth >= context.max_depth)
+            return self.fail(.capacity, at.span, "expression nesting exceeds the depth limit", error.CapacityExceeded);
+        if (self.report) |out| out.* = .{ .kind = .invalid_source, .span = at.span, .message = "invalid expression" };
+        const node = try fragment.parse(context);
+        const end = context.cursor.position;
+        if (end <= first or end > context.cursor.tokens.len)
+            return self.fail(.invalid_source, at.span, "expression parser consumed no tokens", error.InvalidSource);
+        return .{ .node = node, .first = first, .last = end - 1 };
+    }
+
+    fn program(self: *Parser, retained: std.mem.Allocator, roots: *std.ArrayList(api.NodeId)) api.ParseError!void {
+        // `ParseAst`: ParsePragma* ParseInclude* ParseDefinition* ParseMainComponent?, in that fixed order.
+        const Phase = enum { pragma, include, definition, main };
+        var phase: Phase = .pragma;
+        while (true) {
+            const at = try self.current();
+            if (at.kind == .eof) return;
+            if (phase == .main) return self.fail(.invalid_source, at.span, "the main component must be the last item", error.InvalidSource);
+            const value = (try self.peek()) orelse
+                return self.fail(.invalid_source, at.span, "expected a pragma, include, definition or main component", error.InvalidSource);
+            const root = switch (value) {
+                .pragma => blk: {
+                    if (phase != .pragma) return self.fail(.invalid_source, at.span, "pragmas must precede includes and definitions", error.InvalidSource);
+                    break :blk try self.pragma();
+                },
+                .include => blk: {
+                    if (@backingInt(phase) > @backingInt(Phase.include))
+                        return self.fail(.invalid_source, at.span, "includes must precede definitions", error.InvalidSource);
+                    phase = .include;
+                    break :blk try self.include();
+                },
+                .template, .function, .bus => blk: {
+                    phase = .definition;
+                    break :blk try self.definition();
+                },
+                .component => blk: {
+                    phase = .main;
+                    break :blk try self.main();
+                },
+                else => return self.fail(.invalid_source, at.span, "expected a pragma, include, definition or main component", error.InvalidSource),
+            };
+            try roots.append(retained, root.node);
+        }
+    }
+
+    /// `ParsePragma`: `pragma circom Version;` yields the version span; `pragma custom_templates;` is unsupported.
+    fn pragma(self: *Parser) api.ParseError!Parsed {
+        const first = self.context.cursor.position;
+        self.advance();
+        if (try self.peek() == .custom_templates) {
+            self.advance();
+            const semicolon = try self.expect(.@";", "expected ';' after pragma");
+            return self.unsupported(first, semicolon, "custom templates are not supported");
+        }
+        _ = try self.expect(.circom, "unrecognized pragma");
+        const version = self.context.cursor.position;
+        try self.versionNumber();
+        _ = try self.expect(.@".", "expected '.' in pragma version");
+        try self.versionNumber();
+        _ = try self.expect(.@".", "expected '.' in pragma version");
+        try self.versionNumber();
+        const last = self.context.cursor.position - 1;
+        const semicolon = try self.expect(.@";", "expected ';' after pragma");
+        return self.append(first, semicolon, .{ .pragma = try self.span(version, last) });
+    }
+
+    /// `SMALL_DECNUMBER`: a decimal token parsed as `usize`; the reference panics on overflow.
+    fn versionNumber(self: *Parser) api.ParseError!void {
+        const value = try self.current();
+        const bytes = value.span.bytes(try self.sourceOf(value)) catch
+            return self.fail(.invalid_source, value.span, "token span outside its source", error.InvalidSource);
+        if (value.kind != .number or std.mem.startsWith(u8, bytes, "0x"))
+            return self.fail(.invalid_source, value.span, "expected a decimal pragma version number", error.InvalidSource);
+        _ = std.fmt.parseInt(u64, bytes, 10) catch
+            return self.fail(.invalid_source, value.span, "pragma version number overflows", error.InvalidSource);
+        self.advance();
+    }
+
+    /// `ParseInclude`: the node payload is the string token, quotes included.
+    fn include(self: *Parser) api.ParseError!Parsed {
+        const first = self.context.cursor.position;
+        self.advance();
+        const literal = try self.current();
+        if (literal.kind != .string) return self.fail(.invalid_source, literal.span, "expected a string after include", error.InvalidSource);
+        self.advance();
+        const semicolon = try self.expect(.@";", "expected ';' after include");
+        return self.append(first, semicolon, .{ .include = literal.span });
+    }
+
+    /// `ParseDefinition`. Template parentheses are optional; function parentheses are not.
+    fn definition(self: *Parser) api.ParseError!Parsed {
+        const scratch = self.context.scratch_allocator;
+        const first = self.context.cursor.position;
+        const value = (try self.peek()).?;
+        if (value == .bus) return self.unsupported(first, first, "bus definitions are not supported");
+        self.advance();
+        const modifier = self.context.cursor.position;
+        if (value == .template) switch ((try self.peek()) orelse .template) {
+            .custom, .extern_c, .parallel => return self.unsupported(modifier, modifier, "custom, extern_c and parallel templates are not supported"),
+            else => {},
+        };
+        const name = try self.intern(try self.identifier("expected a definition name"));
+        var parameters: std.ArrayList(api.NameId) = .empty;
+        defer parameters.deinit(scratch);
+        if (value == .function or try self.peek() == .@"(") try self.parameterList(&parameters);
+        const body = try self.block();
+        return self.append(first, body.last, switch (value) {
+            .template => .{ .template = .{ .name = name, .parameters = parameters.items, .body = body.node } },
+            else => .{ .function = .{ .name = name, .parameters = parameters.items, .body = body.node } },
+        });
+    }
+
+    /// `"(" IdentifierListDef? ")"`.
+    fn parameterList(self: *Parser, out: *std.ArrayList(api.NameId)) api.ParseError!void {
+        _ = try self.expect(.@"(", "expected '(' before parameters");
+        if (try self.peek() == .@")") {
+            self.advance();
+            return;
+        }
+        try self.identifierList(out, "expected a parameter name");
+        _ = try self.expect(.@")", "expected ',' or ')' in parameters");
+    }
+
+    /// `IdentifierListDef`: one or more comma-separated identifiers, no trailing comma.
+    fn identifierList(self: *Parser, out: *std.ArrayList(api.NameId), message: []const u8) api.ParseError!void {
+        while (true) {
+            try out.append(self.context.scratch_allocator, try self.intern(try self.identifier(message)));
+            if (try self.peek() != .@",") return;
+            self.advance();
+        }
+    }
+
+    /// `ParseMainComponent`: `component main {public [ids]}? = ParseExpression;`.
+    fn main(self: *Parser) api.ParseError!Parsed {
+        const scratch = self.context.scratch_allocator;
+        const first = self.context.cursor.position;
+        self.advance();
+        _ = try self.expect(.main, "expected 'main' after a top-level component");
+        var public: std.ArrayList(api.NameId) = .empty;
+        defer public.deinit(scratch);
+        if (try self.peek() == .@"{") {
+            self.advance();
+            _ = try self.expect(.public, "expected 'public' in the main component signal list");
+            _ = try self.expect(.@"[", "expected '[' after public");
+            try self.identifierList(&public, "expected a public input name");
+            _ = try self.expect(.@"]", "expected ',' or ']' in the public list");
+            _ = try self.expect(.@"}", "expected '}' after the public list");
+        }
+        _ = try self.expect(.@"=", "expected '=' in the main component");
+        const initializer = try self.expression();
+        const semicolon = try self.expect(.@";", "expected ';' after the main component");
+        return self.append(first, semicolon, .{ .main = .{ .public_inputs = public.items, .initializer = initializer.node } });
+    }
+
+    /// `ParseBlock`: `{ ParseStatement3* }`, declarations splicing their nodes in place.
+    fn block(self: *Parser) api.ParseError!Parsed {
+        const scratch = self.context.scratch_allocator;
+        try self.enter();
+        defer self.context.depth -= 1;
+        const first = try self.expect(.@"{", "expected '{'");
+        var items: std.ArrayList(api.NodeId) = .empty;
+        defer items.deinit(scratch);
+        while (try self.peek() != .@"}") {
+            const at = try self.current();
+            if (at.kind == .eof) return self.fail(.invalid_source, at.span, "expected '}'", error.InvalidSource);
+            if (try self.declarationStart()) {
+                try self.declaration(&items);
+                _ = try self.expect(.@";", "expected ';' after declaration");
+            } else {
+                try items.append(scratch, (try self.statement(.branch)).node);
+            }
+        }
+        const close = self.context.cursor.position;
+        self.advance();
+        return self.append(first, close, .{ .block = items.items });
+    }
+
+    /// Whether the cursor starts a `ParseDeclaration`, bus declarations (`B x`, `B(args) x`, `input B x`) included.
+    fn declarationStart(self: *Parser) api.ParseError!bool {
+        const at = self.context.cursor.position;
+        if (try self.peek()) |value| return switch (value) {
+            .@"var", .component, .signal, .input, .output => true,
+            else => false,
+        };
+        if ((try self.current()).kind != .identifier) return false;
+        var next = at + 1;
+        if (try self.spellingAt(next) == .@"(") next = (try self.closing(next, std.math.maxInt(usize))) orelse return false;
+        if ((try self.token(next)).kind == .identifier) return true;
+        return switch ((try self.spellingAt(next)) orelse return false) {
+            .input, .output, .@"{" => true,
+            else => false,
+        };
+    }
+
+    /// Index after the bracket or parenthesis that closes the one at `open`, searching below `end`.
+    fn closing(self: *Parser, open: usize, end: usize) api.ParseError!?usize {
+        var depth: usize = 0;
+        var index = open;
+        while (index < end) : (index += 1) {
+            if ((try self.token(index)).kind == .eof) return null;
+            switch ((try self.spellingAt(index)) orelse continue) {
+                .@"(", .@"[" => depth += 1,
+                .@")", .@"]" => {
+                    depth -= 1;
+                    if (depth == 0) return index + 1;
+                },
+                else => {},
+            }
+        }
+        return null;
+    }
+
+    /// `ParseDeclaration` without its terminator, appending one declaration per symbol, each followed by the
+    /// `<==`/`<--` assignment of an initialized signal. Var and component initializers stay on the declaration.
+    fn declaration(self: *Parser, out: *std.ArrayList(api.NodeId)) api.ParseError!void {
+        const scratch = self.context.scratch_allocator;
+        const first = self.context.cursor.position;
+        const value = (try self.peek()) orelse return self.unsupported(first, first, "bus declarations are not supported");
+        self.advance();
+        const kind: DeclarationKind = switch (value) {
+            .@"var" => .variable,
+            .component => .component,
+            .signal => try self.signalType() orelse .signal_internal,
+            .input, .output => blk: {
+                const at = self.context.cursor.position;
+                if (try self.peek() != .signal) return self.unsupported(first, at, "bus declarations are not supported");
+                self.advance();
+                break :blk if (value == .input) .signal_input else .signal_output;
+            },
+            else => unreachable,
+        };
+        const signal = kind != .variable and kind != .component;
+        const at = self.context.cursor.position;
+        if (signal and try self.peek() == .@"{") return self.unsupported(at, at, "signal tags are not supported");
+        if (try self.peek() == .@"(") return self.unsupported(at, at, "tuple declarations are not supported");
+
+        var symbols: std.ArrayList(Symbol) = .empty;
+        defer symbols.deinit(scratch);
+        var dimensions: std.ArrayList(api.NodeId) = .empty;
+        defer dimensions.deinit(scratch);
+        // A signal list is all `<--` (`SignalSimpleSymbol`) or all plain and `<==` (`SignalSymbol`).
+        var witness: ?bool = null;
+        while (true) {
+            const name = try self.identifier("expected a declared name");
+            const start = dimensions.items.len;
+            while (try self.peek() == .@"[") {
+                self.advance();
+                try dimensions.append(scratch, (try self.expression()).node);
+                _ = try self.expect(.@"]", "expected ']' after array dimension");
+            }
+            var initializer: ?api.NodeId = null;
+            var form = false;
+            if (try self.peek()) |op| switch (op) {
+                .@"=", .@"<==", .@"<--" => {
+                    if (signal == (op == .@"="))
+                        return self.fail(.invalid_source, (try self.current()).span, if (signal) "signals initialize with '<==' or '<--'" else "variables and components initialize with '='", error.InvalidSource);
+                    form = op == .@"<--";
+                    self.advance();
+                    initializer = (try self.expression()).node;
+                },
+                else => {},
+            };
+            if (signal and (witness orelse form) != form)
+                return self.fail(.invalid_source, (try self.token(name)).span, "a signal declaration cannot mix '<--' symbols with others", error.InvalidSource);
+            witness = form;
+            try symbols.append(scratch, .{ .name = name, .dimensions = .{ start, dimensions.items.len }, .initializer = initializer });
+            if (try self.peek() != .@",") break;
+            self.advance();
+        }
+
+        const last = self.context.cursor.position - 1;
+        for (symbols.items) |symbol| {
+            const name = try self.intern(symbol.name);
+            const declared = try self.append(first, last, .{ .declaration = .{
+                .kind = kind,
+                .name = name,
+                .dimensions = dimensions.items[symbol.dimensions[0]..symbol.dimensions[1]],
+                .initializer = if (signal) null else symbol.initializer,
+            } });
+            try out.append(scratch, declared.node);
+            if (!signal) continue;
+            const value_node = symbol.initializer orelse continue;
+            const target = try self.append(symbol.name, symbol.name, .{ .name = name });
+            const assigned = try self.append(first, last, .{ .assignment = .{
+                .kind = if (witness == true) .witness_left else .constrain_left,
+                .target = target.node,
+                .value = value_node,
+            } });
+            try out.append(scratch, assigned.node);
+        }
+    }
+
+    /// `ParseSignalType` after `signal`, consumed when present.
+    fn signalType(self: *Parser) api.ParseError!?DeclarationKind {
+        const kind: DeclarationKind = switch ((try self.peek()) orelse return null) {
+            .input => .signal_input,
+            .output => .signal_output,
+            else => return null,
+        };
+        self.advance();
+        return kind;
+    }
+
+    /// A non-declaration statement at `level`.
+    fn statement(self: *Parser, level: Level) api.ParseError!Parsed {
+        const at = try self.current();
+        if (try self.peek()) |value| switch (value) {
+            .@"if" => {
+                if (level == .loop) return self.fail(.invalid_source, at.span, "a for or while body cannot be an unbraced if", error.InvalidSource);
+                return self.ifStatement();
+            },
+            .@"for" => return self.forStatement(),
+            .@"while" => return self.whileStatement(),
+            .@"return" => return self.returnStatement(),
+            .assert => return self.assertStatement(),
+            .log => return self.logStatement(),
+            .@"{" => return self.block(),
+            .@"var", .component, .signal, .input, .output => return self.fail(.invalid_source, at.span, "declarations are only allowed directly inside a block", error.InvalidSource),
+            .@";" => return self.fail(.invalid_source, at.span, "empty statements are not allowed", error.InvalidSource),
+            .@"++", .@"--" => return self.fail(.invalid_source, at.span, "prefix increment and decrement are not allowed; use x++ or x--", error.InvalidSource),
+            else => {},
+        };
+        const left = try self.expression();
+        if (try self.peek() == .@"===") {
+            self.advance();
+            const right = try self.expression();
+            const semicolon = try self.expect(.@";", "expected ';' after constraint");
+            return self.append(left.first, semicolon, .{ .constraint = .{ .left = left.node, .right = right.node } });
+        }
+        if (try self.peek() == .@";")
+            return self.fail(.invalid_source, try self.span(left.first, left.last), "expression statements are not allowed", error.InvalidSource);
+        const result = try self.substitutionAfter(left);
+        // The node keeps the substitution meta; an enclosing statement's meta reaches the semicolon.
+        const semicolon = try self.expect(.@";", "expected ';' after substitution");
+        return .{ .node = result.node, .first = result.first, .last = semicolon };
+    }
+
+    /// A statement body, counted against the depth limit.
+    fn nested(self: *Parser, level: Level) api.ParseError!Parsed {
+        try self.enter();
+        defer self.context.depth -= 1;
+        return self.statement(level);
+    }
+
+    /// `ParseSubstitution` without its terminator.
+    fn substitution(self: *Parser) api.ParseError!Parsed {
+        return self.substitutionAfter(try self.expression());
+    }
+
+    fn substitutionAfter(self: *Parser, left: Parsed) api.ParseError!Parsed {
+        const at = self.context.cursor.position;
+        const value = (try self.peek()) orelse return self.fail(.invalid_source, (try self.current()).span, "expected an assignment operator", error.InvalidSource);
+        switch (value) {
+            .@"=", .@"<--", .@"<==" => {
+                try self.substitutionTarget(left);
+                self.advance();
+                const right = try self.expression();
+                const kind: AssignmentKind = switch (value) {
+                    .@"=" => .variable,
+                    .@"<--" => .witness_left,
+                    else => .constrain_left,
+                };
+                return self.append(left.first, right.last, .{ .assignment = .{ .kind = kind, .target = left.node, .value = right.node } });
+            },
+            .@"-->", .@"==>" => {
+                self.advance();
+                const right = try self.expression();
+                try self.substitutionTarget(right);
+                const kind: AssignmentKind = if (value == .@"-->") .witness_right else .constrain_right;
+                return self.append(left.first, right.last, .{ .assignment = .{ .kind = kind, .target = right.node, .value = left.node } });
+            },
+            .@"++", .@"--" => {
+                try self.variable(left);
+                self.advance();
+                return self.unsupported(left.first, at, "x++ and x-- need a literal-one node the core AST does not declare");
+            },
+            else => {},
+        }
+        const op = compound(value) orelse return self.fail(.invalid_source, (try self.current()).span, "expected an assignment operator", error.InvalidSource);
+        try self.variable(left);
+        // `assign_with_op_shortcut`: `x op= e` is `x = x op e`; the operand is a fresh parse of the same tokens.
+        self.context.cursor.position = left.first;
+        const operand = try self.expression();
+        if (operand.last != left.last) return self.fail(.invalid_source, try self.span(left.first, left.last), "expression parser is not deterministic", error.InvalidSource);
+        self.advance();
+        const right = try self.expression();
+        const combined = try self.append(left.first, right.last, .{ .binary = .{ .op = op, .left = operand.node, .right = right.node } });
+        return self.append(left.first, right.last, .{ .assignment = .{ .kind = .variable, .target = left.node, .value = combined.node } });
+    }
+
+    /// `ParseExpression` target of `=`, `<--`, `<==`, `-->` or `==>`: a `Variable` is a substitution, which
+    /// parentheses do not change; anything else is a `MultSubstitution`.
+    fn substitutionTarget(self: *Parser, parsed: Parsed) api.ParseError!void {
+        var first = parsed.first;
+        var end = parsed.last + 1;
+        while (try self.spellingAt(first) == .@"(" and try self.closing(first, end) == end) {
+            first += 1;
+            end -= 1;
+        }
+        if (!try self.isVariable(first, end))
+            return self.unsupported(parsed.first, parsed.last, "multiple substitutions (tuple or anonymous component targets) are not supported");
+    }
+
+    /// `ParseVariable` target of a compound assignment, `++` or `--`; parentheses are not admitted.
+    fn variable(self: *Parser, parsed: Parsed) api.ParseError!void {
+        if (!try self.isVariable(parsed.first, parsed.last + 1))
+            return self.fail(.invalid_source, try self.span(parsed.first, parsed.last), "expected a variable before a compound assignment", error.InvalidSource);
+    }
+
+    /// Whether tokens `first..end` are `IDENTIFIER ("[" ... "]" | "." IDENTIFIER)*`.
+    fn isVariable(self: *Parser, first: usize, end: usize) api.ParseError!bool {
+        if (first >= end or (try self.token(first)).kind != .identifier) return false;
+        var index = first + 1;
+        while (index < end) {
+            switch ((try self.spellingAt(index)) orelse return false) {
+                .@"[" => index = (try self.closing(index, end)) orelse return false,
+                .@"." => {
+                    if (index + 1 >= end or (try self.token(index + 1)).kind != .identifier) return false;
+                    index += 2;
+                },
+                else => return false,
+            }
+        }
+        return true;
+    }
+
+    /// Else binds to the nearest unmatched if (`ParseStmt0NB`/`ParseStatement1`).
+    fn ifStatement(self: *Parser) api.ParseError!Parsed {
+        const first = self.context.cursor.position;
+        self.advance();
+        _ = try self.expect(.@"(", "expected '(' after if");
+        const condition = try self.expression();
+        _ = try self.expect(.@")", "expected ')' after if condition");
+        const yes = try self.nested(.branch);
+        var last = yes.last;
+        var no: ?api.NodeId = null;
+        if (try self.peek() == .@"else") {
+            self.advance();
+            const parsed = try self.nested(.branch);
+            no = parsed.node;
+            last = parsed.last;
+        }
+        return self.append(first, last, .{ .if_statement = .{ .condition = condition.node, .yes = yes.node, .no = no } });
+    }
+
+    /// `for (ParseDeclaration | ParseSubstitution; ParseExpression; ParseSubstitution) ParseStatement2`.
+    fn forStatement(self: *Parser) api.ParseError!Parsed {
+        const scratch = self.context.scratch_allocator;
+        const first = self.context.cursor.position;
+        self.advance();
+        _ = try self.expect(.@"(", "expected '(' after for");
+        const start = self.context.cursor.position;
+        const initializer = if (try self.declarationStart()) blk: {
+            var nodes: std.ArrayList(api.NodeId) = .empty;
+            defer nodes.deinit(scratch);
+            try self.declaration(&nodes);
+            if (nodes.items.len != 1)
+                return self.unsupported(start, self.context.cursor.position - 1, "a for initializer splitting into several statements is not supported");
+            break :blk nodes.items[0];
+        } else (try self.substitution()).node;
+        _ = try self.expect(.@";", "expected ';' after for initializer");
+        const condition = try self.expression();
+        _ = try self.expect(.@";", "expected ';' after for condition");
+        const step = try self.substitution();
+        _ = try self.expect(.@")", "expected ')' after for step");
+        const loop = try self.nested(.loop);
+        return self.append(first, loop.last, .{ .for_statement = .{ .initializer = initializer, .condition = condition.node, .step = step.node, .body = loop.node } });
+    }
+
+    fn whileStatement(self: *Parser) api.ParseError!Parsed {
+        const first = self.context.cursor.position;
+        self.advance();
+        _ = try self.expect(.@"(", "expected '(' after while");
+        const condition = try self.expression();
+        _ = try self.expect(.@")", "expected ')' after while condition");
+        const loop = try self.nested(.loop);
+        return self.append(first, loop.last, .{ .while_statement = .{ .condition = condition.node, .body = loop.node } });
+    }
+
+    fn returnStatement(self: *Parser) api.ParseError!Parsed {
+        const first = self.context.cursor.position;
+        self.advance();
+        const value = try self.expression();
+        const semicolon = try self.expect(.@";", "expected ';' after return");
+        return self.append(first, semicolon, .{ .return_statement = value.node });
+    }
+
+    fn assertStatement(self: *Parser) api.ParseError!Parsed {
+        const first = self.context.cursor.position;
+        self.advance();
+        _ = try self.expect(.@"(", "expected '(' after assert");
+        const value = try self.expression();
+        _ = try self.expect(.@")", "expected ')' after assert argument");
+        const semicolon = try self.expect(.@";", "expected ';' after assert");
+        return self.append(first, semicolon, .{ .assert_statement = value.node });
+    }
+
+    /// `ParseStatementLog`: arguments are expressions or whole string literals, which stay unsupported here
+    /// because the core AST has no string node.
+    fn logStatement(self: *Parser) api.ParseError!Parsed {
+        const scratch = self.context.scratch_allocator;
+        const first = self.context.cursor.position;
+        self.advance();
+        _ = try self.expect(.@"(", "expected '(' after log");
+        var arguments: std.ArrayList(api.NodeId) = .empty;
+        defer arguments.deinit(scratch);
+        if (try self.peek() != .@")") while (true) {
+            const at = self.context.cursor.position;
+            if ((try self.current()).kind == .string) {
+                self.advance();
+                const next = try self.peek();
+                if (next != .@"," and next != .@")")
+                    return self.fail(.invalid_source, (try self.current()).span, "a log string must be a whole argument", error.InvalidSource);
+                return self.unsupported(at, at, "log string arguments are not supported");
+            }
+            try arguments.append(scratch, (try self.expression()).node);
+            if (try self.peek() != .@",") break;
+            self.advance();
+        };
+        _ = try self.expect(.@")", "expected ',' or ')' in log arguments");
+        const semicolon = try self.expect(.@";", "expected ';' after log");
+        return self.append(first, semicolon, .{ .log_statement = arguments.items });
+    }
+};
+
+fn compound(value: Spelling) ?api.Operator {
+    return switch (value) {
+        .@"+=" => .add,
+        .@"-=" => .sub,
+        .@"*=" => .mul,
+        .@"/=" => .field_div,
+        .@"\\=" => .integer_div,
+        .@"%=" => .remainder,
+        .@"**=" => .power,
+        .@"<<=" => .shift_left,
+        .@">>=" => .shift_right,
+        .@"&=" => .bit_and,
+        .@"|=" => .bit_or,
+        .@"^=" => .bit_xor,
+        else => null,
+    };
+}
+
+test "lane root dispatch" {
+    try checkSupport();
+    std.testing.refAllDecls(@This());
 }
