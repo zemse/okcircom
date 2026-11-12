@@ -1,6 +1,6 @@
 # Build and provisioning
 
-Status: B00 skeleton. No compiler algorithm, pinned oracle or compatibility result exists. The installed Homebrew executable now reports Zig 0.17.1; its publisher/archive provenance is unestablished. Version-matched own-code checks do not close that authentication gate. See the [verification record](../docs/contracts/bootstrap-verification.md).
+Status: B00 skeleton. No compiler algorithm, pinned oracle or compatibility result exists. The pinned toolchain is the installed Homebrew Zig 0.17.1, identified by its binary SHA-256 in `toolchain-pin.json`. Its official-archive provenance is not authenticated, by explicit policy decision. See the [verification record](../docs/contracts/bootstrap-verification.md).
 
 ## Offline commands
 
@@ -31,7 +31,7 @@ The executable is a rejection-only placeholder. It exits 1, prints `UnsupportedF
 
 `toolchain-pin.json` records official archive URLs, SHA-256 and byte lengths from the already retrieved official index. This is metadata, not an installation or a signature-verification claim. `.zig-version`, the package minimum and the build's exact-version check agree on 0.17.1.
 
-After explicit approval, the coordinator may download the matching official archive into ignored `tools/local/`, verify its byte length and digest, verify its publisher signature using a separately trusted key, then unpack there and record the binary digest and `zig version`. Do not replace Homebrew Zig or silently select another release. Expected Apple silicon executable location after unpacking is `tools/local/zig-aarch64-macos-0.17.1/zig`.
+Optional, not required for acceptance: after explicit approval, the coordinator may download the matching official archive into ignored `tools/local/`, verify its byte length and digest, verify its publisher signature using a separately trusted key, then unpack there and record the binary digest and `zig version`. Do not replace Homebrew Zig or silently select another release. Expected Apple silicon executable location after unpacking is `tools/local/zig-aarch64-macos-0.17.1/zig`.
 
 This B00 continuation did not download, unpack or install a toolchain and did not execute upstream code. It observed an existing Homebrew installation, which is not the documented authenticated archive provision. The historical 0.16.0 checks and the new version-matched checks are separate evidence. Text-only inspection of the tagged build template and testing helpers informed the initial graph; the installed 0.17.1 `Fmt.Options.paths` requires `Build.LazyPath` values, now supplied with `b.path`. [Official build template](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/init/build.zig), [testing helpers](https://codeberg.org/ziglang/zig/src/tag/0.17.1/lib/std/testing.zig).
 

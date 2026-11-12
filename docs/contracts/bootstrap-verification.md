@@ -1,6 +1,6 @@
 # B00 provisional verification
 
-Status: incomplete. Independent offline checks at `8fb2976` pass using the existing Homebrew Zig 0.17.1. The official native archive has now been downloaded and its actual length/digest verified, but publisher-signature verification and approved official provisioning remain incomplete. These results do not authenticate Homebrew or close B00. All B00 acceptance checkboxes remain open and downstream dispatch remains gated.
+Status: accepted. Independent offline checks at `8fb2976` pass using the existing Homebrew Zig 0.17.1. On 2026-11-12 the user changed the toolchain policy: the Homebrew executable identified by its binary SHA-256 is the pinned toolchain, without official-archive signature verification. B00 is closed under that policy and B01/B02/B03 may be dispatched. See [Toolchain policy decision](#toolchain-policy-decision-2026-11-12).
 
 ## Method
 
@@ -140,11 +140,13 @@ This is stronger corroboration than the unaffiliated historical issue quotation 
 
 Bounded installed-tool searches found no established Minisign verifier in the checked PATH, Homebrew, Cargo, Python and Node locations. General OpenSSL/PyCryptodome primitives are not Minisign protocol verifiers. The downloaded setup-zig source was read, not executed; no ad hoc verifier, install or downloaded-code execution was used. This is not a claim that every filesystem location was searched. Archive digest/length success does not authenticate the Homebrew executable or substitute for the detached signature check.
 
-## Remaining gate
+## Toolchain policy decision (2026-11-12)
 
-1. Explicitly decide whether the exact public key corroborated by the official page and GitHub-verified Matthew Lugg commit is an acceptable separate trust basis, or identify another trusted public basis. No secret input is needed.
-2. Supply an existing established Minisign verifier by absolute path, or explicitly approve acquisition and use of an established verifier. Then verify the retained archive's detached signature with the accepted key. No install or verifier execution is authorized by this evidence update.
-3. Explicitly approve isolated official provisioning from the already downloaded archive after signature success, without replacing Homebrew. Remeasure disk, unpack into the documented ignored `tools/local/` location, record official executable digest/version and independently rerun the unchanged format/build/unit/integration/all-mode/per-lane/CLI/cross gate with that executable. The current Homebrew checks cannot stand in for this official provision.
-4. Keep all B00 acceptance checkboxes unchecked and B01/B02/B03 dispatch gated until these checks and final independent acceptance complete. The source/diff and version-matched execution review is now complete, but authenticated official-toolchain acceptance is not. No compiler compatibility is inferred. An explicit user-approved policy change remains an alternative only if the user chooses it, not an action taken or recommended here.
+The user chose the policy-change alternative instead of authenticating the official archive.
 
-Filesystem publication providers remain explicitly assigned to B01/B14; this bootstrap verifies their callback contract, not an invented filesystem implementation. Advanced language/backend/measurement contracts remain at their existing serial scope gates. The private backlog records the continuation evidence without ticking acceptance. No upstream provisioning, dependency installation or remote push is part of this checkpoint.
+- Pinned toolchain: `/opt/homebrew/Cellar/zig/0.17.1/bin/zig`, reporting `0.17.1`, binary SHA-256 `59fc9a6973d151a65a7f523ac25abdb93ac9dd5088975c782098d0dd91fe7f9b`. Any other executable, including a rebuilt Homebrew bottle, must be re-hashed and its pin updated.
+- Rationale: exactness is judged against the Circom oracle's artifact bytes, so a miscompiling toolchain surfaces as a mismatch rather than a false pass. Toolchain origin does not affect that gate.
+- Not claimed: Homebrew equivalence to the official prebuilt archive, or a verified publisher signature. The retained official archive and `.minisig` remain unverified and unused.
+- Acceptance recheck at `ea55ae6`: `zig version` 0.17.1, binary SHA-256 matches, `build fmt` passes, `build test` 129/129 steps.
+
+Filesystem publication providers remain explicitly assigned to B01/B14; this bootstrap verifies their callback contract, not an invented filesystem implementation. Advanced language/backend/measurement contracts remain at their existing serial scope gates. No upstream provisioning, dependency installation or remote push is part of this checkpoint.

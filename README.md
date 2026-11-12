@@ -1,6 +1,6 @@
 # Circom in Zig: research and implementation scope
 
-Research date: 2026-11-12. Status: B00 bootstrap in progress. Original module/API/test roots exist, but no compiler algorithms, upstream execution, compatibility results or performance benchmarks exist. The installed Homebrew executable now reports Zig 0.17.1, but publisher/archive provenance and independent B00 acceptance remain open. See the [bootstrap verification record](docs/contracts/bootstrap-verification.md) for version-matched checks and historical 0.16.0 evidence.
+Research date: 2026-11-12. Status: B00 bootstrap accepted. Original module/API/test roots exist, but no compiler algorithms, upstream execution, compatibility results or performance benchmarks exist. The pinned toolchain is Homebrew Zig 0.17.1, identified by binary hash; its official-archive provenance is not authenticated, by explicit policy decision. See the [bootstrap verification record](docs/contracts/bootstrap-verification.md) for version-matched checks and historical 0.16.0 evidence.
 
 ## Recommendation
 
@@ -32,7 +32,7 @@ Read the compatibility contract before treating any optimization as safe. These 
 | Circom release | `v2.2.3`, `ad44e915a12bb047b05745c2884aad9cc8326bc6` | Proposed first production-compatibility oracle |
 | Circom development HEAD | `9b4b23331644e17868c90a85768826ed3bcba59f` | Pipeline research; distinct from release |
 | oksolc | `4c94a99257342477ef58cc6fd418cc964c70d3c5` | Optimization-history research |
-| Zig | `0.17.1` | Proposed initial toolchain pin, verified in official download index |
+| Zig | `0.17.1` | Pinned toolchain (Homebrew build, identified by binary hash) |
 | circomlib | `35e54ea21da3e8762557234298dbb553c175ea8d` | Proposed workload source, not a validated corpus |
 
 Circom's latest-release endpoint returned v2.2.3 during this research; development HEAD is 15 commits ahead. Freeze one reference, rather than combining released behavior and new development changes. [Release](https://github.com/iden3/circom/releases/tag/v2.2.3), [comparison](https://github.com/iden3/circom/compare/ad44e915a12bb047b05745c2884aad9cc8326bc6...9b4b23331644e17868c90a85768826ed3bcba59f), [Zig download index](https://ziglang.org/download/index.json).
