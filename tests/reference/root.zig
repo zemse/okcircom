@@ -1,6 +1,419 @@
 const std = @import("std");
+const api = @import("api");
+const manifest = @import("manifest");
 const lane = @import("lane");
+const io = std.testing.io;
+const Dir = std.Io.Dir;
 
-test "lane registration rejects unsupported work" {
-    try std.testing.expectError(error.UnsupportedFeature, lane.checkSupport());
+const cases = [_][]const u8{ "multiplier", "alias_chain", "linear_constant", "public_mix", "nested_component", "rejected_cubic" };
+const planned_json = .{
+    @embedFile("fixtures/multiplier/manifest.json"),
+    @embedFile("fixtures/alias_chain/manifest.json"),
+    @embedFile("fixtures/linear_constant/manifest.json"),
+    @embedFile("fixtures/public_mix/manifest.json"),
+    @embedFile("fixtures/nested_component/manifest.json"),
+    @embedFile("fixtures/rejected_cubic/manifest.json"),
+};
+const multiplier_source = @embedFile("fixtures/multiplier/sources/main.circom");
+const FixtureSource = struct { case: []const u8, path: []const u8, bytes: []const u8 };
+const fixture_sources = [_]FixtureSource{
+    .{ .case = "multiplier", .path = "sources/main.circom", .bytes = multiplier_source },
+    .{ .case = "alias_chain", .path = "sources/main.circom", .bytes = @embedFile("fixtures/alias_chain/sources/main.circom") },
+    .{ .case = "linear_constant", .path = "sources/main.circom", .bytes = @embedFile("fixtures/linear_constant/sources/main.circom") },
+    .{ .case = "public_mix", .path = "sources/main.circom", .bytes = @embedFile("fixtures/public_mix/sources/main.circom") },
+    .{ .case = "nested_component", .path = "sources/main.circom", .bytes = @embedFile("fixtures/nested_component/sources/main.circom") },
+    .{ .case = "nested_component", .path = "lib/square.circom", .bytes = @embedFile("fixtures/nested_component/lib/square.circom") },
+    .{ .case = "rejected_cubic", .path = "sources/main.circom", .bytes = @embedFile("fixtures/rejected_cubic/sources/main.circom") },
+};
+
+test "lane is registered as implemented" {
+    try std.testing.expect(!lane.bootstrap_stub);
+    try lane.checkSupport();
+}
+
+fn parseOracle(allocator: std.mem.Allocator) !std.json.Parsed(manifest.Oracle) {
+    return std.json.parseFromSlice(manifest.Oracle, allocator, lane.oracle_json, .{ .allocate = .alloc_always });
+}
+
+test "committed oracle record is the pinned release and matches its provenance" {
+    const oracle = try parseOracle(std.testing.allocator);
+    defer oracle.deinit();
+    try std.testing.expectEqualStrings("v2.2.3", oracle.value.release);
+    try std.testing.expectEqualStrings(api.oracle_revision, oracle.value.revision);
+    const provenance = try std.json.parseFromSlice(std.json.Value, std.testing.allocator, lane.provenance_json, .{});
+    defer provenance.deinit();
+    const source = provenance.value.object.get("source").?.object;
+    const build = provenance.value.object.get("build").?.object;
+    try std.testing.expectEqualStrings(api.oracle_revision, source.get("tag_commit").?.string);
+    try std.testing.expectEqualStrings(api.oracle_revision, source.get("checkout_head").?.string);
+    try std.testing.expectEqualStrings(oracle.value.source_sha256, source.get("archive_sha256").?.string);
+    try std.testing.expectEqualStrings(oracle.value.binary_sha256, build.get("binary_sha256").?.string);
+    try std.testing.expectEqualStrings("circom compiler 2.2.3", build.get("version_output").?.string);
+}
+
+test "planned fixtures validate, pin the oracle and hash their committed sources" {
+    const oracle = try parseOracle(std.testing.allocator);
+    defer oracle.deinit();
+    inline for (cases, planned_json) |name, json| {
+        const parsed = try manifest.parse(std.testing.allocator, json);
+        defer parsed.deinit();
+        const value = parsed.value;
+        try std.testing.expectEqualStrings(name, value.case_id);
+        try std.testing.expect(value.capture == null and value.mode == .O1 and value.environment.len == 0);
+        const invocation = try lane.checkInvocation(value);
+        try std.testing.expectEqualStrings("out", invocation.output_dir);
+        try std.testing.expectEqualStrings("main", invocation.stem);
+        const expected = try std.json.Stringify.valueAlloc(std.testing.allocator, oracle.value, .{});
+        defer std.testing.allocator.free(expected);
+        const actual = try std.json.Stringify.valueAlloc(std.testing.allocator, value.oracle, .{});
+        defer std.testing.allocator.free(actual);
+        try std.testing.expectEqualStrings(expected, actual);
+        var matched: usize = 0;
+        for (fixture_sources) |fixture| {
+            if (!std.mem.eql(u8, fixture.case, name)) continue;
+            matched += 1;
+            var digest: [32]u8 = undefined;
+            std.crypto.hash.sha2.Sha256.hash(fixture.bytes, &digest, .{});
+            const source = for (value.sources) |source| {
+                if (std.mem.eql(u8, source.file.path, fixture.path)) break source;
+            } else return error.TestUnexpectedResult;
+            try std.testing.expectEqualStrings(&lane.hex(digest), source.file.sha256);
+            try std.testing.expectEqual(@as(u64, fixture.bytes.len), source.file.byte_length);
+        }
+        try std.testing.expectEqual(value.sources.len, matched);
+    }
+}
+
+fn withArgv(allocator: std.mem.Allocator, argv: []const []const u8) !manifest.Manifest {
+    const parsed = try manifest.parse(allocator, planned_json[4]);
+    var value = parsed.value;
+    value.argv = try allocator.dupe([]const u8, argv);
+    return value;
+}
+
+test "invocation checks fail closed on unmodelled or inconsistent arguments" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+    const good = [_][]const u8{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out" };
+    _ = try lane.checkInvocation(try withArgv(allocator, &good));
+    const reordered = [_][]const u8{ "circom", "-o", "build/o1", "--O1", "-l", "lib", "--sym", "--prime", "bn128", "--r1cs", "sources/main.circom" };
+    try std.testing.expectEqualStrings("build/o1", (try lane.checkInvocation(try withArgv(allocator, &reordered))).output_dir);
+    const bad = [_][]const []const u8{
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out", "--wasm" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bls12381", "-l", "lib", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "-l", "lib", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-l", "lib", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out" },
+        &.{ "circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out" },
+        &.{ "/usr/bin/circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "sources" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "lib/out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "capture" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "capture/out" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "manifest.json" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime" },
+        &.{ "circom", "sources/main.circom", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-l", "lib", "-o", "out", "--inspect" },
+    };
+    for (bad) |argv| try std.testing.expectError(error.InvalidManifest, lane.checkInvocation(try withArgv(allocator, argv)));
+    var value = try withArgv(allocator, &good);
+    value.entry = "lib/square.circom";
+    try std.testing.expectError(error.InvalidManifest, lane.checkInvocation(value));
+}
+
+test "classification requires evidence for crashes" {
+    const panic_text = "thread 'main' panicked at src/main.rs:1:1:\nboom\n";
+    const accepted = try lane.classify(.{ .exited = 0 }, "");
+    try std.testing.expectEqual(manifest.Classification.accepted, accepted.classification);
+    try std.testing.expectEqual(@as(?i32, 0), accepted.exit_code);
+    try std.testing.expectEqual(manifest.Classification.rejected, (try lane.classify(.{ .exited = 1 }, "error[T3001]")).classification);
+    try std.testing.expectEqual(manifest.Classification.rejected, (try lane.classify(.{ .exited = 101 }, "no panic message")).classification);
+    try std.testing.expectEqual(manifest.Classification.rejected, (try lane.classify(.{ .exited = 1 }, panic_text)).classification);
+    const panic = try lane.classify(.{ .exited = 101 }, panic_text);
+    try std.testing.expectEqual(manifest.Classification.reference_crash, panic.classification);
+    try std.testing.expectEqual(@as(?i32, 101), panic.exit_code);
+    const signal = try lane.classify(.{ .signal = .ABRT }, "");
+    try std.testing.expectEqual(manifest.Classification.reference_crash, signal.classification);
+    try std.testing.expectEqual(@as(?i32, null), signal.exit_code);
+    try std.testing.expectEqual(@as(?u32, @backingInt(std.posix.SIG.ABRT)), signal.signal);
+    try std.testing.expectError(error.Io, lane.classify(.{ .stopped = .STOP }, ""));
+    try std.testing.expectError(error.Io, lane.classify(.{ .unknown = 7 }, ""));
+}
+
+/// A fixture tree, a fake reference executable and an empty capture root inside a test directory.
+const Harness = struct {
+    tmp: std.testing.TmpDir,
+    arena: std.heap.ArenaAllocator,
+    base: []const u8,
+    json: []const u8,
+
+    fn init(script: []const u8) !Harness {
+        var self: Harness = .{ .tmp = std.testing.tmpDir(.{}), .arena = .init(std.testing.allocator), .base = undefined, .json = undefined };
+        errdefer self.deinit();
+        const allocator = self.arena.allocator();
+        self.base = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}", .{&self.tmp.sub_path});
+        try self.tmp.dir.createDirPath(io, "fixture/sources");
+        try self.tmp.dir.createDirPath(io, "capture");
+        try self.tmp.dir.createDirPath(io, "bin");
+        try self.tmp.dir.writeFile(io, .{ .sub_path = "fixture/sources/main.circom", .data = multiplier_source });
+        const body = try std.fmt.allocPrint(allocator, "#!/bin/sh\n{s}\n", .{script});
+        try self.tmp.dir.writeFile(io, .{ .sub_path = "bin/circom", .data = body, .flags = .{ .permissions = .executable_file } });
+        const binary = try lane.record(allocator, io, self.tmp.dir, "bin/circom");
+        var value = (try manifest.parse(allocator, planned_json[0])).value;
+        value.oracle.binary_sha256 = binary.sha256;
+        self.json = try std.json.Stringify.valueAlloc(allocator, value, .{});
+        return self;
+    }
+
+    fn deinit(self: *Harness) void {
+        self.arena.deinit();
+        self.tmp.cleanup();
+    }
+
+    fn path(self: *Harness, sub: []const u8) ![]const u8 {
+        return std.fmt.allocPrint(self.arena.allocator(), "{s}/{s}", .{ self.base, sub });
+    }
+
+    fn request(self: *Harness) !api.ReferenceRequest {
+        return .{ .manifest_json = self.json, .fixture_root = try self.path("fixture"), .capture_root = try self.path("capture"), .executable = try self.path("bin/circom") };
+    }
+
+    fn run(self: *Harness) api.Failure!api.Owned(manifest.Manifest) {
+        return lane.runIo(std.testing.allocator, io, try self.request());
+    }
+
+    fn mutate(self: *Harness, comptime edit: fn (*manifest.Manifest) void) !void {
+        var value = (try manifest.parse(self.arena.allocator(), self.json)).value;
+        edit(&value);
+        self.json = try std.json.Stringify.valueAlloc(self.arena.allocator(), value, .{});
+    }
+
+    fn exists(self: *Harness, sub: []const u8) bool {
+        _ = self.tmp.dir.statFile(io, sub, .{ .follow_symlinks = false }) catch return false;
+        return true;
+    }
+
+    fn read(self: *Harness, sub: []const u8) ![]u8 {
+        return self.tmp.dir.readFileAlloc(io, sub, self.arena.allocator(), .limited(1 << 20));
+    }
+
+    /// Confirms no staging directory or pending pointer survived.
+    fn expectClean(self: *Harness) !void {
+        var staging = self.tmp.dir.openDir(io, "capture/staging", .{ .iterate = true }) catch |err| switch (err) {
+            error.FileNotFound => return,
+            else => return err,
+        };
+        defer staging.close(io);
+        var entries = staging.iterate();
+        try std.testing.expectEqual(@as(?Dir.Entry, null), try entries.next(io));
+        var root = try self.tmp.dir.openDir(io, "capture", .{ .iterate = true });
+        defer root.close(io);
+        var names = root.iterate();
+        while (try names.next(io)) |entry| try std.testing.expect(!std.mem.startsWith(u8, entry.name, lane.pointer_name ++ "."));
+    }
+};
+
+const accept_script =
+    \\printf 'compiled\n'
+    \\printf 'r1cs-bytes' > out/main.r1cs
+    \\printf 'sym-bytes' > out/main.sym
+;
+
+test "accepted capture publishes artifacts, streams and pointer, then repeats into a new run" {
+    var harness = try Harness.init(accept_script);
+    defer harness.deinit();
+    var first = try harness.run();
+    defer first.deinit();
+    const capture = first.value.capture.?;
+    try std.testing.expectEqualStrings("multiplier.0", capture.sample_id);
+    try std.testing.expectEqual(@as(u32, 0), capture.repetition);
+    try std.testing.expectEqual(manifest.Classification.accepted, capture.classification);
+    try std.testing.expectEqual(@as(?i32, 0), capture.exit_code);
+    try std.testing.expectEqual(@as(usize, 2), capture.artifacts.len);
+    try std.testing.expectEqualStrings("out/main.r1cs", capture.artifacts[0].file.path);
+    try std.testing.expectEqual(@as(u64, 10), capture.artifacts[0].file.byte_length);
+    try std.testing.expectEqualStrings("out/main.sym", capture.artifacts[1].file.path);
+    try std.testing.expectEqualStrings(lane.stdout_path, capture.stdout.path);
+    try std.testing.expectEqual(@as(u64, 9), capture.stdout.byte_length);
+    try std.testing.expectEqual(@as(u64, 0), capture.stderr.byte_length);
+    try std.testing.expectEqualStrings("circom", first.value.argv[0]);
+    try std.testing.expectEqualStrings("compiled\n", try harness.read("capture/runs/multiplier.0/capture/stdout"));
+    try std.testing.expectEqualStrings("runs/multiplier.0/manifest.json\n", try harness.read("capture/current"));
+    try harness.expectClean();
+
+    var second = try harness.run();
+    defer second.deinit();
+    try std.testing.expectEqualStrings("multiplier.1", second.value.capture.?.sample_id);
+    try std.testing.expectEqual(@as(u32, 1), second.value.capture.?.repetition);
+    try std.testing.expectEqualStrings("runs/multiplier.1/manifest.json\n", try harness.read("capture/current"));
+
+    var capture_root = try harness.tmp.dir.openDir(io, "capture", .{});
+    defer capture_root.close(io);
+    var published = try lane.current(std.testing.allocator, io, capture_root);
+    defer published.deinit();
+    try std.testing.expectEqualStrings("multiplier.1", published.value.capture.?.sample_id);
+    for ([_][]const u8{ "runs/multiplier.0", "runs/multiplier.1" }, [_]*api.Owned(manifest.Manifest){ &first, &second }) |dir, owner| {
+        var run_dir = try capture_root.openDir(io, dir, .{});
+        defer run_dir.close(io);
+        try lane.verify(std.testing.allocator, io, run_dir, owner.value);
+        const stored = try run_dir.readFileAlloc(io, lane.manifest_name, std.testing.allocator, .limited(1 << 20));
+        defer std.testing.allocator.free(stored);
+        const reparsed = try manifest.parse(std.testing.allocator, stored);
+        defer reparsed.deinit();
+        try std.testing.expectEqualStrings(owner.value.capture.?.sample_id, reparsed.value.capture.?.sample_id);
+    }
+    try harness.tmp.dir.writeFile(io, .{ .sub_path = "capture/runs/multiplier.0/out/main.sym", .data = "tampered" });
+    var tampered = try capture_root.openDir(io, "runs/multiplier.0", .{});
+    defer tampered.close(io);
+    try std.testing.expectError(error.InvalidManifest, lane.verify(std.testing.allocator, io, tampered, first.value));
+}
+
+test "rejected, panicking and signalled references publish empty artifact lists" {
+    const Expectation = struct { script: []const u8, classification: manifest.Classification, exit_code: ?i32, signal: ?u32 };
+    const expectations = [_]Expectation{
+        .{ .script = "printf partial > out/main.r1cs\nprintf 'error[T3001]\\n' >&2\nexit 1", .classification = .rejected, .exit_code = 1, .signal = null },
+        .{ .script = "printf \"thread 'main' panicked at src/lib.rs:1:1:\\n\" >&2\nexit 101", .classification = .reference_crash, .exit_code = 101, .signal = null },
+        .{ .script = "printf 'not a panic\\n' >&2\nexit 101", .classification = .rejected, .exit_code = 101, .signal = null },
+        .{ .script = "printf r > out/main.r1cs\nkill -ABRT $$", .classification = .reference_crash, .exit_code = null, .signal = @backingInt(std.posix.SIG.ABRT) },
+    };
+    for (expectations) |expectation| {
+        var harness = try Harness.init(expectation.script);
+        defer harness.deinit();
+        var owner = try harness.run();
+        defer owner.deinit();
+        const capture = owner.value.capture.?;
+        try std.testing.expectEqual(expectation.classification, capture.classification);
+        try std.testing.expectEqual(expectation.exit_code, capture.exit_code);
+        try std.testing.expectEqual(expectation.signal, capture.signal);
+        try std.testing.expectEqual(@as(usize, 0), capture.artifacts.len);
+        try std.testing.expectEqual(@as(?manifest.Counts, null), capture.counts);
+        try std.testing.expect(!harness.exists("capture/runs/multiplier.0/out"));
+        try std.testing.expect(harness.exists("capture/runs/multiplier.0/sources/main.circom"));
+        try std.testing.expectEqualStrings("runs/multiplier.0/manifest.json\n", try harness.read("capture/current"));
+        try harness.expectClean();
+    }
+}
+
+test "success without exactly the requested regular artifacts publishes nothing" {
+    const scripts = [_][]const u8{
+        "printf r > out/main.r1cs",
+        accept_script ++ "\nprintf x > out/main.wasm",
+        "printf r > out/main.r1cs\nln -s main.r1cs out/main.sym",
+        "printf r > out/main.r1cs\nmkdir out/main.sym",
+    };
+    for (scripts) |script| {
+        var harness = try Harness.init(script);
+        defer harness.deinit();
+        try std.testing.expectError(error.InvalidCircuit, harness.run());
+        try std.testing.expect(!harness.exists("capture/runs/multiplier.0"));
+        try std.testing.expect(!harness.exists("capture/current"));
+        try harness.expectClean();
+    }
+}
+
+test "a failed later run keeps the prior complete capture published" {
+    var harness = try Harness.init(accept_script ++ "\nif [ -e ../../../marker ]; then rm out/main.sym; fi");
+    defer harness.deinit();
+    var first = try harness.run();
+    first.deinit();
+    try harness.tmp.dir.writeFile(io, .{ .sub_path = "marker", .data = "" });
+    try std.testing.expectError(error.InvalidCircuit, harness.run());
+    try std.testing.expectEqualStrings("runs/multiplier.0/manifest.json\n", try harness.read("capture/current"));
+    try std.testing.expect(!harness.exists("capture/runs/multiplier.1"));
+    try harness.expectClean();
+}
+
+test "pointer replacement failure removes the unreferenced run" {
+    var harness = try Harness.init(accept_script);
+    defer harness.deinit();
+    try harness.tmp.dir.createDirPath(io, "capture/current/occupied");
+    try std.testing.expectError(error.Io, harness.run());
+    try std.testing.expect(!harness.exists("capture/runs/multiplier.0"));
+    try harness.expectClean();
+}
+
+test "oracle, source and manifest mismatches are rejected before execution" {
+    const marker = "touch ../../../ran\n" ++ accept_script;
+    {
+        var harness = try Harness.init(marker);
+        defer harness.deinit();
+        try harness.mutate(struct {
+            fn edit(value: *manifest.Manifest) void {
+                value.oracle.binary_sha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+            }
+        }.edit);
+        try std.testing.expectError(error.InvalidManifest, harness.run());
+        try std.testing.expect(!harness.exists("ran") and !harness.exists("capture/runs"));
+    }
+    {
+        var harness = try Harness.init(marker);
+        defer harness.deinit();
+        try harness.tmp.dir.writeFile(io, .{ .sub_path = "fixture/sources/main.circom", .data = "changed" });
+        try std.testing.expectError(error.InvalidSource, harness.run());
+        try std.testing.expect(!harness.exists("ran") and !harness.exists("capture/runs"));
+    }
+    {
+        var harness = try Harness.init(marker);
+        defer harness.deinit();
+        try harness.tmp.dir.deleteFile(io, "fixture/sources/main.circom");
+        try harness.tmp.dir.writeFile(io, .{ .sub_path = "elsewhere.circom", .data = multiplier_source });
+        try harness.tmp.dir.symLink(io, "../../elsewhere.circom", "fixture/sources/main.circom", .{});
+        try std.testing.expectError(error.InvalidSource, harness.run());
+        try harness.tmp.dir.deleteFile(io, "fixture/sources/main.circom");
+        try harness.tmp.dir.deleteDir(io, "fixture/sources");
+        try harness.tmp.dir.createDirPath(io, "real");
+        try harness.tmp.dir.rename("elsewhere.circom", harness.tmp.dir, "real/main.circom", io);
+        try harness.tmp.dir.symLink(io, "../real", "fixture/sources", .{ .is_directory = true });
+        try std.testing.expectError(error.InvalidSource, harness.run());
+        try std.testing.expect(!harness.exists("ran"));
+    }
+    {
+        var harness = try Harness.init(marker);
+        defer harness.deinit();
+        var owner = try harness.run();
+        try harness.mutate(struct {
+            fn edit(value: *manifest.Manifest) void {
+                value.capture = null;
+            }
+        }.edit);
+        const published = try std.json.Stringify.valueAlloc(harness.arena.allocator(), owner.value, .{});
+        owner.deinit();
+        harness.json = published;
+        try std.testing.expectError(error.InvalidManifest, harness.run());
+        harness.json = "{";
+        try std.testing.expectError(error.InvalidManifest, harness.run());
+    }
+}
+
+test "the reference sees only declared environment overrides and declared sources" {
+    var harness = try Harness.init("env | sort\nfind . -type f | sort >&2\n" ++ accept_script);
+    defer harness.deinit();
+    try harness.tmp.dir.writeFile(io, .{ .sub_path = "fixture/undeclared.circom", .data = "secret" });
+    try harness.mutate(struct {
+        fn edit(value: *manifest.Manifest) void {
+            value.environment = &.{.{ .name = "CIRCOM_REFERENCE_PROBE", .value = "1" }};
+        }
+    }.edit);
+    var owner = try harness.run();
+    defer owner.deinit();
+    const environment = try harness.read("capture/runs/multiplier.0/capture/stdout");
+    try std.testing.expect(std.mem.indexOf(u8, environment, "CIRCOM_REFERENCE_PROBE=1\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, environment, "HOME=") == null);
+    try std.testing.expectEqualStrings("./capture/stderr\n./capture/stdout\n./sources/main.circom\n", try harness.read("capture/runs/multiplier.0/capture/stderr"));
+}
+
+test "runner propagates allocation failure without publishing" {
+    var harness = try Harness.init(accept_script);
+    defer harness.deinit();
+    var buffer: [0]u8 = .{};
+    var failing = std.heap.FixedBufferAllocator.init(&buffer);
+    try std.testing.expectError(error.OutOfMemory, lane.runIo(failing.allocator(), io, try harness.request()));
+    try std.testing.expectError(error.OutOfMemory, lane.run(failing.allocator(), try harness.request()));
+    try std.testing.expect(!harness.exists("capture/runs"));
 }
