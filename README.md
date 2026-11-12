@@ -1,6 +1,6 @@
 # Circom in Zig: research and implementation scope
 
-Research date: 2026-11-12. Status: research only. No compiler implementation, upstream execution, compatibility tests or performance benchmarks have been run.
+Research date: 2026-11-12. Status: B00 bootstrap in progress. Original module/API/test roots exist, but no compiler algorithms, upstream execution, compatibility results or performance benchmarks exist. Pinned Zig 0.17.1 verification is pending approved provisioning; installed 0.16.0 checks are provisional only.
 
 ## Recommendation
 
@@ -20,6 +20,8 @@ Three findings shape the approach:
 | [Zig engineering practices](ZIG.md) | Toolchain pin, ownership, representations, error handling and verification |
 | [Proposed architecture](ARCHITECTURE.md) | Pipeline, candidate data structures, field arithmetic and profiling plan |
 | [Compatibility and scope](COMPATIBILITY.md) | Exact artifact contract, corpus, staged milestones and performance acceptance |
+| [Core contract v1](docs/contracts/core-v1.md) | Bootstrap ownership, parser fragments, circuit/witness boundaries and fixture schema |
+| [Build and provisioning](tools/README.md) | Actual build steps, approval boundaries, licensing and remaining pinned gate |
 
 Read the compatibility contract before treating any optimization as safe. These documents propose a scope; they do not assert that any fixture already passes.
 

@@ -1,0 +1,138 @@
+const std = @import("std");
+const api = @import("api");
+
+pub const Publication = struct {
+    context: *anyopaque,
+    stageFn: *const fn (*anyopaque) api.Failure!void,
+    writeFn: *const fn (*anyopaque, api.ArtifactMetadata, []const u8) api.Failure!void,
+    commitFn: *const fn (*anyopaque) api.Failure!void,
+    abortFn: *const fn (*anyopaque) void,
+};
+
+pub const Artifact = struct { metadata: api.ArtifactMetadata, bytes: []const u8 };
+
+pub const Clock = struct { context: *anyopaque, nowFn: *const fn (*anyopaque) u64 };
+
+pub fn observe(observer: ?api.Observer, clock: Clock, stage: api.Stage, event: api.StageEvent) void {
+    if (observer) |enabled| enabled.eventFn(enabled.context, stage, event, clock.nowFn(clock.context));
+}
+
+pub fn publish(publication: Publication, artifacts: []const Artifact) api.Failure!void {
+    errdefer publication.abortFn(publication.context);
+    try publication.stageFn(publication.context);
+    if (artifacts.len == 0) return error.InvalidCircuit;
+    for (artifacts, 0..) |artifact, index| {
+        if (!@import("manifest").relativePath(artifact.metadata.path)) return error.InvalidCircuit;
+        for (artifacts[0..index]) |prior| {
+            if (prior.metadata.kind == artifact.metadata.kind or std.mem.eql(u8, prior.metadata.path, artifact.metadata.path)) return error.InvalidCircuit;
+        }
+        if (artifact.metadata.byte_length != artifact.bytes.len) return error.InvalidCircuit;
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(artifact.bytes, &digest, .{});
+        if (!std.mem.eql(u8, &digest, &artifact.metadata.sha256)) return error.InvalidCircuit;
+        try publication.writeFn(publication.context, artifact.metadata, artifact.bytes);
+    }
+    try publication.commitFn(publication.context);
+}
+
+test "publication aborts on stage, write and commit failures" {
+    const Fake = struct {
+        step: usize = 0,
+        fail_at: usize,
+        aborted: bool = false,
+        fn advance(raw: *anyopaque) api.Failure!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.step += 1;
+            if (self.step == self.fail_at) return error.Io;
+        }
+        fn write(raw: *anyopaque, _: api.ArtifactMetadata, _: []const u8) api.Failure!void {
+            try advance(raw);
+        }
+        fn abort(raw: *anyopaque) void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.aborted = true;
+        }
+    };
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash("data", &digest, .{});
+    const artifacts = [_]Artifact{.{ .metadata = .{ .kind = .r1cs, .path = "case.r1cs", .sha256 = digest, .byte_length = 4 }, .bytes = "data" }};
+    for (1..5) |fail_at| {
+        var fake: Fake = .{ .fail_at = fail_at };
+        const result = publish(.{ .context = &fake, .stageFn = Fake.advance, .writeFn = Fake.write, .commitFn = Fake.advance, .abortFn = Fake.abort }, &artifacts);
+        if (fail_at <= 3) {
+            try std.testing.expectError(error.Io, result);
+            try std.testing.expect(fake.aborted);
+            try std.testing.expectEqual(fail_at, fake.step);
+        } else {
+            try result;
+            try std.testing.expect(!fake.aborted);
+            try std.testing.expectEqual(@as(usize, 3), fake.step);
+        }
+    }
+}
+
+test "invalid publication metadata aborts without committing" {
+    const Fake = struct {
+        writes: u32 = 0,
+        aborted: bool = false,
+        committed: bool = false,
+        fn stage(_: *anyopaque) api.Failure!void {}
+        fn write(raw: *anyopaque, _: api.ArtifactMetadata, _: []const u8) api.Failure!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.writes += 1;
+        }
+        fn commit(raw: *anyopaque) api.Failure!void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.committed = true;
+        }
+        fn abort(raw: *anyopaque) void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.aborted = true;
+        }
+    };
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash("data", &digest, .{});
+    const valid: Artifact = .{ .metadata = .{ .kind = .r1cs, .path = "case.r1cs", .sha256 = digest, .byte_length = 4 }, .bytes = "data" };
+    for (0..5) |variant| {
+        var fake: Fake = .{};
+        var artifacts = [_]Artifact{ valid, valid };
+        switch (variant) {
+            0 => artifacts[0].metadata.byte_length = 3,
+            1 => artifacts[0].metadata.sha256[0] ^= 1,
+            2 => artifacts[0].metadata.path = "../outside.r1cs",
+            else => {},
+        }
+        const selected: []const Artifact = switch (variant) {
+            3 => &artifacts,
+            4 => &.{},
+            else => artifacts[0..1],
+        };
+        try std.testing.expectError(error.InvalidCircuit, publish(.{ .context = &fake, .stageFn = Fake.stage, .writeFn = Fake.write, .commitFn = Fake.commit, .abortFn = Fake.abort }, selected));
+        try std.testing.expect(fake.aborted and !fake.committed);
+        try std.testing.expectEqual(@as(u32, if (variant == 3) 1 else 0), fake.writes);
+    }
+}
+
+test "disabled instrumentation never reads the clock" {
+    const Fake = struct {
+        ticks: u64 = 0,
+        events: u64 = 0,
+        fn now(raw: *anyopaque) u64 {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            self.ticks += 1;
+            return self.ticks;
+        }
+        fn event(raw: *anyopaque, stage: api.Stage, kind: api.StageEvent, timestamp: u64) void {
+            const self: *@This() = @ptrCast(@alignCast(raw));
+            std.debug.assert(stage == .parse and kind == .failed and timestamp == self.ticks);
+            self.events += 1;
+        }
+    };
+    var fake: Fake = .{};
+    const clock: Clock = .{ .context = &fake, .nowFn = Fake.now };
+    observe(null, clock, .parse, .begin);
+    try std.testing.expectEqual(@as(u64, 0), fake.ticks);
+    observe(.{ .context = &fake, .eventFn = Fake.event }, clock, .parse, .failed);
+    try std.testing.expectEqual(@as(u64, 1), fake.ticks);
+    try std.testing.expectEqual(@as(u64, 1), fake.events);
+}

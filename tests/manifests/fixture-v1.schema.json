@@ -1,0 +1,359 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:circom-zig:fixture:v1",
+  "title": "Circom Zig fixture v1",
+  "$comment": "Structural schema. The Zig validator additionally checks path uniqueness, entry membership, explicit matching optimization flag, process outcome and artifact-set invariants.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "case_id",
+    "mode",
+    "field",
+    "expected",
+    "entry",
+    "include_dirs",
+    "sources",
+    "oracle",
+    "argv",
+    "environment",
+    "capture"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "case_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_.-]+$"
+    },
+    "mode": {
+      "enum": [
+        "O0",
+        "O1"
+      ]
+    },
+    "field": {
+      "const": "bn128"
+    },
+    "expected": {
+      "enum": [
+        "accepted",
+        "rejected",
+        "reference_crash",
+        "unsupported"
+      ]
+    },
+    "entry": {
+      "$ref": "#/$defs/path"
+    },
+    "include_dirs": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/path"
+      }
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/source"
+      },
+      "minItems": 1
+    },
+    "oracle": {
+      "$ref": "#/$defs/oracle"
+    },
+    "argv": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "minItems": 1
+    },
+    "environment": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/environment"
+      }
+    },
+    "capture": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/capture"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    }
+  },
+  "$defs": {
+    "path": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^(?!/)(?!.*(?:^|/)\\.{1,2}(?:/|$))(?!.*//)(?!.*[\\\\:\\x00-\\x1f\\x7f])(?!.*\\/$).+$"
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "sha256",
+        "byte_length"
+      ],
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "byte_length": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "provenance",
+        "license"
+      ],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/file"
+        },
+        "provenance": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "value"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "value": {
+          "type": "string"
+        }
+      }
+    },
+    "toolchain": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "version": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "oracle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "release",
+        "revision",
+        "binary_sha256",
+        "source_sha256",
+        "source_url",
+        "toolchains",
+        "os",
+        "architecture"
+      ],
+      "properties": {
+        "release": {
+          "const": "v2.2.3"
+        },
+        "revision": {
+          "const": "ad44e915a12bb047b05745c2884aad9cc8326bc6"
+        },
+        "binary_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "source_url": {
+          "type": "string",
+          "minLength": 1
+        },
+        "toolchains": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/toolchain"
+          },
+          "minItems": 1
+        },
+        "os": {
+          "type": "string",
+          "minLength": 1
+        },
+        "architecture": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "artifact": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "file"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "r1cs",
+            "sym",
+            "wtns"
+          ]
+        },
+        "file": {
+          "$ref": "#/$defs/file"
+        }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wires",
+        "labels",
+        "constraints",
+        "nonzero_terms"
+      ],
+      "properties": {
+        "wires": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "labels": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "constraints": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        },
+        "nonzero_terms": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 18446744073709551615
+        }
+      }
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "sample_id",
+        "repetition",
+        "classification",
+        "exit_code",
+        "signal",
+        "stdout",
+        "stderr",
+        "artifacts",
+        "counts"
+      ],
+      "properties": {
+        "sample_id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]+$"
+        },
+        "repetition": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "classification": {
+          "enum": [
+            "accepted",
+            "rejected",
+            "reference_crash",
+            "unsupported"
+          ]
+        },
+        "exit_code": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2147483647
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "signal": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 4294967295
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stdout": {
+          "$ref": "#/$defs/file"
+        },
+        "stderr": {
+          "$ref": "#/$defs/file"
+        },
+        "artifacts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/artifact"
+          }
+        },
+        "counts": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/counts"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

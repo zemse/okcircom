@@ -1,0 +1,83 @@
+{
+  "schema_version": 1,
+  "case_id": "synthetic-schema-only",
+  "mode": "O1",
+  "field": "bn128",
+  "expected": "accepted",
+  "entry": "sources/main.circom",
+  "include_dirs": [
+    "sources"
+  ],
+  "sources": [
+    {
+      "file": {
+        "path": "sources/main.circom",
+        "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+        "byte_length": 0
+      },
+      "provenance": "Original synthetic schema test, not a reference capture",
+      "license": "not-distributed"
+    }
+  ],
+  "oracle": {
+    "release": "v2.2.3",
+    "revision": "ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "binary_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "source_url": "https://github.com/iden3/circom",
+    "toolchains": [
+      {
+        "name": "rustc",
+        "version": "synthetic-not-provisioned"
+      }
+    ],
+    "os": "synthetic",
+    "architecture": "synthetic"
+  },
+  "argv": [
+    "circom",
+    "sources/main.circom",
+    "--O1",
+    "--r1cs",
+    "--sym",
+    "--prime",
+    "bn128"
+  ],
+  "environment": [],
+  "capture": {
+    "sample_id": "synthetic-0",
+    "repetition": 0,
+    "classification": "accepted",
+    "exit_code": 0,
+    "signal": null,
+    "stdout": {
+      "path": "capture/stdout",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "byte_length": 0
+    },
+    "stderr": {
+      "path": "capture/stderr",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "byte_length": 0
+    },
+    "artifacts": [
+      {
+        "kind": "r1cs",
+        "file": {
+          "path": "capture/main.r1cs",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "byte_length": 0
+        }
+      },
+      {
+        "kind": "sym",
+        "file": {
+          "path": "capture/main.sym",
+          "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+          "byte_length": 0
+        }
+      }
+    ],
+    "counts": null
+  }
+}

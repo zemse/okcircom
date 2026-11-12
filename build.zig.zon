@@ -1,0 +1,8 @@
+.{
+    .name = .circom,
+    .version = "0.0.0",
+    .fingerprint = 0xf141be88d3ad480e, // Changing this has security and trust implications.
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{},
+    .paths = .{ "build.zig", "build.zig.zon", ".zig-version", "src", "tests", "tools/reference", "tools/artifact_diff", "tools/language_audit", "tools/witness_reference", "tools/bench", "tools/profile", "tools/toolchain-pin.json", "tools/README.md", "docs", "README.md", "ZIG.md", "COMPATIBILITY.md", "ARCHITECTURE.md" },
+}

@@ -1,0 +1,76 @@
+const std = @import("std");
+const builtin = @import("builtin");
+const lanes = @import("src/api/lanes.zig");
+
+pub fn build(b: *std.Build) void {
+    comptime {
+        if (!std.mem.eql(u8, builtin.zig_version_string, "0.17.1"))
+            @compileError("Zig 0.17.1 is required; other toolchains are provisional only");
+    }
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const api = b.addModule("api", .{ .root_source_file = b.path("src/api/root.zig"), .target = target, .optimize = optimize });
+    const manifest = b.addModule("manifest", .{ .root_source_file = b.path("tests/manifests/root.zig"), .target = target, .optimize = optimize });
+    const driver = b.addModule("driver", .{ .root_source_file = b.path("src/driver/root.zig"), .target = target, .optimize = optimize });
+    driver.addImport("api", api);
+    driver.addImport("manifest", manifest);
+    const core = b.addModule("circom", .{ .root_source_file = b.path("src/root.zig"), .target = target, .optimize = optimize });
+    core.addImport("api", api);
+    core.addImport("manifest", manifest);
+    core.addImport("driver", driver);
+    const exe = b.addExecutable(.{ .name = "circom-zig", .root_module = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "circom", .module = core }},
+    }) });
+    b.installArtifact(exe);
+
+    const unit = b.step("unit", "Run core and all registered lane unit tests");
+    const integration = b.step("integration", "Run skeleton integration tests (no oracle required)");
+    const test_step = b.step("test", "Run unit and integration tests");
+    test_step.dependOn(unit);
+    test_step.dependOn(integration);
+    for ([_]*std.Build.Module{ api, manifest, driver, core }) |mod| {
+        const tests = b.addTest(.{ .root_module = mod });
+        unit.dependOn(&b.addRunArtifact(tests).step);
+    }
+    const all = b.createModule(.{ .root_source_file = b.path("tests/all.zig"), .target = target, .optimize = optimize });
+    all.addImport("api", api);
+    all.addImport("circom", core);
+    all.addImport("manifest", manifest);
+    var modules: [lanes.entries.len]*std.Build.Module = undefined;
+    inline for (lanes.entries, 0..) |lane, index| {
+        modules[index] = b.addModule(lane.name, .{ .root_source_file = b.path(lane.source), .target = target, .optimize = optimize });
+        modules[index].addImport("api", api);
+        modules[index].addImport("manifest", manifest);
+        modules[index].addImport("driver", driver);
+    }
+    inline for (lanes.entries, 0..) |lane, index| {
+        const mod = modules[index];
+        const tests = b.createModule(.{ .root_source_file = b.path(lane.tests), .target = target, .optimize = optimize });
+        tests.addImport("lane", mod);
+        tests.addImport("api", api);
+        tests.addImport("manifest", manifest);
+        tests.addImport("driver", driver);
+        for (lane.dependencies) |dependency| {
+            inline for (lanes.entries, 0..) |candidate, candidate_index| {
+                if (std.mem.eql(u8, dependency, candidate.name)) {
+                    mod.addImport(dependency, modules[candidate_index]);
+                    tests.addImport(dependency, modules[candidate_index]);
+                }
+            }
+        }
+        const step = b.step("test-" ++ lane.name, "Run " ++ lane.name ++ " unit tests");
+        for ([_]*std.Build.Module{ mod, tests }) |test_mod| {
+            const artifact = b.addTest(.{ .root_module = test_mod });
+            const run = b.addRunArtifact(artifact);
+            step.dependOn(&run.step);
+            unit.dependOn(&run.step);
+        }
+        all.addImport(lane.name, mod);
+    }
+    integration.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = all })).step);
+    const fmt = b.addFmt(.{ .paths = &.{ "build.zig", "build.zig.zon", "src", "tests", "tools/reference", "tools/artifact_diff", "tools/language_audit", "tools/witness_reference", "tools/bench", "tools/profile" }, .check = true });
+    b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
+}

@@ -1,3 +1,6 @@
 .bhai/
 .research/
 /TASKS.local.md
+.zig-cache/
+zig-out/
+/tools/local/
