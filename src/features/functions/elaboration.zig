@@ -214,7 +214,7 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
         const blocks = emitter.blocks.items.len;
         const block = emitter.current;
         const emitted = emitter.blocks.items[block].items.len;
-        const registers = emitter.registers;
+        const virtuals = emitter.virtuals;
         const stores = emitter.stores.count();
         const mark = executor.transientMark();
         const condition = try executor.single(try executor.eval(frame, loop.condition), condition_span);
@@ -223,7 +223,7 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
         // loop's code linear in its body alone. Code that opened blocks or placed a pending store stays.
         if (emitter.blocks.items.len == blocks and emitter.current == block and emitter.stores.count() == stores)
             emitter.blocks.items[block].shrinkRetainingCapacity(emitted);
-        emitter.forget(registers);
+        emitter.forget(virtuals);
         executor.freeTransient(mark);
         if (!field.language.truth(condition.value.number)) return;
         try body(executor, frame, loop);

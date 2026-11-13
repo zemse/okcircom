@@ -229,17 +229,19 @@ pub const Link = struct { component: *Component, name: []const u8, indexes: []co
 
 pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId };
 
-/// A `constant` kept out of the blocks until an instruction reads its register.
+/// A `constant` kept out of the blocks until an instruction reads it. Its register is virtual until then:
+/// a known value takes a register only once it is placed.
 pub const Deferred = struct {
-    register: ir.Register,
+    virtual: ir.Register,
     value: api.FieldElement,
-    /// The block it belongs to, and its position there once placed.
+    /// The block it belongs to, and its register and position there once placed.
     block: usize,
-    placed: ?usize = null,
+    real: ?ir.Register = null,
+    placed: usize = 0,
 };
 
-/// A `store_local` kept out of its block until the local is loaded or emission leaves the block; its
-/// value's constant, when that was deferred, in case the constant's statement has ended by then.
+/// A `store_local` kept out of its block until the local is loaded or emission leaves the block; for a
+/// virtual register, its constant, in case the constant's statement has ended by then.
 pub const Store = struct { register: ir.Register, value: ?api.FieldElement };
 
 /// Whether emitters defer constants and stores and statements free their values' cells, as `Executor.run`
@@ -247,15 +249,24 @@ pub const Store = struct { register: ir.Register, value: ?api.FieldElement };
 /// their statement, so a program using them runs without.
 pub threadlocal var deferring: bool = false;
 
+/// The bit that marks a register returned by `Emitter.constant` while deferring.
+const virtual_bit: u32 = 1 << 31;
+
+fn isVirtual(register: ir.Register) bool {
+    return @backingInt(register) & virtual_bit != 0;
+}
+
 pub const Emitter = struct {
     blocks: std.ArrayList(std.ArrayList(ir.Instruction)) = .empty,
     current: usize = 0,
     registers: u32 = 0,
     locals: u32 = 0,
     slots: u32 = 0,
-    /// Constants of the statements under execution, in register order. Elaboration emits one for every
-    /// known value and few are read, so a constant reaches a block only before an instruction there reads
-    /// it or when emission leaves its block, and `forget` drops the rest when their statement ends.
+    /// Virtual registers handed out.
+    virtuals: u32 = 0,
+    /// Constants of the statements under execution, in virtual register order. Elaboration emits one for
+    /// every known value and few are read, so a constant reaches a block only before an instruction there
+    /// reads it or when emission leaves its block, and `forget` drops the rest when their statement ends.
     deferred: std.ArrayList(Deferred) = .empty,
     /// Entries from here on are unplaced and belong to block `last`.
     flushed: usize = 0,
@@ -265,99 +276,123 @@ pub const Emitter = struct {
     /// The block emission was last in.
     last: usize = 0,
 
-    pub fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{OutOfMemory}!void {
+    /// Emits `instruction`, replacing each virtual register it reads with its constant's register.
+    pub fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{ OutOfMemory, CapacityExceeded }!void {
         // A branch or loop runs its blocks' code here, and that code may load any local.
         const barrier = instruction == .branch or instruction == .loop;
         if (self.last != self.current or barrier) {
             try self.flush(gpa);
             self.last = self.current;
         }
-        switch (instruction) {
-            .constant => |op| if (deferring) {
-                try self.deferred.append(gpa, .{ .register = op.result, .value = op.value, .block = self.current });
-                return;
-            },
+        var copy = instruction;
+        switch (copy) {
+            .constant => {},
             .load_local => |op| if (self.stores.fetchSwapRemove(op.local)) |entry| try self.store(gpa, self.current, entry.key, entry.value),
             .load_signal, .create_component => {},
-            .store_local => |op| if (deferring) {
+            .store_local => |*op| if (deferring) {
                 const entry = try self.stores.getOrPut(gpa, op.local);
-                entry.value_ptr.* = .{ .register = op.value, .value = if (self.find(op.value)) |constant| if (self.isPlaced(constant.*)) null else constant.value else null };
+                const pending = self.find(op.value);
+                entry.value_ptr.* = if (pending) |known| if (self.isPlaced(known.*))
+                    .{ .register = known.real.?, .value = null }
+                else
+                    .{ .register = op.value, .value = known.value } else .{ .register = op.value, .value = null };
                 return;
-            } else try self.need(gpa, op.value, self.current),
-            .store_signal => |op| try self.need(gpa, op.value, self.current),
-            .unary => |op| try self.need(gpa, op.operand, self.current),
-            .binary => |op| {
-                try self.need(gpa, op.left, self.current);
-                try self.need(gpa, op.right, self.current);
+            } else try self.need(gpa, &op.value, self.current),
+            .store_signal => |*op| try self.need(gpa, &op.value, self.current),
+            .unary => |*op| try self.need(gpa, &op.operand, self.current),
+            .binary => |*op| {
+                try self.need(gpa, &op.left, self.current);
+                try self.need(gpa, &op.right, self.current);
             },
-            .check_constraint => |op| {
-                try self.need(gpa, op.left, self.current);
-                try self.need(gpa, op.right, self.current);
+            .check_constraint => |*op| {
+                try self.need(gpa, &op.left, self.current);
+                try self.need(gpa, &op.right, self.current);
             },
-            .assert => |op| try self.need(gpa, op.condition, self.current),
-            .branch => |op| try self.need(gpa, op.condition, self.current),
-            .loop => |op| try self.need(gpa, op.condition, self.current),
-            .log => |arguments| for (arguments) |argument| switch (argument) {
-                .value => |value| try self.need(gpa, value, self.current),
+            .assert => |*op| try self.need(gpa, &op.condition, self.current),
+            .branch => |*op| try self.need(gpa, &op.condition, self.current),
+            .loop => |*op| try self.need(gpa, &op.condition, self.current),
+            // The register lists of these are the emitting code's own.
+            .log => |arguments| for (@constCast(arguments)) |*argument| switch (argument.*) {
+                .value => |*value| try self.need(gpa, value, self.current),
                 .text => {},
             },
-            .call => |op| for (op.arguments) |argument| try self.need(gpa, argument, self.current),
-            .@"return" => |values| for (values) |value| try self.need(gpa, value, self.current),
+            .call => |op| for (@constCast(op.arguments)) |*argument| try self.need(gpa, argument, self.current),
+            .@"return" => |values| for (@constCast(values)) |*value| try self.need(gpa, value, self.current),
         }
-        try self.blocks.items[self.current].append(gpa, instruction);
+        try self.blocks.items[self.current].append(gpa, copy);
+    }
+
+    /// The register of a constant of `value` that no block holds yet.
+    pub fn constant(self: *Emitter, gpa: std.mem.Allocator, value: api.FieldElement) error{ OutOfMemory, CapacityExceeded }!ir.Register {
+        if (!deferring) {
+            const result = try self.register();
+            try self.emit(gpa, .{ .constant = .{ .result = result, .value = value } });
+            return result;
+        }
+        if (self.virtuals == virtual_bit - 1) return error.CapacityExceeded;
+        const result: ir.Register = @fromBackingInt(virtual_bit | self.virtuals);
+        self.virtuals += 1;
+        try self.deferred.append(gpa, .{ .virtual = result, .value = value, .block = self.current });
+        return result;
     }
 
     fn find(self: *Emitter, read: ir.Register) ?*Deferred {
-        const items = self.deferred.items;
-        if (items.len == 0 or read.index() < items[0].register.index()) return null;
-        const index = std.sort.binarySearch(Deferred, items, read, struct {
+        if (!isVirtual(read)) return null;
+        const index = std.sort.binarySearch(Deferred, self.deferred.items, read, struct {
             fn order(wanted: ir.Register, entry: Deferred) std.math.Order {
-                return std.math.order(wanted.index(), entry.register.index());
+                return std.math.order(@backingInt(wanted), @backingInt(entry.virtual));
             }
         }.order) orelse return null;
-        return &items[index];
+        return &self.deferred.items[index];
     }
 
-    /// Places the deferred constant of `read`, if any, at the end of `block` unless it is placed.
-    fn need(self: *Emitter, gpa: std.mem.Allocator, read: ir.Register, into: usize) error{OutOfMemory}!void {
-        const entry = self.find(read) orelse return;
-        if (self.isPlaced(entry.*)) return;
+    /// Places the constant of a virtual `read` at the end of block `into` unless it is placed, and replaces
+    /// `read` with its register.
+    fn need(self: *Emitter, gpa: std.mem.Allocator, read: *ir.Register, into: usize) error{ OutOfMemory, CapacityExceeded }!void {
+        if (!isVirtual(read.*)) return;
+        // A virtual register outlives its statement only in a pending store, which keeps its value.
+        const entry = self.find(read.*) orelse unreachable;
+        if (!self.isPlaced(entry.*)) try self.place(gpa, entry, into);
+        read.* = entry.real.?;
+    }
+
+    fn place(self: *Emitter, gpa: std.mem.Allocator, entry: *Deferred, into: usize) error{ OutOfMemory, CapacityExceeded }!void {
+        const real = entry.real orelse try self.register();
         const list = &self.blocks.items[into];
-        entry.block = into;
-        entry.placed = list.items.len;
-        try list.append(gpa, .{ .constant = .{ .result = entry.register, .value = entry.value } });
+        entry.* = .{ .virtual = entry.virtual, .value = entry.value, .block = into, .real = real, .placed = list.items.len };
+        try list.append(gpa, .{ .constant = .{ .result = real, .value = entry.value } });
     }
 
     /// Whether `entry`'s constant is still at its place; a lane may have cut its block since.
     fn isPlaced(self: *const Emitter, entry: Deferred) bool {
-        const position = entry.placed orelse return false;
+        const real = entry.real orelse return false;
         if (entry.block >= self.blocks.items.len) return false;
         const list = self.blocks.items[entry.block].items;
-        if (position >= list.len) return false;
-        return switch (list[position]) {
-            .constant => |op| op.result == entry.register,
+        if (entry.placed >= list.len) return false;
+        return switch (list[entry.placed]) {
+            .constant => |op| op.result == real,
             else => false,
         };
     }
 
-    fn store(self: *Emitter, gpa: std.mem.Allocator, into: usize, target: ir.Local, pending: Store) error{OutOfMemory}!void {
-        const list = &self.blocks.items[into];
-        if (pending.value) |value| {
-            if (self.find(pending.register) != null)
-                try self.need(gpa, pending.register, into)
-            else
-                try list.append(gpa, .{ .constant = .{ .result = pending.register, .value = value } });
+    fn store(self: *Emitter, gpa: std.mem.Allocator, into: usize, target: ir.Local, pending: Store) error{ OutOfMemory, CapacityExceeded }!void {
+        var value = pending.register;
+        if (pending.value) |known| {
+            if (self.find(value) != null) {
+                try self.need(gpa, &value, into);
+            } else {
+                value = try self.register();
+                try self.blocks.items[into].append(gpa, .{ .constant = .{ .result = value, .value = known } });
+            }
         }
-        try list.append(gpa, .{ .store_local = .{ .local = target, .value = pending.register } });
+        try self.blocks.items[into].append(gpa, .{ .store_local = .{ .local = target, .value = value } });
     }
 
     /// Places the unplaced constants and the stores at the end of block `last`, which emission is leaving.
-    fn flush(self: *Emitter, gpa: std.mem.Allocator) error{OutOfMemory}!void {
+    fn flush(self: *Emitter, gpa: std.mem.Allocator) error{ OutOfMemory, CapacityExceeded }!void {
         for (self.deferred.items[self.flushed..]) |*entry| {
-            if (entry.placed != null or entry.block >= self.blocks.items.len or entry.register.index() >= self.registers) continue;
-            const list = &self.blocks.items[entry.block];
-            entry.placed = list.items.len;
-            try list.append(gpa, .{ .constant = .{ .result = entry.register, .value = entry.value } });
+            if (entry.real != null or entry.block >= self.blocks.items.len) continue;
+            try self.place(gpa, entry, entry.block);
         }
         self.flushed = self.deferred.items.len;
         if (self.last < self.blocks.items.len) {
@@ -366,11 +401,11 @@ pub const Emitter = struct {
         self.stores.clearRetainingCapacity();
     }
 
-    /// Drops the deferred constants of registers from `first` on: their statement has ended, so nothing
-    /// emitted later reads them.
+    /// Drops the deferred constants of virtual registers from `first` on: their statement has ended, so
+    /// nothing emitted later reads them.
     pub fn forget(self: *Emitter, first: u32) void {
         var length = self.deferred.items.len;
-        while (length > 0 and self.deferred.items[length - 1].register.index() >= first) length -= 1;
+        while (length > 0 and @backingInt(self.deferred.items[length - 1].virtual) & ~virtual_bit >= first) length -= 1;
         self.deferred.shrinkRetainingCapacity(length);
         self.flushed = @min(self.flushed, length);
     }
@@ -387,10 +422,9 @@ pub const Emitter = struct {
     }
 
     pub fn register(self: *Emitter) error{CapacityExceeded}!ir.Register {
-        // A lane that rolled `registers` back leaves constants of registers it will hand out again.
-        self.forget(self.registers);
         const result = try ir.Register.fromIndex(self.registers);
-        self.registers = std.math.add(u32, self.registers, 1) catch return error.CapacityExceeded;
+        if (self.registers == virtual_bit) return error.CapacityExceeded;
+        self.registers += 1;
         return result;
     }
 
@@ -739,8 +773,7 @@ pub const Executor = struct {
             const cells = try self.scratch.alloc(Expression, 1);
             cells[0] = .{ .number = value };
             variable.* = .{ .dims = &.{}, .cells = cells, .first_local = try frame.emitter.local(1) };
-            const register = try frame.emitter.register();
-            try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = register, .value = element(value) } });
+            const register = try frame.emitter.constant(self.scratch, element(value));
             try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local), .value = register } });
             try frame.symbols.append(self.scratch, .{ .name = try self.canon(name, span), .data = .{ .variable = variable } });
         }
@@ -763,7 +796,7 @@ pub const Executor = struct {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
-        const first = frame.emitter.registers;
+        const first = frame.emitter.virtuals;
         const mark = self.transientMark();
         try self.dispatchStatement(frame, id, node);
         frame.emitter.forget(first);
@@ -852,8 +885,7 @@ pub const Executor = struct {
                     // `split_declaration_into_single_nodes` adds `x = 0`, so the cells are zero unless the
                     // store happens in an unknown block.
                     if (!frame.unknown) @memset(cells, .{ .number = 0 });
-                    const zero = try frame.emitter.register();
-                    try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = zero, .value = element(0) } });
+                    const zero = try frame.emitter.constant(self.scratch, element(0));
                     for (0..count) |index| try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(index))), .value = zero } });
                 }
             },
@@ -1192,9 +1224,7 @@ pub const Executor = struct {
     }
 
     pub fn constant(self: *Executor, frame: *Frame, value: u256) api.Failure!ir.Register {
-        const register = try frame.emitter.register();
-        try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = register, .value = element(value) } });
-        return register;
+        return frame.emitter.constant(self.scratch, element(value));
     }
 
     pub fn componentCell(self: *Executor, component: *Component, at: []const usize, span: api.Span) api.Failure!*ComponentCell {
