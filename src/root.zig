@@ -16,6 +16,7 @@ const arrays = @import("arrays");
 const sugar = @import("sugar");
 const tags = @import("tags");
 const buses = @import("buses");
+const witness_codegen = @import("witness_codegen");
 
 const Lane = api.features.Lane;
 
@@ -107,6 +108,44 @@ const Tracker = struct {
         return err;
     }
 };
+
+/// Resolves, compiles and elaborates the entry as `compileFiles` does, then generates the Zig witness
+/// generator project for its witness plan, named after the entry's file stem. Nothing is written. A plan
+/// the generator cannot represent fails with `InvalidCircuit` at stage `witness`, `rejection` set.
+pub fn generateZig(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report, rejection: ?*witness_codegen.Rejection) api.Failure!api.Owned(witness_codegen.Project) {
+    var tracker: Tracker = try .init(request.options, request.clock, report);
+    tracker.begin(.source);
+    var sources = source.resolve(allocator, io, .{
+        .entry = request.entry,
+        .include_dirs = request.include_dirs,
+        .max_bytes = request.max_bytes,
+        .max_files = request.max_files,
+    }) catch |err| return tracker.fail(.source, err, "", .{ .kind = .io, .span = null, .message = switch (err) {
+        error.InvalidSource => "included file not found",
+        error.Io => "cannot read the input file",
+        error.CapacityExceeded => "source limits exceeded",
+        else => "",
+    } });
+    defer sources.deinit();
+    tracker.end(.source);
+    var compiled = try compileSources(allocator, sources.value, request.options, request.clock, report);
+    defer compiled.deinit();
+    tracker.sources = sources.value;
+    var elaborated = try elaborateSourcesWith(allocator, sources.value, report, &registered_features);
+    defer elaborated.deinit();
+    tracker.begin(.witness);
+    var failed: witness_codegen.Rejection = .{ .reason = .invalid_plan };
+    const project = witness_codegen.generateZig(allocator, .{
+        .plan = elaborated.value.witness,
+        .signals = elaborated.value.circuit.signals,
+        .wire_signals = compiled.value.wire_signals,
+    }, std.fs.path.stem(request.entry), &failed) catch |err| {
+        if (rejection) |out| out.* = failed;
+        return tracker.fail(.witness, err, if (err == error.InvalidCircuit) @tagName(failed.reason) else "", .{ .kind = .invalid_source, .span = null, .message = "cannot generate the Zig witness generator" });
+    };
+    tracker.end(.witness);
+    return project;
+}
 
 /// Compiles a parsed program into the numbered artifact circuit. Instrumentation needs `compileSources` or
 /// `compileFiles`, which take a clock; an observer here is rejected.
@@ -293,16 +332,22 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, o
     };
     defer allocator.free(command.include_dirs);
     var report: Report = .{};
-    var compiled = compileFiles(allocator, io, .{
+    const request: Request = .{
         .entry = command.entry,
         .include_dirs = command.include_dirs,
         .options = .{ .optimization = command.optimization },
-    }, &report) catch |e| {
-        const location = report.location();
-        err.print("okcircom: error[{t}/{s}]: {s}{s}{s}\n", .{ report.stage, report.code, if (report.message.len > 0) report.message else @errorName(e), if (location.len > 0) " at " else "", location }) catch {};
-        if (location.len == 0) err.print("  --> {s}\n", .{command.entry}) catch {};
-        return exit_failure;
     };
+    if (command.zig) {
+        var project = generateZig(allocator, io, request, &report, null) catch |e| return reportFailure(err, command, &report, e);
+        defer project.deinit();
+        writeProject(io, command.output_dir, project.value) catch |e| {
+            complain(err, @errorName(e), "cannot write the Zig project into", command.output_dir);
+            return exit_failure;
+        };
+        out.print("Written successfully: {s}/{s}/\n", .{ command.output_dir, project.value.directory }) catch {};
+        if (!command.r1cs and !command.sym) return 0;
+    }
+    var compiled = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(err, command, &report, e);
     defer compiled.deinit();
     emit(allocator, io, command, compiled.value) catch |e| {
         complain(err, @errorName(e), "cannot publish artifacts into", command.output_dir);
@@ -314,6 +359,26 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, o
         out.print("Written successfully: {s}/{s}{s}\n", .{ command.output_dir, std.fs.path.stem(command.entry), entry[1] }) catch {};
     }
     return 0;
+}
+
+fn reportFailure(err: *std.Io.Writer, command: cli.Command, report: *const Report, e: api.Failure) u8 {
+    const location = report.location();
+    err.print("okcircom: error[{t}/{s}]: {s}{s}{s}\n", .{ report.stage, report.code, if (report.message.len > 0) report.message else @errorName(e), if (location.len > 0) " at " else "", location }) catch {};
+    if (location.len == 0) err.print("  --> {s}\n", .{command.entry}) catch {};
+    return exit_failure;
+}
+
+/// Writes the project's files under `<output_dir>/<directory>/`, replacing files of the same name.
+fn writeProject(io: std.Io, output_dir: []const u8, project: witness_codegen.Project) !void {
+    var dir = try std.Io.Dir.cwd().openDir(io, output_dir, .{});
+    defer dir.close(io);
+    try dir.createDirPath(io, project.directory);
+    var root = try dir.openDir(io, project.directory, .{});
+    defer root.close(io);
+    for (project.files) |file| {
+        if (std.fs.path.dirname(file.path)) |parent| try root.createDirPath(io, parent);
+        try root.writeFile(io, .{ .sub_path = file.path, .data = file.bytes });
+    }
 }
 
 fn complain(err: *std.Io.Writer, name: []const u8, message: []const u8, argument: []const u8) void {

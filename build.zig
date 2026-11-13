@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const lanes = @import("src/api/lanes.zig");
 
 /// Lanes the `circom` pipeline module imports: the core stages, then the feature lanes it dispatches to.
-const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses" };
+const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses", "witness_codegen" };
 
 pub fn build(b: *std.Build) void {
     comptime {
@@ -24,6 +24,14 @@ pub fn build(b: *std.Build) void {
         modules[index].addImport("api", api);
         modules[index].addImport("manifest", manifest);
         modules[index].addImport("driver", driver);
+    }
+    // B33 embeds the witness io sources into generated projects.
+    const io_sources = b.addWriteFiles();
+    _ = io_sources.addCopyFile(b.path("src/witness/io/input.zig"), "input.zig");
+    _ = io_sources.addCopyFile(b.path("src/witness/io/wtns.zig"), "wtns.zig");
+    const io_source = b.createModule(.{ .root_source_file = io_sources.add("root.zig", "pub const input = @embedFile(\"input.zig\");\npub const wtns = @embedFile(\"wtns.zig\");\n") });
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "witness_codegen")) mod.addImport("witness_io_source", io_source);
     }
     const core = b.addModule("circom", .{ .root_source_file = b.path("src/root.zig"), .target = target, .optimize = optimize });
     core.addImport("api", api);
@@ -74,6 +82,11 @@ pub fn build(b: *std.Build) void {
                     tests.addImport(dependency, modules[candidate_index]);
                 }
             }
+        }
+        if (comptime std.mem.eql(u8, lane.name, "witness_codegen")) {
+            const options = b.addOptions();
+            options.addOption([]const u8, "zig_exe", b.graph.zig_exe);
+            tests.addOptions("codegen_options", options);
         }
         const step = b.step("test-" ++ lane.name, "Run " ++ lane.name ++ " unit tests");
         for ([_]*std.Build.Module{ mod, tests }) |test_mod| {

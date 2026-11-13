@@ -1,0 +1,181 @@
+//! Witness state and the checked signal, component and arithmetic steps generated code calls. Every
+//! check and its order follow the okcircom witness interpreter, so a failing run reports the same fault.
+const std = @import("std");
+const field = @import("field.zig");
+const circuit = @import("circuit.zig");
+
+pub const Fe = field.Fe;
+
+/// Fault reasons, named as the interpreter's (`witness_runtime.Reason`).
+pub const Reason = enum {
+    uninitialized_signal,
+    signal_reassigned,
+    signal_unassigned,
+    index_out_of_range,
+    component_not_created,
+    component_recreated,
+    component_rerun,
+    input_counter,
+    assert_failed,
+    constraint_failed,
+    division_by_zero,
+    missing_return,
+    log_failed,
+};
+
+pub const Span = struct { source: u32, start: u32, end: u32 };
+
+/// A fault position: the plan block and instruction, the function holding it and its span.
+pub const Site = struct { function: ?u32, block: u32, instruction: u32, span: ?Span };
+
+/// Where a run stopped. Unset fields do not apply; `signal` is an original signal ID.
+pub const Fault = struct {
+    reason: Reason,
+    span: ?Span = null,
+    instance: ?u32 = null,
+    function: ?u32 = null,
+    block: ?u32 = null,
+    instruction: ?u32 = null,
+    signal: ?u32 = null,
+
+    /// One line: `reason=R instance=I function=F block=B instruction=N signal=S span=SRC:START-END`,
+    /// unset fields as `-`.
+    pub fn format(self: *const Fault, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        try writer.print("reason={t}", .{self.reason});
+        inline for (.{ "instance", "function", "block", "instruction", "signal" }) |name| {
+            if (@field(self, name)) |value| try writer.print(" " ++ name ++ "={d}", .{value}) else try writer.writeAll(" " ++ name ++ "=-");
+        }
+        if (self.span) |span| try writer.print(" span={d}:{d}-{d}", .{ span.source, span.start, span.end }) else try writer.writeAll(" span=-");
+    }
+};
+
+pub const Error = error{Fault};
+
+/// The frame of function code, which belongs to no instance.
+pub const none: u32 = std.math.maxInt(u32);
+
+pub const Input = struct { name: []const u8, label: u64, signal: u32, cell: u32, public: bool };
+
+pub const LogArgument = union(enum) { value: Fe, text: []const u8 };
+
+/// Storage preallocated for one run; nothing allocates while it runs.
+pub const State = struct {
+    signals: []Fe,
+    assigned: []bool,
+    created: []bool,
+    ran: []bool,
+    remaining: []u32,
+    constraint_checks: bool,
+    log: ?*std.Io.Writer,
+    fault: Fault = .{ .reason = .uninitialized_signal },
+};
+
+/// Records a fault at `site` of `frame` (an instance, or `none` in function code).
+pub noinline fn fail(s: *State, reason: Reason, frame: u32, site: u32, spanned: bool, cell: ?u32) Error {
+    const at = circuit.sites[site];
+    s.fault = .{
+        .reason = reason,
+        .span = if (spanned) at.span else null,
+        .instance = if (frame == none) null else frame,
+        .function = at.function,
+        .block = at.block,
+        .instruction = at.instruction,
+        .signal = if (cell) |c| circuit.original[c] else null,
+    };
+    return error.Fault;
+}
+
+pub inline fn index(s: *State, value: Fe, extent: u32, frame: u32, site: u32) Error!u32 {
+    return field.index(value, extent) orelse fail(s, .index_out_of_range, frame, site, true, null);
+}
+
+/// The instance bound at `children[entry]`, which must have been created.
+pub inline fn child(s: *State, entry: u32, frame: u32, site: u32) Error!u32 {
+    const instance = circuit.children[entry];
+    if (!s.created[instance]) return fail(s, .component_not_created, frame, site, true, null);
+    return instance;
+}
+
+pub inline fn base(instance: u32) u32 {
+    return circuit.bases[instance];
+}
+
+pub inline fn load(s: *State, cell: u32, frame: u32, site: u32) Error!Fe {
+    if (!s.assigned[cell]) return fail(s, .uninitialized_signal, frame, site, true, cell);
+    return s.signals[cell];
+}
+
+pub inline fn store(s: *State, cell: u32, value: Fe, frame: u32, site: u32) Error!void {
+    if (s.assigned[cell]) return fail(s, .signal_reassigned, frame, site, true, cell);
+    s.signals[cell] = value;
+    s.assigned[cell] = true;
+}
+
+pub const Trigger = enum { unknown, last, not_last };
+
+/// Stores a child input and steps its counter; true when the child must run now.
+pub inline fn storeInput(s: *State, instance: u32, cell: u32, value: Fe, comptime trigger: Trigger, frame: u32, site: u32) Error!bool {
+    try store(s, cell, value, frame, site);
+    if (s.ran[instance] or s.remaining[instance] == 0) return fail(s, .input_counter, frame, site, true, cell);
+    s.remaining[instance] -= 1;
+    switch (trigger) {
+        .not_last => {
+            if (s.remaining[instance] == 0) return fail(s, .input_counter, frame, site, true, cell);
+            return false;
+        },
+        .last => {
+            if (s.remaining[instance] != 0) return fail(s, .input_counter, frame, site, true, cell);
+            return true;
+        },
+        .unknown => return s.remaining[instance] == 0,
+    }
+}
+
+/// Marks `instance` created; true when it has no inputs and must run now.
+pub inline fn create(s: *State, instance: u32, inputs: u32, frame: u32, site: u32) Error!bool {
+    if (s.created[instance]) return fail(s, .component_recreated, frame, site, true, null);
+    s.created[instance] = true;
+    s.remaining[instance] = inputs;
+    return inputs == 0;
+}
+
+/// Marks `instance` run; the caller then calls its body.
+pub inline fn run(s: *State, instance: u32, frame: u32, site: u32) Error!void {
+    if (s.ran[instance]) return fail(s, .component_rerun, frame, site, false, null);
+    s.ran[instance] = true;
+}
+
+pub inline fn arith(s: *State, result: field.Error!Fe, frame: u32, site: u32) Error!Fe {
+    return result catch fail(s, .division_by_zero, frame, site, true, null);
+}
+
+pub inline fn constraint(s: *State, left: Fe, right: Fe, frame: u32, site: u32) Error!void {
+    if (s.constraint_checks and left != right) return fail(s, .constraint_failed, frame, site, true, null);
+}
+
+pub inline fn assert(s: *State, condition: Fe, frame: u32, site: u32) Error!void {
+    if (condition == 0) return fail(s, .assert_failed, frame, site, true, null);
+}
+
+/// The interpreter reports the last instruction it ran here; this names only the function.
+pub fn missingReturn(s: *State, site: u32) Error {
+    s.fault = .{ .reason = .missing_return, .function = circuit.sites[site].function };
+    return error.Fault;
+}
+
+/// The reference's `log`: arguments separated by one space, values in decimal, then a newline.
+pub fn log(s: *State, arguments: []const LogArgument, frame: u32, site: u32) Error!void {
+    const out = s.log orelse return;
+    write(out, arguments) catch return fail(s, .log_failed, frame, site, false, null);
+}
+
+fn write(out: *std.Io.Writer, arguments: []const LogArgument) std.Io.Writer.Error!void {
+    for (arguments, 0..) |argument, position| {
+        if (position > 0) try out.writeByte(' ');
+        switch (argument) {
+            .value => |value| try out.print("{d}", .{field.fromMont(value)}),
+            .text => |bytes| try out.writeAll(bytes),
+        }
+    }
+    try out.writeByte('\n');
+}

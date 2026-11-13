@@ -3,11 +3,12 @@ const std = @import("std");
 const api = @import("api");
 
 pub const usage =
-    \\usage: okcircom <entry.circom> [-l <dir>]... [--r1cs] [--sym] [--O0 | --O1] [--prime bn128] [-o <dir>]
+    \\usage: okcircom <entry.circom> [-l <dir>]... [--r1cs] [--sym] [--zig] [--O0 | --O1] [--prime bn128] [-o <dir>]
     \\
     \\  -l <dir>             add an include search directory, searched in order
     \\  --r1cs               write <stem>.r1cs
     \\  --sym                write <stem>.sym
+    \\  --zig                write the Zig witness generator project <stem>_zig/
     \\  --O0 | --O1          simplification level (default --O1)
     \\  -p, --prime bn128    field (only bn128)
     \\  -o, --output <dir>   existing output directory (default .)
@@ -23,6 +24,7 @@ pub const Command = struct {
     optimization: Optimization,
     r1cs: bool,
     sym: bool,
+    zig: bool,
     output_dir: []const u8,
 };
 
@@ -43,6 +45,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
     var output_dir: ?[]const u8 = null;
     var r1cs = false;
     var sym = false;
+    var zig = false;
     var index: usize = 0;
     while (index < args.len) : (index += 1) {
         const arg = args[index];
@@ -54,6 +57,8 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
             r1cs = true;
         } else if (eql(arg, "--sym")) {
             sym = true;
+        } else if (eql(arg, "--zig")) {
+            zig = true;
         } else if (eql(arg, "--O0") or eql(arg, "--O1")) {
             if (optimization != null) return fail(failure, error.Usage, "more than one simplification level");
             optimization = if (eql(arg, "--O0")) .O0 else .O1;
@@ -79,13 +84,14 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
     }
     failure.argument = "";
     if (entry == null) return fail(failure, error.Usage, "missing input file");
-    if (!r1cs and !sym) return fail(failure, error.Usage, "no artifact requested; pass --r1cs and/or --sym");
+    if (!r1cs and !sym and !zig) return fail(failure, error.Usage, "no artifact requested; pass --r1cs, --sym and/or --zig");
     return .{ .compile = .{
         .entry = entry.?,
         .include_dirs = try includes.toOwnedSlice(allocator),
         .optimization = optimization orelse .O1,
         .r1cs = r1cs,
         .sym = sym,
+        .zig = zig,
         .output_dir = output_dir orelse ".",
     } };
 }
@@ -129,8 +135,11 @@ test "defaults are O1 into the working directory" {
     const command = (try parse(std.testing.allocator, &.{ "--sym", "c.circom" }, &failure)).compile;
     defer std.testing.allocator.free(command.include_dirs);
     try std.testing.expectEqual(Optimization.O1, command.optimization);
-    try std.testing.expect(!command.r1cs and command.sym);
+    try std.testing.expect(!command.r1cs and command.sym and !command.zig);
     try std.testing.expectEqualStrings(".", command.output_dir);
+    const zig = (try parse(std.testing.allocator, &.{ "c.circom", "--zig" }, &failure)).compile;
+    defer std.testing.allocator.free(zig.include_dirs);
+    try std.testing.expect(zig.zig and !zig.r1cs and !zig.sym);
     try std.testing.expectEqual(Parsed.help, try parse(std.testing.allocator, &.{ "-l", "x", "--help" }, &failure));
 }
 
