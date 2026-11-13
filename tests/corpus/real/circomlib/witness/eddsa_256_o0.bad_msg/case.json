@@ -1,0 +1,5 @@
+{
+  "case_id": "eddsa_256_o0.bad_msg",
+  "mode": "O0",
+  "provenance": "Signature over a different message"
+}

@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_bits2num_strict_o1.derived",
+  "mode": "O1",
+  "provenance": "Bits of a field element"
+}

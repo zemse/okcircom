@@ -1,0 +1,10 @@
+{
+  "case_id": "babyjub_add_o1.b8_g",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "3f68ae7a87147ad6582b6230afb2857bbf8d1d475290db848b87913d71023d68",
+  "wtns_sha256": "f1b3021e9b3ac22a04d42f29cd472f29b16e2e27a1c3da0b078bed741c55971d",
+  "wtns_bytes": 428
+}

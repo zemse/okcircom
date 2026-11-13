@@ -1,0 +1,10 @@
+{
+  "case_id": "aliascheck_o1.p_minus_1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "f372b20a31999094bd6deaa7fe15c75ce90849de815cb16be1ec12a0d0e72916",
+  "wtns_sha256": "2053be2399c3a9926d16a20eacdcc72c0dc3d270aaf6a8c6ae7b7d8948544ccf",
+  "wtns_bytes": 16620
+}

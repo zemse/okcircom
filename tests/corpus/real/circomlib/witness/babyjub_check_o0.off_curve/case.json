@@ -1,0 +1,5 @@
+{
+  "case_id": "babyjub_check_o0.off_curve",
+  "mode": "O0",
+  "provenance": "(1, 0), not on the curve (circomlib babyjub test)"
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "eddsaposeidon_o1.signed",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "ebf1534abd04f87b03aa905c4834cfd3cce3660a45809517387835c51ff312ce",
+  "wtns_sha256": "ecdc6a3f2893fc7e576a9f04247b45d937c4a68670a4d8914d4ff68ddde5809c",
+  "wtns_bytes": 258828
+}

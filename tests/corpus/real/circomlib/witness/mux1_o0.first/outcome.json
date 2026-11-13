@@ -1,0 +1,10 @@
+{
+  "case_id": "mux1_o0.first",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "476bf53bca160f8cd86730b8cf886164b0dd10ae8e4a32426c9e9f854171965d",
+  "wtns_sha256": "05e39d4f628484e78717efc06084ec0152e040173caa15a398d6d777d75afe90",
+  "wtns_bytes": 364
+}

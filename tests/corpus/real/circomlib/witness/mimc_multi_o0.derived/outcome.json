@@ -1,0 +1,10 @@
+{
+  "case_id": "mimc_multi_o0.derived",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "8f615f129cdeedce8b1c79af525678a9323cc08976a5f20f43709e4d7e19e87f",
+  "wtns_sha256": "6218fdc3246ced2102e724eaf28e93bd87a0b00be72956a6517dc392bbb2768d",
+  "wtns_bytes": 23756
+}

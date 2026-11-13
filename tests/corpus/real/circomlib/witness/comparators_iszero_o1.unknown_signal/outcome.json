@@ -1,0 +1,10 @@
+{
+  "case_id": "comparators_iszero_o1.unknown_signal",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Too many values for input signal inn",
+  "wasm_sha256": "a043e4cb7b2e3fc5421fcf34dd75e018a453c147d414e2661366314e9b40a71e",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "babyjub_check_o1.off_curve",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "42ae673338832f3343f2552696be17893d537de7d4109ce1814c64bece70f745",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

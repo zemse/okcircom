@@ -1,0 +1,10 @@
+{
+  "case_id": "poseidon_16_o1.derived",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "dbddb68e3cc16b0f453675a5a7a70304c5fbadd1f79cc242bab58182b2bf7b5e",
+  "wtns_sha256": "522b7ddc593df9bf768f051bdeff617f24becbba946a293b0c5da861b8c8e03c",
+  "wtns_bytes": 67564
+}

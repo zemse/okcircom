@@ -1,0 +1,10 @@
+{
+  "case_id": "smthash_mimc_o0.derived",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "7a1d617c52744c608daed9b1891fbd6e515873d09e3f6921a48fbaaeada077ef",
+  "wtns_sha256": "82a8581b6ac6fd5e9bb08e451175d94af5f31b0fb0ed1a6b97fab3efa02cfbca",
+  "wtns_bytes": 47788
+}

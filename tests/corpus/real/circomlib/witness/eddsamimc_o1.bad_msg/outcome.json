@@ -1,0 +1,10 @@
+{
+  "case_id": "eddsamimc_o1.bad_msg",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "74bab851793b061ac44112ac4f4040c90ab218252678bac4ae16dfc67c652d36",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

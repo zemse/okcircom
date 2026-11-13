@@ -1,0 +1,10 @@
+{
+  "case_id": "eddsa_o1.bad_msg",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "8836af04a55a1300ec6cff1ca49f7b4c8674f18c2fc7ccf666a5c8b341cc2a19",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

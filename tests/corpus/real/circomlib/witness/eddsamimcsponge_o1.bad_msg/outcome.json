@@ -1,0 +1,10 @@
+{
+  "case_id": "eddsamimcsponge_o1.bad_msg",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "bcdaa511b2bfc2c2cebc4748c831df7a1fafe00558fc3ded3cb330e6e78fb52a",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

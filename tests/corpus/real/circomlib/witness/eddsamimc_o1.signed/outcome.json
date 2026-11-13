@@ -1,0 +1,10 @@
+{
+  "case_id": "eddsamimc_o1.signed",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "74bab851793b061ac44112ac4f4040c90ab218252678bac4ae16dfc67c652d36",
+  "wtns_sha256": "7f022c76d9432d68cadcf2cf25d2fca260933063bd06f7ff980b6277e1f503da",
+  "wtns_bytes": 290444
+}

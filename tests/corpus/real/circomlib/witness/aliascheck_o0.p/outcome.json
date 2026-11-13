@@ -1,0 +1,10 @@
+{
+  "case_id": "aliascheck_o0.p",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "154a541969d991e879495c2f69a3289179c9a371523ca5a64b693e70122c5679",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

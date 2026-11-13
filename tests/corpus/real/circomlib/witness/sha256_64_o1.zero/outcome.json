@@ -1,0 +1,10 @@
+{
+  "case_id": "sha256_64_o1.zero",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "b80f2ee6eca05501c05dce5090c896aa97746d6b752d4708d7a92dbdd9a781c5",
+  "wtns_sha256": "759f3221f2e6a2d02980f4ea6d89d074a95eac66509a8ea7a384384d58be1dcd",
+  "wtns_bytes": 992620
+}

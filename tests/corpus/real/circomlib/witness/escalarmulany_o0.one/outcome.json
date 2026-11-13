@@ -1,0 +1,10 @@
+{
+  "case_id": "escalarmulany_o0.one",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d6232e857745e971c278190a62bc8f12d7fdcde2052fd1aead7f5c21de525093",
+  "wtns_sha256": "319a8ed8dd742af9709d76b905792b3c458d5b04476812c23d2f5d8cef2498f3",
+  "wtns_bytes": 252076
+}

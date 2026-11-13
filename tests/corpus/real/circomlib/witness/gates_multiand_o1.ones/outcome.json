@@ -1,0 +1,10 @@
+{
+  "case_id": "gates_multiand_o1.ones",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "514bb084feb212fee8a522675a951cff440903fffc2b55ca3cfb97b617a80817",
+  "wtns_sha256": "9056bae0d1a06c7efee493cedeedb0919693d715339dd637e65804195d5c2310",
+  "wtns_bytes": 396
+}

@@ -1,0 +1,5 @@
+{
+  "case_id": "aliascheck_o1.p_minus_1",
+  "mode": "O1",
+  "provenance": "Largest accepted value (circomlib aliascheck test)"
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "montgomery_o0.b8",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "565a2b0f3cb484853949d05d4493f0d6214b9cc282d01a3ce8d1aefb38804718",
+  "wtns_sha256": "16c9ff18854b640a1b007002ef33187a18c06e0373b6f242a98a26425c31cd9f",
+  "wtns_bytes": 908
+}

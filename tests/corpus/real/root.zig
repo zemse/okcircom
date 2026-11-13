@@ -3,6 +3,8 @@
 //! included files by digest and the captures record the artifacts by digest. These tests check that the
 //! committed records agree; `zig build circomlib` (`gate.zig`) compiles every case against the clone. The
 //! cases sit below `circomlib/`, out of the `tests/corpus/*/captures` sweeps, which need committed sources.
+//! `circomlib/witness` holds the B26a reference witnesses, which `zig build circomlib-witness` (`witness_gate.zig`)
+//! reproduces with okcircom's interpreter.
 const std = @import("std");
 const api = @import("api");
 const manifest = @import("manifest");
@@ -185,4 +187,93 @@ test "fixtures and goldens match their plans, the pin and the repeatability reco
             else => return error.TestUnexpectedResult,
         }
     }
+}
+
+/// B26a witness goldens: `circomlib/witness/<fixture>.<set>`, written by `tools/witness_reference/circomlib.py`.
+const witness_root = "tests/corpus/real/circomlib/witness";
+/// Accepted witnesses above this size are recorded by digest and length only.
+const witness_byte_limit = 1 << 16;
+
+fn repositoryRoot(arena: std.mem.Allocator) !std.Io.Dir {
+    var path: []const u8 = try std.Io.Dir.cwd().realPathFileAlloc(testing.io, ".", arena);
+    while (true) {
+        const probe = try std.fs.path.join(arena, &.{ path, witness_root });
+        if (std.Io.Dir.cwd().access(testing.io, probe, .{})) |_| return std.Io.Dir.cwd().openDir(testing.io, path, .{}) else |_| {}
+        path = std.fs.path.dirname(path) orelse return error.FileNotFound;
+    }
+}
+
+test "every circomlib witness golden names a fixture and agrees with its outcome" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var root = try repositoryRoot(arena);
+    defer root.close(testing.io);
+    var goldens = try root.openDir(testing.io, witness_root, .{ .iterate = true });
+    defer goldens.close(testing.io);
+    const CaseFile = struct { case_id: []const u8, mode: []const u8, provenance: []const u8 };
+    const Outcome = struct {
+        case_id: []const u8,
+        mode: []const u8,
+        repetitions: u32,
+        exit_code: u8,
+        @"error": ?[]const u8,
+        wasm_sha256: []const u8,
+        wtns_sha256: ?[]const u8,
+        wtns_bytes: u64,
+    };
+    var totals = struct { cases: u32 = 0, accepted: u32 = 0, by_digest: u32 = 0, rejected: u32 = 0 }{};
+    var covered: [cases.len]bool = @splat(false);
+    var iterator = goldens.iterate();
+    while (try iterator.next(testing.io)) |entry| {
+        errdefer std.debug.print("witness golden {s}\n", .{entry.name});
+        try testing.expectEqual(std.Io.File.Kind.directory, entry.kind);
+        var dir = try goldens.openDir(testing.io, entry.name, .{});
+        defer dir.close(testing.io);
+        const case = try std.json.parseFromSliceLeaky(CaseFile, arena, try dir.readFileAlloc(testing.io, "case.json", arena, .limited(1 << 20)), .{});
+        const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try dir.readFileAlloc(testing.io, "outcome.json", arena, .limited(1 << 20)), .{});
+        _ = try dir.readFileAlloc(testing.io, "input.json", arena, .limited(1 << 20));
+        try testing.expectEqualStrings(entry.name, case.case_id);
+        try testing.expectEqualStrings(entry.name, outcome.case_id);
+        try testing.expectEqualStrings(case.mode, outcome.mode);
+        try testing.expect(outcome.repetitions >= 3 and case.provenance.len > 0);
+        const fixture = entry.name[0 .. std.mem.indexOfScalar(u8, entry.name, '.') orelse return error.TestUnexpectedResult];
+        const index = for (cases, 0..) |known, at| {
+            if (std.mem.eql(u8, known.id, fixture)) break at;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqualStrings(if (cases[index].mode == .O0) "O0" else "O1", case.mode);
+        covered[index] = true;
+        totals.cases += 1;
+
+        const wtns: ?[]const u8 = dir.readFileAlloc(testing.io, "witness.wtns", arena, .limited(witness_byte_limit + 1)) catch |err| switch (err) {
+            error.FileNotFound => null,
+            else => return err,
+        };
+        if (outcome.@"error") |message| {
+            try testing.expect(outcome.exit_code != 0 and message.len > 0 and wtns == null);
+            try testing.expect(outcome.wtns_sha256 == null and outcome.wtns_bytes == 0);
+            totals.rejected += 1;
+            continue;
+        }
+        try testing.expectEqual(@as(u8, 0), outcome.exit_code);
+        if (wtns) |bytes| {
+            try testing.expect(bytes.len <= witness_byte_limit);
+            try testing.expectEqual(outcome.wtns_bytes, @as(u64, bytes.len));
+            try testing.expectEqualStrings(outcome.wtns_sha256.?, &digest(bytes));
+            totals.accepted += 1;
+        } else {
+            // Only witnesses too large to commit are kept by digest.
+            try testing.expect(outcome.wtns_bytes > witness_byte_limit and outcome.wtns_sha256.?.len == 64);
+            totals.by_digest += 1;
+        }
+    }
+    // Every fixture has at least one input set.
+    for (cases, covered) |case, seen| {
+        errdefer std.debug.print("no witness golden for {s}\n", .{case.id});
+        try testing.expect(seen);
+    }
+    try testing.expectEqual(@as(u32, 290), totals.cases);
+    try testing.expectEqual(@as(u32, 175), totals.accepted);
+    try testing.expectEqual(@as(u32, 89), totals.by_digest);
+    try testing.expectEqual(@as(u32, 24), totals.rejected);
 }

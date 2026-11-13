@@ -1,0 +1,5 @@
+{
+  "case_id": "eddsaposeidon_o0.disabled",
+  "mode": "O0",
+  "provenance": "enabled 0 with a signature over another message"
+}

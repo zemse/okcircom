@@ -1,0 +1,10 @@
+{
+  "case_id": "multiplexer_o0.sel_out",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "6571efd5ae8f5b1f6e39b80b3b392c7dee64eeaa76dd43c47ba8a416605e8605",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

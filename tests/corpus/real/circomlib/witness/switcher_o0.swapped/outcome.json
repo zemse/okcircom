@@ -1,0 +1,10 @@
+{
+  "case_id": "switcher_o0.swapped",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "589254c53f81e0b93289e880b38b5ae7bbb790145917f9089cabdfed85fbe134",
+  "wtns_sha256": "172d969f4f8a879dbc735f9ee20b21321493470ea4d137289d77759727beec35",
+  "wtns_bytes": 300
+}

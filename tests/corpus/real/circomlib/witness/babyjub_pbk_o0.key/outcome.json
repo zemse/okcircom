@@ -1,0 +1,10 @@
+{
+  "case_id": "babyjub_pbk_o0.key",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "27f412a5b27082686a622fb2fd5a640f2df77687ade99bb18ef888d8ba65de4d",
+  "wtns_sha256": "db802761bc97b07261d478185305bf261f4f24c9fd04e53a35b2f453c73842f8",
+  "wtns_bytes": 323756
+}

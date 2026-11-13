@@ -1,0 +1,10 @@
+{
+  "case_id": "mimcsponge_feistel_o0.derived",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "1ffbbbfc7d2a469a6f29bf100d058cb601ba1d27c11243414e504ed72e89baba",
+  "wtns_sha256": "0edaac69f2ef21415fd7672ebbad83dbfb79809f0b223f47cf86374e572e2eb3",
+  "wtns_bytes": 28364
+}

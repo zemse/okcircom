@@ -1,0 +1,10 @@
+{
+  "case_id": "pedersen_o1.derived",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "56d179f5aacf53447b3160421764d7708e85bf6b8fc14f347f23b7833bc6f83a",
+  "wtns_sha256": "09630355baa37ea5879cf1bab1dc32f532ff35b5dcf6082d49af08c0dfc5b3f8",
+  "wtns_bytes": 28044
+}

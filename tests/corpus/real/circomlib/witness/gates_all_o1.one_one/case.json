@@ -1,0 +1,5 @@
+{
+  "case_id": "gates_all_o1.one_one",
+  "mode": "O1",
+  "provenance": "a = b = 1"
+}

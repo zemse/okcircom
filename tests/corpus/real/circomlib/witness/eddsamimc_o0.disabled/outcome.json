@@ -1,0 +1,10 @@
+{
+  "case_id": "eddsamimc_o0.disabled",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "cf90d6ebc65fbd138e300b3b1794c8d79f06d1cd566c835cdead86005274ba48",
+  "wtns_sha256": "d68f7a2ad277600474e0a96b465ef02aa5f93d17cdb97fd661222f9062998d0d",
+  "wtns_bytes": 695628
+}

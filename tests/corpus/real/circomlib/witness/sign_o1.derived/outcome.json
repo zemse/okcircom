@@ -1,0 +1,10 @@
+{
+  "case_id": "sign_o1.derived",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "86d5eb59cf2e787f259fc103061d90b35bbd246ce079299f9b3f176a784ebb30",
+  "wtns_sha256": "029ac9690d0209aca43674e0ab8f23f1f77bec05204e743c253b67219859a6e7",
+  "wtns_bytes": 16652
+}

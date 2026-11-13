@@ -1,0 +1,10 @@
+{
+  "case_id": "comparators_isequal_o0.unequal",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "6af9d7467577dd7bf562d0c72dddfbdc1ea57f3e462bdea049704ed840f30506",
+  "wtns_sha256": "9163c316898686134d49636be2fbb574728988aa251fb1c2fee9f60a71f858fc",
+  "wtns_bytes": 300
+}

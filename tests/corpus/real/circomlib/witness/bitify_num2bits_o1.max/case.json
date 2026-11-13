@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_num2bits_o1.max",
+  "mode": "O1",
+  "provenance": "2^16 - 1"
+}

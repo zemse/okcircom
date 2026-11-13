@@ -1,0 +1,10 @@
+{
+  "case_id": "escalarmulw4table_o1.derived",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "794ecfd78247c57bad8dbfb2d7e9004f59230501a467edc4f71a4a43634715d6",
+  "wtns_sha256": "5c7e9f7363c6477ff6fd8e6f083d67977b191f0075ccd91022fefb0c5080c46e",
+  "wtns_bytes": 1132
+}

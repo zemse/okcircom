@@ -1,0 +1,10 @@
+{
+  "case_id": "multiplexer_decoder_o0.three",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "098b2440a517a9b948b003c67c635ac38495c8e3b44bc8d4b8950de5382ede4a",
+  "wtns_sha256": "e9400250f24ba2c54c79313734fb14fd1997851dbd781865fcfad549407f60c8",
+  "wtns_bytes": 300
+}

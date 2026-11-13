@@ -1,0 +1,10 @@
+{
+  "case_id": "montgomery_o0.identity",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "565a2b0f3cb484853949d05d4493f0d6214b9cc282d01a3ce8d1aefb38804718",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

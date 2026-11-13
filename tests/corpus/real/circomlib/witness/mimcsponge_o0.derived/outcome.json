@@ -1,0 +1,10 @@
+{
+  "case_id": "mimcsponge_o0.derived",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "cc798a146296bf5fa2cdbabf2d0e545b62ad7bc11c61eb465201499decc897f4",
+  "wtns_sha256": "ff9046feddeb01719a19edb09fc65d5da2f3764046274d77bedf92141f25f5a5",
+  "wtns_bytes": 56748
+}

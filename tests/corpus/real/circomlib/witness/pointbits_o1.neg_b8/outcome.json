@@ -1,0 +1,10 @@
+{
+  "case_id": "pointbits_o1.neg_b8",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "5eede43df5cfbe5c280d9e3381c709331d47c9187922dba7fac28a8f66d880bb",
+  "wtns_sha256": "0aea8aecd1e1aa848260358751af4c3c05735a9cf3f424e914dfc67059851a5c",
+  "wtns_bytes": 75020
+}

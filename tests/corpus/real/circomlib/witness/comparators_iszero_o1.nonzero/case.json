@@ -1,0 +1,5 @@
+{
+  "case_id": "comparators_iszero_o1.nonzero",
+  "mode": "O1",
+  "provenance": "circomlib comparators test"
+}

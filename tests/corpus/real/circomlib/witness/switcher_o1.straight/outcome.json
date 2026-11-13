@@ -1,0 +1,10 @@
+{
+  "case_id": "switcher_o1.straight",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "589254c53f81e0b93289e880b38b5ae7bbb790145917f9089cabdfed85fbe134",
+  "wtns_sha256": "40a8956dd6c6229a87243bae441e8d0fb13222c7fb9b0c3392497754602f4069",
+  "wtns_bytes": 300
+}

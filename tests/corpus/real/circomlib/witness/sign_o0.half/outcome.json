@@ -1,0 +1,10 @@
+{
+  "case_id": "sign_o0.half",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "426a0ca509cc053565e3aff85ad1194f22d055d9acab3421f563a984ffe3420f",
+  "wtns_sha256": "939c9df874ee43b1499a286ec59148a62962bbbe417d6dbf6b90c3c17af0872c",
+  "wtns_bytes": 24876
+}

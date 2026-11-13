@@ -1,0 +1,10 @@
+{
+  "case_id": "mimc_o1.test",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "5879eb03078beb0dda44c3dbefadf309b64f73614c3392f5e0c6a75116d6e1ac",
+  "wtns_sha256": "572f401445310a0afbcd0e6430ad5a7a7b14e9e53d55e1b9b386fe557cc12015",
+  "wtns_bytes": 11820
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "escalarmulfix_o1.derived",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "7c4e487cd07bffe1e9224db29eb33bc891a035eb9349fd22e61d6a082cd94a6b",
+  "wtns_sha256": "0d8931a301e41fe4a8baeb41468a15a539e141e0677b3cd8716f82f7c275dcc0",
+  "wtns_bytes": 131948
+}

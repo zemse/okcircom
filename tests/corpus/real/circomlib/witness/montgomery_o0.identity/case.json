@@ -1,0 +1,5 @@
+{
+  "case_id": "montgomery_o0.identity",
+  "mode": "O0",
+  "provenance": "Identity: Edwards2Montgomery divides by 1 - y = 0"
+}

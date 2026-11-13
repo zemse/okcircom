@@ -1,0 +1,10 @@
+{
+  "case_id": "bitify_bits2num_strict_o0.derived",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "240b4787b5fc79b3970478ad3ee111b3c6edd12406c26435652fef83e7f0c3de",
+  "wtns_sha256": "5956439362d1241ebb02b4128959a773a5a89dc211bf8d013c07a6bcd484e039",
+  "wtns_bytes": 41164
+}
