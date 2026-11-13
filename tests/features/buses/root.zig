@@ -32,6 +32,8 @@ const bases = [_]Base{
     .{ .name = "reject_bus_equality_types", .code = "must_be_same_bus", .reference = "BU05" },
     .{ .name = "reject_bus_input_field", .code = "assignment_input", .reference = "T3001" },
     .{ .name = "reject_bus_invalid_statement", .code = "undefined_bus", .reference = "T2052" },
+    .{ .name = "reject_bus_main_tagged_field", .code = "main_component_with_tags", .reference = "T2051" },
+    .{ .name = "reject_bus_main_tagged_input", .code = "main_component_with_tags", .reference = "T2051" },
     .{ .name = "reject_bus_partially_assigned", .code = "signal_assigned_twice", .reference = "T3001" },
     .{ .name = "reject_bus_switch_to_signal", .code = "wrong_types_in_assign_operation_bus", .reference = "T2059" },
     .{ .name = "reject_bus_to_signal", .code = "wrong_types_in_assign_operation_bus", .reference = "T2059" },
@@ -205,9 +207,10 @@ test "accepted fixtures elaborate to valid witness plans" {
 
 test "bus forms left unsupported fail closed" {
     const sources = [_][]const u8{
-        // Tagged buses wait for the tags lane (B20).
-        "bus B() { signal x; } template T() { B input {binary} b; signal output o; o <== b.x; } component main = T();",
-        "bus B() { signal {binary} x; } template T() { B input b; signal output o; o <== b.x; } component main = T();",
+        // Tagged buses outside main's inputs (main's are T2051).
+        "bus B() { signal x; } template S() { B input {binary} b; signal output o; o <== b.x; } template T() { signal input x; signal output o; component s = S(); s.b.x <== x; o <== s.o; } component main = T();",
+        "bus B() { signal {binary} x; } template T() { B output b; signal input i; b.x <== i; } component main = T();",
+        "bus B() { signal x; } template T() { B output {binary} b; signal input i; b.binary = 1; b.x <== i; } component main = T();",
         // An unknown index into a bus field.
         "bus B() { signal x[2]; } template T() { B input b; signal input i; signal output o; o <-- b.x[i]; o * 0 === 0; } component main = T();",
     };

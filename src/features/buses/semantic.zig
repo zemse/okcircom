@@ -56,6 +56,9 @@ const State = struct {
     typed: std.ArrayList(Instance) = .empty,
     /// `busWire` results by template and wire name.
     wires: std.AutoHashMapUnmanaged(struct { u32, api.NameId }, ?Field) = .empty,
+    /// A bus signal or bus field declares tags. Typing goes on so the reference's T2051 can be reported for
+    /// main; the knownness walk then fails closed.
+    tagged: bool = false,
 };
 
 fn stateOf(analyzer: *Analyzer) api.Failure!*State {
@@ -224,7 +227,8 @@ fn shape(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
 
 fn declarationShape(analyzer: *Analyzer, item: api.Node, declaration: Declaration) api.Failure!void {
     _ = try analyzer.canon(declaration.name, item.span);
-    if (declaration.tags.len > 0) return analyzer.unsupported(item.span, "tagged buses are not supported");
+    for (declaration.tags) |tag| _ = try analyzer.canon(tag, item.span);
+    if (declaration.tags.len > 0) (try stateOf(analyzer)).tagged = true;
     for (declaration.dimensions) |dimension| try analyzer.expressionShape(dimension);
     if (declaration.initializer != null) return analyzer.malformed(item.span, "signal declarations carry no initializer");
     if (declaration.bus) |bus| {
@@ -311,6 +315,8 @@ fn freeExpression(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failur
 
 pub fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!?Outcome {
     const item = try analyzer.get(id);
+    // Offered after the tags lane, which reports T2051 for main at its first knownness visit.
+    if (visit == .knownness and (try stateOf(analyzer)).tagged) return analyzer.unsupported(item.span, "tagged buses are not supported");
     switch (item.data) {
         .declaration => |declaration| if (declaration.bus == null) return null,
         .assignment, .constraint, .name, .index, .member => {},
@@ -526,10 +532,15 @@ fn designate(analyzer: *Analyzer, state: *State, scope: *TypedScope, chain: Chai
     while (position < chain.segments.len) : (position += 1) {
         const segment = chain.segments[position];
         if (dimensions > 0) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
-        // Tagged buses are rejected at their declarations, so a member that is no field is no tag either.
-        const current = bus orelse return analyzer.reject(.invalid_tag_access, span, "T2048: invalid tag access");
-        const field = state.buses.items[current].field(segment.name) orelse
+        // A member that is no field may be a tag of a tagged bus or field, which fails closed.
+        const current = bus orelse {
+            if (state.tagged) return analyzer.unsupported(span, "tags of buses are not supported");
             return analyzer.reject(.invalid_tag_access, span, "T2048: invalid tag access");
+        };
+        const field = state.buses.items[current].field(segment.name) orelse {
+            if (state.tagged) return analyzer.unsupported(span, "tags of buses are not supported");
+            return analyzer.reject(.invalid_tag_access, span, "T2048: invalid tag access");
+        };
         if (segment.indexes.len > field.dimensions) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
         dimensions = field.dimensions - @as(u32, @intCast(segment.indexes.len));
         bus = field.bus;
