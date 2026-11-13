@@ -57,7 +57,8 @@ codegen-zig (ReleaseFast): cases=279 cli_checked=273 built=277 runs=973 identica
 faults=123 golden_identical=24 golden_recorded=1 uncompiled=2 failures=0     (19 min wall)
 ```
 
-This run predates the binary Euclid inverse and `--repeat` (commit 2453696); the rerun after it was
+This run predates the binary Euclid inverse, `--repeat` and main's arrays fix that makes
+`mixed_array_forms_o1` match the reference (the gate's recorded list is now empty); the rerun was
 stopped unfinished when the shared machine's compute lock became mandatory. The inverse is covered by
 the lane's opcode differential test and by the benchmark outputs below. Every run matched the interpreter (bytes, input rejection line or full fault line); 24 accepted goldens
 are byte-identical to the reference witness, `mixed_array_forms_o1` reproduces the interpreter's known

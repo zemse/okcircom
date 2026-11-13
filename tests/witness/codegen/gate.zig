@@ -20,7 +20,7 @@ const golden_root = "tests/witness/io/golden";
 
 /// Accepted goldens whose witness differs from the reference's in the interpreter too (see
 /// tests/witness/io/golden.zig); the generated binary must reproduce the interpreter.
-const recorded = [_][]const u8{"golden/mixed_array_forms_o1"};
+const recorded = [_][]const u8{};
 
 /// Captures okcircom rejects by design (the B23 sweep's `uncompiled`), by base name.
 const uncompiled = [_][]const u8{"custom_templates"};
