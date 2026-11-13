@@ -1,0 +1,11 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Invalid assignment: missing tags required by input signal. 
+ Missing tag: input signal in requires tag maxbit[0m
+   [0m[34m┌─[0m "sources/main.circom":30:5
+   [0m[34m│[0m
+[0m[34m30[0m [0m[34m│[0m     [0m[31mb.in <== x[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->Main
+
+[31mprevious errors were found[0m

@@ -1,0 +1,9 @@
+1,1,3,main.o
+2,2,3,main.x
+3,3,2,main.m.out
+4,4,2,main.m.in
+5,-1,2,main.m.alias
+6,-1,1,main.m.i.out
+7,-1,1,main.m.i.in
+8,-1,0,main.s.o
+9,-1,0,main.s.a

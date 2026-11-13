@@ -1,0 +1,17 @@
+1,1,4,main.o
+2,2,4,main.x
+3,3,1,main.m.o
+4,4,1,main.m.plain
+5,5,1,main.m.tagged
+6,6,1,main.m.other
+7,-1,0,main.s.o
+8,-1,0,main.s.a
+9,7,3,main.t.o
+10,-1,3,main.t.a
+11,8,3,main.t.b
+12,9,3,main.u.o
+13,-1,3,main.u.a
+14,-1,3,main.u.b
+15,-1,2,main.z.out
+16,-1,2,main.z.in
+17,10,2,main.z.inv

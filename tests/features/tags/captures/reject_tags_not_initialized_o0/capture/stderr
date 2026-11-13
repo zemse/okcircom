@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Tag value has not been previously initialized[0m
+   [0m[34m┌─[0m "sources/main.circom":29:13
+   [0m[34m│[0m
+[0m[34m29[0m [0m[34m│[0m     var k = [0m[31mo.maxbit[0m;
+   [0m[34m│[0m             [0m[31m^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->Main
+
+[31mprevious errors were found[0m

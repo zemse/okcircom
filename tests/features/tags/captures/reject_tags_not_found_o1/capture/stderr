@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2048][0m[1m: Typing error found[0m
+   [0m[34m┌─[0m "sources/main.circom":29:5
+   [0m[34m│[0m
+[0m[34m29[0m [0m[34m│[0m     [0m[31mo.foo = 1[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^[0m [0m[31mTag not found in signal: only accesses to tags that appear in the definition of the signal are allowed[0m
+
+[31mprevious errors were found[0m
