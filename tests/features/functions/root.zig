@@ -32,14 +32,14 @@ const bases = [_]Base{
     .{ .name = "loop_shadowing", .expect = .exact },
     .{ .name = "loop_unknown", .expect = .exact },
     .{ .name = "reject_function_arguments", .expect = .rejected, .code = "function_wrong_number_of_arguments", .diagnostic = "error[T2012]" },
-    .{ .name = "reject_function_missing_return", .expect = .rejected, .code = "template_with_return_statement", .diagnostic = "error[T2015]" },
+    .{ .name = "reject_function_missing_return", .expect = .rejected, .code = "function_return_error", .diagnostic = "error[T2015]" },
     .{ .name = "reject_function_nonquadratic", .expect = .rejected, .code = "non_quadratic", .diagnostic = "Non quadratic constraints are not allowed!" },
-    .{ .name = "reject_function_return_dimensions", .expect = .rejected, .code = "assign_different_dimensions", .diagnostic = "error[T2045]" },
-    .{ .name = "reject_function_template_element", .expect = .rejected, .code = "non_existent_symbol", .diagnostic = "error[T2001]" },
+    .{ .name = "reject_function_return_dimensions", .expect = .rejected, .code = "expected_dim_diff_got_dim", .diagnostic = "error[T2045]" },
+    .{ .name = "reject_function_template_element", .expect = .rejected, .code = "undefined_function", .diagnostic = "error[T2001]" },
     .{ .name = "reject_function_unknown_return", .expect = .rejected, .code = "non_quadratic", .diagnostic = "Non quadratic constraints are not allowed!" },
     .{ .name = "reject_loop_condition_state", .expect = .rejected, .code = "signal_assigned_twice", .diagnostic = "Signal has been already assigned" },
     .{ .name = "reject_loop_double_assignment", .expect = .rejected, .code = "signal_assigned_twice", .diagnostic = "Signal has been already assigned" },
-    .{ .name = "reject_loop_signal_declaration", .expect = .rejected, .code = "unreachable_signals", .diagnostic = "error[T2011]" },
+    .{ .name = "reject_loop_signal_declaration", .expect = .rejected, .code = "signal_outside_original_scope", .diagnostic = "error[T2011]" },
     .{ .name = "reject_loop_unknown_constraint", .expect = .rejected, .code = "unreachable_constraints", .diagnostic = "error[T2005]" },
 };
 
@@ -354,17 +354,17 @@ test "nonterminating loops and recursion fail on their bounds" {
     try testing.expectError(error.InvalidSource, circom.compileSources(testing.allocator, &.{source(
         "function f(x) { return f(x + 1); } template T() { signal input a; signal output o; o <== a * f(1); } component main = T();",
     )}, .{}, null, &report));
-    try testing.expectEqualStrings("uninitialized_symbol_in_expression", report.code);
+    try testing.expectEqualStrings("unable_to_type_function", report.code);
 }
 
 test "static rejections report the reference stage" {
     const rejections = [_]struct { []const u8, []const u8 }{
-        .{ "function f(x) { signal s; return x; } template T() { signal input a; signal output o; o <== f(a); } component main = T();", "non_existent_symbol" },
-        .{ "function f(x) { if (x > 0) { return 1; } } template T() { signal output o; o <== f(1); } component main = T();", "template_with_return_statement" },
+        .{ "function f(x) { signal s; return x; } template T() { signal input a; signal output o; o <== f(a); } component main = T();", "undefined_function" },
+        .{ "function f(x) { if (x > 0) { return 1; } } template T() { signal output o; o <== f(1); } component main = T();", "function_return_error" },
         .{ "function f(x) { return x; } function f(y) { return y; } template T() { signal output o; o <== f(1); } component main = T();", "same_symbol_declared_twice" },
         .{ "function T(x) { return x; } template T() { signal output o; o <== 1; } component main = T();", "same_symbol_declared_twice" },
         .{ "template T() { signal input a; signal output o; for (var i = 0; i < a; i++) { o <== a; } } component main = T();", "unreachable_constraints" },
-        .{ "template T() { signal input a; signal output o; var i = 0; while (i < 2) { component c; i++; } o <== a; } component main = T();", "unreachable_signals" },
+        .{ "template T() { signal input a; signal output o; var i = 0; while (i < 2) { component c; i++; } o <== a; } component main = T();", "signal_outside_original_scope" },
         .{ "template T() { signal input a; signal output o; var v[2]; while (v) { } o <== a; } component main = T();", "must_be_single_arithmetic" },
         .{ "function f(x) { return x; } template T() { signal output o; o <== f(1, 2); } component main = T();", "function_wrong_number_of_arguments" },
         .{ "function f(x) { return x + g(x); } template T() { signal output o; o <== f(1); } component main = T();", "non_existent_symbol" },

@@ -38,6 +38,7 @@ pub const Code = enum {
     missing_inputs,
     unassigned_component_inputs,
     unknown_dimension,
+    array_size_too_big,
     unknown_template,
     false_assert,
     division_by_zero,
@@ -80,6 +81,7 @@ pub const Code = enum {
             .missing_inputs => "Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.",
             .unassigned_component_inputs => "Component is created but not all its inputs are initialized",
             .unknown_dimension => "Array dimension with unknown size",
+            .array_size_too_big => "The size of the array is expected to be a usize",
             .unknown_template => "Every component instantiation must be resolved during the constraint generation phase.",
             .false_assert => "False assert reached",
             .division_by_zero => "Division by zero",
@@ -563,7 +565,7 @@ pub const Executor = struct {
             const value = try self.eval(frame, dimension);
             const cell = try self.single(value, span);
             if (cell.value != .number) return self.fail(.unknown_dimension, span);
-            slot.* = std.math.cast(usize, cell.value.number) orelse return self.unsupported(span, "array size does not fit a host integer");
+            slot.* = std.math.cast(usize, cell.value.number) orelse return self.fail(.array_size_too_big, span);
         }
         _ = try cellCount(dims);
         return dims;

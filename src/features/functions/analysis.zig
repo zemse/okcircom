@@ -5,8 +5,6 @@
 //!
 //! `for (init; cond; step) body` is the reference's `Block[init, While(cond, Block[body, step])]`
 //! (ast_shortcuts::for_into_while), so it opens a scope and runs `step` in the body's scope.
-//! Codes the core `semantic.Code` lacks (T2001, T2004, T2011, T2015, T2045) are reported under the
-//! nearest existing code with the reference code leading the message.
 const std = @import("std");
 const api = @import("api");
 const semantic = @import("semantic");
@@ -132,12 +130,12 @@ fn definition(_: ?*anyopaque, analyzer: *Analyzer, id: api.NodeId) api.Failure!b
     for (body.data.block) |item| try analyzer.symbolStatement(&scope, item);
     for (body.data.block) |item| try freeStatement(analyzer, item);
     if (!try allPathsReturn(analyzer, function.body))
-        return analyzer.reject(.template_with_return_statement, root.span, "T2015: there are paths without return in this function");
+        return analyzer.reject(.function_return_error, root.span, "T2015: there are paths without return in this function");
     return true;
 }
 
 fn templateElement(analyzer: *Analyzer, span: api.Span) api.Failure {
-    return analyzer.reject(.non_existent_symbol, span, "T2001: template elements and operators are not allowed inside functions");
+    return analyzer.reject(.undefined_function, span, "T2001: template elements and operators are not allowed inside functions");
 }
 
 /// `functions_free_of_template_elements.rs`.
@@ -204,7 +202,7 @@ fn freeExpression(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
         .call => |call| {
             const callee = try analyzer.get(call.callee);
             if (callee.data != .name or try functionNamed(analyzer, try analyzer.canon(callee.data.name, callee.span)) == null)
-                return analyzer.reject(.non_existent_symbol, item.span, "T2001: unknown call in function; it is not a function call");
+                return analyzer.reject(.undefined_function, item.span, "T2001: unknown call in function; it is not a function call");
             for (call.arguments) |argument| try freeExpression(analyzer, argument);
         },
         .array_literal, .tuple => |values| for (values) |value| try freeExpression(analyzer, value),
@@ -241,7 +239,7 @@ fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) api.F
             const folded = try analyzer.typeExpression(visit.types, value orelse return analyzer.malformed(item.span, "return without a value"));
             if (folded == .template) return analyzer.reject(.must_be_arithmetic, item.span, "T2047: functions return arithmetic expressions, not components");
             if (folded.arithmetic != returning)
-                return analyzer.reject(.assign_different_dimensions, item.span, "T2045: all branches of a function should return an element of the same dimensions");
+                return analyzer.reject(.expected_dim_diff_got_dim, item.span, "T2045: all branches of a function should return an element of the same dimensions");
             return .none;
         },
         .call => |call| {
@@ -284,7 +282,7 @@ fn typeFunction(analyzer: *Analyzer, function: api.NodeId, dimensions: []const u
     }
     var explored: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty;
     const returns = try givenStart(analyzer, function, dimensions, &explored) orelse
-        return analyzer.reject(.uninitialized_symbol_in_expression, span, "T2004: unable to infer the type of this function");
+        return analyzer.reject(.unable_to_type_function, span, "T2004: unable to infer the type of this function");
     try state.instances.append(analyzer.scratch, .{ .function = function, .dimensions = dimensions, .returns = returns });
     const root = try analyzer.get(function);
     const definition_node = root.data.function;
@@ -501,7 +499,7 @@ fn declarationsOutsideScope(analyzer: *Analyzer, id: api.NodeId) api.Failure!voi
     defer analyzer.leave();
     switch (item.data) {
         .declaration => |declaration| if (declaration.kind != .variable)
-            return analyzer.reject(.unreachable_signals, item.span, "T2011: signal, bus or component declaration inside a loop; these can only be declared in the initial scope or in if scopes with a known condition"),
+            return analyzer.reject(.signal_outside_original_scope, item.span, "T2011: signal, bus or component declaration inside a loop; these can only be declared in the initial scope or in if scopes with a known condition"),
         .block, .initialization => |items| for (items) |statement| try declarationsOutsideScope(analyzer, statement),
         .if_statement => |branch| {
             try declarationsOutsideScope(analyzer, branch.yes);

@@ -125,13 +125,6 @@ fn accessOf(ex: *Executor, id: api.NodeId) api.Failure!?Access {
 
 // ------------------------------------------------------------------ support
 
-/// A rejection the core has no code for: the closest code with the reference report message.
-fn reject(ex: *Executor, code: elaborate.Code, span: api.Span, message: []const u8) api.Failure {
-    const err = ex.fail(code, span);
-    if (ex.report) |out| out.diagnostic.message = message;
-    return err;
-}
-
 fn count(ex: *Executor, dims: []const usize, span: api.Span) api.Failure!usize {
     return execute.cellCount(dims) catch return ex.fail(.capacity, span);
 }
@@ -317,7 +310,7 @@ fn dimensions(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api
     for (values) |value| if (value != .number) return ex.fail(.unknown_dimension, span);
     const dims = try ex.scratch.alloc(usize, nodes.len);
     for (values, dims) |value, *slot| {
-        slot.* = std.math.cast(usize, value.number) orelse return reject(ex, .unknown_dimension, span, "The size of the array is expected to be a usize");
+        slot.* = std.math.cast(usize, value.number) orelse return ex.fail(.array_size_too_big, span);
     }
     _ = try count(ex, dims, span);
     return dims;

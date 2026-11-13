@@ -72,17 +72,17 @@ fn arrayLiteral(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []c
 
 /// `ArrayInLine` of type_check.rs: every element arithmetic of the first element's dimensions.
 fn typeArray(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []const api.NodeId) api.Failure!Folded {
-    if (elements.len == 0) return analyzer.reject(.malformed_program, item.span, "T2026: empty inline array");
+    if (elements.len == 0) return analyzer.reject(.empty_array_inline_declaration, item.span, "T2026: empty inline array");
     var first: ?u32 = null;
     for (elements) |element| {
         const folded = (try analyzer.visitExpression(visit, element)).folded;
         const span = (try analyzer.get(element)).span;
         switch (folded) {
-            .template => return analyzer.reject(.assign_component_to_expression, span, "T2034: components can not be elements of an array"),
+            .template => return analyzer.reject(.invalid_array_type, span, "T2034: components can not be elements of an array"),
             .arithmetic => |dimensions| {
                 const expected = first orelse dimensions;
                 first = expected;
-                if (dimensions != expected) return analyzer.reject(.must_be_same_dimension, span, "T2017: all the elements of an inline array must have the same dimensions");
+                if (dimensions != expected) return analyzer.reject(.non_homogeneous_array, span, "T2017: all the elements of an inline array must have the same dimensions");
             },
         }
     }

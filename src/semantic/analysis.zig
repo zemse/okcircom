@@ -54,6 +54,14 @@ pub const Code = enum {
     assignment_input,
     assignment_output,
     signal_assigned_twice,
+    undefined_function,
+    unable_to_type_function,
+    signal_outside_original_scope,
+    function_return_error,
+    non_homogeneous_array,
+    empty_array_inline_declaration,
+    invalid_array_type,
+    expected_dim_diff_got_dim,
 
     pub const Stage = enum { none, parse, type_analysis, constraint_generation };
 
@@ -94,6 +102,14 @@ pub const Code = enum {
             .unknown_template_assignment => "T2O461-A",
             .non_quadratic => "T20462",
             .assignment_input, .assignment_output, .signal_assigned_twice => "T3001",
+            .undefined_function => "T2001",
+            .unable_to_type_function => "T2004",
+            .signal_outside_original_scope => "T2011",
+            .function_return_error => "T2015",
+            .non_homogeneous_array => "T2017",
+            .empty_array_inline_declaration => "T2026",
+            .invalid_array_type => "T2034",
+            .expected_dim_diff_got_dim => "T2045",
         };
     }
 
