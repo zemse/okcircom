@@ -1,0 +1,10 @@
+[0m[1m[38;5;11mwarning[T3001][0m[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.
+  Expected length: 408, given 108[0m
+   [0m[34m┌─[0m "/private/tmp/claude-501/-Users-sohamzemse-workspace-experimentation-circom-zig/56cb49dd-999a-4788-b6d9-3e47d92561de/scratchpad/b24/cap1/captures/poseidon_old_5_o0/staging/poseidon_old_5_o0.0.d55de32460c3e493/circomlib/circuits/poseidon_old.circom":52:5
+   [0m[34m│[0m
+[0m[34m52[0m [0m[34m│[0m     [0m[33mvar C[t*(nRoundsF + nRoundsP)] = POSEIDON_C(t)[0m;
+   [0m[34m│[0m     [0m[33m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[33mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->Poseidon
+

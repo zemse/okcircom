@@ -101,6 +101,23 @@ pub fn build(b: *std.Build) void {
     run_differential.addPassthruArgs();
     b.step("differential", "Compare okcircom with the reference on generated programs (needs --reference or CIRCOM)").dependOn(&run_differential.step);
 
+    // B24 circomlib gate: needs the ignored circomlib clone, so it stays out of `test`.
+    const circomlib = b.addExecutable(.{ .name = "circomlib", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/corpus/real/gate.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "manifest", .module = manifest }},
+    }) });
+    inline for (lanes.entries, 0..) |lane, index| {
+        if (comptime std.mem.eql(u8, lane.name, "reference")) circomlib.root_module.addImport(lane.name, modules[index]);
+    }
+    const run_circomlib = b.addRunArtifact(circomlib);
+    run_circomlib.addFileArg(exe.getEmittedBin());
+    run_circomlib.addDirectoryArg(b.path("tests/corpus/real"));
+    run_circomlib.addArg(b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM"));
+    run_circomlib.addPassthruArgs();
+    b.step("circomlib", "Compare okcircom with the captured reference on circomlib wrappers (needs the tools/local/circomlib clone)").dependOn(&run_circomlib.step);
+
     const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
 }

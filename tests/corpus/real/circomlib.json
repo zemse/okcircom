@@ -1,0 +1,14 @@
+{
+  "record_version": 1,
+  "library": "iden3/circomlib",
+  "url": "https://github.com/iden3/circomlib",
+  "tag": "v2.0.5",
+  "tag_object": "e67772fbd3738086e7d49a8e3a0d0c4fdb683f83",
+  "commit": "cff5ab6288b55ef23602221694a6a38a0239dcc0",
+  "selected": "2026-11-14, the latest release tag on the remote",
+  "license": "GPL-3.0",
+  "license_evidence": "package.json declares GPL-3.0; most circuits/ files carry the GPLv3-or-later notice of 0KIMS association; the tag has no LICENSE or COPYING file",
+  "clone": "git clone --branch v2.0.5 https://github.com/iden3/circomlib tools/local/circomlib, in the main checkout, which ignores tools/local",
+  "distribution": "No circomlib file is committed. Each fixture plan names every circomlib file the wrapper includes by path, SHA-256 and length; captures keep the reference manifest, stdout and stderr, and record the artifacts by digest only",
+  "recorded": []
+}

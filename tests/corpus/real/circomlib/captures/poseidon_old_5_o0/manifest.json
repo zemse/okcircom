@@ -1,0 +1,118 @@
+{
+  "schema_version": 1,
+  "case_id": "poseidon_old_5_o0",
+  "mode": "O0",
+  "field": "bn128",
+  "expected": "accepted",
+  "entry": "sources/main.circom",
+  "include_dirs": [
+    "circomlib"
+  ],
+  "sources": [
+    {
+      "file": {
+        "path": "sources/main.circom",
+        "sha256": "6261cc2ba3203234452d7059cc1c4aab977f6f43407d3ae24faba16236048f7b",
+        "byte_length": 93
+      },
+      "provenance": "Original okcircom B24 circomlib wrapper",
+      "license": "project-original, no distribution license selected"
+    },
+    {
+      "file": {
+        "path": "circomlib/circuits/poseidon_constants.circom",
+        "sha256": "94c9e4b5ea891ab4d1ba626f1d719f8c661014d9b628f6096c803f75f39e3eee",
+        "byte_length": 1943473
+      },
+      "provenance": "iden3/circomlib v2.0.5 (cff5ab6288b55ef23602221694a6a38a0239dcc0); not committed, read from the gitignored tools/local/circomlib clone",
+      "license": "GPL-3.0"
+    },
+    {
+      "file": {
+        "path": "circomlib/circuits/poseidon_old.circom",
+        "sha256": "7311ed7812eede7082447cc7f70cea1d547170df9d5ae6afd8a482ac11749a38",
+        "byte_length": 2498
+      },
+      "provenance": "iden3/circomlib v2.0.5 (cff5ab6288b55ef23602221694a6a38a0239dcc0); not committed, read from the gitignored tools/local/circomlib clone",
+      "license": "GPL-3.0"
+    }
+  ],
+  "oracle": {
+    "release": "v2.2.3",
+    "revision": "ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+    "source_sha256": "8a1bc628c071ff8e9023fe465cd659cc5b7878d4898ad54b175462e9d3abb911",
+    "source_url": "https://github.com/iden3/circom/tree/ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "toolchains": [
+      {
+        "name": "rustc",
+        "version": "1.99.1 (58cf8f9c3 2026-10-13)"
+      },
+      {
+        "name": "cargo",
+        "version": "1.99.1 (5f94df478 2026-08-27)"
+      },
+      {
+        "name": "clang",
+        "version": "Apple clang 21.0.0 (clang-2100.4.1.1)"
+      },
+      {
+        "name": "ld",
+        "version": "ld-27106.1"
+      }
+    ],
+    "os": "macOS 27.2.1 (26B131), Darwin 27.2.0",
+    "architecture": "aarch64"
+  },
+  "argv": [
+    "circom",
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-l",
+    "circomlib",
+    "-o",
+    "out"
+  ],
+  "environment": [],
+  "capture": {
+    "sample_id": "poseidon_old_5_o0.0",
+    "repetition": 0,
+    "classification": "accepted",
+    "exit_code": 0,
+    "signal": null,
+    "stdout": {
+      "path": "capture/stdout",
+      "sha256": "17bec529786698ea450740d041dca0881d2b69c9a4abecf31ab5a6e454e315d0",
+      "byte_length": 282
+    },
+    "stderr": {
+      "path": "capture/stderr",
+      "sha256": "4c1280a1f7d857bac9f9a938fcf693987f7be05ab7026e13bf23dbd991404ca2",
+      "byte_length": 832
+    },
+    "artifacts": [
+      {
+        "kind": "r1cs",
+        "file": {
+          "path": "out/main.r1cs",
+          "sha256": "85966ef3309200176b3db588d2a5cc49cd63a722bad98aa6bd30d59b2d43d97c",
+          "byte_length": 279096
+        }
+      },
+      {
+        "kind": "sym",
+        "file": {
+          "path": "out/main.sym",
+          "sha256": "2bda881a87533c27dd00253dbbe0d564f84276b5d9e6359b6fdbe42c404610fc",
+          "byte_length": 63896
+        }
+      }
+    ],
+    "counts": null,
+    "timeout_ms": 300000
+  }
+}

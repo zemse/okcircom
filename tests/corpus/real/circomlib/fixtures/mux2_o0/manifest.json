@@ -1,0 +1,73 @@
+{
+  "schema_version": 1,
+  "case_id": "mux2_o0",
+  "mode": "O0",
+  "field": "bn128",
+  "expected": "accepted",
+  "entry": "sources/main.circom",
+  "include_dirs": [
+    "circomlib"
+  ],
+  "sources": [
+    {
+      "file": {
+        "path": "sources/main.circom",
+        "sha256": "5fd2b851c8c44a8c9309e7fe89a34b93fa55b6bacef901511a9a1cfb7c8e4d6a",
+        "byte_length": 80
+      },
+      "provenance": "Original okcircom B24 circomlib wrapper",
+      "license": "project-original, no distribution license selected"
+    },
+    {
+      "file": {
+        "path": "circomlib/circuits/mux2.circom",
+        "sha256": "3eb37808cb9a1eee5cc3659dae3c5544abec28aa1cf42852732fdbbca8272968",
+        "byte_length": 1635
+      },
+      "provenance": "iden3/circomlib v2.0.5 (cff5ab6288b55ef23602221694a6a38a0239dcc0); not committed, read from the gitignored tools/local/circomlib clone",
+      "license": "GPL-3.0"
+    }
+  ],
+  "oracle": {
+    "release": "v2.2.3",
+    "revision": "ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+    "source_sha256": "8a1bc628c071ff8e9023fe465cd659cc5b7878d4898ad54b175462e9d3abb911",
+    "source_url": "https://github.com/iden3/circom/tree/ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "toolchains": [
+      {
+        "name": "rustc",
+        "version": "1.99.1 (58cf8f9c3 2026-10-13)"
+      },
+      {
+        "name": "cargo",
+        "version": "1.99.1 (5f94df478 2026-08-27)"
+      },
+      {
+        "name": "clang",
+        "version": "Apple clang 21.0.0 (clang-2100.4.1.1)"
+      },
+      {
+        "name": "ld",
+        "version": "ld-27106.1"
+      }
+    ],
+    "os": "macOS 27.2.1 (26B131), Darwin 27.2.0",
+    "architecture": "aarch64"
+  },
+  "argv": [
+    "circom",
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-l",
+    "circomlib",
+    "-o",
+    "out"
+  ],
+  "environment": [],
+  "capture": null
+}

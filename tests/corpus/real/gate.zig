@@ -1,0 +1,220 @@
+//! B24 circomlib gate: compiles every committed circomlib wrapper (`circomlib/fixtures/`) with okcircom against the
+//! pinned circomlib clone and compares the `.r1cs` and `.sym` SHA-256 with the reference capture.
+//!
+//!   zig build circomlib -Doptimize=ReleaseSafe [-- --circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N]
+//!
+//! The build passes okcircom, this directory and `<build root>/tools/local/circomlib`; `--circomlib` or
+//! CIRCOMLIB replaces the clone path. Each case is staged as the reference saw it: the wrapper, then every
+//! circomlib file its plan names, read from the clone and checked against the plan's digest. A missing
+//! clone or a file that differs from the pin stops the gate before anything runs. `recorded` in
+//! `circomlib.json` lists cases expected to differ; one that matches fails until the record is updated.
+//! Outputs: OUT/work/<case> per case, kept only for cases that differ.
+const std = @import("std");
+const manifest = @import("manifest");
+const reference = @import("reference");
+
+const Io = std.Io;
+const Dir = Io.Dir;
+
+const Config = struct {
+    okcircom: []const u8,
+    corpus: []const u8,
+    circomlib: []const u8,
+    only: []const u8 = "",
+    out: []const u8 = "zig-out/circomlib",
+    timeout_ms: u64 = 120_000,
+};
+
+const Pin = struct {
+    tag: []const u8,
+    commit: []const u8,
+    recorded: []const struct { case: []const u8, owner: []const u8, okcircom: []const u8 },
+};
+
+fn usage() noreturn {
+    std.debug.print("usage: circomlib OKCIRCOM CORPUS CIRCOMLIB [--circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N]\n", .{});
+    std.process.exit(2);
+}
+
+fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
+    if (args.len < 4) usage();
+    var config: Config = .{ .okcircom = args[1], .corpus = args[2], .circomlib = environ.get("CIRCOMLIB") orelse args[3] };
+    var index: usize = 4;
+    while (index < args.len) : (index += 2) {
+        if (index + 1 >= args.len) usage();
+        const flag = args[index];
+        const value = args[index + 1];
+        if (std.mem.eql(u8, flag, "--circomlib")) {
+            config.circomlib = value;
+        } else if (std.mem.eql(u8, flag, "--only")) {
+            config.only = value;
+        } else if (std.mem.eql(u8, flag, "--out")) {
+            config.out = value;
+        } else if (std.mem.eql(u8, flag, "--timeout-ms")) {
+            config.timeout_ms = try std.fmt.parseUnsigned(u64, value, 10);
+        } else usage();
+    }
+    return config;
+}
+
+fn hexDigest(bytes: []const u8) [64]u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return std.fmt.bytesToHex(sum, .lower);
+}
+
+fn matches(record: manifest.File, bytes: []const u8) bool {
+    return bytes.len == record.byte_length and std.mem.eql(u8, &hexDigest(bytes), record.sha256);
+}
+
+const Result = enum { exact, differs, rejected, crashed, timeout };
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const io = init.io;
+    const arena = init.arena.allocator();
+    const args = try init.minimal.args.toSlice(arena);
+    var config = try parse(args, init.environ_map);
+    const cwd = Dir.cwd();
+    config.okcircom = try cwd.realPathFileAlloc(io, config.okcircom, arena);
+
+    var library = cwd.openDir(io, config.circomlib, .{}) catch |err| {
+        std.debug.print(
+            \\circomlib: no clone at {s} ({t}).
+            \\  Clone the pin into the main checkout's ignored tools/local, then rerun:
+            \\    git clone --branch v2.0.5 https://github.com/iden3/circomlib tools/local/circomlib
+            \\  or pass --circomlib PATH (or CIRCOMLIB) from a worktree.
+            \\
+        , .{ config.circomlib, err });
+        std.process.exit(2);
+    };
+    defer library.close(io);
+    var corpus = try cwd.openDir(io, config.corpus, .{});
+    defer corpus.close(io);
+    const pin = try std.json.parseFromSliceLeaky(Pin, arena, try corpus.readFileAlloc(io, "circomlib.json", arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
+
+    var names: std.ArrayList([]const u8) = .empty;
+    {
+        var fixtures = try corpus.openDir(io, "circomlib/fixtures", .{ .iterate = true });
+        defer fixtures.close(io);
+        var entries = fixtures.iterate();
+        while (try entries.next(io)) |entry| {
+            if (entry.kind != .directory or std.mem.indexOf(u8, entry.name, config.only) == null) continue;
+            try names.append(arena, try arena.dupe(u8, entry.name));
+        }
+    }
+    std.mem.sortUnstable([]const u8, names.items, {}, struct {
+        fn less(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.lessThan(u8, a, b);
+        }
+    }.less);
+
+    // Checks every planned circomlib file against the pin before running anything.
+    var checked: std.StringHashMapUnmanaged(void) = .empty;
+    for (names.items) |name| {
+        const plan = try manifest.parse(arena, try corpus.readFileAlloc(io, try std.fmt.allocPrint(arena, "circomlib/fixtures/{s}/manifest.json", .{name}), arena, .limited(1 << 22)));
+        for (plan.value.sources[1..]) |source| {
+            if ((try checked.fetchPut(arena, source.file.path, {})) != null) continue;
+            const relative = source.file.path["circomlib/".len..];
+            const bytes = library.readFileAlloc(io, relative, arena, .limited(1 << 24)) catch |err| {
+                std.debug.print("circomlib: {s}/{s}: {t}; the clone is not circomlib {s} ({s})\n", .{ config.circomlib, relative, err, pin.tag, pin.commit });
+                std.process.exit(2);
+            };
+            if (!matches(source.file, bytes)) {
+                std.debug.print("circomlib: {s}/{s} differs from the pinned {s} ({s}) bytes\n", .{ config.circomlib, relative, pin.tag, pin.commit });
+                std.process.exit(2);
+            }
+        }
+    }
+
+    try cwd.createDirPath(io, config.out);
+    var out = try cwd.openDir(io, config.out, .{});
+    defer out.close(io);
+    try out.createDirPath(io, "work");
+    var work = try out.openDir(io, "work", .{});
+    defer work.close(io);
+
+    var totals = struct { cases: u32 = 0, exact: u32 = 0, recorded: u32 = 0, failures: u32 = 0 }{};
+    var wall_ms: i64 = 0;
+    for (names.items) |name| {
+        var case_arena: std.heap.ArenaAllocator = .init(gpa);
+        defer case_arena.deinit();
+        const scratch = case_arena.allocator();
+        const plan = (try manifest.parse(scratch, try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/fixtures/{s}/manifest.json", .{name}), scratch, .limited(1 << 22)))).value;
+        const golden = (try manifest.parse(scratch, try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/captures/{s}/manifest.json", .{name}), scratch, .limited(1 << 22)))).value;
+        const invocation = try reference.checkInvocation(plan);
+
+        work.deleteTree(io, name) catch {};
+        try work.createDirPath(io, name);
+        var stage = try work.openDir(io, name, .{});
+        defer stage.close(io);
+        for (plan.sources, 0..) |source, index| {
+            const bytes = if (index == 0)
+                try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/fixtures/{s}/{s}", .{ name, source.file.path }), scratch, .limited(1 << 20))
+            else
+                try library.readFileAlloc(io, source.file.path["circomlib/".len..], scratch, .limited(1 << 24));
+            if (!matches(source.file, bytes)) return error.InvalidManifest;
+            if (std.fs.path.dirname(source.file.path)) |parent| try stage.createDirPath(io, parent);
+            try stage.writeFile(io, .{ .sub_path = source.file.path, .data = bytes });
+        }
+        try stage.createDirPath(io, invocation.output_dir);
+
+        const argv = try scratch.dupe([]const u8, plan.argv);
+        argv[0] = config.okcircom;
+        const start = Io.Timestamp.now(io, .awake);
+        const waited = waited: {
+            const stdout = try stage.createFile(io, "stdout", .{});
+            defer stdout.close(io);
+            const stderr = try stage.createFile(io, "stderr", .{});
+            defer stderr.close(io);
+            var child = try std.process.spawn(io, .{
+                .argv = argv,
+                .cwd = .{ .dir = stage },
+                .stdin = .ignore,
+                .stdout = .{ .file = stdout },
+                .stderr = .{ .file = stderr },
+                .pgid = 0,
+            });
+            break :waited try reference.waitBounded(io, &child, .{ .timeout_ms = config.timeout_ms });
+        };
+        const elapsed = start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
+        wall_ms += elapsed;
+
+        const result: Result = result: {
+            if (waited.timed_out) break :result .timeout;
+            switch (waited.term) {
+                .exited => |code| if (code == 1) break :result .rejected else if (code != 0) break :result .crashed,
+                else => break :result .crashed,
+            }
+            const artifacts = golden.capture.?.artifacts;
+            for (artifacts) |artifact| {
+                const path = try std.fmt.allocPrint(scratch, "{s}/{s}.{t}", .{ invocation.output_dir, invocation.stem, artifact.kind });
+                const bytes = stage.readFileAlloc(io, path, scratch, .limited(1 << 30)) catch break :result .differs;
+                if (!matches(artifact.file, bytes)) break :result .differs;
+            }
+            break :result .exact;
+        };
+        const recorded = for (pin.recorded) |entry| {
+            if (std.mem.eql(u8, entry.case, name)) break entry;
+        } else null;
+        totals.cases += 1;
+        const failed = if (recorded != null) result == .exact else result != .exact;
+        if (failed) {
+            totals.failures += 1;
+        } else if (recorded != null) {
+            totals.recorded += 1;
+        } else {
+            totals.exact += 1;
+        }
+        const note = if (recorded) |entry| (if (result == .exact) "; recorded defect now matches, update circomlib.json" else entry.owner) else "";
+        std.debug.print("{s} {t} {d}ms{s}{s}\n", .{ name, result, elapsed, if (failed) " FAIL" else "", note });
+        if (failed and result != .exact) {
+            const stderr = stage.readFileAlloc(io, "stderr", scratch, .limited(4096)) catch "";
+            std.debug.print("  {s}/work/{s}: {s}\n", .{ config.out, name, stderr });
+        } else {
+            work.deleteTree(io, name) catch {};
+        }
+    }
+    std.debug.print("circomlib {s} ({s}): cases={d} exact={d} recorded={d} failures={d} okcircom_ms={d}\n", .{ pin.tag, pin.commit[0..12], totals.cases, totals.exact, totals.recorded, totals.failures, wall_ms });
+    if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
+}

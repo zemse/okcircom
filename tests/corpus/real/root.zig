@@ -1,12 +1,188 @@
+//! B24 circomlib corpus: wrapper mains over the pinned iden3/circomlib (`circomlib.json`), captured from
+//! the host oracle at O0 and O1 (`repeatability.json`). No circomlib file is committed: each plan names the
+//! included files by digest and the captures record the artifacts by digest. These tests check that the
+//! committed records agree; `zig build circomlib` (`gate.zig`) compiles every case against the clone. The
+//! cases sit below `circomlib/`, out of the `tests/corpus/*/captures` sweeps, which need committed sources.
 const std = @import("std");
 const api = @import("api");
+const manifest = @import("manifest");
 
-pub const bootstrap_stub = true;
+pub const bootstrap_stub = false;
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
+pub fn checkSupport() api.Failure!void {}
+
+const testing = std.testing;
+
+/// Wrapper names; each has `circomlib/fixtures/NAME_o0` and `circomlib/fixtures/NAME_o1` and their captures.
+const names = [_][]const u8{
+    "aliascheck",              "babyjub_add",            "babyjub_check",      "babyjub_dbl",            "babyjub_pbk",
+    "binsub",                  "binsum",                 "bitify_bits2num",    "bitify_bits2num_strict", "bitify_num2bits",
+    "bitify_num2bits_254",     "bitify_num2bits_strict", "bitify_num2bitsneg", "comparators_forceequal", "comparators_greatereqthan",
+    "comparators_greaterthan", "comparators_isequal",    "comparators_iszero", "comparators_lesseqthan", "comparators_lessthan",
+    "compconstant",            "eddsa",                  "eddsa_256",          "eddsamimc",              "eddsamimcsponge",
+    "eddsaposeidon",           "escalarmul_old",         "escalarmulany",      "escalarmulfix",          "escalarmulw4table",
+    "gates_all",               "gates_multiand",         "mimc",               "mimc_multi",             "mimcsponge",
+    "mimcsponge_feistel",      "montgomery",             "multiplexer",        "multiplexer_decoder",    "mux1",
+    "mux1_multi",              "mux2",                   "mux2_multi",         "mux3",                   "mux3_multi",
+    "mux4",                    "mux4_multi",             "pedersen",           "pedersen_256",           "pedersen_old",
+    "pedersen_old_500",        "pointbits",              "poseidon_1",         "poseidon_16",            "poseidon_2",
+    "poseidon_3",              "poseidon_5",             "poseidon_8",         "poseidon_ex",            "poseidon_old_2",
+    "poseidon_old_5",          "sha256_2",               "sha256_448",         "sha256_64",              "sha256_compression",
+    "sign",                    "smthash_mimc",           "smtprocessor_10",    "smtprocessor_20",        "smtprocessor_4",
+    "smtverifier_10",          "smtverifier_4",          "switcher",
+};
+
+const Case = struct {
+    id: []const u8,
+    mode: @FieldType(manifest.Manifest, "mode"),
+    plan: []const u8,
+    wrapper: []const u8,
+    golden: []const u8,
+    stdout: []const u8,
+    stderr: []const u8,
+};
+
+fn embed(comptime name: []const u8, comptime mode: []const u8) Case {
+    const id = name ++ "_" ++ mode;
+    return .{
+        .id = id,
+        .mode = if (std.mem.eql(u8, mode, "o0")) .O0 else .O1,
+        .plan = @embedFile("circomlib/fixtures/" ++ id ++ "/manifest.json"),
+        .wrapper = @embedFile("circomlib/fixtures/" ++ id ++ "/sources/main.circom"),
+        .golden = @embedFile("circomlib/captures/" ++ id ++ "/manifest.json"),
+        .stdout = @embedFile("circomlib/captures/" ++ id ++ "/capture/stdout"),
+        .stderr = @embedFile("circomlib/captures/" ++ id ++ "/capture/stderr"),
+    };
 }
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
+const cases = cases: {
+    @setEvalBranchQuota(100_000);
+    var list: [names.len * 2]Case = undefined;
+    for (names, 0..) |name, index| {
+        list[2 * index] = embed(name, "o0");
+        list[2 * index + 1] = embed(name, "o1");
+    }
+    break :cases list;
+};
+
+const Pin = struct {
+    record_version: u32,
+    library: []const u8,
+    url: []const u8,
+    tag: []const u8,
+    tag_object: []const u8,
+    commit: []const u8,
+    selected: []const u8,
+    license: []const u8,
+    license_evidence: []const u8,
+    clone: []const u8,
+    distribution: []const u8,
+    recorded: []const struct { case: []const u8, owner: []const u8, okcircom: []const u8 },
+};
+
+const pin_json = @embedFile("circomlib.json");
+const record_json = @embedFile("repeatability.json");
+
+fn digest(bytes: []const u8) [64]u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return std.fmt.bytesToHex(sum, .lower);
+}
+
+fn expectFile(record: manifest.File, bytes: []const u8) !void {
+    try testing.expectEqualStrings(record.sha256, &digest(bytes));
+    try testing.expectEqual(record.byte_length, @as(u64, bytes.len));
+}
+
+test "lane is registered as implemented" {
+    try testing.expect(!bootstrap_stub);
+    try checkSupport();
+}
+
+test "the circomlib pin names one release, its license, and only cases that exist" {
+    const pin = try std.json.parseFromSlice(Pin, testing.allocator, pin_json, .{});
+    defer pin.deinit();
+    try testing.expectEqual(@as(u32, 1), pin.value.record_version);
+    try testing.expectEqualStrings("v2.0.5", pin.value.tag);
+    try testing.expectEqualStrings("cff5ab6288b55ef23602221694a6a38a0239dcc0", pin.value.commit);
+    try testing.expectEqualStrings("GPL-3.0", pin.value.license);
+    for (pin.value.recorded) |entry| {
+        const known = for (cases) |case| {
+            if (std.mem.eql(u8, case.id, entry.case)) break true;
+        } else false;
+        try testing.expect(known and entry.owner.len > 0 and entry.okcircom.len > 0);
+    }
+}
+
+test "fixtures and goldens match their plans, the pin and the repeatability record" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const pin = try std.json.parseFromSliceLeaky(Pin, arena, pin_json, .{});
+    const record = try std.json.parseFromSliceLeaky(std.json.Value, arena, record_json, .{});
+    const oracle = record.object.get("oracle_binary_sha256").?.string;
+    try testing.expect(std.mem.startsWith(u8, oracle, "96b5c221"));
+    const summaries = record.object.get("cases").?.array.items;
+    try testing.expectEqual(cases.len, summaries.len);
+
+    for (cases, 0..) |case, index| {
+        errdefer std.debug.print("case {s}\n", .{case.id});
+        const plan = (try manifest.parse(arena, case.plan)).value;
+        try testing.expectEqualStrings(case.id, plan.case_id);
+        try testing.expectEqual(case.mode, plan.mode);
+        try testing.expect(plan.capture == null);
+        try testing.expectEqual(manifest.Classification.accepted, plan.expected);
+        try testing.expectEqualStrings(oracle, plan.oracle.binary_sha256);
+        try testing.expectEqual(@as(usize, 1), plan.include_dirs.len);
+        try testing.expectEqualStrings("circomlib", plan.include_dirs[0]);
+        // The wrapper comes first; every other source is a pinned circomlib file read from the clone.
+        try testing.expect(plan.sources.len >= 2);
+        try testing.expectEqualStrings("sources/main.circom", plan.sources[0].file.path);
+        try expectFile(plan.sources[0].file, case.wrapper);
+        for (plan.sources[1..]) |source| {
+            try testing.expect(std.mem.startsWith(u8, source.file.path, "circomlib/circuits/"));
+            try testing.expectEqualStrings(pin.license, source.license);
+            try testing.expect(std.mem.indexOf(u8, source.provenance, pin.commit) != null);
+        }
+        // Both modes of a wrapper stage the same tree.
+        if (index % 2 == 1) {
+            const other = (try manifest.parse(arena, cases[index - 1].plan)).value;
+            try testing.expectEqualStrings(cases[index - 1].wrapper, case.wrapper);
+            try testing.expectEqual(other.sources.len, plan.sources.len);
+            for (other.sources, plan.sources) |a, b| try testing.expectEqualStrings(a.file.sha256, b.file.sha256);
+        }
+
+        const golden = (try manifest.parse(arena, case.golden)).value;
+        const capture = golden.capture.?;
+        try testing.expectEqualStrings(case.id, golden.case_id);
+        try testing.expectEqual(plan.sources.len, golden.sources.len);
+        for (plan.sources, golden.sources) |planned, captured| {
+            try testing.expectEqualStrings(planned.file.path, captured.file.path);
+            try testing.expectEqualStrings(planned.file.sha256, captured.file.sha256);
+        }
+        try testing.expectEqual(manifest.Classification.accepted, capture.classification);
+        try testing.expectEqual(@as(u32, 0), capture.repetition);
+        try expectFile(capture.stdout, case.stdout);
+        try expectFile(capture.stderr, case.stderr);
+        try testing.expectEqual(@as(usize, 2), capture.artifacts.len);
+
+        const summary = for (summaries) |item| {
+            if (std.mem.eql(u8, item.object.get("case_id").?.string, case.id)) break item.object;
+        } else return error.TestUnexpectedResult;
+        try testing.expectEqualStrings("accepted", summary.get("classification").?.string);
+        try testing.expectEqual(@as(i64, 1), summary.get("distinct_outcomes").?.integer);
+        try testing.expect(summary.get("runs").?.integer >= 3);
+        try testing.expectEqualStrings(capture.stdout.sha256, summary.get("stdout_sha256").?.string);
+        try testing.expectEqualStrings(capture.artifacts[0].file.sha256, summary.get("r1cs_sha256").?.string);
+        try testing.expectEqualStrings(capture.artifacts[1].file.sha256, summary.get("sym_sha256").?.string);
+        // A warning naming the staged absolute path varies per run; nothing else may.
+        switch (summary.get("stderr_sha256").?) {
+            .string => |sha| {
+                try testing.expectEqualStrings(capture.stderr.sha256, sha);
+                try testing.expectEqual(@as(i64, 1), summary.get("distinct_stderr").?.integer);
+            },
+            .null => try testing.expect(std.mem.indexOf(u8, case.stderr, "/staging/") != null),
+            else => return error.TestUnexpectedResult,
+        }
+    }
 }
