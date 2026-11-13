@@ -1214,6 +1214,7 @@ pub const Executor = struct {
             try rows.append(self.scratch, renamed);
             try spans.append(self.scratch, span);
         }
+        try prune(self.scratch, frame.emitter.blocks.items, frame.emitter.locals, frame.emitter.registers);
         // Witness body: own signal references move from temporary keys to layout offsets.
         const blocks = try self.scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
         for (frame.emitter.blocks.items, blocks) |list, *out| {
@@ -1278,6 +1279,70 @@ pub const Executor = struct {
         return name.items;
     }
 };
+
+/// Drops witness code nothing observes: stores to locals no instruction loads, then constants and local
+/// loads whose register no kept instruction reads, until none is left. Elaboration emits a constant for
+/// every known value and a store for every variable write, so unrolled known loops leave most of it dead.
+/// Operations that can fail at run time stay.
+fn prune(gpa: std.mem.Allocator, blocks: []std.ArrayList(ir.Instruction), locals: u32, registers: u32) error{OutOfMemory}!void {
+    const loaded = try gpa.alloc(bool, locals);
+    const read = try gpa.alloc(bool, registers);
+    while (true) {
+        @memset(loaded, false);
+        @memset(read, false);
+        for (blocks) |list| for (list.items) |instruction| {
+            const mark = struct {
+                fn one(flags: []bool, register: ir.Register) void {
+                    flags[register.index()] = true;
+                }
+            }.one;
+            switch (instruction) {
+                .constant, .load_signal, .create_component => {},
+                .load_local => |op| loaded[op.local.index()] = true,
+                .store_local => |op| mark(read, op.value),
+                .store_signal => |op| mark(read, op.value),
+                .unary => |op| mark(read, op.operand),
+                .binary => |op| {
+                    mark(read, op.left);
+                    mark(read, op.right);
+                },
+                .check_constraint => |op| {
+                    mark(read, op.left);
+                    mark(read, op.right);
+                },
+                .assert => |op| mark(read, op.condition),
+                .branch => |op| mark(read, op.condition),
+                .loop => |op| mark(read, op.condition),
+                .log => |arguments| for (arguments) |argument| switch (argument) {
+                    .value => |register| mark(read, register),
+                    .text => {},
+                },
+                .call => |op| for (op.arguments) |register| mark(read, register),
+                .@"return" => |results| for (results) |register| mark(read, register),
+            }
+        };
+        var changed = false;
+        for (blocks) |*list| {
+            var kept: usize = 0;
+            for (list.items) |instruction| {
+                const dead = switch (instruction) {
+                    .constant => |op| !read[op.result.index()],
+                    .load_local => |op| !read[op.result.index()],
+                    .store_local => |op| !loaded[op.local.index()],
+                    else => false,
+                };
+                if (dead) {
+                    changed = true;
+                    continue;
+                }
+                list.items[kept] = instruction;
+                kept += 1;
+            }
+            list.shrinkRetainingCapacity(kept);
+        }
+        if (!changed) return;
+    }
+}
 
 fn rename(gpa: std.mem.Allocator, map: Map, correspondence: []const u32) error{OutOfMemory}!Map {
     var result: Map = .empty;
