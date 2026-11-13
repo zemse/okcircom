@@ -1,0 +1,5 @@
+{
+  "case_id": "runtime_loops_o1",
+  "mode": "O1",
+  "provenance": "Original circom-zig B26b runtime parity fixture source"
+}

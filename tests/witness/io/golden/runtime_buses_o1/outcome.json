@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_buses_o1",
+  "mode": "O1",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "681624394dc65d2b22f384ecb7214f5ca1a647612c5db5673fd2a834ca6a8cf3",
+  "wtns_sha256": "e48e59711810dc5258051bea4f313e2a49f2e3ff73dec650acac0e6cc5497576",
+  "wtns_bytes": 364
+}

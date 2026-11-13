@@ -1,7 +1,8 @@
 //! Reference witness goldens: every case under `tests/witness/io/golden` (captured by
 //! `tools/witness_reference/capture.sh`) is compiled by okcircom in its mode, its input JSON runs through
 //! `generate`, and the outcome must match the reference's: the same `.wtns` bytes when accepted, the
-//! same error line when the input protocol rejects, and `Assert Failed` for a run-time check.
+//! same error line when the input protocol rejects, `Assert Failed` for a run-time check and `divide by zero`
+//! for `\` or `%` by zero. `log` output must equal the reference's stdout (`stdout.txt`, absent when empty).
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -89,8 +90,21 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) 
     defer compiled.deinit();
     var elaborated = try circom.elaborateSourcesWith(gpa, sources, null, &circom.registered_features);
     defer elaborated.deinit();
+    const stdout = root.readFileAlloc(testing.io, try std.fs.path.join(arena, &.{ dir, "stdout.txt" }), arena, .limited(1 << 24)) catch |err| switch (err) {
+        error.FileNotFound => "",
+        else => return err,
+    };
+    var logged: std.Io.Writer.Allocating = .init(arena);
     var failed: lane.Failed = undefined;
-    var generated = lane.generate(gpa, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, json, .{}, &failed) catch |err| {
+    const result = lane.generate(gpa, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, json, .{ .log = &logged.writer }, &failed);
+    if (!std.mem.eql(u8, logged.written(), stdout)) {
+        if (result) |owned| {
+            var bytes = owned;
+            bytes.deinit();
+        } else |_| {}
+        return .{ .problem = try std.fmt.allocPrint(arena, "logs '{s}', the reference '{s}'", .{ logged.written(), stdout }) };
+    }
+    var generated = result catch |err| {
         const expected = outcome.@"error" orelse return .{ .problem = try std.fmt.allocPrint(arena, "the reference accepts; okcircom fails with {t}", .{err}) };
         switch (failed) {
             .input => |rejection| {
@@ -103,8 +117,12 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) 
                 return .{ .matched = .input_rejection };
             },
             .runtime => |fault| {
-                const check_failed = fault.reason == .assert_failed or fault.reason == .constraint_failed;
-                if (!check_failed or !std.mem.eql(u8, expected, "Error: Error: Assert Failed.")) return .{ .problem = try std.fmt.allocPrint(arena, "faults with {t}, the reference with '{s}'", .{ fault.reason, expected }) };
+                const reference: []const u8 = switch (fault.reason) {
+                    .assert_failed, .constraint_failed => "Error: Error: Assert Failed.",
+                    .division_by_zero => "Error: RuntimeError: divide by zero",
+                    else => "",
+                };
+                if (!std.mem.eql(u8, expected, reference)) return .{ .problem = try std.fmt.allocPrint(arena, "faults with {t}, the reference with '{s}'", .{ fault.reason, expected }) };
                 return .{ .matched = .runtime_rejection };
             },
         }
@@ -162,10 +180,10 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     try testing.expectEqual(0, problems);
-    // 45 goldens: 25 byte-identical witnesses, 17 input rejections matching the reference's error
-    // line, 3 run-time check failures and the listed divergences.
-    try testing.expectEqual(25, counts.get(.identical));
+    // 78 goldens: 54 byte-identical witnesses, 17 input rejections matching the reference's error
+    // line, 7 run-time check failures or divisions by zero and the listed divergences.
+    try testing.expectEqual(54, counts.get(.identical));
     try testing.expectEqual(17, counts.get(.input_rejection));
-    try testing.expectEqual(3, counts.get(.runtime_rejection));
+    try testing.expectEqual(7, counts.get(.runtime_rejection));
     try testing.expectEqual(divergences.len, counts.get(.divergent));
 }

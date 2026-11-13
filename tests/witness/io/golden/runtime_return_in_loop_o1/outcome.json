@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_return_in_loop_o1",
+  "mode": "O1",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "eca068a0f6e4625f6351d808bd9974ced928cf9a6d5b5f42558ee79291647041",
+  "wtns_sha256": "a33e0d155187bbbc5f81daa16ed49f1e3756bf16a03c03fb0241ce5fe3b935fe",
+  "wtns_bytes": 236
+}

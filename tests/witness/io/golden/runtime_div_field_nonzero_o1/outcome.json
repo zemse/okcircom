@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_div_field_nonzero_o1",
+  "mode": "O1",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "48a77fdf39af8e44ee225092fbdd75001013989a6f740eb70308f736ae6db8f1",
+  "wtns_sha256": "f20189636a8c8cb15e37be95b0c885eaac48b31ed648f7d8e951c9537c9110dc",
+  "wtns_bytes": 268
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_operators_half_o1",
+  "mode": "O1",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "918f7a9caac08a07336d16b66a9b142d4ded91dfd1e8e2408958774d0bd687bd",
+  "wtns_sha256": "6a9e011228b28298731d14e455b5cb4ea2728a18198767f541ce5548d32d73bb",
+  "wtns_bytes": 1004
+}

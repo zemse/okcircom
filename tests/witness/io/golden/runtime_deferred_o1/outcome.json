@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_deferred_o1",
+  "mode": "O1",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "99078a4b602e9b383bae09a07bc88579683dc46ee061acb68c6a83fedfc31b5e",
+  "wtns_sha256": "cfb4a97fb1969a3364e69da814145eaa2543128c4dc7780d2d4985a3971e5f27",
+  "wtns_bytes": 460
+}

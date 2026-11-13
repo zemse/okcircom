@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_tags_o0",
+  "mode": "O0",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "8c930c29c4e495ef371f8d29a78f67c240e5e54c25f0040dd20d5406a5c52705",
+  "wtns_sha256": "0d015ebe2ce78087defb9b6a9672dda223c13afdcb591440ab9edb1cc6413824",
+  "wtns_bytes": 812
+}

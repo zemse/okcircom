@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_operators_negative_shift_o1",
+  "mode": "O1",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "918f7a9caac08a07336d16b66a9b142d4ded91dfd1e8e2408958774d0bd687bd",
+  "wtns_sha256": "8601a45b7463294334010d862ac5766fd0e86c7b8a06554ad0f626a9c6f1f8aa",
+  "wtns_bytes": 1004
+}
