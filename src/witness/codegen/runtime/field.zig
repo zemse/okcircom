@@ -100,9 +100,34 @@ pub fn pow(base: Fe, exponent: u256) Fe {
     return result;
 }
 
+const r3: u256 = @intCast((@as(u1024, 1) << 768) % modulus);
+
+/// Binary extended Euclid on the Montgomery value `aR`, giving `a^-1 R^-1`; the product with `R^3`
+/// is `a^-1 R`. Several times faster than Fermat's `a^(p-2)`.
 pub fn inverse(a: Fe) Error!Fe {
     if (a == 0) return error.DivisionByZero;
-    return pow(a, modulus - 2);
+    var u: u256 = a;
+    var v: u256 = modulus;
+    var x1: u256 = 1;
+    var x2: u256 = 0;
+    while (u != 1 and v != 1) {
+        while (u & 1 == 0) {
+            u >>= 1;
+            x1 = if (x1 & 1 == 0) x1 >> 1 else (x1 + modulus) >> 1;
+        }
+        while (v & 1 == 0) {
+            v >>= 1;
+            x2 = if (x2 & 1 == 0) x2 >> 1 else (x2 + modulus) >> 1;
+        }
+        if (u >= v) {
+            u -= v;
+            x1 = sub(x1, x2);
+        } else {
+            v -= u;
+            x2 = sub(x2, x1);
+        }
+    }
+    return mul(if (u == 1) x1 else x2, r3);
 }
 
 pub fn div(a: Fe, b: Fe) Error!Fe {

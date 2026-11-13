@@ -1,5 +1,6 @@
-//! Generated witness calculator: `<name> <input.json> <witness.wtns>`. The `.wtns` file is written only
-//! when the whole run succeeds.
+//! Generated witness calculator: `<name> <input.json> <witness.wtns> [--repeat N]`. The `.wtns` file is
+//! written only when the whole run succeeds. `--repeat N` first runs the calculation N more times and
+//! prints the median and minimum in-process time (JSON to `.wtns` bytes) to stderr.
 //!
 //! Exit status and stderr:
 //!   0  success, nothing printed
@@ -18,8 +19,9 @@ pub fn main(init: std.process.Init) u8 {
     const err = &stderr.interface;
     defer err.flush() catch {};
     const args = init.minimal.args.toSlice(init.arena.allocator()) catch return 5;
-    if (args.len != 3) {
-        err.print("usage: {s} <input.json> <witness.wtns>\n", .{witness.name}) catch {};
+    const repeat: usize = if (args.len == 5 and std.mem.eql(u8, args[3], "--repeat")) std.fmt.parseUnsigned(usize, args[4], 10) catch 0 else 0;
+    if (args.len != 3 and repeat == 0) {
+        err.print("usage: {s} <input.json> <witness.wtns> [--repeat N]\n", .{witness.name}) catch {};
         return 3;
     }
     const gpa = init.gpa;
@@ -29,6 +31,19 @@ pub fn main(init: std.process.Init) u8 {
         return 4;
     };
     defer gpa.free(json);
+    if (repeat > 0) {
+        const times = gpa.alloc(u64, repeat) catch return 5;
+        defer gpa.free(times);
+        for (times) |*time| {
+            const start = std.Io.Timestamp.now(init.io, .awake);
+            const bytes = witness.wtnsFromJson(gpa, json, .{}, null) catch break;
+            time.* = @intCast(start.durationTo(std.Io.Timestamp.now(init.io, .awake)).toNanoseconds());
+            gpa.free(bytes);
+        } else {
+            std.mem.sortUnstable(u64, times, {}, std.sort.asc(u64));
+            err.print("time: runs={d} median_ms={d:.3} min_ms={d:.3}\n", .{ repeat, @as(f64, @floatFromInt(times[repeat / 2])) / 1e6, @as(f64, @floatFromInt(times[0])) / 1e6 }) catch {};
+        }
+    }
     var failed: witness.Failed = undefined;
     const bytes = witness.wtnsFromJson(gpa, json, .{ .log = err }, &failed) catch |e| switch (e) {
         error.OutOfMemory => {
