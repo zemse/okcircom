@@ -625,6 +625,18 @@ test "unsupported shapes fail explicitly" {
     try testing.expectEqualStrings("", report.code.reference());
 }
 
+test "an uninitialized scalar variable is zero, so it keeps constraints quadratic" {
+    var report: lane.Report = undefined;
+    var result = try elaborate(testing.allocator,
+        \\template T() { signal input a; signal output o; var x; o <== a * x + 1; }
+        \\component main = T();
+    , &report);
+    defer result.deinit();
+    // `o - 1 = 0`: the product folds away with `x = 0`.
+    try testing.expectEqual(@as(usize, 1), result.value.circuit.constraints.len);
+    try testing.expectEqual(@as(usize, 0), result.value.circuit.constraints[0].a.terms.len);
+}
+
 test "elaboration is deterministic" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();

@@ -583,7 +583,9 @@ pub const Executor = struct {
                 if (declaration.initializer) |initializer| {
                     try self.storeVariable(frame, variable, &.{}, initializer, span);
                 } else {
-                    // Uninitialized cells read as zero at run time.
+                    // `split_declaration_into_single_nodes` adds `x = 0`, so the cells are zero unless the
+                    // store happens in an unknown block.
+                    if (!frame.unknown) @memset(cells, .{ .number = 0 });
                     const zero = try frame.emitter.register();
                     try frame.emitter.emit(self.scratch, .{ .constant = .{ .result = zero, .value = element(0) } });
                     for (0..count) |index| try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(index))), .value = zero } });
