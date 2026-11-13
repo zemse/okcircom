@@ -170,10 +170,11 @@ test "the public pipeline reproduces accepted goldens and rejects the reference'
 
 test "array forms left unsupported fail closed" {
     const sources = [_][]const u8{
-        // An inline switch over arrays with an unknown condition.
-        "template T() { signal input a; signal output o; var v[2] = a == 1 ? [1, 2] : [3, 4]; o <== a * v[1]; } component main = T();",
-        // A partial read through an unknown index.
-        "template T() { signal input a; signal output o; var v[2][2] = [[1, 2], [3, 4]]; var w[2] = v[a]; o <-- w[0]; o === a; } component main = T();",
+        // An inline switch over arrays with an unknown condition inside an inline array (B19 folds one stored
+        // directly into a variable or signal).
+        "template T() { signal input a; signal output o; var v[2][2] = [a == 1 ? [1, 2] : [3, 4], [5, 6]]; o <-- v[1][0]; o === a; } component main = T();",
+        // A partial read through an unknown index inside an inline array.
+        "template T() { signal input a; signal output o; var v[2][2] = [[1, 2], [3, 4]]; var w[2][2] = [v[a], [5, 6]]; o <-- w[1][0]; o === a; } component main = T();",
     };
     for (sources) |bytes| {
         errdefer std.debug.print("source {s}\n", .{bytes});

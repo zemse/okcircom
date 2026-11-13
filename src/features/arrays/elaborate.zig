@@ -59,7 +59,7 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
                     },
                     .signal => {},
                 },
-                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and access.member == null and access.before.len > 0) {
+                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and access.member == null and (access.before.len > 0 or try foldable(ex, frame, assignment.value))) {
                     const origin: ir.Origin = if (assignment.kind == .witness_left or assignment.kind == .witness_right) .witness else .constrained;
                     try assignSignal(ex, frame, symbol.data.signal, access, assignment.value, origin, item.span);
                     return true;
@@ -278,26 +278,164 @@ fn storeVariable(ex: *Executor, frame: *Frame, variable: *Variable, at: []const 
 }
 
 /// A variable store through unknown indexes: every cell of the variable becomes `NonQuadratic`, whatever
-/// the value's shape. The witness stores each value cell into the cell its run-time index selects.
+/// the value's shape. The witness stores the value into the row its run-time indexes select, as a weak
+/// store when the value is smaller than the row.
 fn storeUnknown(ex: *Executor, frame: *Frame, variable: *Variable, items: []const Index, value: Value, span: api.Span) api.Failure!void {
     if (items.len > variable.dims.len) return ex.malformed(span);
     const rest = variable.dims[items.len..];
-    if (!std.mem.eql(usize, rest, value.dims)) return ex.unsupported(span, "variable stores of a different shape through unknown indexes are not supported");
+    var copies: std.ArrayList(Copy) = .empty;
+    _ = insertPlan(ex.scratch, rest, &.{}, value.dims, 0, &copies) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.OutOfBounds => return ex.unsupported(span, "variable stores of a larger value through unknown indexes are not supported"),
+    };
     const flat = try flatIndex(ex, frame, variable.dims, items, span);
-    for (value.cells, 0..) |cell, shift| {
-        for (shift..variable.cells.len) |target| {
-            const parent = try open(ex, frame, try selects(ex, frame, flat, shift, target, span));
-            try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(target))), .value = cell.register } });
-            close(frame, parent);
+    const stride = try count(ex, rest, span);
+    var row: usize = 0;
+    while (row < variable.cells.len) : (row += stride) {
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, row, span));
+        for (copies.items) |copy| {
+            const local = variable.first_local + @as(u32, @intCast(row + copy.target));
+            try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = value.cells[copy.source].register } });
         }
+        close(frame, parent);
     }
     @memset(variable.cells, .non_quadratic);
 }
 
+/// Where `storeFolded` stores: a variable, or a signal by `<--` or `<==`.
+const Target = union(enum) {
+    variable: *Variable,
+    signal: struct { signal: *execute.OwnSignal, origin: ir.Origin },
+
+    fn dims(self: Target) []const usize {
+        return switch (self) {
+            .variable => |variable| variable.dims,
+            .signal => |target| target.signal.dims,
+        };
+    }
+
+    fn store(self: Target, ex: *Executor, frame: *Frame, cell: usize, value: ir.Register, span: api.Span) api.Failure!void {
+        switch (self) {
+            .variable => |variable| try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(cell))), .value = value } }),
+            .signal => |target| try frame.emitter.emit(ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = target.signal.first_key + @as(u32, @intCast(cell)) }, .value = value, .origin = target.origin, .span = span } }),
+        }
+    }
+};
+
+/// Whether `id` has a form `storeFolded` may fold: an array-valued inline switch or a read that may leave
+/// dimensions.
+fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .conditional => |choice| return arrayValued(ex, frame, choice.yes),
+        .index => {
+            const access = try accessOf(ex, id) orelse return false;
+            if (access.member != null) return false;
+            const symbol = frame.find(access.name) orelse return false;
+            return switch (symbol.data) {
+                .variable => |source| access.before.len < source.dims.len,
+                .signal => |index| access.before.len < frame.signals.items[index].dims.len,
+                .component => false,
+            };
+        },
+        else => return false,
+    }
+}
+
+/// The reference folds an array-valued inline switch with an unknown condition, and a read through unknown
+/// indexes that leaves dimensions, to one `NonQuadratic` cell. Stored into a variable at known indexes, that
+/// cell lands first (a weak store) and the rest keep their values; stored into a signal, every addressed
+/// cell counts as assigned (`perform_signal_assignment`). The witness stores the whole selected array. Null when `value_node` is neither form, or its condition and
+/// indexes are known.
+fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!?Value {
+    const item = try ex.get(value_node);
+    var copies: std.ArrayList(Copy) = .empty;
+    switch (item.data) {
+        .conditional => |choice| {
+            if (!try arrayValued(ex, frame, choice.yes)) return null;
+            const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
+            if (condition.value == .number) return try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+            const parent = frame.emitter.current;
+            frame.speculative += 1;
+            defer frame.speculative -= 1;
+            var arms: [2]ir.BlockId = undefined;
+            for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *slot| {
+                slot.* = try frame.emitter.block(ex.scratch);
+                frame.emitter.current = slot.index();
+                const value = try ex.eval(frame, arm);
+                copies.clearRetainingCapacity();
+                _ = insertPlan(ex.scratch, target.dims(), at, value.dims, 0, &copies) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.OutOfBounds => return ex.fail(.out_of_bounds, span),
+                };
+                for (copies.items) |copy| try target.store(ex, frame, copy.target, value.cells[copy.source].register, span);
+            }
+            frame.emitter.current = parent;
+            try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition.register, .then = arms[0], .otherwise = arms[1] } });
+        },
+        .name, .index => {
+            const access = try accessOf(ex, value_node) orelse return null;
+            if (access.member != null) return null;
+            const symbol = frame.find(access.name) orelse return null;
+            const dims = switch (symbol.data) {
+                .variable => |source| source.dims,
+                .signal => |index| frame.signals.items[index].dims,
+                .component => return null,
+            };
+            if (access.before.len >= dims.len) return null;
+            const items = try indexes(ex, frame, access.before, item.span);
+            if (try numbers(ex, items) != null) return try readWith(ex, frame, symbol, access, items, item.span);
+            const rest = dims[items.len..];
+            _ = insertPlan(ex.scratch, target.dims(), at, rest, 0, &copies) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.OutOfBounds => return ex.fail(.out_of_bounds, span),
+            };
+            const flat = try flatIndex(ex, frame, dims, items, item.span);
+            const stride = try count(ex, rest, span);
+            const total = try count(ex, dims, span);
+            var row: usize = 0;
+            while (row < total) : (row += stride) {
+                const parent = try open(ex, frame, try selects(ex, frame, flat, 0, row, span));
+                for (copies.items) |copy| {
+                    const out = switch (symbol.data) {
+                        .variable => |source| try loadLocal(ex, frame, source.first_local + @as(u32, @intCast(row + copy.source))),
+                        else => blk: {
+                            const signal = frame.signals.items[symbol.data.signal];
+                            const register = try frame.emitter.register();
+                            try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = register, .signal = .{ .offset = signal.first_key + @as(u32, @intCast(row + copy.source)) }, .span = item.span } });
+                            break :blk register;
+                        },
+                    };
+                    try target.store(ex, frame, copy.target, out, span);
+                }
+                close(frame, parent);
+            }
+        },
+        else => return null,
+    }
+    const offset, const rest = execute.locate(target.dims(), at) orelse return ex.fail(.out_of_bounds, span);
+    switch (target) {
+        .variable => |variable| variable.cells[offset] = .non_quadratic,
+        .signal => |store| {
+            try ex.markAssigned(store.signal.states[offset .. offset + try count(ex, rest, span)], try ex.currentState(frame, span), span);
+            if (store.origin == .constrained) return ex.fail(if (frame.unknown) .constraint_in_unknown else .non_quadratic, span);
+        },
+    }
+    return .{ .dims = &.{}, .cells = &.{} };
+}
+
+/// A variable store of `value_node` at known indexes `at`, through `storeFolded` when it applies.
+fn storeNode(ex: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
+    const value = try storeFolded(ex, frame, .{ .variable = variable }, at, value_node, span) orelse try ex.eval(frame, value_node);
+    // A folded store has already happened and returns no cells.
+    if (value.cells.len == 0) return;
+    return storeVariable(ex, frame, variable, at, value, span);
+}
+
 fn assignVariable(ex: *Executor, frame: *Frame, variable: *Variable, access: Access, value_node: api.NodeId, span: api.Span) api.Failure!void {
     const items = try indexes(ex, frame, access.before, span);
+    if (try numbers(ex, items)) |at| return storeNode(ex, frame, variable, at, value_node, span);
     const value = try ex.eval(frame, value_node);
-    if (try numbers(ex, items)) |at| return storeVariable(ex, frame, variable, at, value, span);
     return storeUnknown(ex, frame, variable, items, value, span);
 }
 
@@ -332,7 +470,7 @@ fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Spa
             const zeros = try ex.scratch.alloc(Cell, cells);
             if (cells > 0) @memset(zeros, .{ .value = .{ .number = 0 }, .register = try ex.constant(frame, 0) });
             try storeVariable(ex, frame, variable, &.{}, .{ .dims = dims, .cells = zeros }, span);
-            if (declaration.initializer) |initializer| try storeVariable(ex, frame, variable, &.{}, try ex.eval(frame, initializer), span);
+            if (declaration.initializer) |initializer| try storeNode(ex, frame, variable, &.{}, initializer, span);
         },
         .signal_input, .signal_output, .signal_internal => {
             if (frame.unknown) return ex.fail(.declaration_in_unknown, span);
@@ -372,11 +510,18 @@ fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Spa
 /// value's dimensions, and the witness stores each value cell where the run-time index selects.
 fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
     const items = try indexes(ex, frame, access.before, span);
-    const value = try ex.eval(frame, value_node);
-    const state = try ex.currentState(frame, span);
+    const known_at = try numbers(ex, items);
     const signal = &frame.signals.items[signal_index];
+    const folded = if (known_at) |at| blk: {
+        if (signal.kind == .input) return ex.fail(.assignment_input, span);
+        break :blk try storeFolded(ex, frame, .{ .signal = .{ .signal = signal, .origin = origin } }, at, value_node, span);
+    } else null;
+    const value = folded orelse try ex.eval(frame, value_node);
+    // A folded store has already happened and returns no cells.
+    if (folded != null and value.cells.len == 0) return;
+    const state = try ex.currentState(frame, span);
     if (signal.kind == .input) return ex.fail(.assignment_input, span);
-    if (try numbers(ex, items)) |before| {
+    if (known_at) |before| {
         _ = try ex.checkDims(signal.dims, before, value.dims, span);
         const offset, _ = execute.locate(signal.dims, before).?;
         try ex.markAssigned(signal.states[offset .. offset + value.cells.len], state, span);
@@ -419,10 +564,16 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
 /// selected at run time.
 fn read(ex: *Executor, frame: *Frame, access: Access, span: api.Span) api.Failure!?Value {
     const symbol = frame.find(access.name) orelse return ex.malformed(span);
+    if (symbol.data != .component and access.member != null) return null;
+    const items = if (symbol.data == .component) &.{} else try indexes(ex, frame, access.before, span);
+    return readWith(ex, frame, symbol, access, items, span);
+}
+
+/// `read` with the indexes before any member already evaluated (none for a component).
+fn readWith(ex: *Executor, frame: *Frame, symbol: *execute.Symbol, access: Access, items: []const Index, span: api.Span) api.Failure!?Value {
     switch (symbol.data) {
         .variable => |variable| {
             if (access.member != null) return null;
-            const items = try indexes(ex, frame, access.before, span);
             const at = (try numbers(ex, items)) orelse {
                 if (items.len != variable.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
                 const flat = try flatIndex(ex, frame, variable.dims, items, span);
@@ -443,7 +594,6 @@ fn read(ex: *Executor, frame: *Frame, access: Access, span: api.Span) api.Failur
         },
         .signal => |index| {
             if (access.member != null) return null;
-            const items = try indexes(ex, frame, access.before, span);
             const signal = frame.signals.items[index];
             const at = (try numbers(ex, items)) orelse {
                 if (items.len != signal.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
@@ -567,13 +717,20 @@ fn arrayValued(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
     };
 }
 
-/// Whether `id` is a template call with an array argument.
+/// Whether `id` is a template call with an argument that is or may be an array: an array by its form, or a
+/// function call, whose result shape is only known once it runs.
 fn arrayCall(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
     const item = try ex.get(id);
     if (item.data != .call) return false;
     const target = try ex.get(item.data.call.callee);
     if (target.data != .name or ex.templateNamed(try ex.canon(target.data.name, target.span)) == null) return false;
-    for (item.data.call.arguments) |argument| if (try arrayValued(ex, frame, argument)) return true;
+    for (item.data.call.arguments) |argument| {
+        if (try arrayValued(ex, frame, argument)) return true;
+        const call = try ex.get(argument);
+        if (call.data != .call) continue;
+        const callee = try ex.get(call.data.call.callee);
+        if (callee.data == .name and ex.templateNamed(try ex.canon(callee.data.name, callee.span)) == null) return true;
+    }
     return false;
 }
 
@@ -625,6 +782,14 @@ fn createComponent(ex: *Executor, frame: *Frame, component: *Component, at: []co
 /// `execute_template_call` with array parameters: an instance is reused when template and parameter slices
 /// (shapes included) are equal.
 fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: api.Span) api.Failure!u32 {
+    // Scalar arguments only (a function returned one): the core's instance, keyed as the core keys it.
+    for (values) |value| {
+        if (value.dims.len != 0) break;
+    } else {
+        const params = try ex.scratch.alloc(u256, values.len);
+        for (values, params) |value, *param| param.* = value.cells[0].value.number;
+        return ex.execute(template, params, &.{}, false, span);
+    }
     const key = try instanceKey(ex, values);
     for (ex.nodes.items, 0..) |item, index| {
         if (item.template == template and std.mem.eql(u256, item.params, key)) return @intCast(index);
