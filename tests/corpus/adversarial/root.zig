@@ -1,6 +1,7 @@
 const std = @import("std");
 const lane = @import("lane");
 
-test "lane registration rejects unsupported work" {
-    try std.testing.expectError(error.UnsupportedFeature, lane.checkSupport());
+test "lane is registered as implemented" {
+    try std.testing.expect(!lane.bootstrap_stub);
+    try lane.checkSupport();
 }

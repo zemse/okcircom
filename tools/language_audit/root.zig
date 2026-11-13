@@ -1,13 +1,18 @@
+//! B22 language audit: the seeded program generator and the line-based reducer behind the differential
+//! runner (`zig build differential`, tools/generator). The grammar inventory and its gap cases live in
+//! tests/corpus/adversarial. Nothing here needs the reference binary.
 const std = @import("std");
 const api = @import("api");
 
-pub const bootstrap_stub = true;
+pub const generate = @import("generate.zig");
+pub const reduce = @import("reduce.zig");
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
-}
+pub const bootstrap_stub = false;
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
+pub fn checkSupport() api.Failure!void {}
+
+test {
     std.testing.refAllDecls(@This());
+    _ = generate;
+    _ = reduce;
 }
