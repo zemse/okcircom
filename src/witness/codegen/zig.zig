@@ -421,6 +421,13 @@ const Emitter = struct {
                 try w.print("l{d} = r{d};\n", .{ self.l(op.local), self.r(op.value) });
             },
             .load_signal => |op| {
+                if (op.address.slot != null and op.address.index == null) {
+                    self.uses.s = true;
+                    self.uses.kids = true;
+                    try indent(w, depth);
+                    try w.print("r{d} = try rt.loadChild(s, kids + {d}, {d}, {s}, {d});\n", .{ self.r(op.result), op.address.slot.?, op.address.offset, self.frame(), op.site });
+                    return;
+                }
                 _ = try self.open(w, op.address, op.site, depth);
                 try w.print("r{d} = try rt.load(s, ", .{self.r(op.result)});
                 try cell(w, op.address);
@@ -428,6 +435,15 @@ const Emitter = struct {
                 try close(w, op.address, depth);
             },
             .store_signal => |op| {
+                if (op.address.slot != null and op.address.index == null) {
+                    self.uses.s = true;
+                    self.uses.kids = true;
+                    const slot = op.address.slot.?;
+                    try indent(w, depth);
+                    try w.print("{s}try rt.storeChild(s, kids + {d}, {d}, r{d}, .{t}, {s}, {d})", .{ if (op.trigger == .not_last) "_ = " else "if (", slot, op.address.offset, self.r(op.value), op.trigger, self.frame(), op.site });
+                    if (op.trigger == .not_last) try w.writeAll(";\n") else try w.print(") |k| try body_{d}(s, k);\n", .{self.slots[slot].body});
+                    return;
+                }
                 const inner = try self.open(w, op.address, op.site, depth);
                 if (op.address.slot) |slot| {
                     const trigger = switch (op.trigger) {
@@ -542,23 +558,11 @@ const Emitter = struct {
                 self.uses.kids = true;
                 const slot = self.slots[op.slot];
                 try indent(w, depth);
-                try w.writeAll("{\n");
-                try indent(w, depth + 1);
-                try w.print("const k = children[kids + {d}];\n", .{op.slot});
-                try indent(w, depth + 1);
                 if (slot.inputs > 0) {
-                    try w.print("_ = try rt.create(s, k, {d}, {s}, {d});\n", .{ slot.inputs, self.frame(), op.site });
+                    try w.print("_ = try rt.createChild(s, kids + {d}, {d}, {s}, {d});\n", .{ op.slot, slot.inputs, self.frame(), op.site });
                 } else {
-                    try w.print("if (try rt.create(s, k, 0, {s}, {d})) {{\n", .{ self.frame(), op.site });
-                    try indent(w, depth + 2);
-                    try w.print("try rt.run(s, k, {s}, {d});\n", .{ self.frame(), op.site });
-                    try indent(w, depth + 2);
-                    try w.print("try body_{d}(s, k);\n", .{slot.body});
-                    try indent(w, depth + 1);
-                    try w.writeAll("}\n");
+                    try w.print("if (try rt.createChild(s, kids + {d}, 0, {s}, {d})) |k| try body_{d}(s, k);\n", .{ op.slot, self.frame(), op.site, slot.body });
                 }
-                try indent(w, depth);
-                try w.writeAll("}\n");
             },
             .log => |op| {
                 self.uses.s = true;

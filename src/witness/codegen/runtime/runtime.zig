@@ -159,6 +159,28 @@ pub fn run(s: *State, instance: u32, frame: u32, site: u32) Error!void {
     s.ran[instance] = true;
 }
 
+/// `child`, then `load` at `offset` in it.
+pub noinline fn loadChild(s: *State, entry: u32, offset: u32, frame: u32, site: u32) Error!Fe {
+    const instance = try child(s, entry, frame, site);
+    return load(s, base(instance) + offset, frame, site);
+}
+
+/// `child`, then `storeInput` at `offset` in it; returns the child, marked run, when it must run now.
+pub noinline fn storeChild(s: *State, entry: u32, offset: u32, value: Fe, comptime trigger: Trigger, frame: u32, site: u32) Error!?u32 {
+    const instance = try child(s, entry, frame, site);
+    if (!try storeInput(s, instance, base(instance) + offset, value, trigger, frame, site)) return null;
+    try run(s, instance, frame, site);
+    return instance;
+}
+
+/// `create` for the child at `children[entry]`; returns it, marked run, when it must run now.
+pub noinline fn createChild(s: *State, entry: u32, inputs: u32, frame: u32, site: u32) Error!?u32 {
+    const instance = circuit.children[entry];
+    if (!try create(s, instance, inputs, frame, site)) return null;
+    try run(s, instance, frame, site);
+    return instance;
+}
+
 pub fn arith(s: *State, result: field.Error!Fe, frame: u32, site: u32) Error!Fe {
     return result catch fail(s, .division_by_zero, frame, site, true, null);
 }
