@@ -240,19 +240,7 @@ fn assignmentNode(analyzer: *Analyzer, visit: Visit, item: api.Node, assignment:
             try typeTagAssignment(analyzer, scope, item, assignment, symbol, chain);
             return .none;
         },
-        .knownness => |state| if (try taggedTagChain(analyzer, state.scope, chain)) {
-            // `NonValidTagAssignment`: an unknown value, then an unknown index of the tag access.
-            if (try analyzer.tag(state.scope, assignment.value) == .unknown)
-                return analyzer.reject(.non_valid_tag_assignment, (try analyzer.get(assignment.value)).span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
-            for (chain.before) |index| if (try analyzer.tag(state.scope, index) == .unknown)
-                return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
-            for (chain.members) |member| for (member.indexes) |index| if (try analyzer.tag(state.scope, index) == .unknown)
-                return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
-            try analyzer.recordUses(state.scope, assignment.target);
-            try analyzer.recordUses(state.scope, assignment.value);
-            (try stateOf(analyzer)).assignments += 1;
-            return .{ .exit = .{} };
-        },
+        .knownness => |state| if (try taggedTagChain(analyzer, state.scope, chain)) return .{ .exit = try knownTagAssignment(analyzer, state.scope, item, assignment) },
         else => {},
     }
     return null;
@@ -427,6 +415,22 @@ fn taggedTagChain(analyzer: *Analyzer, scope: *TaggedScope, chain: Chain) api.Fa
         },
         .parameter, .variable => return false,
     }
+}
+
+/// The knownness walk of a tag assignment (`TypeReduction::Tag` of `Substitution`), also for the buses
+/// lane's tags: `NonValidTagAssignment` for an unknown value, then an unknown index of the tag access.
+pub fn knownTagAssignment(analyzer: *Analyzer, scope: *TaggedScope, item: api.Node, assignment: Assignment) api.Failure!Exit {
+    const chain = try chainOf(analyzer, assignment.target) orelse return analyzer.malformed(item.span, "a tag assignment targets an access chain");
+    if (try analyzer.tag(scope, assignment.value) == .unknown)
+        return analyzer.reject(.non_valid_tag_assignment, (try analyzer.get(assignment.value)).span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
+    for (chain.before) |index| if (try analyzer.tag(scope, index) == .unknown)
+        return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
+    for (chain.members) |member| for (member.indexes) |index| if (try analyzer.tag(scope, index) == .unknown)
+        return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
+    try analyzer.recordUses(scope, assignment.target);
+    try analyzer.recordUses(scope, assignment.value);
+    (try stateOf(analyzer)).assignments += 1;
+    return .{};
 }
 
 fn hasTagAssignment(analyzer: *Analyzer, id: api.NodeId) api.Failure!bool {

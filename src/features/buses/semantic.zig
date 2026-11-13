@@ -1,9 +1,10 @@
 //! B21 semantic handler: bus definitions, bus declarations and the access chains through buses, following
 //! type_analysis at the pinned revision (buses_free_of_invalid_statements.rs, the `Bus` and `BusCall` cases
-//! of symbol_analysis.rs, type_check.rs and unknown_known_analysis.rs). Tags on buses are not supported.
+//! of symbol_analysis.rs, type_check.rs and unknown_known_analysis.rs), tags of buses and bus fields included.
 const std = @import("std");
 const api = @import("api");
 const semantic = @import("semantic");
+const tags_lane = @import("tags");
 
 const Analyzer = semantic.Analyzer;
 const Visit = semantic.Visit;
@@ -28,8 +29,9 @@ const Typed = Entry(TypedScope);
 const Tagged = Pointee("tag");
 const Kind = @FieldType(Typed, "kind");
 
-/// A field of a bus definition: a signal or a bus (by ordinal) with its dimension count.
-pub const Field = struct { name: api.NameId, bus: ?u32, dimensions: u32 };
+/// A field of a bus definition, or a template wire: a signal or a bus (by ordinal) with its dimension count
+/// and declared tags.
+pub const Field = struct { name: api.NameId, bus: ?u32, dimensions: u32, tags: []const api.NameId = &.{}, input: bool = false };
 
 pub const Bus = struct {
     node: api.NodeId,
@@ -56,9 +58,6 @@ const State = struct {
     typed: std.ArrayList(Instance) = .empty,
     /// `busWire` results by template and wire name.
     wires: std.AutoHashMapUnmanaged(struct { u32, api.NameId }, ?Field) = .empty,
-    /// A bus signal or bus field declares tags. Typing goes on so the reference's T2051 can be reported for
-    /// main; the knownness walk then fails closed.
-    tagged: bool = false,
 };
 
 fn stateOf(analyzer: *Analyzer) api.Failure!*State {
@@ -167,6 +166,12 @@ fn busType(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failure!struc
     return .{ busNamed(state, try analyzer.canon(target.data.name, target.span)), arguments, item.span };
 }
 
+fn tagNames(analyzer: *Analyzer, tags: []const api.NameId, span: api.Span) api.Failure![]const api.NameId {
+    const names = try analyzer.scratch.alloc(api.NameId, tags.len);
+    for (tags, names) |tag, *slot| slot.* = try analyzer.canon(tag, span);
+    return names;
+}
+
 fn kindOf(kind: api.DeclarationKind) Kind {
     return switch (kind) {
         .variable => .variable,
@@ -228,7 +233,6 @@ fn shape(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
 fn declarationShape(analyzer: *Analyzer, item: api.Node, declaration: Declaration) api.Failure!void {
     _ = try analyzer.canon(declaration.name, item.span);
     for (declaration.tags) |tag| _ = try analyzer.canon(tag, item.span);
-    if (declaration.tags.len > 0) (try stateOf(analyzer)).tagged = true;
     for (declaration.dimensions) |dimension| try analyzer.expressionShape(dimension);
     if (declaration.initializer != null) return analyzer.malformed(item.span, "signal declarations carry no initializer");
     if (declaration.bus) |bus| {
@@ -271,7 +275,7 @@ fn prepare(analyzer: *Analyzer, state: *State) api.Failure!void {
             }
             try symbolDeclaration(analyzer, state, &scope, item, declaration);
             const field_bus = if (declaration.bus) |bus_node| (try busType(analyzer, state, bus_node))[0] else null;
-            try fields.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .bus = field_bus, .dimensions = @intCast(declaration.dimensions.len) });
+            try fields.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .bus = field_bus, .dimensions = @intCast(declaration.dimensions.len), .tags = try tagNames(analyzer, declaration.tags, item.span) });
         }
         bus.fields = fields.items;
     }
@@ -315,8 +319,6 @@ fn freeExpression(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failur
 
 pub fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!?Outcome {
     const item = try analyzer.get(id);
-    // Offered after the tags lane, which reports T2051 for main at its first knownness visit.
-    if (visit == .knownness and (try stateOf(analyzer)).tagged) return analyzer.unsupported(item.span, "tagged buses are not supported");
     switch (item.data) {
         .declaration => |declaration| if (declaration.bus == null) return null,
         .assignment, .constraint, .name, .index, .member => {},
@@ -461,6 +463,7 @@ const Designated = union(enum) {
     signal: u32,
     component: ?u32,
     bus: struct { bus: u32, dimensions: u32 },
+    tag,
 };
 
 /// A bus input or output of a template: its bus and dimension count, from the last declaration of `name`.
@@ -483,7 +486,7 @@ fn findWire(analyzer: *Analyzer, state: *State, id: api.NodeId, name: api.NameId
         .declaration => |declaration| switch (declaration.kind) {
             .signal_input, .signal_output => if (try analyzer.canon(declaration.name, item.span) == name) {
                 const bus = if (declaration.bus) |bus_node| (try busType(analyzer, state, bus_node))[0] else null;
-                found.* = .{ .name = name, .bus = bus, .dimensions = @intCast(declaration.dimensions.len) };
+                found.* = .{ .name = name, .bus = bus, .dimensions = @intCast(declaration.dimensions.len), .tags = try tagNames(analyzer, declaration.tags, item.span), .input = declaration.kind == .signal_input };
             },
             else => {},
         },
@@ -500,11 +503,106 @@ fn busChain(analyzer: *Analyzer, state: *State, chain: Peek, bus: bool, template
     return wire.bus != null;
 }
 
-/// `apply_access_to_symbol` over a chain through buses and components.
+/// The wire a chain starts from before its members: a signal or bus with its declared tags, or a component's
+/// wire with the members it consumed.
+const Start = struct { bus: ?u32, tags: []const api.NameId, input: bool = false, position: usize = 1, accessed: usize };
+
+fn contains(names: []const api.NameId, name: api.NameId) bool {
+    return std.mem.indexOfScalar(api.NameId, names, name) != null;
+}
+
+fn declaredTags(analyzer: *Analyzer, declaration: api.NodeId) api.Failure![]const api.NameId {
+    const item = try analyzer.get(declaration);
+    if (item.data != .declaration) return &.{};
+    return tagNames(analyzer, item.data.declaration.tags, item.span);
+}
+
+/// `check_if_it_is_a_tag` after the start: whether the last member is a tag of the bus or signal before it,
+/// rejecting a tag reached through array accesses or of a subcomponent's input. With `report` false a
+/// rejection is a plain false, for walks after typing.
+fn tagAccess(analyzer: *Analyzer, state: *State, chain: Chain, start: Start, report: bool, span: api.Span) api.Failure!bool {
+    var bus = start.bus;
+    var tags = start.tags;
+    var accessed = start.accessed;
+    var position = start.position;
+    while (position < chain.segments.len) : (position += 1) {
+        const segment = chain.segments[position];
+        const last = position == chain.segments.len - 1;
+        accessed += segment.indexes.len;
+        if (bus) |current| if (state.buses.items[current].field(segment.name)) |field| {
+            if (last) return false;
+            bus = field.bus;
+            tags = field.tags;
+            continue;
+        };
+        if (!contains(tags, segment.name)) {
+            if (bus != null or !report) return false;
+            return invalidTag(analyzer, span);
+        }
+        if (!report) return last and accessed == 0 and !start.input;
+        if (last and accessed == 0) {
+            if (start.input) return analyzer.reject(.input_tag_cannot_be_accessed_outside, span, "T2048-C: Input tag from a subcomponent cannot be accessed");
+            return true;
+        }
+        if (accessed > 0) return analyzer.reject(.invalid_tag_access_after_array, span, "T2049: Invalid access to the tag of an array element: tags belong to complete arrays, not to individual positions");
+        return invalidTag(analyzer, span);
+    }
+    return false;
+}
+
+fn invalidTag(analyzer: *Analyzer, span: api.Span) api.Failure {
+    return analyzer.reject(.invalid_tag_access, span, "T2048: Tag not found in signal: only accesses to tags that appear in the definition of the signal are allowed");
+}
+
+/// Whether a chain designates a tag, in a walk after typing: the tagged scope gives declarations, from which
+/// the bus and tags of the root or of a component's wire follow.
+fn knownTagChain(analyzer: *Analyzer, state: *State, scope: *Tagged, chain: Chain) api.Failure!bool {
+    if (chain.members() == 0) return false;
+    const symbol = scope.find(chain.segments[0].name) orelse return false;
+    const span = (try analyzer.get(chain.root)).span;
+    const start: Start = switch (symbol.kind) {
+        .parameter, .variable => return false,
+        .signal_input, .signal_output, .signal_intermediate => start: {
+            const item = try analyzer.get(symbol.declaration);
+            if (item.data != .declaration) return false;
+            const bus = if (item.data.declaration.bus) |bus_node| (try busType(analyzer, state, bus_node))[0] else null;
+            break :start .{ .bus = bus, .tags = try declaredTags(analyzer, symbol.declaration), .accessed = chain.segments[0].indexes.len };
+        },
+        .component => start: {
+            if (chain.members() < 2) return false;
+            const template = analyzer.inferred.get(symbol.declaration) orelse return false;
+            const wire = try busWire(analyzer, state, template, chain.segments[1].name) orelse return false;
+            break :start .{ .bus = wire.bus, .tags = wire.tags, .input = wire.input, .position = 2, .accessed = chain.segments[1].indexes.len };
+        },
+    };
+    return tagAccess(analyzer, state, chain, start, false, span);
+}
+
+/// `apply_access_to_symbol` over a chain through buses and components, tags first (`check_if_it_is_a_tag`).
 fn designate(analyzer: *Analyzer, state: *State, scope: *TypedScope, chain: Chain, span: api.Span) api.Failure!Designated {
     const symbol = (scope.find(chain.segments[0].name) orelse return analyzer.reject(.non_existent_symbol, span, "T2021: undeclared symbol")).*;
     if (symbol.declaration != chain.root) try analyzer.uses.put(analyzer.scratch, chain.root, symbol.declaration);
     const before: u32 = @intCast(chain.segments[0].indexes.len);
+    const own_tags: []const api.NameId = switch (symbol.kind) {
+        .signal_input, .signal_output, .signal_intermediate => try declaredTags(analyzer, symbol.declaration),
+        else => &.{},
+    };
+    if (chain.members() > 0) {
+        const start: ?Start = switch (symbol.kind) {
+            .parameter, .variable => null,
+            .signal_input, .signal_output, .signal_intermediate => .{ .bus = symbol.bus, .tags = own_tags, .accessed = before },
+            .component => start: {
+                if (before != symbol.dimensions) return analyzer.reject(.invalid_partial_array, span, "T2043: only variable arrays can be accessed partially");
+                if (chain.members() < 2) break :start null;
+                const template = symbol.template orelse return analyzer.unsupported(span, "tags of a component no template is assigned to are not supported (the reference crashes)");
+                const segment = chain.segments[1];
+                const wire = try busWire(analyzer, state, template, segment.name) orelse
+                    return analyzer.reject(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed");
+                break :start .{ .bus = wire.bus, .tags = wire.tags, .input = wire.input, .position = 2, .accessed = segment.indexes.len };
+            },
+        };
+        if (start) |from| if (try tagAccess(analyzer, state, chain, from, true, span)) return .tag;
+    }
     if (before > symbol.dimensions) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
     var dimensions = symbol.dimensions - before;
     if (chain.members() == 0) return switch (symbol.kind) {
@@ -512,8 +610,10 @@ fn designate(analyzer: *Analyzer, state: *State, scope: *TypedScope, chain: Chai
         .signal_input, .signal_output, .signal_intermediate => if (symbol.bus) |bus| .{ .bus = .{ .bus = bus, .dimensions = dimensions } } else .{ .signal = dimensions },
         .component => if (dimensions == 0) .{ .component = symbol.template } else analyzer.reject(.invalid_partial_array, span, "T2043: only variable arrays can be accessed partially"),
     };
-    if (dimensions > 0) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+    if (dimensions > 0 and (chain.members() > 1 or !contains(own_tags, chain.segments[1].name)))
+        return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
     var bus: ?u32 = null;
+    var tags = own_tags;
     var position: usize = 1;
     switch (symbol.kind) {
         .component => {
@@ -523,7 +623,9 @@ fn designate(analyzer: *Analyzer, state: *State, scope: *TypedScope, chain: Chai
                 return analyzer.reject(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed");
             if (segment.indexes.len > wire.dimensions) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
             dimensions = wire.dimensions - @as(u32, @intCast(segment.indexes.len));
-            bus = (try busWire(analyzer, state, template, segment.name) orelse return analyzer.malformed(span, "unresolved component wire")).bus;
+            const found = try busWire(analyzer, state, template, segment.name) orelse return analyzer.malformed(span, "unresolved component wire");
+            bus = found.bus;
+            tags = found.tags;
             position = 2;
         },
         .signal_input, .signal_output, .signal_intermediate => bus = symbol.bus,
@@ -531,19 +633,20 @@ fn designate(analyzer: *Analyzer, state: *State, scope: *TypedScope, chain: Chai
     }
     while (position < chain.segments.len) : (position += 1) {
         const segment = chain.segments[position];
-        if (dimensions > 0) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
-        // A member that is no field may be a tag of a tagged bus or field, which fails closed.
-        const current = bus orelse {
-            if (state.tagged) return analyzer.unsupported(span, "tags of buses are not supported");
-            return analyzer.reject(.invalid_tag_access, span, "T2048: invalid tag access");
-        };
-        const field = state.buses.items[current].field(segment.name) orelse {
-            if (state.tagged) return analyzer.unsupported(span, "tags of buses are not supported");
-            return analyzer.reject(.invalid_tag_access, span, "T2048: invalid tag access");
+        const last = position == chain.segments.len - 1;
+        if (dimensions > 0 and (!last or !contains(tags, segment.name)))
+            return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+        // A member that is no field is a tag reached wrongly (valid tags returned above) or nothing.
+        const field = (if (bus) |current| state.buses.items[current].field(segment.name) else null) orelse {
+            if (!contains(tags, segment.name)) return invalidTag(analyzer, span);
+            const previous = if (chain.members() > 1) chain.segments[chain.segments.len - 2].indexes.len else before;
+            if (previous > 0) return analyzer.reject(.invalid_tag_access_after_array, span, "T2049: Invalid access to the tag of an array element: tags belong to complete arrays, not to individual positions");
+            return invalidTag(analyzer, span);
         };
         if (segment.indexes.len > field.dimensions) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
         dimensions = field.dimensions - @as(u32, @intCast(segment.indexes.len));
         bus = field.bus;
+        tags = field.tags;
     }
     return if (bus) |found| .{ .bus = .{ .bus = found, .dimensions = dimensions } } else .{ .signal = dimensions };
 }
@@ -566,6 +669,7 @@ fn foldDesignated(analyzer: *Analyzer, designated: Designated, span: api.Span) a
         .component => |known| .{ .template = known orelse return analyzer.reject(.uninitialized_symbol_in_expression, span, "T2003: the type of this symbol is not known") },
         .variable, .signal => |dimensions| .{ .arithmetic = dimensions },
         .bus => |bus| .{ .bus = .{ .bus = bus.bus, .dimensions = bus.dimensions } },
+        .tag => .{ .arithmetic = 0 },
     };
 }
 
@@ -584,13 +688,19 @@ fn busAccess(analyzer: *Analyzer, state: *State, visit: Visit, id: api.NodeId) a
             for (chain.segments) |segment| for (segment.indexes) |index| try analyzer.expressionShape(index);
             return .none;
         },
-        .tag => {
-            if ((try peek(analyzer, id) orelse return null).members < 2) return null;
+        // `TypeReduction::Tag` is known.
+        .tag => |scope| {
+            const members = (try peek(analyzer, id) orelse return null).members;
+            if (members == 0) return null;
+            if (try knownTagChain(analyzer, state, scope, (try chainOf(analyzer, id)).?)) return .{ .knownness = .known };
+            if (members < 2) return null;
             return .{ .knownness = .unknown };
         },
         .unknown_index => |scope| {
-            if ((try peek(analyzer, id) orelse return null).members < 2) return null;
+            const members = (try peek(analyzer, id) orelse return null).members;
+            if (members == 0) return null;
             const chain = (try chainOf(analyzer, id)).?;
+            if (members < 2 and !try knownTagChain(analyzer, state, scope, chain)) return null;
             return .{ .flag = try unknownIndex(analyzer, scope, chain) };
         },
         else => return null,
@@ -623,6 +733,7 @@ fn busAssignment(analyzer: *Analyzer, state: *State, visit: Visit, item: api.Nod
         },
         .infer, .execution => if (!deep) return null,
         .knownness => |walk| {
+            if (try knownTagChain(analyzer, state, walk.scope, chain)) return .{ .exit = try tags_lane.analysis_handler.knownTagAssignment(analyzer, walk.scope, item, assignment) };
             if (!deep) return null;
             try analyzer.recordUses(walk.scope, assignment.target);
             try analyzer.recordUses(walk.scope, assignment.value);
@@ -670,10 +781,24 @@ fn typeAssignment(analyzer: *Analyzer, state: *State, scope: *TypedScope, item: 
             return analyzer.reject(.assign_signal_with_variable_operator, span, "T2054: assignments to signals do not allow the operator =, try using <== or <-- instead"),
         .bus => if (!signal_operator)
             return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned with the operator ="),
-        .variable, .component => if (signal_operator)
+        .variable, .component, .tag => if (signal_operator)
             return analyzer.reject(.assign_non_signal_with_signal_operator, span, "T2055: only assignments to signals allow the operators <== and <--, try using = instead"),
     }
+    if (designated == .tag) {
+        const symbol = scope.find(chain.segments[0].name).?;
+        if (symbol.kind == .component) {
+            // Only an output's tag reaches here: an input's tag already failed as T2048-C.
+            const wire = (try busWire(analyzer, state, symbol.template.?, chain.segments[1].name)).?;
+            if (!wire.input) return analyzer.reject(.output_tag_cannot_be_modified_outside, span, "T2048-A: Output tag from a subcomponent cannot be modified");
+            return analyzer.reject(.input_tag_cannot_be_modified_outside, span, "T2048-B: Input tag from a subcomponent cannot be modified");
+        }
+    }
     switch (designated) {
+        .tag => switch (folded) {
+            .template => return analyzer.reject(.assign_component_to_expression, span, "T2060: expected expression but found template"),
+            .bus => return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned to a tag"),
+            .arithmetic => |found| if (found != 0) return analyzer.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match"),
+        },
         .component => return analyzer.reject(.assign_expression_to_component, span, "T2057: expected template but found expression"),
         .bus => |bus| switch (folded) {
             .bus => |value| {

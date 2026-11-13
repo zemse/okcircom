@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2048-C][0m[1m: Typing error found[0m
+   [0m[34m┌─[0m "sources/main.circom":21:13
+   [0m[34m│[0m
+[0m[34m21[0m [0m[34m│[0m     var m = [0m[31ms.in.maxbit[0m;
+   [0m[34m│[0m             [0m[31m^^^^^^^^^^^[0m [0m[31mInput tag from a subcomponent cannot be accessed[0m
+
+[31mprevious errors were found[0m

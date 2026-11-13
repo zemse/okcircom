@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2049][0m[1m: Typing error found[0m
+   [0m[34m┌─[0m "sources/main.circom":11:9
+   [0m[34m│[0m
+[0m[34m11[0m [0m[34m│[0m     if ([0m[31mx == 0[0m) {
+   [0m[34m│[0m         [0m[31m^^^^^^[0m [0m[31mThere are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase[0m
+
+[31mprevious errors were found[0m

@@ -15,6 +15,12 @@
       "runs_per_case": 3,
       "timeout_ms": 60000,
       "note": "B21b bus cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 3 -- <the B21c fixtures>",
+      "runs_per_case": 3,
+      "timeout_ms": 60000,
+      "note": "B21c tagged bus cases, recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of the session",
@@ -480,6 +486,160 @@
       "sym_sha256": null,
       "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr_sha256": "575bb4c0e2487bc29bb6730d0884359d1918ba56d06a8ebbcbc00f6deb4a875d"
+    },
+    {
+      "case_id": "reject_bus_tag_after_array_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "4e6829065a85d9fe904c32a91939e0dc5a8be60f55ab0f9506d100f95840701e"
+    },
+    {
+      "case_id": "reject_bus_tag_after_array_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "4e6829065a85d9fe904c32a91939e0dc5a8be60f55ab0f9506d100f95840701e"
+    },
+    {
+      "case_id": "reject_bus_tag_input_accessed_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "c6c464327bedc10801388297a6382b27618ab306870eccc7376a9fa1ddacca27"
+    },
+    {
+      "case_id": "reject_bus_tag_input_accessed_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "c6c464327bedc10801388297a6382b27618ab306870eccc7376a9fa1ddacca27"
+    },
+    {
+      "case_id": "reject_bus_tag_non_valid_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "92dfdcec47380e048361ab2c3bafc4b0f0be1fed34708dcf594b5eba1e030051"
+    },
+    {
+      "case_id": "reject_bus_tag_non_valid_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "92dfdcec47380e048361ab2c3bafc4b0f0be1fed34708dcf594b5eba1e030051"
+    },
+    {
+      "case_id": "reject_bus_tag_not_found_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e307bef58e1e3550a2bda2288aa9659809bb313c468090eed178977c2dc6d7ea"
+    },
+    {
+      "case_id": "reject_bus_tag_not_found_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "e307bef58e1e3550a2bda2288aa9659809bb313c468090eed178977c2dc6d7ea"
+    },
+    {
+      "case_id": "reject_bus_tag_output_modified_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "3012b6b16e8234c2fa592f26900874b8028b7ab75bf7aac263086431b0cb90ba"
+    },
+    {
+      "case_id": "reject_bus_tag_output_modified_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "3012b6b16e8234c2fa592f26900874b8028b7ab75bf7aac263086431b0cb90ba"
+    },
+    {
+      "case_id": "reject_bus_tag_signal_operator_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "7a2dd0e12d358b81bf15dfafe6c0254f9d71bf82269ab2da831cf908a2426e8f"
+    },
+    {
+      "case_id": "reject_bus_tag_signal_operator_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "7a2dd0e12d358b81bf15dfafe6c0254f9d71bf82269ab2da831cf908a2426e8f"
+    },
+    {
+      "case_id": "reject_bus_tag_unreachable_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "9c3fda996c5436604cceb15a098b4836a5df919373cf4df24388108fa50f0842"
+    },
+    {
+      "case_id": "reject_bus_tag_unreachable_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "9c3fda996c5436604cceb15a098b4836a5df919373cf4df24388108fa50f0842"
     },
     {
       "case_id": "reject_bus_to_signal_o0",

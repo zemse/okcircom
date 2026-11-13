@@ -36,6 +36,13 @@ const bases = [_]Base{
     .{ .name = "reject_bus_main_tagged_input", .code = "main_component_with_tags", .reference = "T2051" },
     .{ .name = "reject_bus_partially_assigned", .code = "signal_assigned_twice", .reference = "T3001" },
     .{ .name = "reject_bus_switch_to_signal", .code = "wrong_types_in_assign_operation_bus", .reference = "T2059" },
+    .{ .name = "reject_bus_tag_after_array", .code = "invalid_tag_access_after_array", .reference = "T2049" },
+    .{ .name = "reject_bus_tag_input_accessed", .code = "input_tag_cannot_be_accessed_outside", .reference = "T2048-C" },
+    .{ .name = "reject_bus_tag_non_valid", .code = "non_valid_tag_assignment", .reference = "T2062" },
+    .{ .name = "reject_bus_tag_not_found", .code = "invalid_tag_access", .reference = "T2048" },
+    .{ .name = "reject_bus_tag_output_modified", .code = "output_tag_cannot_be_modified_outside", .reference = "T2048-A" },
+    .{ .name = "reject_bus_tag_signal_operator", .code = "assign_non_signal_with_signal_operator", .reference = "T2055" },
+    .{ .name = "reject_bus_tag_unreachable", .code = "unreachable_tags", .reference = "T2049" },
     .{ .name = "reject_bus_to_signal", .code = "wrong_types_in_assign_operation_bus", .reference = "T2059" },
     .{ .name = "reject_bus_uninitialized", .code = "uninitialized_signal", .reference = "T3001" },
     .{ .name = "reject_bus_unknown_field", .code = "invalid_tag_access", .reference = "T2048" },
@@ -209,7 +216,6 @@ test "bus forms left unsupported fail closed" {
     const sources = [_][]const u8{
         // Tagged buses outside main's inputs (main's are T2051).
         "bus B() { signal x; } template S() { B input {binary} b; signal output o; o <== b.x; } template T() { signal input x; signal output o; component s = S(); s.b.x <== x; o <== s.o; } component main = T();",
-        "bus B() { signal {binary} x; } template T() { B output b; signal input i; b.x <== i; } component main = T();",
         "bus B() { signal x; } template T() { B output {binary} b; signal input i; b.binary = 1; b.x <== i; } component main = T();",
         // An unknown index into a bus field.
         "bus B() { signal x[2]; } template T() { B input b; signal input i; signal output o; o <-- b.x[i]; o * 0 === 0; } component main = T();",
