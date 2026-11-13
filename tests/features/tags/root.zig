@@ -8,6 +8,7 @@ const lane = @import("lane");
 const circom = @import("circom");
 const manifest = @import("manifest");
 const witness_plan = @import("witness_plan");
+const elaborate = @import("elaborate");
 
 const testing = std.testing;
 
@@ -286,6 +287,58 @@ test "tag forms the lane cannot follow fail closed" {
         try testing.expectError(error.UnsupportedFeature, circom.compileSources(testing.allocator, &.{source("main.circom", bytes)}, .{}, null, &report));
         try testing.expectEqualStrings("unsupported_feature", report.code);
     }
+}
+
+test "the tag state API follows perform_tag_propagation, compute_propagated_tags and the tag T3001 reports" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var report: elaborate.Report = undefined;
+    var ex: elaborate.Executor = .{
+        .scratch = arena.allocator(),
+        .program = .{ .sources = &.{}, .names = &.{ "max", "bin", "extra" }, .nodes = &.{}, .roots = &.{} },
+        .report = &report,
+    };
+    const max: api.NameId = @fromBackingInt(0);
+    const bin: api.NameId = @fromBackingInt(1);
+    const extra: api.NameId = @fromBackingInt(2);
+    const at: api.Span = .{ .source = @fromBackingInt(0), .start = 0, .end = 0 };
+
+    // An output of two cells declaring `max` and `bin`, sorted by spelling.
+    const out = try lane.declareTags(&ex, &.{ max, bin }, 2, false, &.{});
+    try testing.expectEqual(bin, out.tags.items[0].name);
+    try lane.writeTagValue(&ex, out, max, .{ .number = 7 }, false, false, at);
+    try testing.expectError(error.InvalidSource, lane.writeTagValue(&ex, out, max, .{ .number = 8 }, false, false, at));
+    try testing.expectEqual(elaborate.Code.tag_twice, report.code);
+    try testing.expectError(error.InvalidSource, lane.writeTagValue(&ex, out, bin, .non_quadratic, false, false, at));
+    try testing.expectEqual(elaborate.Code.non_valid_tag_assignment, report.code);
+
+    // The first cell carries `bin` = 1 and an extra tag: `bin` takes the value, `max` keeps the user's, and the
+    // extra tag is added. Until the second cell lands only the user's value is readable.
+    try lane.assignTags(&ex, out, &.{ .{ .name = bin, .value = 1 }, .{ .name = extra, .value = null } }, 1);
+    try testing.expectEqual(@as(u256, 7), try lane.tagValue(&ex, out, max, at));
+    try testing.expectError(error.InvalidSource, lane.tagValue(&ex, out, bin, at));
+    try testing.expectEqual(elaborate.Code.tag_not_initialized, report.code);
+    const partial = try lane.carriedTags(&ex, out);
+    try testing.expectEqual(@as(usize, 2), partial.len);
+    try testing.expectEqual(@as(?u256, null), partial[0].value);
+    try testing.expectError(error.InvalidSource, lane.writeTagValue(&ex, out, bin, .{ .number = 1 }, false, false, at));
+    try testing.expectEqual(elaborate.Code.tag_after_init, report.code);
+
+    // The second cell carries `bin` = 2: a different value clears `bin`, and the extra tag, missing, goes.
+    try lane.assignTags(&ex, out, &.{.{ .name = bin, .value = 2 }}, 1);
+    const complete = try lane.carriedTags(&ex, out);
+    try testing.expectEqual(@as(usize, 2), complete.len);
+    try testing.expectEqual(bin, complete[0].name);
+    try testing.expectEqual(@as(?u256, null), complete[0].value);
+    try testing.expectEqual(@as(?u256, 7), complete[1].value);
+
+    // An input starts complete with its instance's values and never takes a tag value.
+    const input = try lane.declareTags(&ex, &.{max}, 3, true, &.{.{ .name = max, .value = 4 }});
+    try testing.expectEqual(@as(u256, 4), try lane.tagValue(&ex, input, max, at));
+    try testing.expectError(error.InvalidSource, lane.writeTagValue(&ex, input, max, .{ .number = 1 }, true, false, at));
+    try testing.expectEqual(elaborate.Code.tag_input, report.code);
+    try testing.expectError(error.InvalidSource, lane.writeTagValue(&ex, out, max, .{ .number = 1 }, false, true, at));
+    try testing.expectEqual(elaborate.Code.tag_assignment_in_unknown, report.code);
 }
 
 test "a program without tags never reaches the lane's state" {

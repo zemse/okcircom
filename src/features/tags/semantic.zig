@@ -359,11 +359,47 @@ fn taggedInput(analyzer: *Analyzer, id: api.NodeId, tagged: *bool) api.Failure!v
             try taggedInput(analyzer, branch.yes, tagged);
             if (branch.no) |no| try taggedInput(analyzer, no, tagged);
         },
-        .declaration => |declaration| if (declaration.kind == .signal_input and declaration.bus == null and declaration.tags.len > 0) {
-            tagged.* = true;
+        .declaration => |declaration| if (declaration.kind == .signal_input) {
+            if (declaration.tags.len > 0) tagged.* = true;
+            if (declaration.bus) |bus| if (try busTagged(analyzer, bus, 0)) {
+                tagged.* = true;
+            };
         },
         else => {},
     }
+}
+
+/// `check_bus_contains_tag_recursive`: whether the bus a bus type node names has a tagged field, at any
+/// depth.
+fn busTagged(analyzer: *Analyzer, bus: api.NodeId, depth: usize) api.Failure!bool {
+    if (depth > analyzer.program.roots.len) return false;
+    const item = try analyzer.get(bus);
+    const callee = try analyzer.get(switch (item.data) {
+        .name => bus,
+        .call => |call| call.callee,
+        else => return false,
+    });
+    if (callee.data != .name) return false;
+    const name = try analyzer.canon(callee.data.name, callee.span);
+    for (analyzer.program.roots) |root| {
+        const definition = try analyzer.get(root);
+        if (definition.data != .bus_definition or try analyzer.canon(definition.data.bus_definition.name, definition.span) != name) continue;
+        return fieldsTagged(analyzer, definition.data.bus_definition.body, depth);
+    }
+    return false;
+}
+
+fn fieldsTagged(analyzer: *Analyzer, id: api.NodeId, depth: usize) api.Failure!bool {
+    const item = try analyzer.get(id);
+    switch (item.data) {
+        .block, .initialization => |items| for (items) |inner| if (try fieldsTagged(analyzer, inner, depth)) return true,
+        .declaration => |declaration| {
+            if (declaration.tags.len > 0) return true;
+            if (declaration.bus) |bus| return busTagged(analyzer, bus, depth + 1);
+        },
+        else => {},
+    }
+    return false;
 }
 
 // ------------------------------------------------------------------ unknown_known_analysis.rs

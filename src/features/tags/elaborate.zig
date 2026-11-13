@@ -34,12 +34,13 @@ pub const TagValue = struct { name: api.NameId, value: ?u256 };
 
 // ------------------------------------------------------------------ lane state
 
-/// A tag of a signal: its value and `TagState`.
-const SignalTag = struct { name: api.NameId, value: ?u256, defined: bool, value_defined: bool };
+/// A tag of a signal or bus field: its value and `TagState` (declared by the user, valued by the user).
+pub const Tag = struct { name: api.NameId, value: ?u256, defined: bool, value_defined: bool };
 
-/// `SignalTagInfo` of one own signal.
-const SignalTags = struct {
-    tags: std.ArrayList(SignalTag) = .empty,
+/// `TagInfo`: the tags of one signal or bus field, sorted by spelling, its cells not assigned yet and
+/// whether any assignment happened.
+pub const TagState = struct {
+    tags: std.ArrayList(Tag) = .empty,
     remaining: usize,
     init: bool,
 };
@@ -109,7 +110,7 @@ const FrameTags = struct {
     frame: *Frame,
     /// Tag values of the instance's inputs, empty for main.
     inputs: []const InputTags,
-    signals: std.AutoHashMapUnmanaged(u32, *SignalTags) = .empty,
+    signals: std.AutoHashMapUnmanaged(u32, *TagState) = .empty,
     variables: std.AutoHashMapUnmanaged(*Variable, []const TagValue) = .empty,
     /// Variables a read was stored into where this lane could not follow it, their tags unknown.
     unknown: std.AutoHashMapUnmanaged(*Variable, void) = .empty,
@@ -527,6 +528,7 @@ fn inspect(lane: *Lane, ex: *Executor, tags: *FrameTags, target: Target) api.Fai
         for (list.items[start..], start..) |instruction, position| switch (instruction) {
             .store_signal => |op| if (op.signal.owner == .self) {
                 const index = signalAt(frame, op.signal.offset) orelse continue;
+                if (frame.signals.items[index].layout != null) continue;
                 if (target == .signal and target.signal == index) {
                     count += 1;
                 } else {
@@ -616,19 +618,62 @@ fn missedSignal(ex: *Executor, tags: *FrameTags, index: u32, plain: bool, span: 
 // ------------------------------------------------------------------ signal tags
 
 /// The tag state of own signal `index`, created on first use.
-fn observe(ex: *Executor, tags: *FrameTags, index: u32) api.Failure!*SignalTags {
+fn observe(ex: *Executor, tags: *FrameTags, index: u32) api.Failure!*TagState {
     if (tags.signals.get(index)) |state| return state;
     const signal = tags.frame.signals.items[index];
-    const state = try ex.scratch.create(SignalTags);
-    state.* = if (signal.kind == .input) .{ .remaining = 0, .init = true } else .{ .remaining = cellsOf(signal), .init = false };
-    if (signal.kind == .input) for (tags.inputs) |input| if (input.name == signal.name) {
-        for (input.tags) |tag| try state.tags.append(ex.scratch, .{ .name = tag.name, .value = tag.value, .defined = true, .value_defined = tag.value != null });
-    };
+    const instance: []const TagValue = if (signal.kind == .input) for (tags.inputs) |input| {
+        if (input.name == signal.name) break input.tags;
+    } else &.{} else &.{};
+    var declared: std.ArrayList(api.NameId) = .empty;
+    for (instance) |tag| try declared.append(ex.scratch, tag.name);
+    const state = try declareTags(ex, declared.items, cellsOf(signal), signal.kind == .input, instance);
     try tags.signals.put(ex.scratch, index, state);
     return state;
 }
 
-fn findTag(state: *SignalTags, name: api.NameId) ?*SignalTag {
+/// A new tag state (`environment_shortcut_add_*`): the `declared` tags without values, an input's with the
+/// values its instance received in `instance`. An input starts initialized and complete; anything else has
+/// `cells` cells to assign.
+pub fn declareTags(ex: *Executor, declared: []const api.NameId, cells: usize, input: bool, instance: []const TagValue) api.Failure!*TagState {
+    const state = try ex.scratch.create(TagState);
+    state.* = if (input) .{ .remaining = 0, .init = true } else .{ .remaining = cells, .init = false };
+    const names = try ex.scratch.dupe(api.NameId, declared);
+    sortNames(ex, names);
+    for (names) |name| {
+        const value = if (input) (if (lookup(instance, name)) |found| found.value else null) else null;
+        try state.tags.append(ex.scratch, .{ .name = name, .value = value, .defined = true, .value_defined = value != null });
+    }
+    return state;
+}
+
+/// An assignment of `cells` cells whose value carries `assigned` (`perform_tag_propagation`; `<--` carries
+/// none).
+pub fn assignTags(ex: *Executor, state: *TagState, assigned: []const TagValue, cells: usize) api.Failure!void {
+    state.remaining -|= cells;
+    try propagateNew(ex, state, assigned);
+}
+
+/// The value a read of tag `name` gives (`execute_signal`): set by the user, or the state complete.
+pub fn tagValue(ex: *Executor, state: *TagState, name: api.NameId, span: api.Span) api.Failure!u256 {
+    const tag = findTag(state, name) orelse return ex.malformed(span);
+    if (tag.value) |value| if (tag.value_defined or state.remaining == 0) return value;
+    return ex.fail(.tag_not_initialized, span);
+}
+
+/// `x.tag = value` (`perform_assign` on a tag), after the value is evaluated: an input's tag, an unknown
+/// condition, an assigned signal, an unknown value and a second value fail in that order.
+pub fn writeTagValue(ex: *Executor, state: *TagState, name: api.NameId, value: Expression, input: bool, unknown: bool, span: api.Span) api.Failure!void {
+    if (input) return ex.fail(.tag_input, span);
+    if (unknown) return ex.fail(.tag_assignment_in_unknown, span);
+    if (state.init) return ex.fail(.tag_after_init, span);
+    if (value != .number) return ex.fail(.non_valid_tag_assignment, span);
+    const tag = findTag(state, name) orelse return ex.malformed(span);
+    if (tag.value != null) return ex.fail(.tag_twice, span);
+    tag.value = value.number;
+    tag.value_defined = true;
+}
+
+fn findTag(state: *TagState, name: api.NameId) ?*Tag {
     for (state.tags.items) |*tag| if (tag.name == name) return tag;
     return null;
 }
@@ -644,7 +689,7 @@ fn sameValue(a: ?u256, b: ?u256) bool {
 }
 
 /// `perform_tag_propagation` of an assignment carrying `assigned`, then the signal is initialized.
-fn propagate(state: *SignalTags, assigned: []const TagValue) void {
+fn propagate(state: *TagState, assigned: []const TagValue) void {
     var kept: usize = 0;
     for (state.tags.items) |tag| {
         var next = tag;
@@ -663,7 +708,7 @@ fn propagate(state: *SignalTags, assigned: []const TagValue) void {
     state.init = true;
 }
 
-fn propagateNew(ex: *Executor, state: *SignalTags, assigned: []const TagValue) api.Failure!void {
+fn propagateNew(ex: *Executor, state: *TagState, assigned: []const TagValue) api.Failure!void {
     const first = !state.init;
     propagate(state, assigned);
     if (!first) return;
@@ -675,8 +720,8 @@ fn propagateNew(ex: *Executor, state: *SignalTags, assigned: []const TagValue) a
     }
 }
 
-/// `compute_propagated_tags`: the tags a read of the signal carries.
-fn propagated(ex: *Executor, state: *SignalTags) api.Failure![]const TagValue {
+/// `compute_propagated_tags`: the tags a read of the signal or field carries.
+pub fn carriedTags(ex: *Executor, state: *TagState) api.Failure![]const TagValue {
     var out: std.ArrayList(TagValue) = .empty;
     for (state.tags.items) |tag| {
         if (tag.value_defined or state.remaining == 0) {
@@ -688,12 +733,9 @@ fn propagated(ex: *Executor, state: *SignalTags) api.Failure![]const TagValue {
     return out.items;
 }
 
-/// `execute_signal` on a tag: its value once defined by the user or once the signal is complete.
+/// `execute_signal` on a tag of own signal `index`.
 fn readTag(ex: *Executor, tags: *FrameTags, index: u32, name: api.NameId, span: api.Span) api.Failure!u256 {
-    const state = try observe(ex, tags, index);
-    const tag = findTag(state, name) orelse return ex.malformed(span);
-    if (tag.value) |value| if (tag.value_defined or state.remaining == 0) return value;
-    return ex.fail(.tag_not_initialized, span);
+    return tagValue(ex, try observe(ex, tags, index), name, span);
 }
 
 // ------------------------------------------------------------------ tags of values
@@ -752,7 +794,7 @@ fn chainTags(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.F
         },
         .signal => |index| {
             if (frame.signals.items[index].layout != null or chain.members.len > 0) return null;
-            const set = try propagated(ex, try observe(ex, tags, index));
+            const set = try carriedTags(ex, try observe(ex, tags, index));
             if (set.len > 0 and !try allKnown(ex, frame, chain.before)) return null;
             return set;
         },
@@ -879,18 +921,12 @@ fn declareTagged(ex: *Executor, tags: *FrameTags, item: api.Node, declaration: D
     try frame.signals.append(ex.scratch, .{ .name = name, .kind = kind, .dims = dims, .first_key = try frame.key(cells), .states = states });
     try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .signal = index } });
 
-    const state = try ex.scratch.create(SignalTags);
-    state.* = if (kind == .input) .{ .remaining = 0, .init = true } else .{ .remaining = cells, .init = false };
     const declared = try ex.scratch.alloc(api.NameId, declaration.tags.len);
     for (declaration.tags, declared) |tag, *slot| slot.* = try ex.canon(tag, span);
-    sortNames(ex, declared);
     const instance: []const TagValue = if (kind == .input) for (tags.inputs) |input| {
         if (input.name == name) break input.tags;
     } else &.{} else &.{};
-    for (declared) |tag| {
-        const value = if (lookup(instance, tag)) |found| found.value else null;
-        try state.tags.append(ex.scratch, .{ .name = tag, .value = value, .defined = true, .value_defined = value != null });
-    }
+    const state = try declareTags(ex, declared, cells, kind == .input, instance);
     try tags.signals.put(ex.scratch, index, state);
     tags.active = true;
 }
@@ -912,8 +948,7 @@ fn assign(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId, item: ap
             const state = try observe(ex, tags, index);
             try dispatch(lane, ex, tags, id);
             const count = try inspect(lane, ex, tags, .{ .signal = index });
-            state.remaining -|= count;
-            try propagateNew(ex, state, assigned orelse &.{});
+            try assignTags(ex, state, assigned orelse &.{}, count);
             if (state.tags.items.len > 0) tags.active = true;
             return true;
         },
@@ -935,6 +970,13 @@ fn assign(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId, item: ap
             if (chain.members.len != 1 or assignment.kind == .variable) return false;
             const template = templateOf(ex, tags, component) orelse return false;
             if (!lane.templates[template].tagged_inputs) return false;
+            const wire, _ = lane.templates[template].wire(chain.members[0].name) orelse return false;
+            if (wire.bus) {
+                // Bus inputs are the buses lane's, which cannot wait for this lane's tagged inputs.
+                for (0..component.cells.len) |offset| if (tags.cells.get(.{ .component = component, .offset = offset })) |pending| if (!pending.initialized)
+                    return ex.unsupported(item.span, "bus inputs of a component waiting for tagged inputs are not supported");
+                return false;
+            }
             try assignInput(lane, ex, tags, component, template, chain, assignment, item.span);
             return true;
         },
@@ -959,19 +1001,12 @@ fn storedVariable(lane: *Lane, ex: *Executor, tags: *FrameTags, variable: *Varia
     tags.active = true;
 }
 
-/// `x.tag = value` (`perform_assign` on a tag).
+/// `x.tag = value` on own signal `index`.
 fn writeTag(ex: *Executor, tags: *FrameTags, index: u32, name: api.NameId, value_node: api.NodeId, span: api.Span) api.Failure!void {
     const frame = tags.frame;
     const value = try ex.single(try ex.eval(frame, value_node), span);
     const state = try observe(ex, tags, index);
-    if (frame.signals.items[index].kind == .input) return ex.fail(.tag_input, span);
-    if (frame.unknown) return ex.fail(.tag_assignment_in_unknown, span);
-    if (state.init) return ex.fail(.tag_after_init, span);
-    if (value.value != .number) return ex.fail(.non_valid_tag_assignment, span);
-    const tag = findTag(state, name) orelse return ex.malformed(span);
-    if (tag.value != null) return ex.fail(.tag_twice, span);
-    tag.value = value.value.number;
-    tag.value_defined = true;
+    try writeTagValue(ex, state, name, value.value, frame.signals.items[index].kind == .input, frame.unknown, span);
 }
 
 // ------------------------------------------------------------------ components
