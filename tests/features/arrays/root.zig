@@ -6,6 +6,7 @@ const lane = @import("lane");
 const circom = @import("circom");
 const api = @import("api");
 const manifest = @import("manifest");
+const witness_plan = @import("witness_plan");
 
 const testing = std.testing;
 
@@ -165,6 +166,21 @@ test "the public pipeline reproduces accepted goldens and rejects the reference'
             .rejected => try testing.expectError(error.InvalidSource, result),
             else => return error.TestUnexpectedResult,
         }
+    }
+}
+
+test "accepted fixtures elaborate to valid witness plans" {
+    for (cases) |case| {
+        if (std.mem.startsWith(u8, case.id, "reject_") or std.mem.endsWith(u8, case.id, "_o1")) continue;
+        errdefer std.debug.print("case {s}\n", .{case.id});
+        const src: api.Source = .{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source };
+        var elaborated = try circom.elaborateSourcesWith(testing.allocator, &.{src}, null, &circom.registered_features);
+        defer elaborated.deinit();
+        var rejection: api.witness.Rejection = undefined;
+        witness_plan.validate(testing.allocator, elaborated.value.witness, &rejection) catch |err| {
+            std.debug.print("witness plan rejected: {any}\n", .{rejection});
+            return err;
+        };
     }
 }
 
