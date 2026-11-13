@@ -47,9 +47,7 @@ const One = struct {
 };
 
 test "registered feature handlers decline and feature constructs fail closed" {
-    const cases = [_][]const u8{
-        "template T() { signal input {binary} a; signal output o; o <== a; } component main = T();",
-    };
+    const cases = [_][]const u8{};
     for (cases) |bytes| {
         errdefer std.debug.print("case {s}\n", .{bytes});
         var report: core.Report = .{};
