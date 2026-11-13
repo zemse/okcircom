@@ -1,0 +1,10 @@
+1,1,3,main.o
+2,2,3,main.a
+3,3,2,main.b.out
+4,4,2,main.b.in
+5,5,0,main.s.o
+6,6,0,main.s.a
+7,7,1,main.t.o
+8,8,1,main.t.in
+9,9,1,main.t.p.x
+10,10,1,main.t.p.y

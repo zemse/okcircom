@@ -19,21 +19,24 @@ const Expect = enum {
     rejected,
 };
 
-/// `alone` is false for cases that also need the functions, arrays or sugar lane, which run with every lane
+/// `alone` is false for cases that also need the functions, arrays, sugar or buses lane, which run with every lane
 /// registered.
 const Base = struct { name: []const u8, expect: Expect, code: []const u8 = "", diagnostic: []const u8 = "", alone: bool = true };
 
 const bases = [_]Base{
     .{ .name = "tags_anonymous", .expect = .exact, .alone = false },
     .{ .name = "tags_arrays", .expect = .exact, .alone = false },
+    .{ .name = "tags_deferred_branches", .expect = .exact },
     .{ .name = "tags_deferred_inputs", .expect = .exact },
     .{ .name = "tags_main_loop", .expect = .exact, .alone = false },
+    .{ .name = "tags_main_takeover", .expect = .exact, .alone = false },
     .{ .name = "tags_nested", .expect = .exact },
     .{ .name = "tags_propagation", .expect = .exact, .alone = false },
     .{ .name = "tags_specialization", .expect = .exact },
     .{ .name = "tags_valued", .expect = .exact, .alone = false },
     .{ .name = "tags_values_in_expressions", .expect = .exact, .alone = false },
     .{ .name = "tags_witness_loop", .expect = .exact, .alone = false },
+    .{ .name = "tags_with_buses", .expect = .exact, .alone = false },
     .{ .name = "reject_tags_after_array", .expect = .rejected, .code = "invalid_tag_access_after_array", .diagnostic = "error[T2049]" },
     .{ .name = "reject_tags_after_init", .expect = .rejected, .code = "tag_after_init", .diagnostic = "tags cannot be assigned to a signal already initialized" },
     .{ .name = "reject_tags_dimensions", .expect = .rejected, .code = "assign_different_dimensions", .diagnostic = "error[T2061]", .alone = false },
@@ -41,6 +44,7 @@ const bases = [_]Base{
     .{ .name = "reject_tags_input_accessed", .expect = .rejected, .code = "input_tag_cannot_be_accessed_outside", .diagnostic = "error[T2048-C]" },
     .{ .name = "reject_tags_input_twice", .expect = .rejected, .code = "tag_input_twice", .diagnostic = "tags required by the input signal always have to have the same value" },
     .{ .name = "reject_tags_main_inputs", .expect = .rejected, .code = "main_component_with_tags", .diagnostic = "error[T2051]" },
+    .{ .name = "reject_tags_main_unassigned", .expect = .rejected, .code = "unassigned_component_inputs", .diagnostic = "Component c is created but not all its inputs are initialized", .alone = false },
     .{ .name = "reject_tags_missing", .expect = .rejected, .code = "missing_tags", .diagnostic = "Missing tag: input signal in requires tag maxbit" },
     .{ .name = "reject_tags_missing_input_tags", .expect = .rejected, .code = "missing_inputs", .diagnostic = "not all its inputs with tags initialized" },
     // The reference rejects an unknown tag value in type analysis (T2062), which has no semantic code here;

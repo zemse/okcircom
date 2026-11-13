@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Component c is created but not all its inputs are initialized[0m
+   [0m[34m┌─[0m "sources/main.circom":33:9
+   [0m[34m│[0m
+[0m[34m33[0m [0m[34m│[0m         [0m[31mc[i] = Bound()[0m;
+   [0m[34m│[0m         [0m[31m^^^^^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->Main
+
+[31mprevious errors were found[0m
