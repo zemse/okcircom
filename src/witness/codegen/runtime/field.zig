@@ -34,22 +34,22 @@ pub const shift_limit: u256 = 1 << 64;
 
 pub const Error = error{DivisionByZero};
 
-pub inline fn add(a: Fe, b: Fe) Fe {
+pub fn add(a: Fe, b: Fe) Fe {
     const sum = a + b;
     return if (sum >= modulus) sum - modulus else sum;
 }
 
-pub inline fn sub(a: Fe, b: Fe) Fe {
+pub fn sub(a: Fe, b: Fe) Fe {
     return if (a >= b) a - b else a + (modulus - b);
 }
 
-pub inline fn neg(a: Fe) Fe {
+pub fn neg(a: Fe) Fe {
     return if (a == 0) 0 else modulus - a;
 }
 
 /// Montgomery product `a * b / 2^256 mod p`: CIOS with the no-carry variant, valid because the top
 /// limb of p is below `2^63 - 1`.
-pub inline fn mul(a: Fe, b: Fe) Fe {
+pub fn mul(a: Fe, b: Fe) Fe {
     const x: [4]u64 = @bitCast(a);
     const y: [4]u64 = @bitCast(b);
     var t: [4]u64 = @splat(0);
@@ -74,17 +74,17 @@ pub inline fn mul(a: Fe, b: Fe) Fe {
     return if (result >= modulus) result - modulus else result;
 }
 
-pub inline fn square(a: Fe) Fe {
+pub fn square(a: Fe) Fe {
     return mul(a, a);
 }
 
 /// Canonical residue to Montgomery form.
-pub inline fn toMont(canonical: u256) Fe {
+pub fn toMont(canonical: u256) Fe {
     return mul(canonical, r2);
 }
 
 /// Montgomery form to the canonical residue.
-pub inline fn fromMont(a: Fe) u256 {
+pub fn fromMont(a: Fe) u256 {
     return mul(a, 1);
 }
 
@@ -114,11 +114,11 @@ pub fn power(a: Fe, b: Fe) Fe {
     return pow(a, fromMont(b));
 }
 
-pub inline fn boolean(value: bool) Fe {
+pub fn boolean(value: bool) Fe {
     return if (value) one else zero;
 }
 
-pub inline fn truth(a: Fe) bool {
+pub fn truth(a: Fe) bool {
     return a != 0;
 }
 
@@ -188,11 +188,11 @@ pub fn complement(a: Fe) Fe {
     return toMont(reduce(mask - fromMont(a)));
 }
 
-pub inline fn eq(a: Fe, b: Fe) Fe {
+pub fn eq(a: Fe, b: Fe) Fe {
     return boolean(a == b);
 }
 
-pub inline fn ne(a: Fe, b: Fe) Fe {
+pub fn ne(a: Fe, b: Fe) Fe {
     return boolean(a != b);
 }
 
@@ -212,20 +212,20 @@ pub fn ge(a: Fe, b: Fe) Fe {
     return boolean(!lessCanonical(fromMont(a), fromMont(b)));
 }
 
-pub inline fn boolAnd(a: Fe, b: Fe) Fe {
+pub fn boolAnd(a: Fe, b: Fe) Fe {
     return boolean(a != 0 and b != 0);
 }
 
-pub inline fn boolOr(a: Fe, b: Fe) Fe {
+pub fn boolOr(a: Fe, b: Fe) Fe {
     return boolean(a != 0 or b != 0);
 }
 
-pub inline fn boolNot(a: Fe) Fe {
+pub fn boolNot(a: Fe) Fe {
     return boolean(a == 0);
 }
 
 /// A host index from a residue, or null at or above `extent`.
-pub inline fn index(a: Fe, extent: u32) ?u32 {
+pub fn index(a: Fe, extent: u32) ?u32 {
     const value = fromMont(a);
     return if (value < extent) @intCast(value) else null;
 }

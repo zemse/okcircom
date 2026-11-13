@@ -168,15 +168,23 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
         try string(w, input.name);
         try w.print(", .label = {d}, .signal = {d}, .cell = {d}, .public = {} }},\n", .{ input.label, input.signal, input.cell, input.public });
     }
-    try w.writeAll("};\n/// Fault sites; the last entry is unused.\npub const sites = [_]rt.Site{\n");
-    for (program.sites) |site| {
-        try w.writeAll("    .{ .function = ");
-        if (site.function) |function| try w.print("{d}", .{function}) else try w.writeAll("null");
-        try w.print(", .block = {d}, .instruction = {d}, .span = ", .{ site.block, site.instruction });
-        if (site.span) |span| try w.print(".{{ .source = {d}, .start = {d}, .end = {d} }}", .{ span.source.index(), span.start, span.end }) else try w.writeAll("null");
-        try w.writeAll(" },\n");
+    try w.writeAll("};\n");
+    const absent = std.math.maxInt(u32);
+    const words = try arena.alloc(u32, 6 * program.sites.len);
+    for (program.sites, 0..) |site, index| {
+        const span = site.span;
+        words[6 * index ..][0..6].* = .{
+            site.function orelse absent,
+            site.block,
+            site.instruction,
+            if (span) |x| @intCast(x.source.index()) else absent,
+            if (span) |x| x.start else absent,
+            if (span) |x| x.end else absent,
+        };
     }
-    try w.writeAll("    .{ .function = null, .block = 0, .instruction = 0, .span = null },\n};\n\n");
+    try w.writeAll("/// Fault sites, six words each: function, block, instruction, span source, start and end, with\n/// maxInt(u32) for an absent function or span.\n");
+    try list(w, u32, "site_words", words);
+    try w.writeAll("\n");
 
     try w.print(
         \\/// Runs main and every component it triggers.
@@ -191,6 +199,7 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
     var emitter: Emitter = .{ .arena = arena, .program = program };
     for (program.bodies, 0..) |body, id| try emitter.body(w, body, @intCast(id));
     for (program.functions, 0..) |function, id| try emitter.function(w, function, @intCast(id));
+    try w.print("\n/// Registers and locals of the chunked bodies.\npub const frame_cells = {d};\n", .{emitter.frame_cells});
     return out.written();
 }
 
@@ -212,6 +221,9 @@ fn comment(w: *Writer, bytes: []const u8) Writer.Error!void {
     for (bytes) |byte| try w.writeByte(if (byte >= ' ' and byte <= '~') byte else '?');
 }
 
+/// Top-level statements per function of a long body.
+const chunk_statements = 64;
+
 const Emitter = struct {
     arena: std.mem.Allocator,
     program: ir.Program,
@@ -221,6 +233,10 @@ const Emitter = struct {
     uses: struct { s: bool = false, inst: bool = false, base: bool = false, kids: bool = false, out: bool = false } = .{},
     in_function: bool = false,
     slots: []const ir.Slot = &.{},
+    /// Emitted body text to the first body with it.
+    bodies: std.StringHashMapUnmanaged(u32) = .empty,
+    /// Frame cells of the chunked bodies so far.
+    frame_cells: u32 = 0,
 
     fn reset(self: *Emitter, registers: u32, locals: u32) error{OutOfMemory}!void {
         self.registers = try self.arena.alloc(bool, registers);
@@ -231,21 +247,75 @@ const Emitter = struct {
     }
 
     fn body(self: *Emitter, w: *Writer, code: ir.Body, id: u32) Error!void {
-        try self.reset(code.registers, code.locals);
         self.in_function = false;
         self.slots = code.slots;
-        var text: Writer.Allocating = .init(self.arena);
-        try self.emitBlock(&text.writer, code.code, 1);
         try w.print("\n/// ", .{});
         try comment(w, code.name);
-        try w.print("\nfn body_{d}(s: *rt.State, inst: u32) rt.Error!void {{\n", .{id});
-        if (self.uses.base) try w.writeAll("    const base = bases[inst];\n");
-        if (self.uses.kids) try w.writeAll("    const kids = child_starts[inst];\n");
-        if (!self.uses.s) try w.writeAll("    _ = s;\n");
-        if (!self.uses.inst and !self.uses.base and !self.uses.kids) try w.writeAll("    _ = inst;\n");
-        try self.declarations(w, 0);
-        try w.writeAll(text.written());
+        if (code.code.len <= chunk_statements) {
+            const text = try self.unit(code.code, code.registers, code.locals, false);
+            // Specializations whose code came out identical share one function.
+            const entry = try self.bodies.getOrPut(self.arena, text);
+            if (entry.found_existing) {
+                try w.print("\nconst body_{d} = body_{d};\n", .{ id, entry.value_ptr.* });
+                return;
+            }
+            entry.value_ptr.* = id;
+            try w.print("\nfn body_{d}(s: *rt.State, inst: u32) rt.Error!void {{\n", .{id});
+            try w.writeAll(text);
+            try w.writeAll("}\n");
+            return;
+        }
+        // A long body runs as chunks over a frame in `State.frames`, which bounds the size of each
+        // function the Zig compiler optimizes. A body never runs nested in itself, so one frame each.
+        const cells = code.registers + code.locals;
+        const offset = self.frame_cells;
+        self.frame_cells += cells;
+        var chunks: u32 = 0;
+        var start: usize = 0;
+        while (start < code.code.len) : (start += chunk_statements) {
+            const end = @min(start + chunk_statements, code.code.len);
+            const text = try self.unit(code.code[start..end], code.registers, code.locals, true);
+            try w.print("\nfn body_{d}_{d}(s: *rt.State, inst: u32, f: *[{d}]rt.Fe) rt.Error!void {{\n", .{ id, chunks, cells });
+            try w.writeAll(text);
+            try w.writeAll("}\n");
+            chunks += 1;
+        }
+        try w.print("\nfn body_{d}(s: *rt.State, inst: u32) rt.Error!void {{\n    const f = s.frames[{d}..][0..{d}];\n", .{ id, offset, cells });
+        for (0..chunks) |chunk| try w.print("    try body_{d}_{d}(s, inst, f);\n", .{ id, chunk });
         try w.writeAll("}\n");
+    }
+
+    /// The text of one body function, or of one chunk reading and writing back its registers and
+    /// locals through the frame `f`.
+    fn unit(self: *Emitter, statements: ir.Block, registers: u32, locals: u32, framed: bool) Error![]const u8 {
+        try self.reset(registers, locals);
+        var code_text: Writer.Allocating = .init(self.arena);
+        try self.emitBlock(&code_text.writer, statements, 1);
+        var text: Writer.Allocating = .init(self.arena);
+        const t = &text.writer;
+        if (self.uses.base) try t.writeAll("    const base = bases[inst];\n");
+        if (self.uses.kids) try t.writeAll("    const kids = child_starts[inst];\n");
+        if (!self.uses.s) try t.writeAll("    _ = s;\n");
+        if (!self.uses.inst and !self.uses.base and !self.uses.kids) try t.writeAll("    _ = inst;\n");
+        if (!framed) {
+            try self.declarations(t, 0);
+            try t.writeAll(code_text.written());
+            return text.written();
+        }
+        var any = false;
+        for (self.registers, 0..) |used, register| if (used) {
+            any = true;
+            try t.print("    var r{d}: rt.Fe = f[{d}];\n    _ = &r{d};\n", .{ register, register, register });
+        };
+        for (self.locals, 0..) |used, local| if (used) {
+            any = true;
+            try t.print("    var l{d}: rt.Fe = f[{d}];\n    _ = &l{d};\n", .{ local, registers + local, local });
+        };
+        if (!any) try t.writeAll("    _ = f;\n");
+        try t.writeAll(code_text.written());
+        for (self.registers, 0..) |used, register| if (used) try t.print("    f[{d}] = r{d};\n", .{ register, register });
+        for (self.locals, 0..) |used, local| if (used) try t.print("    f[{d}] = l{d};\n", .{ registers + local, local });
+        return text.written();
     }
 
     fn function(self: *Emitter, w: *Writer, code: ir.Function, id: u32) Error!void {
@@ -303,10 +373,14 @@ const Emitter = struct {
         for (statements) |statement| try self.emitStatement(w, statement, depth);
     }
 
-    /// Opens the scope of a signal access: the index check, then the child's creation check. Returns
-    /// the cell expression's owner base and whether an index applies.
-    fn address(self: *Emitter, w: *Writer, at: ir.Address, site: u32, depth: u32) Error!void {
+    /// Starts a signal access: the index check, then the child's creation check, in a scope of their
+    /// own when either applies. Leaves the line of the access itself indented; returns its depth.
+    fn open(self: *Emitter, w: *Writer, at: ir.Address, site: u32, depth: u32) Error!u32 {
         self.uses.s = true;
+        if (at.slot == null) self.uses.base = true;
+        try indent(w, depth);
+        if (at.index == null and at.slot == null) return depth;
+        try w.writeAll("{\n");
         if (at.index) |index| {
             try indent(w, depth + 1);
             try w.print("const i = try rt.index(s, r{d}, {d}, {s}, {d});\n", .{ self.r(index), at.extent, self.frame(), site });
@@ -315,7 +389,15 @@ const Emitter = struct {
             self.uses.kids = true;
             try indent(w, depth + 1);
             try w.print("const k = try rt.child(s, kids + {d}, {s}, {d});\n", .{ slot, self.frame(), site });
-        } else self.uses.base = true;
+        }
+        try indent(w, depth + 1);
+        return depth + 1;
+    }
+
+    fn close(w: *Writer, at: ir.Address, depth: u32) Writer.Error!void {
+        if (at.index == null and at.slot == null) return;
+        try indent(w, depth);
+        try w.writeAll("}\n");
     }
 
     fn cell(w: *Writer, at: ir.Address) Writer.Error!void {
@@ -339,21 +421,14 @@ const Emitter = struct {
                 try w.print("l{d} = r{d};\n", .{ self.l(op.local), self.r(op.value) });
             },
             .load_signal => |op| {
-                try indent(w, depth);
-                try w.writeAll("{\n");
-                try self.address(w, op.address, op.site, depth);
-                try indent(w, depth + 1);
+                _ = try self.open(w, op.address, op.site, depth);
                 try w.print("r{d} = try rt.load(s, ", .{self.r(op.result)});
                 try cell(w, op.address);
                 try w.print(", {s}, {d});\n", .{ self.frame(), op.site });
-                try indent(w, depth);
-                try w.writeAll("}\n");
+                try close(w, op.address, depth);
             },
             .store_signal => |op| {
-                try indent(w, depth);
-                try w.writeAll("{\n");
-                try self.address(w, op.address, op.site, depth);
-                try indent(w, depth + 1);
+                const inner = try self.open(w, op.address, op.site, depth);
                 if (op.address.slot) |slot| {
                     const trigger = switch (op.trigger) {
                         .none => unreachable,
@@ -368,11 +443,11 @@ const Emitter = struct {
                         try w.writeAll(";\n");
                     } else {
                         try w.print(") {{\n", .{});
-                        try indent(w, depth + 2);
+                        try indent(w, inner + 1);
                         try w.print("try rt.run(s, k, {s}, {d});\n", .{ self.frame(), op.site });
-                        try indent(w, depth + 2);
+                        try indent(w, inner + 1);
                         try w.print("try body_{d}(s, k);\n", .{self.slots[slot].body});
-                        try indent(w, depth + 1);
+                        try indent(w, inner);
                         try w.writeAll("}\n");
                     }
                 } else {
@@ -380,8 +455,7 @@ const Emitter = struct {
                     try cell(w, op.address);
                     try w.print(", r{d}, {s}, {d});\n", .{ self.r(op.value), self.frame(), op.site });
                 }
-                try indent(w, depth);
-                try w.writeAll("}\n");
+                try close(w, op.address, depth);
             },
             .unary => |op| {
                 try indent(w, depth);

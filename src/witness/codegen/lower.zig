@@ -32,19 +32,36 @@ pub const Rejection = struct {
     function: ?u32 = null,
 };
 
+const SiteKey = struct { function: u32, block: u32, instruction: u32, source: u32, start: u32, end: u32 };
+
 const Lowering = struct {
     arena: std.mem.Allocator,
     plan: plan_ir.Plan,
     constants: std.ArrayList(u256) = .empty,
     pool: std.AutoHashMapUnmanaged(u256, u32) = .empty,
     sites: std.ArrayList(ir.Site) = .empty,
+    site_ids: std.AutoHashMapUnmanaged(SiteKey, u32) = .empty,
     blocks: []const []const plan_ir.Instruction = &.{},
     function: ?u32 = null,
 
+    /// Equal sites share one ID, so bodies with the same code lower to the same statements.
     fn site(self: *Lowering, block: usize, instruction: usize, span: ?api.Span) error{OutOfMemory}!u32 {
-        const id: u32 = @intCast(self.sites.items.len);
-        try self.sites.append(self.arena, .{ .function = self.function, .block = @intCast(block), .instruction = @intCast(instruction), .span = span });
-        return id;
+        const value: ir.Site = .{ .function = self.function, .block = @intCast(block), .instruction = @intCast(instruction), .span = span };
+        const none = std.math.maxInt(u32);
+        const key: SiteKey = .{
+            .function = value.function orelse none,
+            .block = value.block,
+            .instruction = value.instruction,
+            .source = if (span) |s| @intCast(s.source.index()) else none,
+            .start = if (span) |s| s.start else none,
+            .end = if (span) |s| s.end else none,
+        };
+        const entry = try self.site_ids.getOrPut(self.arena, key);
+        if (!entry.found_existing) {
+            entry.value_ptr.* = @intCast(self.sites.items.len);
+            try self.sites.append(self.arena, value);
+        }
+        return entry.value_ptr.*;
     }
 
     fn constant(self: *Lowering, value: api.FieldElement) error{OutOfMemory}!u32 {

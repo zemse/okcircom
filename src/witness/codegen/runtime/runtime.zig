@@ -28,6 +28,18 @@ pub const Span = struct { source: u32, start: u32, end: u32 };
 /// A fault position: the plan block and instruction, the function holding it and its span.
 pub const Site = struct { function: ?u32, block: u32, instruction: u32, span: ?Span };
 
+/// Decodes `circuit.site_words`: six words per site, `maxInt(u32)` for an absent function or span.
+pub fn siteAt(site: u32) Site {
+    const words = circuit.site_words[6 * @as(usize, site) ..][0..6];
+    const absent = std.math.maxInt(u32);
+    return .{
+        .function = if (words[0] == absent) null else words[0],
+        .block = words[1],
+        .instruction = words[2],
+        .span = if (words[3] == absent) null else .{ .source = words[3], .start = words[4], .end = words[5] },
+    };
+}
+
 /// Where a run stopped. Unset fields do not apply; `signal` is an original signal ID.
 pub const Fault = struct {
     reason: Reason,
@@ -65,6 +77,8 @@ pub const State = struct {
     created: []bool,
     ran: []bool,
     remaining: []u32,
+    /// Registers and locals of the chunked bodies.
+    frames: []Fe,
     constraint_checks: bool,
     log: ?*std.Io.Writer,
     fault: Fault = .{ .reason = .uninitialized_signal },
@@ -72,7 +86,7 @@ pub const State = struct {
 
 /// Records a fault at `site` of `frame` (an instance, or `none` in function code).
 pub noinline fn fail(s: *State, reason: Reason, frame: u32, site: u32, spanned: bool, cell: ?u32) Error {
-    const at = circuit.sites[site];
+    const at = siteAt(site);
     s.fault = .{
         .reason = reason,
         .span = if (spanned) at.span else null,
@@ -85,27 +99,27 @@ pub noinline fn fail(s: *State, reason: Reason, frame: u32, site: u32, spanned: 
     return error.Fault;
 }
 
-pub inline fn index(s: *State, value: Fe, extent: u32, frame: u32, site: u32) Error!u32 {
+pub fn index(s: *State, value: Fe, extent: u32, frame: u32, site: u32) Error!u32 {
     return field.index(value, extent) orelse fail(s, .index_out_of_range, frame, site, true, null);
 }
 
 /// The instance bound at `children[entry]`, which must have been created.
-pub inline fn child(s: *State, entry: u32, frame: u32, site: u32) Error!u32 {
+pub fn child(s: *State, entry: u32, frame: u32, site: u32) Error!u32 {
     const instance = circuit.children[entry];
     if (!s.created[instance]) return fail(s, .component_not_created, frame, site, true, null);
     return instance;
 }
 
-pub inline fn base(instance: u32) u32 {
+pub fn base(instance: u32) u32 {
     return circuit.bases[instance];
 }
 
-pub inline fn load(s: *State, cell: u32, frame: u32, site: u32) Error!Fe {
+pub fn load(s: *State, cell: u32, frame: u32, site: u32) Error!Fe {
     if (!s.assigned[cell]) return fail(s, .uninitialized_signal, frame, site, true, cell);
     return s.signals[cell];
 }
 
-pub inline fn store(s: *State, cell: u32, value: Fe, frame: u32, site: u32) Error!void {
+pub fn store(s: *State, cell: u32, value: Fe, frame: u32, site: u32) Error!void {
     if (s.assigned[cell]) return fail(s, .signal_reassigned, frame, site, true, cell);
     s.signals[cell] = value;
     s.assigned[cell] = true;
@@ -114,7 +128,7 @@ pub inline fn store(s: *State, cell: u32, value: Fe, frame: u32, site: u32) Erro
 pub const Trigger = enum { unknown, last, not_last };
 
 /// Stores a child input and steps its counter; true when the child must run now.
-pub inline fn storeInput(s: *State, instance: u32, cell: u32, value: Fe, comptime trigger: Trigger, frame: u32, site: u32) Error!bool {
+pub fn storeInput(s: *State, instance: u32, cell: u32, value: Fe, comptime trigger: Trigger, frame: u32, site: u32) Error!bool {
     try store(s, cell, value, frame, site);
     if (s.ran[instance] or s.remaining[instance] == 0) return fail(s, .input_counter, frame, site, true, cell);
     s.remaining[instance] -= 1;
@@ -132,7 +146,7 @@ pub inline fn storeInput(s: *State, instance: u32, cell: u32, value: Fe, comptim
 }
 
 /// Marks `instance` created; true when it has no inputs and must run now.
-pub inline fn create(s: *State, instance: u32, inputs: u32, frame: u32, site: u32) Error!bool {
+pub fn create(s: *State, instance: u32, inputs: u32, frame: u32, site: u32) Error!bool {
     if (s.created[instance]) return fail(s, .component_recreated, frame, site, true, null);
     s.created[instance] = true;
     s.remaining[instance] = inputs;
@@ -140,26 +154,26 @@ pub inline fn create(s: *State, instance: u32, inputs: u32, frame: u32, site: u3
 }
 
 /// Marks `instance` run; the caller then calls its body.
-pub inline fn run(s: *State, instance: u32, frame: u32, site: u32) Error!void {
+pub fn run(s: *State, instance: u32, frame: u32, site: u32) Error!void {
     if (s.ran[instance]) return fail(s, .component_rerun, frame, site, false, null);
     s.ran[instance] = true;
 }
 
-pub inline fn arith(s: *State, result: field.Error!Fe, frame: u32, site: u32) Error!Fe {
+pub fn arith(s: *State, result: field.Error!Fe, frame: u32, site: u32) Error!Fe {
     return result catch fail(s, .division_by_zero, frame, site, true, null);
 }
 
-pub inline fn constraint(s: *State, left: Fe, right: Fe, frame: u32, site: u32) Error!void {
+pub fn constraint(s: *State, left: Fe, right: Fe, frame: u32, site: u32) Error!void {
     if (s.constraint_checks and left != right) return fail(s, .constraint_failed, frame, site, true, null);
 }
 
-pub inline fn assert(s: *State, condition: Fe, frame: u32, site: u32) Error!void {
+pub fn assert(s: *State, condition: Fe, frame: u32, site: u32) Error!void {
     if (condition == 0) return fail(s, .assert_failed, frame, site, true, null);
 }
 
 /// The interpreter reports the last instruction it ran here; this names only the function.
 pub fn missingReturn(s: *State, site: u32) Error {
-    s.fault = .{ .reason = .missing_return, .function = circuit.sites[site].function };
+    s.fault = .{ .reason = .missing_return, .function = siteAt(site).function };
     return error.Fault;
 }
 

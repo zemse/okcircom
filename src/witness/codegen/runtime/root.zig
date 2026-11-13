@@ -53,6 +53,8 @@ pub fn calculate(allocator: std.mem.Allocator, values: []const FieldElement, opt
     defer allocator.free(flags);
     const remaining = try allocator.alloc(u32, circuit.bases.len);
     defer allocator.free(remaining);
+    const frames = try allocator.alloc(rt.Fe, circuit.frame_cells);
+    defer allocator.free(frames);
     @memset(signals, field.zero);
     @memset(assigned, false);
     @memset(flags, false);
@@ -69,6 +71,7 @@ pub fn calculate(allocator: std.mem.Allocator, values: []const FieldElement, opt
         .created = flags[0..circuit.bases.len],
         .ran = flags[circuit.bases.len..],
         .remaining = remaining,
+        .frames = frames,
         .constraint_checks = options.constraint_checks orelse circuit.constraint_checks,
         .log = options.log,
     };
@@ -91,21 +94,18 @@ pub fn calculate(allocator: std.mem.Allocator, values: []const FieldElement, opt
     return out;
 }
 
-const table = blk: {
-    var signals: [circuit.inputs.len]api.Signal = undefined;
-    for (&signals, circuit.inputs) |*signal, main_input| signal.* = .{
+/// Parses input JSON as the reference does, then runs `calculate`. Returns the final-wire witness.
+pub fn fromJson(allocator: std.mem.Allocator, json: []const u8, options: Options, failed: ?*Failed) Error![]FieldElement {
+    const table = try allocator.alloc(api.Signal, circuit.inputs.len);
+    defer allocator.free(table);
+    for (table, circuit.inputs) |*signal, main_input| signal.* = .{
         .id = @fromBackingInt(main_input.signal),
         .label = main_input.label,
         .name = main_input.name,
         .kind = if (main_input.public) .public_input else .private_input,
     };
-    break :blk signals;
-};
-
-/// Parses input JSON as the reference does, then runs `calculate`. Returns the final-wire witness.
-pub fn fromJson(allocator: std.mem.Allocator, json: []const u8, options: Options, failed: ?*Failed) Error![]FieldElement {
     var rejection: Rejection = undefined;
-    var parsed = input.inputsReport(allocator, json, &table, &rejection) catch |err| switch (err) {
+    var parsed = input.inputsReport(allocator, json, table, &rejection) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => {
             if (failed) |out| out.* = .{ .input = rejection };

@@ -1,0 +1,333 @@
+//! B33 Zig backend gate: every reference witness golden (`tests/witness/io/golden`) and every accepted
+//! capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig
+//! project generated twice (byte-identical), checked against `okcircom --zig` for single-file cases,
+//! built with the same zig, and run. Every run must match the interpreter (B23 with B25 io) exactly:
+//! the same `.wtns` bytes, the same input rejection line, or the same fault. Goldens use their input
+//! JSON and must also match the reference witness; captures use the B23 sweep's four input sets.
+//!
+//!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR]
+//!
+//! Projects are written to OUT/<case> (default zig-out/codegen-zig) and kept only for failing cases.
+const std = @import("std");
+const api = @import("api");
+const manifest = @import("manifest");
+const harness = @import("harness.zig");
+
+const Io = std.Io;
+const Dir = Io.Dir;
+
+const golden_root = "tests/witness/io/golden";
+
+/// Accepted goldens whose witness differs from the reference's in the interpreter too (see
+/// tests/witness/io/golden.zig); the generated binary must reproduce the interpreter.
+const recorded = [_][]const u8{"golden/mixed_array_forms_o1"};
+
+/// Captures okcircom rejects by design (the B23 sweep's `uncompiled`), by base name.
+const uncompiled = [_][]const u8{"custom_templates"};
+
+fn listedUncompiled(name: []const u8) bool {
+    const leaf = std.fs.path.basename(name);
+    const base = if (std.mem.endsWith(u8, leaf, "_o0") or std.mem.endsWith(u8, leaf, "_o1")) leaf[0 .. leaf.len - 3] else leaf;
+    for (uncompiled) |entry| if (std.mem.eql(u8, entry, base)) return true;
+    return false;
+}
+
+const Config = struct {
+    zig: []const u8,
+    okcircom: []const u8,
+    root: []const u8,
+    only: []const u8 = "",
+    jobs: usize = 4,
+    optimize: []const u8 = "ReleaseFast",
+    out: []const u8 = "zig-out/codegen-zig",
+};
+
+fn usage() noreturn {
+    std.debug.print("usage: codegen-zig ZIG OKCIRCOM ROOT [--only TEXT] [--jobs N] [--optimize MODE] [--out DIR]\n", .{});
+    std.process.exit(2);
+}
+
+fn parse(args: []const []const u8) !Config {
+    if (args.len < 4) usage();
+    var config: Config = .{ .zig = args[1], .okcircom = args[2], .root = args[3] };
+    var index: usize = 4;
+    while (index < args.len) : (index += 1) {
+        const arg = args[index];
+        if (index + 1 >= args.len) usage();
+        index += 1;
+        const value = args[index];
+        if (std.mem.eql(u8, arg, "--only")) {
+            config.only = value;
+        } else if (std.mem.eql(u8, arg, "--jobs")) {
+            config.jobs = @max(1, try std.fmt.parseUnsigned(usize, value, 10));
+        } else if (std.mem.eql(u8, arg, "--optimize")) {
+            config.optimize = value;
+        } else if (std.mem.eql(u8, arg, "--out")) {
+            config.out = value;
+        } else usage();
+    }
+    return config;
+}
+
+const Case = struct {
+    name: []const u8,
+    /// Directory holding the sources, relative to the root.
+    dir: []const u8,
+    sources: []const api.Source,
+    entry: []const u8,
+    mode: harness.Mode,
+    golden: bool,
+    prepared: harness.Prepared = undefined,
+    project: []const u8 = "",
+    inputs: []const []const u8 = &.{},
+    expected: []const harness.Outcome = &.{},
+    /// The reference witness for a golden that accepts.
+    reference: ?[]const u8 = null,
+    problem: ?[]const u8 = null,
+    /// Rejected by okcircom by design, so nothing is generated.
+    skipped: bool = false,
+};
+
+fn sortedChildren(io: Io, arena: std.mem.Allocator, dir: Dir, sub_path: []const u8, kind: Io.File.Kind) ![]const []const u8 {
+    var opened = dir.openDir(io, sub_path, .{ .iterate = true }) catch |err| switch (err) {
+        error.FileNotFound => return &.{},
+        else => return err,
+    };
+    defer opened.close(io);
+    var names: std.ArrayList([]const u8) = .empty;
+    var iterator = opened.iterate();
+    while (try iterator.next(io)) |entry| {
+        if (entry.kind == kind) try names.append(arena, try arena.dupe(u8, entry.name));
+    }
+    std.mem.sortUnstable([]const u8, names.items, {}, struct {
+        fn less(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.order(u8, a, b) == .lt;
+        }
+    }.less);
+    return names.items;
+}
+
+fn read(io: Io, arena: std.mem.Allocator, root: Dir, parts: []const []const u8) ![]const u8 {
+    return root.readFileAlloc(io, try std.fs.path.join(arena, parts), arena, .limited(1 << 28));
+}
+
+/// Golden cases, loaded as `tests/witness/io/golden.zig` loads them.
+fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, cases: *std.ArrayList(Case)) !void {
+    const Outcome = struct { @"error": ?[]const u8 };
+    for (try sortedChildren(io, arena, root, golden_root, .directory)) |name| {
+        const dir = try std.fs.path.join(arena, &.{ golden_root, name });
+        var files: std.ArrayList([]const u8) = .empty;
+        try files.append(arena, "main.circom");
+        for (try sortedChildren(io, arena, root, try std.fs.path.join(arena, &.{ dir, "sources" }), .file)) |file| {
+            if (!std.mem.eql(u8, file, "main.circom")) try files.append(arena, file);
+        }
+        const sources = try arena.alloc(api.Source, files.items.len);
+        for (sources, files.items, 0..) |*source, file, index| source.* = .{
+            .id = try api.SourceId.fromIndex(index),
+            .path = try std.fs.path.join(arena, &.{ "sources", file }),
+            .bytes = try read(io, arena, root, &.{ dir, "sources", file }),
+        };
+        const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
+        const inputs = try arena.alloc([]const u8, 1);
+        inputs[0] = try read(io, arena, root, &.{ dir, "input.json" });
+        try cases.append(arena, .{
+            .name = try std.fmt.allocPrint(arena, "golden/{s}", .{name}),
+            .dir = dir,
+            .sources = sources,
+            .entry = "sources/main.circom",
+            .mode = if (std.mem.endsWith(u8, name, "_o0")) .O0 else .O1,
+            .golden = true,
+            .inputs = inputs,
+            .reference = if (outcome.@"error" == null) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null,
+        });
+    }
+}
+
+/// Accepted captures, loaded as the B23 sweep loads them.
+fn captures(io: Io, arena: std.mem.Allocator, root: Dir, cases: *std.ArrayList(Case)) !void {
+    for ([_][]const u8{ "tests/corpus", "tests/features" }) |group| {
+        for (try sortedChildren(io, arena, root, group, .directory)) |suite| {
+            const parent = try std.fs.path.join(arena, &.{ group, suite, "captures" });
+            for (try sortedChildren(io, arena, root, parent, .directory)) |name| {
+                const dir = try std.fs.path.join(arena, &.{ parent, name });
+                const bytes = read(io, arena, root, &.{ dir, "manifest.json" }) catch |err| switch (err) {
+                    error.FileNotFound => continue,
+                    else => return err,
+                };
+                const record = (try manifest.parse(arena, bytes)).value;
+                const capture = record.capture orelse continue;
+                if (capture.classification != .accepted) continue;
+                const sources = try arena.alloc(api.Source, record.sources.len);
+                var next: usize = 1;
+                for (record.sources) |entry| {
+                    const position = if (std.mem.eql(u8, entry.file.path, record.entry)) 0 else blk: {
+                        next += 1;
+                        break :blk next - 1;
+                    };
+                    sources[position] = .{ .id = try api.SourceId.fromIndex(position), .path = entry.file.path, .bytes = try read(io, arena, root, &.{ dir, entry.file.path }) };
+                }
+                try cases.append(arena, .{
+                    .name = try std.fmt.allocPrint(arena, "{s}/{s}", .{ suite, name }),
+                    .dir = dir,
+                    .sources = sources,
+                    .entry = record.entry,
+                    .mode = switch (record.mode) {
+                        .O0 => .O0,
+                        .O1 => .O1,
+                    },
+                    .golden = false,
+                });
+            }
+        }
+    }
+}
+
+/// The B23 sweep's default input sets.
+fn inputValue(set: usize, position: usize) u256 {
+    return switch (set) {
+        0 => position + 1,
+        1 => 0,
+        2 => 1,
+        else => 2 * position + 3,
+    };
+}
+
+/// `okcircom <entry> --zig` must write the in-process project byte for byte.
+fn checkCli(io: Io, arena: std.mem.Allocator, config: Config, case: *Case, work: []const u8) !?[]const u8 {
+    const out = try std.fs.path.join(arena, &.{ work, "cli" });
+    try Dir.cwd().createDirPath(io, out);
+    const entry = try std.fs.path.join(arena, &.{ config.root, case.dir, case.entry });
+    var child = try std.process.spawn(io, .{
+        .argv = &.{ config.okcircom, entry, "--zig", if (case.mode == .O0) "--O0" else "--O1", "-o", out },
+        .stdin = .ignore,
+        .stdout = .ignore,
+        .stderr = .ignore,
+    });
+    const term = try child.wait(io);
+    if (term != .exited or term.exited != 0) return "okcircom --zig failed";
+    const project = case.prepared.project;
+    for (project.files) |file| {
+        const bytes = Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ out, project.directory, file.path }), arena, .limited(1 << 30)) catch return "okcircom --zig misses a file";
+        if (!std.mem.eql(u8, bytes, file.bytes)) return try std.fmt.allocPrint(arena, "okcircom --zig writes a different {s}", .{file.path});
+    }
+    return null;
+}
+
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    const arena = init.arena.allocator();
+    const config = try parse(try init.minimal.args.toSlice(arena));
+    var root = try Dir.cwd().openDir(io, config.root, .{});
+    defer root.close(io);
+    var all: std.ArrayList(Case) = .empty;
+    try goldens(io, arena, root, &all);
+    try captures(io, arena, root, &all);
+    var cases: std.ArrayList(*Case) = .empty;
+    for (all.items) |*case| {
+        if (std.mem.indexOf(u8, case.name, config.only) != null) try cases.append(arena, case);
+    }
+    try Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ config.out, "work" }));
+    // Absolute, since builds and runs change their working directory.
+    const work_root = try Dir.cwd().realPathFileAlloc(io, try std.fs.path.join(arena, &.{ config.out, "work" }), arena);
+    var totals: struct { cases: usize = 0, cli: usize = 0, built: usize = 0, runs: usize = 0, identical: usize = 0, input: usize = 0, fault: usize = 0, golden: usize = 0, recorded: usize = 0, uncompiled: usize = 0, failures: usize = 0 } = .{};
+
+    // Generate, check determinism and the CLI, and compute the interpreter's outcomes.
+    for (cases.items) |case| {
+        totals.cases += 1;
+        const work = try std.fs.path.join(arena, &.{ work_root, case.name });
+        Dir.cwd().deleteTree(io, work) catch {};
+        try Dir.cwd().createDirPath(io, work);
+        case.prepared = harness.prepare(arena, case.sources, case.mode, "main") catch |err| {
+            if (listedUncompiled(case.name)) {
+                case.skipped = true;
+                totals.uncompiled += 1;
+            } else case.problem = try std.fmt.allocPrint(arena, "generation failed: {t}", .{err});
+            continue;
+        };
+        if (listedUncompiled(case.name)) {
+            case.problem = "compiles but is listed as uncompiled";
+            continue;
+        }
+        if (case.prepared.nondeterministic) {
+            case.problem = "two generations differ";
+            continue;
+        }
+        if (case.sources.len == 1) {
+            if (try checkCli(io, arena, config, case, work)) |problem| {
+                case.problem = problem;
+                continue;
+            }
+            totals.cli += 1;
+        }
+        if (!case.golden) {
+            const inputs = try arena.alloc([]const u8, 4);
+            const values = try arena.alloc(u256, case.prepared.plan.input_signals.len);
+            for (inputs, 0..) |*json, set| {
+                for (values, 0..) |*value, position| value.* = inputValue(set, position);
+                json.* = try harness.inputJson(arena, case.prepared, values);
+            }
+            case.inputs = inputs;
+        }
+        const outcomes = try arena.alloc(harness.Outcome, case.inputs.len);
+        for (outcomes, case.inputs) |*outcome, json| outcome.* = try harness.expected(arena, case.prepared, json);
+        case.expected = outcomes;
+        case.project = try harness.write(io, arena, work, case.prepared.project);
+    }
+
+    // Build up to `jobs` projects at once.
+    var running: std.ArrayList(struct { case: *Case, child: std.process.Child }) = .empty;
+    var next: usize = 0;
+    while (next < cases.items.len or running.items.len > 0) {
+        if (next < cases.items.len and running.items.len < config.jobs) {
+            const case = cases.items[next];
+            next += 1;
+            if (case.problem != null or case.skipped) continue;
+            try running.append(arena, .{ .case = case, .child = try harness.startBuild(io, arena, config.zig, case.project, config.optimize) });
+            continue;
+        }
+        var job = running.orderedRemove(0);
+        if (!try harness.finishBuild(io, &job.child)) job.case.problem = try std.fmt.allocPrint(arena, "build failed, see {s}/build.log", .{job.case.project}) else totals.built += 1;
+    }
+
+    // Run serially and compare.
+    for (cases.items) |case| {
+        if (case.problem == null and !case.skipped) for (case.inputs, case.expected, 0..) |json, want, set| {
+            const got = try harness.run(io, arena, case.project, "main", json);
+            totals.runs += 1;
+            if (!want.eql(got)) {
+                case.problem = try std.fmt.allocPrint(arena, "input {d}: interpreter {s}, generated {s}", .{ set, try want.describe(arena), try got.describe(arena) });
+                break;
+            }
+            switch (got) {
+                .wtns => |bytes| {
+                    totals.identical += 1;
+                    if (case.reference) |reference| {
+                        const known = for (recorded) |name| {
+                            if (std.mem.eql(u8, name, case.name)) break true;
+                        } else false;
+                        if (std.mem.eql(u8, reference, bytes)) {
+                            if (known) case.problem = "recorded divergence now matches the reference; update the gate" else totals.golden += 1;
+                        } else if (known) {
+                            totals.recorded += 1;
+                        } else case.problem = "differs from the reference witness";
+                    }
+                },
+                .failed => |failed| if (failed.status == 1) {
+                    totals.input += 1;
+                } else {
+                    totals.fault += 1;
+                },
+            }
+        };
+        if (case.problem) |problem| {
+            totals.failures += 1;
+            std.debug.print("{s} FAIL {s}\n", .{ case.name, problem });
+        } else {
+            Dir.cwd().deleteTree(io, try std.fs.path.join(arena, &.{ work_root, case.name })) catch {};
+        }
+    }
+    std.debug.print("codegen-zig ({s}): cases={d} cli_checked={d} built={d} runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} failures={d}\n", .{
+        config.optimize, totals.cases, totals.cli, totals.built, totals.runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.failures,
+    });
+    if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
+}

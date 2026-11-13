@@ -131,6 +131,36 @@ pub fn build(b: *std.Build) void {
     run_circomlib.addPassthruArgs();
     b.step("circomlib", "Compare okcircom with the captured reference on circomlib wrappers (needs the tools/local/circomlib clone)").dependOn(&run_circomlib.step);
 
+    // B33 Zig backend gate: builds every generated project with this zig, so it stays out of `test`.
+    const codegen_gate = b.addExecutable(.{ .name = "codegen-zig", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/witness/codegen/gate.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "api", .module = api }, .{ .name = "manifest", .module = manifest }, .{ .name = "circom", .module = core } },
+    }) });
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "witness_codegen")) codegen_gate.root_module.addImport("lane", mod);
+        if (std.mem.eql(u8, lane.name, "witness_io") or std.mem.eql(u8, lane.name, "witness_runtime")) codegen_gate.root_module.addImport(lane.name, mod);
+    }
+    const run_codegen_gate = b.addRunArtifact(codegen_gate);
+    run_codegen_gate.addArg(b.graph.zig_exe);
+    run_codegen_gate.addFileArg(exe.getEmittedBin());
+    run_codegen_gate.addArg(b.root.joinString(b.graph.arena, ".") catch @panic("OOM"));
+    run_codegen_gate.addPassthruArgs();
+    b.step("codegen-zig", "Build every generated Zig witness generator and compare its witnesses with the interpreter's").dependOn(&run_codegen_gate.step);
+    const codegen_bench = b.addExecutable(.{ .name = "codegen-bench", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/witness/codegen/bench.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "api", .module = api }, .{ .name = "circom", .module = core } },
+    }) });
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "source") or std.mem.eql(u8, lane.name, "witness_io")) codegen_bench.root_module.addImport(lane.name, mod);
+    }
+    const run_codegen_bench = b.addRunArtifact(codegen_bench);
+    run_codegen_bench.addPassthruArgs();
+    b.step("codegen-bench", "Time the witness interpreter on one circuit and input (see reports/witness-codegen)").dependOn(&run_codegen_bench.step);
+
     const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
 }
