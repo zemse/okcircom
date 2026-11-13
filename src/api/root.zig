@@ -239,7 +239,8 @@ pub const Program = struct { sources: []const Source, names: []const []const u8,
 pub const Knownness = enum { known, unknown };
 /// `component` names its template by ordinal among the program's template definitions in root order. An array
 /// dimension is null when its length is not a closed compile-time expression; elaboration resolves it per instance.
-pub const Type = union(enum) { field, integer, signal, component: TemplateId, array: struct { element: TypeId, dimensions: []const ?u32 } };
+/// `bus` names a bus by ordinal among the program's bus definitions in root order (B21).
+pub const Type = union(enum) { field, integer, signal, component: TemplateId, array: struct { element: TypeId, dimensions: []const ?u32 }, bus: u32 };
 pub const Binding = struct { node: NodeId, name: NameId, value_type: TypeId, knownness: Knownness };
 pub const TypedProgram = struct { program: Program, types: []const Type, bindings: []const Binding };
 pub const Elaborated = struct { circuit: RawCircuit, witness: witness.Plan };

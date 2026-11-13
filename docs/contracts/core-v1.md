@@ -39,7 +39,7 @@ The AST uses distinct node IDs and borrowed child lists. It declares every pinne
 
 B07 exposes `parse`, consuming one complete expression and leaving the first non-expression token unconsumed. B08 exposes `parseStatement`, consuming a complete statement including its terminator (a declaration splitting into several nodes returns one `initialization`), and `parseProgram`, consuming through EOF and returning owned root IDs in the caller's sink. The latter does not own the sink's node pool. Statement parsing calls the injected expression fragment; either side may use an injected statement fragment for contracted syntax. A missing required adapter returns `UnsupportedFeature`. Neither lane imports its sibling. Tests inject deterministic adapters and share the same pool.
 
-Parsing errors are terminal for that attempt. The caller discards the partial result, so cursor/pool rollback is not promised. EOF cannot be consumed past the token slice. Exhaustion, malformed syntax and unsupported syntax return explicit errors, never an out-of-bounds read. Adapter contexts must outlive each call and may not be retained in returned records. Feature hooks are frozen in the [feature contract](features-v1.md); bus declaration parsing remains B19 serial work.
+Parsing errors are terminal for that attempt. The caller discards the partial result, so cursor/pool rollback is not promised. EOF cannot be consumed past the token slice. Exhaustion, malformed syntax and unsupported syntax return explicit errors, never an out-of-bounds read. Adapter contexts must outlive each call and may not be retained in returned records. Feature hooks are frozen in the [feature contract](features-v1.md), the tags and buses context included (B19).
 
 ## Algebra and circuit boundaries
 

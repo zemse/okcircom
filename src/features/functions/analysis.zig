@@ -265,6 +265,7 @@ fn callExpression(analyzer: *Analyzer, visit: Visit, item: api.Node, call: @Fiel
             for (call.arguments, dimensions) |argument, *slot| switch (try analyzer.typeExpression(scope, argument)) {
                 .template => return analyzer.reject(.invalid_argument_in_call, (try analyzer.get(argument)).span, "T2029: components can not be passed as arguments"),
                 .arithmetic => |count| slot.* = count,
+                .bus => return analyzer.reject(.invalid_argument_in_call_bus, (try analyzer.get(argument)).span, "T2029: buses can not be passed as arguments"),
             };
             return .{ .folded = .{ .arithmetic = try typeFunction(analyzer, function, dimensions, item.span) } };
         },

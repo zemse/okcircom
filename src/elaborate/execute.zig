@@ -43,6 +43,17 @@ pub const Code = enum {
     false_assert,
     division_by_zero,
     remainder_by_zero,
+    // Tags (B20) and buses (B21); lanes may replace the message with the reference's formatted one.
+    tag_assignment_in_unknown,
+    non_valid_tag_assignment,
+    missing_tags,
+    tag_after_init,
+    tag_twice,
+    tag_input_twice,
+    tag_input,
+    tag_not_initialized,
+    multiple_sizes_inline_buses,
+    different_buses_inline,
 
     pub const Stage = enum { none, constraint_generation };
 
@@ -86,6 +97,16 @@ pub const Code = enum {
             .false_assert => "False assert reached",
             .division_by_zero => "Division by zero",
             .remainder_by_zero => "remainder by zero; the reference panics",
+            .tag_assignment_in_unknown => "There are tag assignments depending on the value of a condition that can be unknown during the constraint generation phase",
+            .non_valid_tag_assignment => "Tags cannot be assigned to values that can be unknown during the constraint generation phase",
+            .missing_tags => "Invalid assignment: missing tags required by input signal.",
+            .tag_after_init => "Invalid assignment: tags cannot be assigned to a signal already initialized",
+            .tag_twice => "Invalid assignment: this tag already got a value",
+            .tag_input_twice => "Invalid assignment: tags required by the input signal always have to have the same value.",
+            .tag_input => "Invalid assignment: this tag belongs to an input which already got a value",
+            .tag_not_initialized => "Tag value has not been previously initialized",
+            .multiple_sizes_inline_buses => "Arrays inlines of buses must have the same dimensions. Unexpected mistmached dimensions.",
+            .different_buses_inline => "Arrays inlines of buses must have the same bus instance.",
         };
     }
 };
@@ -166,6 +187,10 @@ pub const OwnSignal = struct {
     name: api.NameId,
     kind: ir.SignalKind,
     dims: []const usize,
+    /// Explicit cell name suffixes, for a signal the buses lane (B21) flattens: cell `i` is named `name`
+    /// followed by `layout[i]` (such as `.x[1].y`) and the signal has `layout.len` cells, whatever `dims`.
+    /// Null for an ordinary signal, whose cells are named by their indexes under `dims`.
+    layout: ?[]const []const u8 = null,
     /// Temporary key of cell zero; the cells use consecutive keys.
     first_key: u32,
     states: []Assignment,
@@ -1156,10 +1181,14 @@ pub const Executor = struct {
                 if (pass.public) |wanted| if (wanted != public) continue;
                 const first: u32 = @intCast(locals.items.len);
                 try declared.append(self.scratch, .{ .name = signal.name, .kind = signal.kind, .dims = signal.dims, .first = first });
-                const count = try cellCount(signal.dims);
+                const count = if (signal.layout) |layout| layout.len else try cellCount(signal.dims);
                 for (0..count) |index| {
                     correspondence[signal.first_key + index] = @intCast(locals.items.len + 1);
-                    try locals.append(self.scratch, .{ .name = try self.cellName(self.nameText(signal.name), signal.dims, index), .kind = signal.kind, .public = public });
+                    const name = if (signal.layout) |layout|
+                        try std.mem.concat(self.scratch, u8, &.{ self.nameText(signal.name), layout[index] })
+                    else
+                        try self.cellName(self.nameText(signal.name), signal.dims, index);
+                    try locals.append(self.scratch, .{ .name = name, .kind = signal.kind, .public = public });
                 }
                 counts[@backingInt(signal.kind)] += @intCast(count);
             }

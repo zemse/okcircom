@@ -62,6 +62,30 @@ pub const Code = enum {
     empty_array_inline_declaration,
     invalid_array_type,
     expected_dim_diff_got_dim,
+    // Tags (B20).
+    wrong_signal_tags,
+    invalid_signal_tag_access,
+    invalid_tag_access,
+    invalid_tag_access_after_array,
+    output_tag_cannot_be_modified_outside,
+    input_tag_cannot_be_modified_outside,
+    input_tag_cannot_be_accessed_outside,
+    unreachable_tags,
+    main_component_with_tags,
+    // Buses (B21).
+    undefined_bus,
+    unknown_bus,
+    invalid_argument_in_call_bus,
+    invalid_array_type_different_buses,
+    wrong_types_in_assign_operation_array_buses,
+    wrong_types_in_assign_operation_bus,
+    wrong_types_in_assign_operation_different_bus,
+    bus_wrong_number_of_arguments,
+    invalid_argument_in_bus_instantiation_t,
+    invalid_argument_in_bus_instantiation_b,
+    invalid_signal_access_in_bus,
+    must_be_same_bus,
+    must_be_bus,
 
     pub const Stage = enum { none, parse, type_analysis, constraint_generation };
 
@@ -110,6 +134,26 @@ pub const Code = enum {
             .empty_array_inline_declaration => "T2026",
             .invalid_array_type => "T2034",
             .expected_dim_diff_got_dim => "T2045",
+            .wrong_signal_tags => "T2040",
+            .invalid_signal_tag_access => "T2047",
+            .invalid_tag_access => "T2048",
+            .invalid_tag_access_after_array, .unreachable_tags => "T2049",
+            .output_tag_cannot_be_modified_outside => "T2048-A",
+            .input_tag_cannot_be_modified_outside => "T2048-B",
+            .input_tag_cannot_be_accessed_outside => "T2048-C",
+            .main_component_with_tags => "T2051",
+            .undefined_bus => "T2052",
+            .unknown_bus => "T20467",
+            .invalid_argument_in_call_bus => "T2029",
+            .invalid_array_type_different_buses => "T2034",
+            .wrong_types_in_assign_operation_array_buses => "T2058",
+            .wrong_types_in_assign_operation_bus, .wrong_types_in_assign_operation_different_bus => "T2059",
+            .bus_wrong_number_of_arguments => "BU01",
+            .invalid_argument_in_bus_instantiation_t => "BU02",
+            .invalid_argument_in_bus_instantiation_b => "BU03",
+            .invalid_signal_access_in_bus => "BU04",
+            .must_be_same_bus => "BU05",
+            .must_be_bus => "BU06",
         };
     }
 
@@ -194,14 +238,18 @@ pub fn Scope(comptime Entry: type) type {
     };
 }
 
-pub const Typed = struct { name: api.NameId, kind: Kind, dimensions: u32, template: ?u32, declaration: api.NodeId };
+/// `bus` is the bus a bus signal declaration instantiates, by ordinal among bus definitions in root order (B21).
+pub const Typed = struct { name: api.NameId, kind: Kind, dimensions: u32, template: ?u32, declaration: api.NodeId, bus: ?u32 = null };
 pub const Tagged = struct { name: api.NameId, kind: Kind, tag: api.Knownness, array: bool, declaration: api.NodeId };
 pub const Named = struct { name: api.NameId };
 
-/// Folded type of an expression: an arithmetic value or array of `dimensions`, or a component of a template.
+/// Folded type of an expression: an arithmetic value or array of `dimensions`, a component of a template,
+/// or a bus (by ordinal among bus definitions in root order) or array of `dimensions` buses, which only the
+/// buses lane (B21) produces.
 pub const Folded = union(enum) {
     arithmetic: u32,
     template: u32,
+    bus: struct { bus: u32, dimensions: u32 },
 
     pub fn single(self: Folded) bool {
         return self == .arithmetic and self.arithmetic == 0;
@@ -211,6 +259,7 @@ pub const Folded = union(enum) {
         return switch (self) {
             .arithmetic => |dimensions| other == .arithmetic and other.arithmetic == dimensions,
             .template => |index| other == .template and other.template == index,
+            .bus => |bus| other == .bus and other.bus.bus == bus.bus and other.bus.dimensions == bus.dimensions,
         };
     }
 };
@@ -1010,12 +1059,13 @@ pub const Analyzer = struct {
                 } else {
                     scope.find(target.name).?.template = index;
                 },
-                .arithmetic => return self.reject(.assign_expression_to_component, span, "T2057: expected template but found expression"),
+                .arithmetic, .bus => return self.reject(.assign_expression_to_component, span, "T2057: expected template but found expression"),
             },
             .variable, .signal => |dimensions| switch (folded) {
                 .template => return self.reject(.assign_component_to_expression, span, "T2060: expected expression but found template"),
                 .arithmetic => |found| if (found != dimensions)
                     return self.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match"),
+                .bus => return self.reject(.must_be_same_bus, span, "BU05: a bus is assigned to a signal or variable"),
             },
         }
     }
@@ -1092,6 +1142,7 @@ pub const Analyzer = struct {
                 for (call.arguments) |argument| switch (try self.typeExpression(scope, argument)) {
                     .template => return self.reject(.invalid_argument_in_call, (try self.get(argument)).span, "T2029: components can not be passed as arguments"),
                     .arithmetic => |dimensions| if (dimensions > 0) return self.unsupported((try self.get(argument)).span, "array arguments to templates are not supported"),
+                    .bus => return self.reject(.invalid_argument_in_call_bus, (try self.get(argument)).span, "T2029: buses can not be passed as arguments"),
                 };
                 if (call.arguments.len != self.templates.items[index].parameters.len)
                     return self.reject(.wrong_number_of_arguments, node.span, "T20465: wrong number of template arguments");

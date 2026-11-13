@@ -123,3 +123,40 @@ test "lowerings rewrite the program before semantic analysis" {
     try testing.expectEqualStrings("lowering", report.code);
     try testing.expect(std.mem.startsWith(u8, report.location(), "main.circom:1:"));
 }
+
+/// A stand-in buses lane for the flattening layout: `signal output x;` becomes one signal of two cells
+/// named `x.a` and `x.b`, as a bus `x` with fields `a` and `b` is flattened.
+const Flatten = struct {
+    fn statement(_: ?*anyopaque, executor: *elaborate.Executor, frame: *elaborate.Frame, id: api.NodeId) api.Failure!bool {
+        const node = try executor.get(id);
+        if (node.data != .declaration or node.data.declaration.kind != .signal_output) return false;
+        const states = try executor.scratch.alloc(elaborate.execute.Assignment, 2);
+        @memset(states, .none);
+        const index: u32 = @intCast(frame.signals.items.len);
+        const name = try executor.canon(node.data.declaration.name, node.span);
+        try frame.signals.append(executor.scratch, .{ .name = name, .kind = .output, .dims = &.{}, .first_key = try frame.key(2), .states = states, .layout = &.{ ".a", ".b" } });
+        try frame.symbols.append(executor.scratch, .{ .name = name, .data = .{ .signal = index } });
+        return true;
+    }
+};
+
+test "a lane flattens a signal into named cells through OwnSignal.layout" {
+    var features: core.Features = .{};
+    features.elaboration.set(.buses, .{ .statement = Flatten.statement });
+    var report: core.Report = .{};
+    var compiled = try core.compileSourcesWith(testing.allocator, &.{source("template T() { signal input i; signal output x; x <== i; } component main = T();")}, .{ .optimization = .O0 }, null, &report, &features);
+    defer compiled.deinit();
+    try testing.expectEqualStrings("1,1,0,main.x.a\n2,2,0,main.x.b\n3,3,0,main.i\n", compiled.value.sym);
+}
+
+test "bus definitions and declarations parse and then fail closed without the buses lane" {
+    const programs = [_][]const u8{
+        "bus B() { signal x; } template T() { signal input a; signal output o; o <== a; } component main = T();",
+        "bus B() { signal x; } template T() { B input b; signal output o; o <== b.x; } component main = T();",
+    };
+    for (programs) |bytes| {
+        var report: core.Report = .{};
+        try testing.expectError(error.UnsupportedFeature, core.compileSources(testing.allocator, &.{source(bytes)}, .{}, null, &report));
+        try testing.expectEqual(api.Stage.semantic, report.stage);
+    }
+}

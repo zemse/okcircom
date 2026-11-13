@@ -28,7 +28,7 @@ A node no handler accepts fails as `UnsupportedFeature` with `api.features.unsup
 - `declaration.anonymous` (B19): an anonymous component created inside a loop, as the sugar lowering hoists it (`VariableType::AnonymousComponent`). Its one dimension is the loop's `anon_var_{line}_{offset}` counter, never evaluated; the core declares an empty component array and `Executor.reserveAnonymous` adds the cell each creation `name[counter] = T(...)` addresses, so `.sym` names it `T_{line}_{offset}[k]` as the reference does.
 - `assignment.target` is any expression. A tuple declaration `var (a, b) = e` is the declarations followed by one assignment to `tuple(a, b)`, as `split_declaration_into_single_nodes_and_multisubstitution`.
 
-Buses still fail in the parser (`bus B`, `B x`, `input B x`) until B19 freezes their declaration context; their variants are declared now. Sinks copy every variable-length payload, `ComponentInput` lists included (`semantic.copyNode`).
+The parser accepts buses since B19 (see [Tags and buses context](#tags-and-buses-context-b19)). Sinks copy every variable-length payload, `ComponentInput` lists included (`semantic.copyNode`).
 
 ## Stages and hooks
 
@@ -61,3 +61,47 @@ Host API: the `pub` methods and types of `semantic.Analyzer` (`src/semantic/anal
 - `tests/integration/features.zig` shows a claimed construct (`one()`) through every walk and a lowering (`parallel e` to `e`), each matching the equivalent core program byte for byte.
 
 A completed lane sets `bootstrap_stub = false`, makes `checkSupport` succeed and replaces its fail-closed test with acceptance and rejection fixtures, captured with `tools/reference/capture.sh` on the host reference.
+
+## Tags and buses context (B19)
+
+Status: B19 frozen. B20 (tags) and B21 (buses) run in parallel against this section and edit only `src/features/<lane>/` and `tests/features/<lane>/`; anything else they need is a serial coordinator change.
+
+### Syntax and ownership
+
+- The parser accepts every pinned tag and bus form: `declaration.tags`, `bus_definition` roots (parameters optional), and `declaration.bus` for every `BusHeader` (`B x`, `B(args) x`, `B input x`, `input B(args) x`, tags after the header). `declaration.bus` is the bus type as a `name` or `call` node; an initializer becomes the following `<==` or `<--` assignment, as for signals. There is no tuple form for buses.
+- Without the owning lane, semantic analysis fails closed: `bus_definition` and `declaration.bus` as `UnsupportedFeature` at stage `semantic`, tags through `api.features.unsupported(.tags)`.
+- A declaration with both `bus` and tags belongs to buses (`api.features.owner`). Tag reads and writes through a member chain rooted at a bus signal also belong to buses. The tags lane, offered nodes first in lane order, declines both: a bus symbol is a `semantic.Typed` with `bus` set during typing, and in elaboration an `OwnSignal` with `layout` set.
+
+### Types
+
+- `api.Type.bus` names a bus by ordinal among bus definitions in root order; arrays of buses use `Type.array` over it.
+- `semantic.Folded.bus` (`bus`, `dimensions`) is the folded type of a bus expression; only the buses lane produces it. Core and other lanes treat it as the reference does where they meet it (a bus as a template or function argument is T2029, assigned to a plain signal or variable BU05, to a component T2057); inline arrays of buses are left to the buses lane.
+- `semantic.Typed.bus` marks a bus symbol in the typing scope.
+
+### Specialization
+
+Component instances need no extra hook. A lane intercepts `c = T(...)` and the input assignments of its components with the statement hook, as the arrays lane does for array arguments, and executes a child with `Executor.execute` (scalar parameters) or its own frame. Rules:
+
+- Instances are reused by `(template, Node.params)`. The core key is one entry per scalar parameter; the arrays key is, per parameter, its dimension count, lengths and cells. A lane extending a key (input tag values, bus parameters) appends `std.math.maxInt(u256)`, its lane ordinal, then its own entries; no field residue or array length equals that marker.
+- Deferred creation (the reference runs a component with tagged inputs only once every tagged input is assigned) belongs to the tags lane, which keeps its pending cells in `Executor.lanes`.
+- Per-instance data a child needs at its declarations (input tag values) passes through the lane's `Executor.lanes` slot; the child's declarations are offered to the same lane's statement hook.
+- `Executor.lend`/`reclaim` share the caller's condition states with the child, `adopt`/`release` take them in a frame the lane builds itself, as the reference keeps one `conditions_state` across template calls.
+
+### Unknownness
+
+The semantic `tag`, `knownness`, `unknown_index` and `uses` walks and the elaboration expression hook are offered every `member` node before the core, so tag values and bus fields get their knownness and values from their lane. Lane state lives in `Analyzer.lanes` and `Executor.lanes`. Tag rules the reference checks while generating constraints use the elaboration codes below.
+
+### Flattening
+
+A bus signal is one `OwnSignal` whose `layout` lists the cell name suffixes in the reference's flattened order (`.a`, `.b[0]`, `.c.d`, row-major over bus arrays first). `finish` names cell `i` as the signal name followed by `layout[i]` and gives the signal `layout.len` cells and keys whatever its `dims`, which only the lane interprets. Signals keep the core's kind order (outputs, public inputs, private inputs, intermediates) and declaration order within a kind. A child's flattened inputs and outputs are its `Node.declared` entries and the matching `Node.locals` names. `tests/integration/features.zig` shows a stand-in lane flattening a signal into `x.a` and `x.b`.
+
+### Codes
+
+- Semantic, tags: `wrong_signal_tags` T2040, `invalid_signal_tag_access` T2047, `invalid_tag_access` T2048, `output_tag_cannot_be_modified_outside` T2048-A, `input_tag_cannot_be_modified_outside` T2048-B, `input_tag_cannot_be_accessed_outside` T2048-C, `invalid_tag_access_after_array` and `unreachable_tags` T2049, `main_component_with_tags` T2051.
+- Semantic, buses: `undefined_bus` T2052, `unknown_bus` T20467, `invalid_argument_in_call_bus` T2029, `invalid_array_type_different_buses` T2034, `wrong_types_in_assign_operation_array_buses` T2058, `wrong_types_in_assign_operation_bus` and `wrong_types_in_assign_operation_different_bus` T2059, `bus_wrong_number_of_arguments` BU01, `invalid_argument_in_bus_instantiation_t` BU02, `invalid_argument_in_bus_instantiation_b` BU03, `invalid_signal_access_in_bus` BU04, `must_be_same_bus` BU05, `must_be_bus` BU06.
+- Elaboration (T3001): `tag_assignment_in_unknown`, `non_valid_tag_assignment`, `missing_tags`, `tag_after_init`, `tag_twice`, `tag_input_twice`, `tag_input`, `tag_not_initialized`, `multiple_sizes_inline_buses`, `different_buses_inline`. A lane may replace the message with the reference's formatted one after `Executor.fail`.
+
+### Test adapters
+
+- `circom.compileSourcesWith` for artifacts, `circom.elaborateSourcesWith` for the raw circuit and witness plan (validate it with `witness_plan.validate`), `semantic.analyzeWith` and `elaborate.elaborateWith` for one stage.
+- Fixtures follow `tests/features/<lane>/fixtures` and `captures`, captured with `tools/reference/capture.sh` and summarized in the lane's `repeatability.json`. A nonterminating reference run is a `reference_timeout` capture under a short `TIMEOUT_MS`, as `tests/integration/mixed.zig` gates `timeout_mixed_nonterminating`.

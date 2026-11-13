@@ -72,6 +72,8 @@ fn typeArray(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []cons
         const span = (try analyzer.get(element)).span;
         switch (folded) {
             .template => return analyzer.reject(.invalid_array_type, span, "T2034: components can not be elements of an array"),
+            // Inline arrays of buses belong to the buses lane, which answers for them first.
+            .bus => return analyzer.unsupported(span, "inline arrays of buses are not supported"),
             .arithmetic => |dimensions| {
                 const expected = first orelse dimensions;
                 first = expected;
@@ -90,6 +92,7 @@ fn templateCall(analyzer: *Analyzer, scope: *TypedScope, item: api.Node, call: @
     for (call.arguments, dimensions) |argument, *slot| switch (try analyzer.typeExpression(scope, argument)) {
         .template => return analyzer.reject(.invalid_argument_in_call, (try analyzer.get(argument)).span, "T2029: components can not be passed as arguments"),
         .arithmetic => |count| slot.* = count,
+        .bus => return analyzer.reject(.invalid_argument_in_call_bus, (try analyzer.get(argument)).span, "T2029: buses can not be passed as arguments"),
     };
     if (call.arguments.len != analyzer.templates.items[index].parameters.len)
         return analyzer.reject(.wrong_number_of_arguments, item.span, "T20465: wrong number of template arguments");
