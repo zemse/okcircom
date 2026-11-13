@@ -111,6 +111,8 @@ const FrameTags = struct {
     inputs: []const InputTags,
     signals: std.AutoHashMapUnmanaged(u32, *SignalTags) = .empty,
     variables: std.AutoHashMapUnmanaged(*Variable, []const TagValue) = .empty,
+    /// Variables a read was stored into where this lane could not follow it, their tags unknown.
+    unknown: std.AutoHashMapUnmanaged(*Variable, void) = .empty,
     cells: std.AutoHashMapUnmanaged(CellKey, *CellTags) = .empty,
     /// Witness instructions already inspected, per block.
     marks: std.ArrayList(usize) = .empty,
@@ -119,6 +121,8 @@ const FrameTags = struct {
     taken: bool = false,
     /// Set once a value can carry tags in this body.
     active: bool = false,
+    /// The statement or tag read being handled, where a write found in the witness code is reported.
+    at: ?api.Span = null,
 };
 
 /// Output tag values of an executed instance (`signal_to_tags`).
@@ -327,6 +331,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
         .variable => return null,
     }
     const tags = try frameOf(lane, ex, frame) orelse return ex.unsupported(item.span, "tags in a template the tags lane does not run are not supported");
+    tags.at = item.span;
     try reconcile(lane, ex, tags);
     const value = switch (symbol.data) {
         .signal => |index| try readTag(ex, tags, index, chain.members[0].name, item.span),
@@ -369,9 +374,10 @@ fn dispatch(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.Fa
 }
 
 fn handle(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.Failure!bool {
-    try reconcile(lane, ex, tags);
     const frame = tags.frame;
     const item = try ex.get(id);
+    tags.at = item.span;
+    try reconcile(lane, ex, tags);
     try ex.enter(item.span);
     defer ex.leave();
     switch (item.data) {
@@ -505,7 +511,8 @@ fn reconcile(lane: *Lane, ex: *Executor, tags: *FrameTags) api.Failure!void {
 const Target = union(enum) { none, signal: u32, variable: *Variable };
 
 /// Walks the witness code emitted since the last inspection: writes to `target` are counted, any other
-/// write to an own signal or a tagged variable is one this lane did not see.
+/// write to an own signal or a variable is one this lane did not see. Such a write stored an arithmetic
+/// result or constant, which carries no tags, or a read, whose tags are unknown here.
 fn inspect(lane: *Lane, ex: *Executor, tags: *FrameTags, target: Target) api.Failure!usize {
     _ = lane;
     const frame = tags.frame;
@@ -517,13 +524,13 @@ fn inspect(lane: *Lane, ex: *Executor, tags: *FrameTags, target: Target) api.Fai
         if (mark.* > list.items.len) mark.* = list.items.len;
         const start = mark.*;
         mark.* = list.items.len;
-        for (list.items[start..]) |instruction| switch (instruction) {
+        for (list.items[start..], start..) |instruction, position| switch (instruction) {
             .store_signal => |op| if (op.signal.owner == .self) {
                 const index = signalAt(frame, op.signal.offset) orelse continue;
                 if (target == .signal and target.signal == index) {
                     count += 1;
                 } else {
-                    try missedSignal(ex, tags, index, op.origin, op.span);
+                    try missedSignal(ex, tags, index, op.origin == .witness or untagged(list.items[0..position], op.value), op.span);
                 }
             },
             .store_local => |op| {
@@ -532,14 +539,46 @@ fn inspect(lane: *Lane, ex: *Executor, tags: *FrameTags, target: Target) api.Fai
                     count += 1;
                     continue;
                 }
-                var variables = tags.variables.keyIterator();
-                while (variables.next()) |variable| if (within(variable.*, local))
-                    return ex.unsupported(null, "a tagged variable written where the tags lane cannot follow it (a loop body or step without braces) is not supported");
+                try missedVariable(ex, tags, local, untagged(list.items[0..position], op.value));
             },
             else => {},
         };
     }
     return count;
+}
+
+/// Whether `register`, as last written before a store, holds an arithmetic result, a constant or a call's
+/// result rather than a read.
+fn untagged(before: []const ir.Instruction, register: ir.Register) bool {
+    var index = before.len;
+    while (index > 0) {
+        index -= 1;
+        switch (before[index]) {
+            .constant => |op| if (op.result == register) return true,
+            .unary => |op| if (op.result == register) return true,
+            .binary => |op| if (op.result == register) return true,
+            .call => |op| for (op.results) |result| if (result == register) return true,
+            .load_local => |op| if (op.result == register) return false,
+            .load_signal => |op| if (op.result == register) return false,
+            else => {},
+        }
+    }
+    return false;
+}
+
+fn missedVariable(ex: *Executor, tags: *FrameTags, local: u32, plain: bool) api.Failure!void {
+    var variables = tags.variables.keyIterator();
+    while (variables.next()) |variable| if (within(variable.*, local)) {
+        if (!plain) return ex.unsupported(tags.at, "a tagged variable written where the tags lane cannot follow it (a loop body or step without braces) is not supported");
+        // A store of an untagged value leaves the variable without tags.
+        _ = tags.variables.remove(variable.*);
+        return;
+    };
+    if (plain or !tags.active) return;
+    for (tags.frame.symbols.items) |symbol| switch (symbol.data) {
+        .variable => |variable| if (within(variable, local)) try tags.unknown.put(ex.scratch, variable, {}),
+        else => {},
+    };
 }
 
 fn within(variable: *Variable, local: u32) bool {
@@ -566,8 +605,8 @@ fn signalAt(frame: *Frame, key: u32) ?u32 {
     return @intCast(low - 1);
 }
 
-fn missedSignal(ex: *Executor, tags: *FrameTags, index: u32, origin: ir.Origin, span: ?api.Span) api.Failure!void {
-    if (origin == .constrained and tags.active)
+fn missedSignal(ex: *Executor, tags: *FrameTags, index: u32, plain: bool, span: ?api.Span) api.Failure!void {
+    if (!plain and tags.active)
         return ex.unsupported(span, "a <== signal assignment the tags lane cannot follow (a loop body without braces) in a template with tags is not supported");
     const state = try observe(ex, tags, index);
     state.remaining -|= 1;
@@ -699,11 +738,14 @@ fn tagsOf(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.Fail
 
 fn chainTags(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.Failure!?[]const TagValue {
     const frame = tags.frame;
+    const span = (try ex.get(id)).span;
     const chain = try chainOf(ex, id) orelse return null;
     const symbol = frame.find(chain.name) orelse return null;
     switch (symbol.data) {
         .variable => |variable| {
             if (chain.members.len > 0) return null;
+            if (tags.unknown.contains(variable))
+                return ex.unsupported(span, "a variable a read was stored into where the tags lane cannot follow it (a loop body or step without braces) is not supported as a tag source");
             const set = tags.variables.get(variable) orelse return &.{};
             if (!try allKnown(ex, frame, chain.before)) return null;
             return set;
@@ -733,7 +775,7 @@ fn chainTags(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.F
             }
             const node = cell.node orelse return &.{};
             const recorded = lane.outputs.get(node) orelse
-                return ex.unsupported(null, "output tags of a component the tags lane did not run are not supported");
+                return ex.unsupported(span, "output tags of a component the tags lane did not run are not supported");
             for (wire.tags, set) |tag, *slot| {
                 slot.* = .{ .name = tag, .value = null };
                 for (recorded) |output| if (output.signal == wire.name and output.tag == tag) {
@@ -902,6 +944,7 @@ fn assign(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId, item: ap
 /// `perform_assign` to a variable: a complete, known store copies the value's tags, any other clears them.
 fn storedVariable(lane: *Lane, ex: *Executor, tags: *FrameTags, variable: *Variable, store: enum { whole, part, declaration }, assigned: ?[]const TagValue) api.Failure!void {
     const count = try inspect(lane, ex, tags, .{ .variable = variable });
+    _ = tags.unknown.remove(variable);
     const set = assigned orelse &.{};
     const complete = switch (store) {
         .whole => count == variable.cells.len,
@@ -961,10 +1004,12 @@ fn create(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Component, a
         ex.lend(frame);
         const executed = instantiate(lane, ex, template, params, &.{}, span);
         ex.reclaim(frame);
-        try link(ex, frame, component, at, offset, try executed, span);
+        const child_index = try executed;
+        try reserve(ex, frame, component, at, offset, span);
+        try bind(ex, &component.cells[offset], child_index);
         return;
     }
-    if (tags.main and !tags.taken and !try laterTakeover(ex, tags))
+    if (tags.main and !tags.taken and !try laterTakeover(ex, tags, span))
         return ex.unsupported(span, "a component with tagged inputs created where the tags lane cannot check its inputs at the end of main is not supported");
     const inputs = try ex.scratch.alloc(InputTags, info.inputs.len);
     var unassigned: usize = 0;
@@ -977,6 +1022,8 @@ fn create(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Component, a
     const pending = try ex.scratch.create(CellTags);
     pending.* = .{ .template = template, .params = params, .span = span, .component = component, .at = at, .offset = offset, .inputs = inputs, .unassigned = unassigned };
     try tags.cells.put(ex.scratch, key, pending);
+    // The witness creates the slot here, so input stores waiting in any block follow it.
+    try reserve(ex, frame, component, at, offset, span);
 }
 
 /// The arguments of a template call (`execute_call`), each cell known.
@@ -991,33 +1038,76 @@ fn arguments(ex: *Executor, frame: *Frame, template: u32, call_node: api.Node) a
     return values;
 }
 
-/// Whether main's body has a later statement surely offered to this lane, where it takes over the body.
-fn laterTakeover(ex: *Executor, tags: *FrameTags) api.Failure!bool {
+/// Whether main's body has a statement surely offered to this lane after the one containing `span`, where
+/// the lane takes over the rest of the body and checks its components at its end.
+fn laterTakeover(ex: *Executor, tags: *FrameTags, span: api.Span) api.Failure!bool {
     const body = (try ex.get(ex.templates.items[tags.frame.template].body)).data.block;
-    if (body.len == 0) return false;
-    const last = try ex.get(body[body.len - 1]);
-    return switch (last.data) {
+    var after = false;
+    for (body) |id| {
+        const item = try ex.get(id);
+        if (after and try offered(ex, body, item)) return true;
+        if (item.span.source == span.source and item.span.start <= span.start and span.end <= item.span.end) after = true;
+    }
+    return false;
+}
+
+/// Whether a statement of main's body reaches this lane: no earlier lane takes it.
+fn offered(ex: *Executor, body: []const api.NodeId, item: api.Node) api.Failure!bool {
+    return switch (item.data) {
         .constraint, .assert_statement, .log_statement, .if_statement, .block, .initialization => true,
         .declaration => |declaration| declaration.tags.len > 0 or declaration.bus != null or
             (declaration.dimensions.len == 0 and !declaration.anonymous and (declaration.kind != .component or declaration.initializer == null)),
+        .assignment => |assignment| blk: {
+            const target = try ex.get(assignment.target);
+            const value = try ex.get(assignment.value);
+            const name = switch (target.data) {
+                .name => |name| name,
+                .member => |access| inner: {
+                    const base = try ex.get(access.base);
+                    if (base.data != .name) break :blk false;
+                    // A component's input: no earlier lane takes it.
+                    break :inner base.data.name;
+                },
+                else => break :blk false,
+            };
+            const kind = try declaredKind(ex, body, try ex.canon(name, target.span)) orelse break :blk false;
+            if (target.data == .member) break :blk kind == .component;
+            break :blk kind != .variable and kind != .component and assignment.kind != .variable and value.data != .index and value.data != .conditional;
+        },
         else => false,
     };
 }
 
-/// The core's `createComponent` after the child ran: input states, slot, connexion and witness creation.
-fn link(ex: *Executor, frame: *Frame, component: *Component, at: []const usize, offset: usize, child_index: u32, span: api.Span) api.Failure!void {
-    const cell = &component.cells[offset];
+fn declaredKind(ex: *Executor, body: []const api.NodeId, name: api.NameId) api.Failure!?api.DeclarationKind {
+    for (body) |id| {
+        const item = try ex.get(id);
+        if (item.data == .declaration and item.data.declaration.bus == null and try ex.canon(item.data.declaration.name, item.span) == name)
+            return item.data.declaration.kind;
+    }
+    return null;
+}
+
+/// The core's `createComponent` up to the child: the slot, the connexion and the witness creation.
+fn reserve(ex: *Executor, frame: *Frame, component: *Component, at: []const usize, offset: usize, span: api.Span) api.Failure!void {
+    const slot = frame.emitter.slots;
+    frame.emitter.slots += 1;
+    component.cells[offset] = .{ .slot = slot, .span = span };
+    try frame.slots.append(ex.scratch, @intCast(frame.links.items.len));
+    try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
+    try frame.emitter.emit(ex.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
+}
+
+/// Binds a reserved cell to its executed child: input states, keys and the inputs left.
+fn bind(ex: *Executor, cell: *ComponentCell, child_index: u32) api.Failure!void {
     const child = ex.nodes.items[child_index];
     const inputs = try ex.scratch.alloc(Assignment, child.locals.len);
     for (inputs, child.locals) |*state, local| state.* = if (local.kind == .input) .none else .{ .assigned = null };
     const keys = try ex.scratch.alloc(u32, child.locals.len);
     @memset(keys, 0);
-    const slot = frame.emitter.slots;
-    frame.emitter.slots += 1;
-    cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
-    try frame.slots.append(ex.scratch, @intCast(frame.links.items.len));
-    try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
-    try frame.emitter.emit(ex.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
+    cell.node = child_index;
+    cell.inputs = inputs;
+    cell.keys = keys;
+    cell.remaining = child.inputs;
 }
 
 /// `execute_template_call`: an instance is reused when template, parameters and input tag values are equal
@@ -1126,7 +1216,8 @@ fn assignInput(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Compone
         const waiting = pending.?;
         if (!input) return ex.fail(.assignment_output, span);
         if (wire.tags.len > 0) try checkInputTags(ex, waiting, wire.name, assigned, span);
-        const fresh = try ex.scratch.alloc(u32, value.cells.len);
+        // Keys now only for the constraint's cells; a `<--` store takes the cell's key when it lands.
+        const fresh = try ex.scratch.alloc(u32, if (origin == .constrained) value.cells.len else 0);
         for (fresh) |*slot| slot.* = try frame.key(1);
         keys = fresh;
         try waiting.queue.append(ex.scratch, .{
@@ -1141,7 +1232,7 @@ fn assignInput(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Compone
             .block = frame.emitter.current,
             .span = span,
         });
-        if (waiting.unassigned == 0) try initialize(lane, ex, tags, waiting, span);
+        if (waiting.unassigned == 0) try initialize(lane, ex, tags, waiting);
     } else {
         const child_index = cell.node orelse return ex.unsupported(span, "assignments to components before their creation are not supported");
         if (!input) return ex.fail(.assignment_output, span);
@@ -1196,20 +1287,16 @@ fn checkInputTags(ex: *Executor, pending: *CellTags, name: api.NameId, assigned:
 
 /// Runs a component whose tagged inputs are all assigned (`execute_template_call_complete` with the
 /// collected tag values), links it and replays the queued input assignments.
-fn initialize(lane: *Lane, ex: *Executor, tags: *FrameTags, pending: *CellTags, span: api.Span) api.Failure!void {
+fn initialize(lane: *Lane, ex: *Executor, tags: *FrameTags, pending: *CellTags) api.Failure!void {
     const frame = tags.frame;
     ex.lend(frame);
     const executed = instantiate(lane, ex, pending.template, pending.params, pending.inputs, pending.span);
     ex.reclaim(frame);
     const child_index = try executed;
-    try link(ex, frame, pending.component, pending.at, pending.offset, child_index, pending.span);
-    pending.initialized = true;
     const cell = &pending.component.cells[pending.offset];
-    for (pending.queue.items) |entry| {
-        if (entry.block != frame.emitter.current)
-            return ex.unsupported(span, "inputs assigned in another witness block before their component with tagged inputs is created are not supported");
-        _ = try storeInput(ex, frame, cell, child_index, entry);
-    }
+    try bind(ex, cell, child_index);
+    pending.initialized = true;
+    for (pending.queue.items) |entry| _ = try storeInput(ex, frame, cell, child_index, entry);
 }
 
 /// The core's assignment to a created component's input: checks, assignment states, keys and witness
@@ -1235,7 +1322,8 @@ fn storeInput(ex: *Executor, frame: *Frame, cell: *ComponentCell, child_index: u
         }
         cell.remaining -|= 1;
         const trigger: ir.Trigger = if (entry.unknown) .unknown else if (cell.remaining == 0) .last else .not_last;
-        try frame.emitter.emit(ex.scratch, .{ .store_signal = .{
+        // A waiting store goes to the end of the block it was made in, after the slot's creation.
+        try frame.emitter.blocks.items[entry.block].append(ex.scratch, .{ .store_signal = .{
             .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local },
             .value = item.register,
             .origin = entry.origin,
