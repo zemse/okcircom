@@ -386,3 +386,66 @@ test "a return in a template is rejected before typing" {
     )}, .{}, null, &report));
     try testing.expectEqualStrings("template_with_return_statement", report.code);
 }
+
+/// Live and peak bytes of `child`, to bound the memory elaboration keeps.
+const Peak = struct {
+    child: std.mem.Allocator,
+    live: usize = 0,
+    peak: usize = 0,
+
+    fn allocator(self: *Peak) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    }
+
+    fn grow(self: *Peak, old: usize, new: usize) void {
+        self.live = self.live - old + new;
+        self.peak = @max(self.peak, self.live);
+    }
+
+    fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        const memory = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        self.grow(0, len);
+        return memory;
+    }
+
+    fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+        self.grow(memory.len, new_len);
+        return true;
+    }
+
+    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        const moved = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+        self.grow(memory.len, new_len);
+        return moved;
+    }
+
+    fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        self.child.rawFree(memory, alignment, ret_addr);
+        self.live -= memory.len;
+    }
+};
+
+fn elaborationPeak(bytes: []const u8) !usize {
+    var peak: Peak = .{ .child = testing.allocator };
+    var elaborated = try circom.elaborateSourcesWith(peak.allocator(), &.{source(bytes)}, null, &circom.registered_features);
+    elaborated.deinit();
+    return peak.peak;
+}
+
+test "known loops and calls keep no memory per iteration" {
+    // The P01 reproducer with `n` inner iterations, which kept about 5 KB each.
+    const loop = "var acc = 0; for (var j = 0; j < 2; j++) { var a = j + 5; for (var i = 0; i < n; i++) { a = (a * a + 1) / (a + 3); } acc += a; }";
+    const in_template = "template T(n) { signal input in; signal output out; " ++ loop ++ " out <== in * acc; } component main = T(";
+    const in_function = "function f(n) { " ++ loop ++ " return acc; } template T(n) { signal input in; signal output out; out <== in * f(n); } component main = T(";
+    inline for (.{ in_template, in_function }) |shape| {
+        const few = try elaborationPeak(shape ++ "10);");
+        const many = try elaborationPeak(shape ++ "1010);");
+        errdefer std.debug.print("{s}: {d} bytes at 10, {d} at 1010\n", .{ shape, few, many });
+        try testing.expect(many < few + 16 * 1024);
+    }
+}
