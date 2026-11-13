@@ -22,7 +22,7 @@ pub const entries = [_]Entry{
     .{ .name = "arrays", .bucket = "B17", .source = "src/features/arrays/root.zig", .tests = "tests/features/arrays/root.zig", .dependencies = &features },
     .{ .name = "sugar", .bucket = "B18", .source = "src/features/sugar/root.zig", .tests = "tests/features/sugar/root.zig", .dependencies = &features },
     .{ .name = "tags", .bucket = "B20", .source = "src/features/tags/root.zig", .tests = "tests/features/tags/root.zig", .dependencies = &features },
-    .{ .name = "buses", .bucket = "B21", .source = "src/features/buses/root.zig", .tests = "tests/features/buses/root.zig", .dependencies = &features },
+    .{ .name = "buses", .bucket = "B21", .source = "src/features/buses/root.zig", .tests = "tests/features/buses/root.zig", .dependencies = &(features ++ .{"tags"}) },
     .{ .name = "language_audit", .bucket = "B22", .source = "tools/language_audit/root.zig", .tests = "tests/corpus/adversarial/root.zig" },
     .{ .name = "witness_runtime", .bucket = "B23", .source = "src/witness/runtime/root.zig", .tests = "tests/witness/runtime/root.zig", .dependencies = &.{ "witness_plan", "field" } },
     .{ .name = "witness_io", .bucket = "B25", .source = "src/witness/io/root.zig", .tests = "tests/witness/io/root.zig", .dependencies = &.{ "witness_runtime", "field" } },
