@@ -1,0 +1,10 @@
+{
+  "case_id": "bus_qualified_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "2cf964ff4ccf2147c57effb05368e29868b833aad1bf69f060536125b15c97f4",
+  "wtns_sha256": "c10f92146e54bbdf3ffc24ad4c78799f617284ac0127b3d0daa8ad325de1e8b4",
+  "wtns_bytes": 364
+}

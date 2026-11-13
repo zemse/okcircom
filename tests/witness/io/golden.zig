@@ -1,0 +1,175 @@
+//! Reference witness goldens: every case under `tests/witness/io/golden` (captured by
+//! `tools/witness_reference/capture.sh`) is compiled by okcircom in its mode, its input JSON runs through
+//! `generate`, and the outcome must match the reference's: the same `.wtns` bytes when accepted, the
+//! same error line when the input protocol rejects, and `Assert Failed` for a run-time check.
+const std = @import("std");
+const api = @import("api");
+const circom = @import("circom");
+const lane = @import("lane");
+
+const testing = std.testing;
+const Io = std.Io;
+const golden_root = "tests/witness/io/golden";
+
+/// The repository root: the nearest ancestor of the working directory holding `build.zig` and the goldens.
+fn repositoryRoot(arena: std.mem.Allocator) !Io.Dir {
+    var path: []const u8 = try Io.Dir.cwd().realPathFileAlloc(testing.io, ".", arena);
+    while (true) {
+        const probe = try std.fs.path.join(arena, &.{ path, golden_root });
+        const build = try std.fs.path.join(arena, &.{ path, "build.zig" });
+        if (Io.Dir.cwd().access(testing.io, probe, .{})) |_| {
+            if (Io.Dir.cwd().access(testing.io, build, .{})) |_| return Io.Dir.cwd().openDir(testing.io, path, .{}) else |_| {}
+        } else |_| {}
+        path = std.fs.path.dirname(path) orelse return error.FileNotFound;
+    }
+}
+
+fn sortedChildren(arena: std.mem.Allocator, dir: Io.Dir, sub_path: []const u8, kind: Io.File.Kind) ![]const []const u8 {
+    var opened = try dir.openDir(testing.io, sub_path, .{ .iterate = true });
+    defer opened.close(testing.io);
+    var names: std.ArrayList([]const u8) = .empty;
+    var iterator = opened.iterate();
+    while (try iterator.next(testing.io)) |entry| {
+        if (entry.kind == kind) try names.append(arena, try arena.dupe(u8, entry.name));
+    }
+    std.mem.sortUnstable([]const u8, names.items, {}, struct {
+        fn less(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.order(u8, a, b) == .lt;
+        }
+    }.less);
+    return names.items;
+}
+
+const CaseFile = struct { case_id: []const u8, mode: []const u8, provenance: []const u8 };
+const Outcome = struct {
+    case_id: []const u8,
+    mode: []const u8,
+    repetitions: u32,
+    exit_code: u8,
+    @"error": ?[]const u8,
+    wasm_sha256: []const u8,
+    wtns_sha256: ?[]const u8,
+    wtns_bytes: u64,
+};
+
+const Kind = enum { identical, input_rejection, runtime_rejection, divergent };
+
+/// Accepted cases whose okcircom witness is known to differ from the reference's, with the exact
+/// mismatch. The input protocol and encoding agree; the difference is in the B23 run of the plan.
+const divergences = [_]struct { name: []const u8, problem: []const u8 }{
+    // `grid[1 - i] = [7]` stores a short array into a row through an unknown index; the reference
+    // reads that row's other cells as zero, giving row = [11, 5, 6] on m[1] = [4, 5, 6].
+    .{ .name = "mixed_array_forms_o1", .problem = "2 wires differ, first wire 5 (signal 5) is 0, the reference's 5" },
+};
+
+fn read(arena: std.mem.Allocator, root: Io.Dir, parts: []const []const u8) ![]const u8 {
+    return root.readFileAlloc(testing.io, try std.fs.path.join(arena, parts), arena, .limited(1 << 24));
+}
+
+/// Checks one case; returns how it matched, or a description of the mismatch.
+fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) { matched: Kind, problem: []const u8 } {
+    const dir = try std.fs.path.join(arena, &.{ golden_root, name });
+    const case = try std.json.parseFromSliceLeaky(CaseFile, arena, try read(arena, root, &.{ dir, "case.json" }), .{});
+    const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(arena, root, &.{ dir, "outcome.json" }), .{});
+    if (!std.mem.eql(u8, case.case_id, name) or !std.mem.eql(u8, outcome.case_id, name)) return .{ .problem = "case_id differs from its directory" };
+    if (!std.mem.eql(u8, case.mode, outcome.mode)) return .{ .problem = "outcome mode differs from case.json" };
+    const json = try read(arena, root, &.{ dir, "input.json" });
+
+    // main.circom first, then the other sources by name.
+    var files: std.ArrayList([]const u8) = .empty;
+    try files.append(arena, "main.circom");
+    for (try sortedChildren(arena, root, try std.fs.path.join(arena, &.{ dir, "sources" }), .file)) |file| {
+        if (!std.mem.eql(u8, file, "main.circom")) try files.append(arena, file);
+    }
+    const sources = try arena.alloc(api.Source, files.items.len);
+    for (sources, files.items, 0..) |*source, file, index| source.* = .{
+        .id = try api.SourceId.fromIndex(index),
+        .path = try std.fs.path.join(arena, &.{ "sources", file }),
+        .bytes = try read(arena, root, &.{ dir, "sources", file }),
+    };
+
+    const gpa = testing.allocator;
+    var compiled = try circom.compileSources(gpa, sources, .{ .optimization = if (std.mem.eql(u8, case.mode, "O0")) .O0 else .O1 }, null, null);
+    defer compiled.deinit();
+    var elaborated = try circom.elaborateSourcesWith(gpa, sources, null, &circom.registered_features);
+    defer elaborated.deinit();
+    var failed: lane.Failed = undefined;
+    var generated = lane.generate(gpa, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, json, .{}, &failed) catch |err| {
+        const expected = outcome.@"error" orelse return .{ .problem = try std.fmt.allocPrint(arena, "the reference accepts; okcircom fails with {t}", .{err}) };
+        switch (failed) {
+            .input => |rejection| {
+                const message = try std.fmt.allocPrint(arena, "{f}", .{rejection});
+                const same = if (rejection.reason == .syntax)
+                    std.mem.startsWith(u8, expected, "SyntaxError: ") and !std.mem.startsWith(u8, expected, "SyntaxError: Cannot convert ")
+                else
+                    std.mem.eql(u8, message, expected);
+                if (!same) return .{ .problem = try std.fmt.allocPrint(arena, "rejects with '{s}', the reference with '{s}'", .{ message, expected }) };
+                return .{ .matched = .input_rejection };
+            },
+            .runtime => |fault| {
+                const check_failed = fault.reason == .assert_failed or fault.reason == .constraint_failed;
+                if (!check_failed or !std.mem.eql(u8, expected, "Error: Error: Assert Failed.")) return .{ .problem = try std.fmt.allocPrint(arena, "faults with {t}, the reference with '{s}'", .{ fault.reason, expected }) };
+                return .{ .matched = .runtime_rejection };
+            },
+        }
+    };
+    defer generated.deinit();
+    if (outcome.@"error") |expected| return .{ .problem = try std.fmt.allocPrint(arena, "okcircom accepts; the reference fails with '{s}'", .{expected}) };
+    const wtns = try read(arena, root, &.{ dir, "witness.wtns" });
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(wtns, &digest, .{});
+    if (!std.mem.eql(u8, &std.fmt.bytesToHex(digest, .lower), outcome.wtns_sha256 orelse "") or wtns.len != outcome.wtns_bytes) return .{ .problem = "witness.wtns does not match its outcome hash" };
+    if (!std.mem.eql(u8, wtns, generated.value)) {
+        const at = std.mem.indexOfDiff(u8, wtns, generated.value).?;
+        if (at < lane.header_len or wtns.len != generated.value.len) return .{ .problem = "the .wtns headers differ" };
+        const wire = (at - lane.header_len) / 32;
+        const start = lane.header_len + wire * 32;
+        var differing: usize = 0;
+        for (0..compiled.value.wire_signals.len) |w| {
+            const offset = lane.header_len + w * 32;
+            if (!std.mem.eql(u8, wtns[offset..][0..32], generated.value[offset..][0..32])) differing += 1;
+        }
+        return .{ .problem = try std.fmt.allocPrint(arena, "{d} wires differ, first wire {d} (signal {d}) is {d}, the reference's {d}", .{
+            differing,
+            wire,
+            compiled.value.wire_signals[wire].index(),
+            std.mem.readInt(u256, generated.value[start..][0..32], .little),
+            std.mem.readInt(u256, wtns[start..][0..32], .little),
+        }) };
+    }
+    var decoded = try lane.decodeWtns(gpa, wtns);
+    defer decoded.deinit();
+    if (decoded.value.len != compiled.value.wire_signals.len) return .{ .problem = "the reference witness count differs from the wire count" };
+    return .{ .matched = .identical };
+}
+
+test "okcircom reproduces every reference witness golden" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var root = try repositoryRoot(arena);
+    defer root.close(testing.io);
+    var counts: std.EnumArray(Kind, usize) = .initFill(0);
+    var problems: usize = 0;
+    for (try sortedChildren(arena, root, golden_root, .directory)) |name| {
+        switch (try check(arena, root, name)) {
+            .matched => |kind| counts.getPtr(kind).* += 1,
+            .problem => |problem| for (divergences) |known| {
+                if (std.mem.eql(u8, known.name, name) and std.mem.eql(u8, known.problem, problem)) {
+                    counts.getPtr(.divergent).* += 1;
+                    break;
+                }
+            } else {
+                std.debug.print("witness golden {s}: {s}\n", .{ name, problem });
+                problems += 1;
+            },
+        }
+    }
+    try testing.expectEqual(0, problems);
+    // 45 goldens at B25: 24 byte-identical witnesses, 17 input rejections matching the reference's
+    // error line, 3 run-time check failures and the listed divergence.
+    try testing.expectEqual(24, counts.get(.identical));
+    try testing.expectEqual(17, counts.get(.input_rejection));
+    try testing.expectEqual(3, counts.get(.runtime_rejection));
+    try testing.expectEqual(divergences.len, counts.get(.divergent));
+}

@@ -1,0 +1,31 @@
+{
+  "record_version": 1,
+  "recorded": "2026-11-14",
+  "decision": "Reference witness runtime is the pinned compiler's --wasm output run by the host's existing node; no installs, no C++ backend, no VM",
+  "compiler": {
+    "oracle": "tools/reference/oracle.json",
+    "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+    "version_output": "circom compiler 2.2.3",
+    "argv": ["circom", "sources/main.circom", "--wasm", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-o", "build"],
+    "mode_flag": "--O1 or --O0 from case.json, replacing --O1 in argv",
+    "generated": {
+      "generate_witness.js": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+      "witness_calculator.js": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942"
+    }
+  },
+  "runtime": {
+    "name": "node",
+    "version": "v25.9.0",
+    "binary_sha256": "4b3fe8b384e30ee917e28a9f5b79a3ca64b72b13b70d9ab2273e6e9a823f4cbf",
+    "provisioning": "fnm-managed node-versions/v25.9.0 already on the host PATH; nothing installed",
+    "argv": ["node", "build/main_js/generate_witness.js", "build/main_js/main.wasm", "input.json", "witness.wtns"],
+    "environment": "inherited PATH only; no NODE_OPTIONS",
+    "sanity_check": "on: generate_witness.js calls calculateWTNSBin(input, 0) on a builder given no options, whose default {} is truthy, so init(1)",
+    "output": "witness.wtns written by fs.writeFile only on success; capture.sh deletes it before every run, so a failed run leaves none"
+  },
+  "outcome": {
+    "accepted": "node exit 0 and witness.wtns present",
+    "rejected": "node exit nonzero and no witness.wtns; error is stderr's first line starting with an Error name",
+    "determinism": "every repetition recompiles in a fresh directory; wasm, exit status, error line and wtns hash must agree"
+  }
+}

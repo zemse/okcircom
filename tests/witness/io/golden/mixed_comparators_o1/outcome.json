@@ -1,0 +1,10 @@
+{
+  "case_id": "mixed_comparators_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d81edd53d5409b13f8d670a9d98a2599a330b44ab3804d6e2938b9d2e7d26d6a",
+  "wtns_sha256": "4f5d30344b33823405497b4ea2777987f73532384941014c4177607f449da530",
+  "wtns_bytes": 1452
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "checks_pass_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "72a8b65f14fe27bdf7dfba95bd4777ef8dce94a660750c8fefe81859b26f232c",
+  "wtns_sha256": "fa680407bd8d427d9550a968c740cdbeab3591726a345ea7c68e36060fc71660",
+  "wtns_bytes": 236
+}

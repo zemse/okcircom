@@ -1,0 +1,10 @@
+{
+  "case_id": "arith_bitwise_shift_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "2cc5b6e88dce9e24abedaae7a3c2e24b3dc4414bfa1b2370a4ac13d15d91802e",
+  "wtns_sha256": "6c47e54124c22332e60a454e1da5e48c6698f525ab4dccc1550e9ff98bff89da",
+  "wtns_bytes": 716
+}

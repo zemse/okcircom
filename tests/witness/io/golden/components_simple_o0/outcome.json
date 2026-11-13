@@ -1,0 +1,10 @@
+{
+  "case_id": "components_simple_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "4205c375db981e4f3bf6e5b6dddd59d1f42a01356f10f812293bfe732ac8fe91",
+  "wtns_sha256": "bf5a96ce307e40873b7b6ae4a10387d2dd85ae11c1ce22870a8dc31d4ca6b2d8",
+  "wtns_bytes": 396
+}

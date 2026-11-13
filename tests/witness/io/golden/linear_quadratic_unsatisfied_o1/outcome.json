@@ -1,0 +1,10 @@
+{
+  "case_id": "linear_quadratic_unsatisfied_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "3eab3d5872617edb7fa28af5aa7b37df918a5a3176b4a1bbf5b849394dc6a1fe",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

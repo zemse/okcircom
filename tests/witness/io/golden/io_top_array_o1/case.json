@@ -1,0 +1,5 @@
+{
+  "case_id": "io_top_array_o1",
+  "mode": "O1",
+  "provenance": "Copied from tests/corpus/foundation/captures/public_private_io_o1/sources/main.circom"
+}

@@ -9,6 +9,7 @@ const gpa = testing.allocator;
 
 test {
     _ = @import("wtns.zig");
+    _ = @import("golden.zig");
 }
 
 const p: u256 = api.field_modulus;

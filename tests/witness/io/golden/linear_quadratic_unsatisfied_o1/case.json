@@ -1,0 +1,5 @@
+{
+  "case_id": "linear_quadratic_unsatisfied_o1",
+  "mode": "O1",
+  "provenance": "Copied from tests/corpus/foundation/captures/linear_quadratic_o1/sources/main.circom"
+}

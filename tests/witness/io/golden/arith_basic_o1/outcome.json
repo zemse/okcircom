@@ -1,0 +1,10 @@
+{
+  "case_id": "arith_basic_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "b7e286dc30c270dbd64ad3acdc781a67569e686b6343da888cbd5e0311f8f3a8",
+  "wtns_sha256": "a912e26c5548e2f30248af74e9cdb1e5d9ac6ed02937b377feef6ef0ebaf5415",
+  "wtns_bytes": 748
+}

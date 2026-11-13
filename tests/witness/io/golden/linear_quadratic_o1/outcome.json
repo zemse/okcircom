@@ -1,0 +1,10 @@
+{
+  "case_id": "linear_quadratic_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "3eab3d5872617edb7fa28af5aa7b37df918a5a3176b4a1bbf5b849394dc6a1fe",
+  "wtns_sha256": "9a617e081a7190ed8b322f661a83d824b15402b71f89cc202e5cccacfc2f0fd3",
+  "wtns_bytes": 588
+}

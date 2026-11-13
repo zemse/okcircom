@@ -1,0 +1,10 @@
+{
+  "case_id": "mixed_mux_witness_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "9d2483678a4cbeb198d907805d5cea590987abcc23ec8f59cb9280ddf9b575e4",
+  "wtns_sha256": "f0e4d10b9263ddb1e1ffbf7e7e5eb4275fe1610a707658e21d19d4731b0157c3",
+  "wtns_bytes": 1132
+}
