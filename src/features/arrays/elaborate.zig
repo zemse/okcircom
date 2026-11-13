@@ -109,7 +109,7 @@ fn accessOf(ex: *Executor, id: api.NodeId) api.Failure!?Access {
                 return .{ .name = try ex.canon(name, item.span), .before = accesses.items[0..before], .member = member, .after = accesses.items[before..] };
             },
             .index => |index| {
-                try accesses.append(ex.scratch, index.index);
+                try accesses.append(ex.transient(), index.index);
                 current = index.base;
             },
             .member => |access| {
@@ -151,7 +151,7 @@ fn close(frame: *Frame, parent: usize) void {
 
 /// `treat_accessing`: every index is evaluated, then a known one must fit a host integer.
 fn indexes(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure![]Index {
-    const result = try ex.scratch.alloc(Index, nodes.len);
+    const result = try ex.transient().alloc(Index, nodes.len);
     for (nodes, result) |id, *slot| {
         const cell = try ex.single(try ex.eval(frame, id), span);
         slot.* = .{ .value = null, .register = cell.register };
@@ -162,7 +162,7 @@ fn indexes(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Sp
 
 /// The numbers of fully known indexes, or null when one is unknown (`undefined` access).
 fn numbers(ex: *Executor, items: []const Index) api.Failure!?[]const usize {
-    const result = try ex.scratch.alloc(usize, items.len);
+    const result = try ex.transient().alloc(usize, items.len);
     for (items, result) |item, *slot| slot.* = item.value orelse return null;
     return result;
 }
@@ -780,7 +780,7 @@ fn createComponent(ex: *Executor, frame: *Frame, component: *Component, at: []co
     frame.emitter.slots += 1;
     cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
     try frame.slots.append(ex.scratch, @intCast(frame.links.items.len));
-    try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
+    try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = try ex.scratch.dupe(usize, at), .cell = @intCast(offset) });
     try frame.emitter.emit(ex.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
 }
 

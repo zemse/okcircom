@@ -52,7 +52,9 @@ pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, re
     defer scratch.deinit();
     var stack: Stack = .{ .child = allocator };
     defer stack.deinit();
-    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .program = program.program, .report = report, .extensions = extensions };
+    var frames: Stack = .{ .child = allocator };
+    defer frames.deinit();
+    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .program = program.program, .report = report, .extensions = extensions };
     const main = try executor.prepare();
     const root = try executor.run(main);
     owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root);

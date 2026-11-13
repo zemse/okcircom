@@ -373,15 +373,24 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     if (function.parameters.len != arguments.len) return executor.malformed(span);
     try executor.enter(span);
     defer executor.leave();
+    // The body allocates from `frames`, freed below when the call leaves only known values behind: no
+    // witness function and no lane state a handler created on first use.
+    const frames = if (execute.deferring) executor.frames else null;
+    const mark = if (frames) |stack| stack.mark() else undefined;
+    const functions = executor.functions.items.len;
+    const lanes = executor.lanes;
+    if (frames) |stack| executor.scratch = stack.allocator();
+    defer executor.scratch = scratch;
+    const local = executor.scratch;
     var frame: Frame = .{ .template = caller.template, .params = &.{}, .public = &.{}, .is_main = false, .speculative = caller.speculative };
-    _ = try frame.emitter.block(scratch);
+    _ = try frame.emitter.block(local);
     var parameters: usize = 0;
     for (function.parameters, arguments) |parameter, argument| {
-        const variable = try scratch.create(execute.Variable);
-        const cells = try scratch.alloc(algebra.Expression, argument.cells.len);
+        const variable = try local.create(execute.Variable);
+        const cells = try local.alloc(algebra.Expression, argument.cells.len);
         for (cells, argument.cells) |*cell, source| cell.* = if (generalized) .non_quadratic else source.value;
         variable.* = .{ .dims = argument.dims, .cells = cells, .first_local = try frame.emitter.local(cells.len) };
-        try frame.symbols.append(scratch, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
+        try frame.symbols.append(local, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
         parameters += cells.len;
     }
     var call: Call = .{ .frame = &frame, .previous = active, .function = function_id, .parameters = parameters, .generalized = generalized };
@@ -394,14 +403,20 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
         if (caller.speculative != 0 and err == error.InvalidSource) return executor.unsupported(span, "a function call the reference never evaluates fails");
         return err;
     };
+    executor.scratch = scratch;
     const result = call.settled orelse frame.returned orelse return executor.malformed(span);
-    const cells = try scratch.alloc(execute.Cell, result.cells.len);
     var known = true;
     for (result.cells) |cell| known = known and cell.value == .number;
     if (known and call.reserved == null) {
-        for (cells, result.cells) |*cell, source| cell.* = .{ .value = source.value, .register = try executor.constant(caller, source.value.number) };
-        return .{ .dims = result.dims, .cells = cells };
+        // Copied out of the frame before it is freed, then given the caller's constants.
+        const cells = try executor.transient().alloc(execute.Cell, result.cells.len);
+        for (cells, result.cells) |*cell, source| cell.value = source.value;
+        const dims = try executor.transient().dupe(usize, result.dims);
+        if (frames) |stack| if (executor.functions.items.len == functions and std.meta.eql(executor.lanes.values, lanes.values)) stack.restore(mark);
+        for (cells) |*cell| cell.register = try executor.constant(caller, cell.value.number);
+        return .{ .dims = dims, .cells = cells };
     }
+    const cells = try scratch.alloc(execute.Cell, result.cells.len);
     if (call.results != result.cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
     const blocks = try scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
     for (frame.emitter.blocks.items, blocks) |list, *out| out.* = list.items;

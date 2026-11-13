@@ -7,7 +7,7 @@ const api = @import("api");
 const algebra = @import("algebra");
 const field = @import("field");
 const ir = api.witness;
-const Stack = @import("stack.zig").Stack;
+pub const Stack = @import("stack.zig").Stack;
 
 const Expression = algebra.Expression;
 const Map = algebra.Map;
@@ -487,6 +487,8 @@ pub const Executor = struct {
     /// Cells of the values a statement computes and consumes, freed when it ends; null allocates them
     /// from `scratch`.
     stack: ?*Stack = null,
+    /// Frames of function calls under execution, freed when a call leaves nothing behind but known values.
+    frames: ?*Stack = null,
     program: api.Program,
     report: ?*Report,
     extensions: *const Extensions = &no_extensions,
@@ -903,7 +905,7 @@ pub const Executor = struct {
                     };
                 },
                 .index => |index| {
-                    try accesses.append(self.scratch, index.index);
+                    try accesses.append(self.transient(), index.index);
                     current = index.base;
                 },
                 .member => |access| {
@@ -920,7 +922,7 @@ pub const Executor = struct {
     /// `treat_accessing`: indexes must be known numbers to address a cell; one past the host range is
     /// out of bounds (`valid_indexing`).
     pub fn indexes(self: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span) api.Failure!Indexes {
-        const result = try self.scratch.alloc(usize, nodes.len);
+        const result = try self.transient().alloc(usize, nodes.len);
         var known = true;
         for (nodes, result) |node, *slot| {
             const value = try self.eval(frame, node);
@@ -994,7 +996,7 @@ pub const Executor = struct {
         frame.emitter.slots += 1;
         cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
         try frame.slots.append(self.scratch, @intCast(frame.links.items.len));
-        try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
+        try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = try self.scratch.dupe(usize, at), .cell = @intCast(offset) });
         try frame.emitter.emit(self.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
     }
 
