@@ -85,6 +85,22 @@ pub fn build(b: *std.Build) void {
         all.addImport(lane.name, mod);
     }
     integration.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = all })).step);
-    const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
+
+    // B22 differential runner: needs the reference binary (`--reference` or CIRCOM), so it stays out of `test`.
+    const differential = b.addExecutable(.{ .name = "differential", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/generator/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    inline for (lanes.entries, 0..) |lane, index| {
+        if (comptime std.mem.eql(u8, lane.name, "language_audit") or std.mem.eql(u8, lane.name, "reference"))
+            differential.root_module.addImport(lane.name, modules[index]);
+    }
+    const run_differential = b.addRunArtifact(differential);
+    run_differential.addFileArg(exe.getEmittedBin());
+    run_differential.addPassthruArgs();
+    b.step("differential", "Compare okcircom with the reference on generated programs (needs --reference or CIRCOM)").dependOn(&run_differential.step);
+
+    const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
 }

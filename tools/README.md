@@ -8,7 +8,7 @@ Set `ZIG` to the absolute path of an already provisioned Zig 0.17.1 executable. 
 
 ```sh
 "$ZIG" version
-"$ZIG" fmt build.zig build.zig.zon src tests tools/reference tools/artifact_diff tools/language_audit tools/witness_reference tools/bench tools/profile
+"$ZIG" fmt build.zig build.zig.zon src tests tools/reference tools/artifact_diff tools/language_audit tools/generator tools/witness_reference tools/bench tools/profile
 "$ZIG" build fmt -j1
 "$ZIG" build -j1
 "$ZIG" build unit -j1
@@ -54,3 +54,11 @@ No hosted CI or extra platform execution is claimed. Add CI only with a pinned, 
 `tools/reference/capture.sh OUT_DIR REPETITIONS -- CASE_DIR...` runs each planned fixture directory REPETITIONS times on the host, then runs `reference-sanity` over every run; see the script header. `CIRCOM` defaults to `tools/local/circom-v2.2.3/target/release/circom` beneath the script's checkout, so set it to the main checkout's binary when running from a worktree. The runner refuses an executable whose SHA-256 differs from the fixture's oracle. `TIMEOUT_MS` (default 60000) sets the per-process wall-clock limit and is recorded in `OUT_DIR/limits.txt` and every capture's `timeout_ms`. The runner takes it as an optional trailing argument: `reference-runner MANIFEST FIXTURE_ROOT CAPTURE_ROOT EXECUTABLE [REPETITIONS [TIMEOUT_MS]]`. On expiry it kills the reference's process group and publishes a `reference_timeout` capture without artifacts. macOS has no CPU affinity control, so host runs use the default O1 threadpool, one thread per CPU; the Linux sessions found no effect of its size.
 
 `oracle.json` and `provenance.json` record the active host oracle, which planned fixtures name. `oracle-linux.json` and `provenance-linux.json` record the retired B01 VM oracle that produced the committed goldens. `equivalence.json` records that the host binary reproduces every committed capture, and the one stderr difference; see the [contract](../docs/contracts/core-v1.md#fixture-manifest-v1).
+
+## Language audit and differential runner
+
+B22 keeps the grammar inventory in `tests/corpus/adversarial/inventory.json` (schema in the header of `tests/corpus/adversarial/root.zig`): every ordinary-R1CS construct and diagnostic of the pinned reference, the cases covering it, its owning bucket, explicit gaps and recorded defects. The gate checks every referenced case and claimed code and keeps each recorded defect failing the way the inventory says.
+
+`zig build differential -Doptimize=ReleaseSafe -- --reference PATH [--seed N] [--cases N] [--invalid-percent P] [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--prepend FILE] [--dump yes]` generates seeded programs with `tools/language_audit/generate.zig`, compiles each at O0 and O1 with okcircom and the reference, and compares classification and `.r1cs`/`.sym` bytes. `CIRCOM` may replace `--reference`; a binary other than the pinned oracle is refused. Each mismatch signature (kind, both classifications, the reference's code) is delta-reduced line by line while it persists, up to `--reduce-per-signature` seeds, and written as `OUT/reproducers/SEED-MODE.{json,circom}` with the seed, both outcomes and the original source; `OUT/summary.json` lists every mismatching seed. Rejections are compared by classification only. The step needs the reference, so `test` does not run it.
+
+Campaign of 2026-11-13 on the host oracle, okcircom at `10790a3` plus the runner: seeds 1 to 400 with defaults (800 comparisons, 590 both accepted, 210 both rejected), seeds 100001 to 100300 with `--max-statements 40 --invalid-percent 15` (600, 480 and 120), and seeds 200001 to 200200 with `--invalid-percent 100` (400 both rejected). No mismatch, okcircom crash or timeout and no reference failure; about a minute in all. `--prepend` of `pragma circom 2.2.4;` reproduces and reduces the recorded defects D01 (P1003) and D02 (P1013).

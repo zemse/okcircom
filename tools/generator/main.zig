@@ -1,0 +1,400 @@
+//! Differential runner (B22): generates seeded programs with `language_audit.generate`, compiles each at
+//! O0 and O1 with okcircom and the pinned reference, and compares their outcomes and artifacts. A mismatch
+//! is delta-reduced while the same mismatch persists and written as a reproducer manifest.
+//!
+//!   zig build differential -- --reference PATH [--seed N] [--cases N] [--invalid-percent P]
+//!                             [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N]
+//!                             [--reduce-per-signature N] [--dump yes]
+//!
+//! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
+//! Outputs: OUT/summary.json, OUT/reproducers/<seed>-<mode>.{json,circom}; OUT/work is reused scratch.
+const std = @import("std");
+const audit = @import("language_audit");
+const reference = @import("reference");
+
+const Io = std.Io;
+const Dir = Io.Dir;
+
+const Mode = enum { O0, O1 };
+
+const Class = enum { accepted, rejected, crash, timeout };
+
+const Outcome = struct {
+    class: Class,
+    exit_code: ?i32 = null,
+    signal: ?u32 = null,
+    /// The first `error[...]` tag of stderr (reference codes such as `T3001`, okcircom `stage/code`).
+    code: []const u8 = "",
+    stderr: []const u8 = "",
+    r1cs: []const u8 = "",
+    sym: []const u8 = "",
+};
+
+const Kind = enum { okcircom_crash, okcircom_timeout, outcome, r1cs, sym };
+
+const Mismatch = struct {
+    kind: Kind,
+    /// What must stay equal while reducing: kind, both classes and the reference's code.
+    signature: []const u8,
+};
+
+const Config = struct {
+    okcircom: []const u8,
+    reference: []const u8,
+    seed: u64 = 1,
+    cases: u32 = 300,
+    invalid_percent: u8 = 25,
+    max_statements: u8 = 14,
+    out: []const u8 = "zig-out/differential",
+    timeout_ms: u64 = 20_000,
+    reduce_budget: u32 = 300,
+    reduce_per_signature: u32 = 2,
+    /// Also writes every generated program to OUT/programs/<seed>.circom.
+    dump: bool = false,
+    /// A file whose bytes go before every generated program, to aim the campaign at one surface.
+    prepend: ?[]const u8 = null,
+};
+
+const Runner = struct {
+    gpa: std.mem.Allocator,
+    io: Io,
+    config: Config,
+    work: Dir,
+    runs: u64 = 0,
+
+    /// Runs one tool on `source` in the reused scratch directory. Owned slices live in `arena`.
+    fn run(self: *Runner, arena: std.mem.Allocator, tool: []const u8, source: []const u8, mode: Mode) !Outcome {
+        self.runs += 1;
+        const io = self.io;
+        try self.work.writeFile(io, .{ .sub_path = "main.circom", .data = source });
+        try self.work.createDirPath(io, "out");
+        for ([_][]const u8{ "out/main.r1cs", "out/main.sym" }) |stale| {
+            self.work.deleteFile(io, stale) catch |err| switch (err) {
+                error.FileNotFound => {},
+                else => return err,
+            };
+        }
+        const argv = [_][]const u8{ tool, "main.circom", "--r1cs", "--sym", if (mode == .O0) "--O0" else "--O1", "--prime", "bn128", "-o", "out" };
+        const waited = waited: {
+            const stdout = try self.work.createFile(io, "stdout", .{});
+            defer stdout.close(io);
+            const stderr = try self.work.createFile(io, "stderr", .{});
+            defer stderr.close(io);
+            var child = try std.process.spawn(io, .{
+                .argv = &argv,
+                .cwd = .{ .dir = self.work },
+                .stdin = .ignore,
+                .stdout = .{ .file = stdout },
+                .stderr = .{ .file = stderr },
+                .pgid = 0,
+            });
+            break :waited try reference.waitBounded(io, &child, .{ .timeout_ms = self.config.timeout_ms });
+        };
+        const stderr = try self.work.readFileAlloc(io, "stderr", arena, .limited(1 << 20));
+        var outcome: Outcome = .{ .class = .crash, .stderr = stderr, .code = errorTag(stderr) };
+        if (waited.timed_out) {
+            outcome.class = .timeout;
+            return outcome;
+        }
+        switch (waited.term) {
+            .exited => |code| {
+                outcome.exit_code = code;
+                outcome.class = switch (code) {
+                    0 => .accepted,
+                    1 => .rejected,
+                    else => .crash,
+                };
+            },
+            .signal => |signal| outcome.signal = std.math.cast(u32, @backingInt(signal)),
+            else => {},
+        }
+        if (outcome.class == .accepted) {
+            outcome.r1cs = try self.work.readFileAlloc(io, "out/main.r1cs", arena, .limited(1 << 28));
+            outcome.sym = try self.work.readFileAlloc(io, "out/main.sym", arena, .limited(1 << 28));
+        }
+        return outcome;
+    }
+
+    const Pair = struct { ours: Outcome, theirs: Outcome };
+
+    fn pair(self: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode) !Pair {
+        return .{
+            .theirs = try self.run(arena, self.config.reference, source, mode),
+            .ours = try self.run(arena, self.config.okcircom, source, mode),
+        };
+    }
+};
+
+/// The text inside the first `error[...]`, ANSI escapes and all, trimmed to the tag.
+fn errorTag(stderr: []const u8) []const u8 {
+    const start = (std.mem.indexOf(u8, stderr, "error[") orelse return "") + "error[".len;
+    const end = std.mem.indexOfScalarPos(u8, stderr, start, ']') orelse return "";
+    return stderr[start..end];
+}
+
+/// Null when the pair agrees, or when the reference itself crashed or timed out (counted separately).
+fn compare(arena: std.mem.Allocator, pair: Runner.Pair) !?Mismatch {
+    const ours = pair.ours;
+    const theirs = pair.theirs;
+    if (theirs.class == .crash or theirs.class == .timeout) return null;
+    const kind: Kind = if (ours.class == .crash)
+        .okcircom_crash
+    else if (ours.class == .timeout)
+        .okcircom_timeout
+    else if (ours.class != theirs.class)
+        .outcome
+    else if (ours.class == .accepted and !std.mem.eql(u8, ours.r1cs, theirs.r1cs))
+        .r1cs
+    else if (ours.class == .accepted and !std.mem.eql(u8, ours.sym, theirs.sym))
+        .sym
+    else
+        return null;
+    return .{ .kind = kind, .signature = try std.fmt.allocPrint(arena, "{t} reference={t}[{s}] okcircom={t}", .{ kind, theirs.class, if (theirs.class == .rejected) theirs.code else "", ours.class }) };
+}
+
+const Reduction = struct {
+    runner: *Runner,
+    mode: Mode,
+    signature: []const u8,
+
+    fn still(self: *const Reduction, source: []const u8) anyerror!bool {
+        var arena_state: std.heap.ArenaAllocator = .init(self.runner.gpa);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        const mismatch = (try compare(arena, try self.runner.pair(arena, source, self.mode))) orelse return false;
+        return std.mem.eql(u8, mismatch.signature, self.signature);
+    }
+};
+
+fn usage() noreturn {
+    std.debug.print(
+        \\usage: differential OKCIRCOM --reference PATH [--seed N] [--cases N] [--invalid-percent P]
+        \\       [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--dump yes]
+        \\
+    , .{});
+    std.process.exit(2);
+}
+
+fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
+    if (args.len < 2) usage();
+    var config: Config = .{ .okcircom = args[1], .reference = environ.get("CIRCOM") orelse "" };
+    var index: usize = 2;
+    while (index < args.len) : (index += 2) {
+        if (index + 1 >= args.len) usage();
+        const flag = args[index];
+        const value = args[index + 1];
+        if (std.mem.eql(u8, flag, "--reference")) {
+            config.reference = value;
+        } else if (std.mem.eql(u8, flag, "--seed")) {
+            config.seed = try std.fmt.parseUnsigned(u64, value, 0);
+        } else if (std.mem.eql(u8, flag, "--cases")) {
+            config.cases = try std.fmt.parseUnsigned(u32, value, 10);
+        } else if (std.mem.eql(u8, flag, "--invalid-percent")) {
+            config.invalid_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
+        } else if (std.mem.eql(u8, flag, "--out")) {
+            config.out = value;
+        } else if (std.mem.eql(u8, flag, "--timeout-ms")) {
+            config.timeout_ms = try std.fmt.parseUnsigned(u64, value, 10);
+        } else if (std.mem.eql(u8, flag, "--reduce-budget")) {
+            config.reduce_budget = try std.fmt.parseUnsigned(u32, value, 10);
+        } else if (std.mem.eql(u8, flag, "--max-statements")) {
+            config.max_statements = try std.fmt.parseUnsigned(u8, value, 10);
+        } else if (std.mem.eql(u8, flag, "--prepend")) {
+            config.prepend = value;
+        } else if (std.mem.eql(u8, flag, "--dump")) {
+            config.dump = std.mem.eql(u8, value, "yes");
+        } else if (std.mem.eql(u8, flag, "--reduce-per-signature")) {
+            config.reduce_per_signature = try std.fmt.parseUnsigned(u32, value, 10);
+        } else usage();
+    }
+    if (config.reference.len == 0) {
+        std.debug.print("differential: set --reference or CIRCOM to the pinned reference binary\n", .{});
+        std.process.exit(2);
+    }
+    return config;
+}
+
+const SideJson = struct {
+    classification: Class,
+    exit_code: ?i32,
+    signal: ?u32,
+    code: []const u8,
+    stderr_head: []const u8,
+    r1cs_sha256: ?[]const u8,
+    sym_sha256: ?[]const u8,
+};
+
+fn side(arena: std.mem.Allocator, outcome: Outcome) !SideJson {
+    var clean: std.ArrayList(u8) = .empty;
+    var index: usize = 0;
+    // Drops ANSI colour sequences and keeps the first lines.
+    while (index < outcome.stderr.len and clean.items.len < 600) : (index += 1) {
+        const byte = outcome.stderr[index];
+        if (byte == 0x1b) {
+            while (index < outcome.stderr.len and outcome.stderr[index] != 'm') index += 1;
+            continue;
+        }
+        try clean.append(arena, byte);
+    }
+    const accepted = outcome.class == .accepted;
+    return .{
+        .classification = outcome.class,
+        .exit_code = outcome.exit_code,
+        .signal = outcome.signal,
+        .code = outcome.code,
+        .stderr_head = clean.items,
+        .r1cs_sha256 = if (accepted) try hexDigest(arena, outcome.r1cs) else null,
+        .sym_sha256 = if (accepted) try hexDigest(arena, outcome.sym) else null,
+    };
+}
+
+fn hexDigest(arena: std.mem.Allocator, bytes: []const u8) ![]const u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return arena.dupe(u8, &std.fmt.bytesToHex(sum, .lower));
+}
+
+const Reproducer = struct {
+    seed: u64,
+    mode: Mode,
+    invalid_percent: u8,
+    mutation: audit.generate.Mutation,
+    kind: Kind,
+    signature: []const u8,
+    reduction: struct { tests: u32, lines_before: usize, lines_after: usize },
+    reference: SideJson,
+    okcircom: SideJson,
+    source: []const u8,
+    original_source: []const u8,
+};
+
+const Group = struct { signature: []const u8, seeds: std.ArrayList(u64) = .empty, reduced: u32 = 0 };
+
+pub fn main(init: std.process.Init) !void {
+    const gpa = init.gpa;
+    const io = init.io;
+    const arena = init.arena.allocator();
+    const args = try init.minimal.args.toSlice(arena);
+    var config = try parse(args, init.environ_map);
+    const cwd = Dir.cwd();
+    // Both tools run inside the scratch directory, so their paths must not be relative.
+    config.okcircom = try cwd.realPathFileAlloc(io, config.okcircom, arena);
+    config.reference = try cwd.realPathFileAlloc(io, config.reference, arena);
+    // As the capture runner does, refuse a reference that is not the pinned oracle.
+    const oracle = try std.json.parseFromSliceLeaky(std.json.Value, arena, reference.oracle_json, .{});
+    const pinned = oracle.object.get("binary_sha256").?.string;
+    const actual = try hexDigest(arena, try cwd.readFileAlloc(io, config.reference, arena, .limited(1 << 30)));
+    if (!std.mem.eql(u8, pinned, actual)) {
+        std.debug.print("differential: {s} has SHA-256 {s}, not the pinned oracle's {s}\n", .{ config.reference, actual, pinned });
+        std.process.exit(2);
+    }
+
+    try cwd.createDirPath(io, config.out);
+    var out = try cwd.openDir(io, config.out, .{});
+    defer out.close(io);
+    try out.createDirPath(io, "work");
+    try out.createDirPath(io, "reproducers");
+    var runner: Runner = .{ .gpa = gpa, .io = io, .config = config, .work = try out.openDir(io, "work", .{}) };
+    defer runner.work.close(io);
+
+    const prefix = if (config.prepend) |path| try cwd.readFileAlloc(io, path, arena, .limited(1 << 20)) else "";
+    var groups: std.ArrayList(Group) = .empty;
+    var totals = struct { programs: u32 = 0, compared: u32 = 0, agree_accepted: u32 = 0, agree_rejected: u32 = 0, reference_failures: u32 = 0, mismatches: u32 = 0 }{};
+    const start = Io.Timestamp.now(io, .awake);
+
+    for (0..config.cases) |offset| {
+        const seed = config.seed + offset;
+        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements });
+        if (prefix.len > 0) {
+            const joined = try std.mem.concat(gpa, u8, &.{ prefix, program.source });
+            gpa.free(program.source);
+            program.source = joined;
+        }
+        defer gpa.free(program.source);
+        totals.programs += 1;
+        if (config.dump) {
+            try out.createDirPath(io, "programs");
+            var name_buffer: [64]u8 = undefined;
+            try out.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "programs/{d}.circom", .{seed}), .data = program.source });
+        }
+        for ([_]Mode{ .O0, .O1 }) |mode| {
+            var case_arena: std.heap.ArenaAllocator = .init(gpa);
+            defer case_arena.deinit();
+            const scratch = case_arena.allocator();
+            const result = try runner.pair(scratch, program.source, mode);
+            totals.compared += 1;
+            const mismatch = (try compare(scratch, result)) orelse {
+                if (result.theirs.class == .crash or result.theirs.class == .timeout) {
+                    totals.reference_failures += 1;
+                } else if (result.theirs.class == .accepted) {
+                    totals.agree_accepted += 1;
+                } else {
+                    totals.agree_rejected += 1;
+                }
+                continue;
+            };
+            totals.mismatches += 1;
+            const group = for (groups.items) |*group| {
+                if (std.mem.eql(u8, group.signature, mismatch.signature)) break group;
+            } else blk: {
+                try groups.append(arena, .{ .signature = try arena.dupe(u8, mismatch.signature) });
+                break :blk &groups.items[groups.items.len - 1];
+            };
+            try group.seeds.append(arena, seed);
+            std.debug.print("seed {d} {t}: {s}\n", .{ seed, mode, mismatch.signature });
+            if (group.reduced >= config.reduce_per_signature) continue;
+            group.reduced += 1;
+
+            const reduction: Reduction = .{ .runner = &runner, .mode = mode, .signature = mismatch.signature };
+            var stats: audit.reduce.Stats = .{};
+            const reduced = try audit.reduce.reduce(gpa, program.source, &reduction, Reduction.still, .{ .max_tests = config.reduce_budget }, &stats);
+            defer gpa.free(reduced);
+            const final = try runner.pair(scratch, reduced, mode);
+            const record: Reproducer = .{
+                .seed = seed,
+                .mode = mode,
+                .invalid_percent = config.invalid_percent,
+                .mutation = program.mutation,
+                .kind = mismatch.kind,
+                .signature = mismatch.signature,
+                .reduction = .{ .tests = stats.tests, .lines_before = stats.lines_before, .lines_after = stats.lines_after },
+                .reference = try side(scratch, final.theirs),
+                .okcircom = try side(scratch, final.ours),
+                .source = reduced,
+                .original_source = program.source,
+            };
+            const name = try std.fmt.allocPrint(scratch, "reproducers/{d}-{t}", .{ seed, mode });
+            const json = try std.json.Stringify.valueAlloc(scratch, record, .{ .whitespace = .indent_2 });
+            try out.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(scratch, "{s}.json", .{name}), .data = json });
+            try out.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(scratch, "{s}.circom", .{name}), .data = reduced });
+            std.debug.print("  reduced {d} -> {d} lines in {d} tests: {s}.circom\n", .{ stats.lines_before, stats.lines_after, stats.tests, name });
+        }
+    }
+
+    const elapsed = start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
+    const Signature = struct { signature: []const u8, seeds: []const u64 };
+    const signatures = try arena.alloc(Signature, groups.items.len);
+    for (groups.items, signatures) |group, *entry| entry.* = .{ .signature = group.signature, .seeds = group.seeds.items };
+    const summary = .{
+        .first_seed = config.seed,
+        .cases = config.cases,
+        .invalid_percent = config.invalid_percent,
+        .max_statements = config.max_statements,
+        .reference = config.reference,
+        .timeout_ms = config.timeout_ms,
+        .runs = runner.runs,
+        .wall_ms = elapsed,
+        .programs = totals.programs,
+        .compared = totals.compared,
+        .agree_accepted = totals.agree_accepted,
+        .agree_rejected = totals.agree_rejected,
+        .reference_failures = totals.reference_failures,
+        .mismatches = totals.mismatches,
+        .signatures = signatures,
+    };
+    const json = try std.json.Stringify.valueAlloc(arena, summary, .{ .whitespace = .indent_2 });
+    try out.writeFile(io, .{ .sub_path = "summary.json", .data = json });
+    std.debug.print("programs={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} runs={d} wall_ms={d}\n", .{
+        totals.programs, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.runs, elapsed,
+    });
+}

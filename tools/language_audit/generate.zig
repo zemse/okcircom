@@ -202,7 +202,77 @@ const Generator = struct {
 
     fn statement(self: *Generator) !void {
         const w = self.out;
-        switch (self.random.uintLessThan(u8, 15)) {
+        switch (self.random.uintLessThan(u8, 22)) {
+            15 => {
+                const name = try self.fresh("cs");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                try w.print("    component {s}[{d}];\n", .{ name, length });
+                try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}[{s}] = H({s} + ", .{ index, index, length, index, name, index, index });
+                try self.known(1);
+                try w.print("); {s}[{s}].x <== {s}; {s}[{s}].y <== {s}; }}\n", .{ name, index, self.signal(), name, index, self.signal() });
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}[{d}].z", .{ name, length - 1 }));
+            },
+            16 => {
+                // Linear chains and aliases, which O1 eliminates.
+                const first = try self.fresh("l");
+                const second = try self.fresh("l");
+                try w.print("    signal {s};\n    {s} <== {s} + ", .{ first, first, self.signal() });
+                try self.known(1);
+                try w.print(";\n    signal {s};\n    {s} <== {s} * ", .{ second, second, first });
+                try self.known(1);
+                try w.print(" - {s};\n", .{self.signal()});
+                if (self.chance(40)) try w.print("    {s} === {s} + {s} - {s};\n", .{ second, second, first, first });
+                try self.addSignal(first);
+                try self.addSignal(second);
+            },
+            17 => {
+                const array = try self.fresh("arr");
+                const out = try self.fresh("sa");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 4);
+                try w.print("    var {s}[{d}] = [", .{ array, length });
+                for (0..length) |item| {
+                    if (item > 0) try w.writeAll(", ");
+                    try self.known(1);
+                }
+                try w.print("];\n    signal {s}[{d}];\n", .{ out, length });
+                try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}[{s}] <== {s} * {s}[{s}]; }}\n", .{ index, index, length, index, out, index, self.signal(), array, index });
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ out, self.random.uintLessThan(u8, length) }));
+            },
+            18 => {
+                const first = try self.fresh("p");
+                const second = try self.fresh("p");
+                try w.print("    signal ({s}, {s}) <== ({s} * ", .{ first, second, self.signal() });
+                try self.known(1);
+                try w.print(", {s} + ", .{self.signal()});
+                try self.known(1);
+                try w.writeAll(");\n");
+                try self.addSignal(first);
+                try self.addSignal(second);
+            },
+            19 => {
+                const name = try self.fresh("g");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                try w.print("    component {s} = G({d});\n", .{ name, length });
+                try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}.x[{s}] <== {s} + {s}; }}\n", .{ index, index, length, index, name, index, self.signal(), index });
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.y", .{name}));
+            },
+            20 => {
+                const name = try self.fresh("k");
+                try w.print("    signal {s};\n    {s} <== ", .{ name, name });
+                try self.known(2);
+                try w.writeAll(";\n");
+                try self.addSignal(name);
+            },
+            21 => {
+                const name = try self.fresh("pc");
+                try w.print("    component {s} = parallel H(", .{name});
+                try self.known(1);
+                try w.print(");\n    {s}.y <== {s};\n    {s}.x <== {s};\n", .{ name, self.signal(), name, self.signal() });
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.z", .{name}));
+            },
             0, 1 => {
                 try w.print("    var v{d} = ", .{self.vars});
                 try self.known(3);
@@ -231,7 +301,7 @@ const Generator = struct {
                 try self.witness(3);
                 try w.writeAll(";\n");
                 if (self.chance(50)) {
-                    try w.print("    {s} * {s} === {s} * {s};\n", .{ name, name, name, name });
+                    try w.print("    {s} * {s} === {s} + {s};\n", .{ name, self.signal(), self.signal(), name });
                 }
                 try self.addSignal(name);
             },
@@ -370,6 +440,8 @@ const Generator = struct {
             try w.writeAll("    return r;\n}\n\n");
         }
         try w.writeAll("template H(p) {\n    signal input x;\n    signal input y;\n    signal output z;\n    z <== (x + p) * y;\n}\n\n");
+        try w.writeAll("template G(m) {\n    signal input x[m];\n    signal output y;\n    signal acc[m + 1];\n    acc[0] <== m;\n");
+        try w.writeAll("    for (var i = 0; i < m; i++) { acc[i + 1] <== acc[i] * x[i] + i; }\n    y <== acc[m];\n}\n\n");
         const inputs = self.random.intRangeAtMost(u8, 1, 3);
         try w.writeAll("template Main(n) {\n");
         for (0..inputs) |index| {
