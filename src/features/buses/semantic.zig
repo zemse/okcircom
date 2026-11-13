@@ -1,0 +1,702 @@
+//! B21 semantic handler: bus definitions, bus declarations and the access chains through buses, following
+//! type_analysis at the pinned revision (buses_free_of_invalid_statements.rs, the `Bus` and `BusCall` cases
+//! of symbol_analysis.rs, type_check.rs and unknown_known_analysis.rs). Tags on buses are not supported.
+const std = @import("std");
+const api = @import("api");
+const semantic = @import("semantic");
+
+const Analyzer = semantic.Analyzer;
+const Visit = semantic.Visit;
+const Outcome = semantic.Outcome;
+const Folded = @FieldType(Outcome, "folded");
+const Exit = @FieldType(Outcome, "exit");
+const Data = @FieldType(api.Node, "data");
+const Declaration = @FieldType(Data, "declaration");
+const Assignment = @FieldType(Data, "assignment");
+
+fn Pointee(comptime field: []const u8) type {
+    return @typeInfo(@FieldType(Visit, field)).pointer.child;
+}
+
+fn Entry(comptime Scope: type) type {
+    return @typeInfo(@FieldType(@FieldType(Scope, "entries"), "items")).pointer.child;
+}
+
+const Named = Pointee("symbols");
+const TypedScope = Pointee("types");
+const Typed = Entry(TypedScope);
+const Tagged = Pointee("tag");
+const Kind = @FieldType(Typed, "kind");
+
+/// A field of a bus definition: a signal or a bus (by ordinal) with its dimension count.
+pub const Field = struct { name: api.NameId, bus: ?u32, dimensions: u32 };
+
+pub const Bus = struct {
+    node: api.NodeId,
+    span: api.Span,
+    name: api.NameId,
+    parameters: []const api.NameId,
+    /// Field declarations in source order.
+    body: []const api.NodeId,
+    fields: []const Field = &.{},
+
+    pub fn field(self: Bus, name: api.NameId) ?Field {
+        for (self.fields) |item| if (item.name == name) return item;
+        return null;
+    }
+};
+
+/// A typed bus instance (`registered_calls` of type_check.rs): the bus and the dimension count of each argument.
+const Instance = struct { bus: u32, dimensions: []const u32 };
+
+/// Per-analysis state in the `Analyzer.lanes` slot.
+const State = struct {
+    buses: std.ArrayList(Bus) = .empty,
+    prepared: bool = false,
+    typed: std.ArrayList(Instance) = .empty,
+};
+
+fn stateOf(analyzer: *Analyzer) api.Failure!*State {
+    if (analyzer.lanes.get(.buses)) |slot| return @ptrCast(@alignCast(slot));
+    const state = try analyzer.scratch.create(State);
+    state.* = .{};
+    analyzer.lanes.set(.buses, state);
+    return state;
+}
+
+fn definitions(analyzer: *Analyzer) api.Failure!usize {
+    var total: usize = 0;
+    for (analyzer.program.roots) |root| total += @intFromBool((try analyzer.get(root)).data == .bus_definition);
+    return total;
+}
+
+fn busNamed(state: *State, name: api.NameId) ?u32 {
+    for (state.buses.items, 0..) |bus, index| if (bus.name == name) return @intCast(index);
+    return null;
+}
+
+/// One step of an access chain: the root name or a member, then its indexes.
+const Segment = struct { name: api.NameId, indexes: []const api.NodeId };
+
+/// `name ([index])* (.member ([index])*)*`; `segments[0]` is the root.
+const Chain = struct {
+    root: api.NodeId,
+    segments: []const Segment,
+
+    fn members(self: Chain) usize {
+        return self.segments.len - 1;
+    }
+};
+
+fn chainOf(analyzer: *Analyzer, id: api.NodeId) api.Failure!?Chain {
+    const Step = union(enum) { index: api.NodeId, member: api.NameId };
+    var steps: std.ArrayList(Step) = .empty;
+    var current = id;
+    while (true) {
+        if (steps.items.len >= semantic.max_depth) return analyzer.reject(.capacity, null, "access chain exceeds the semantic depth limit");
+        const item = try analyzer.get(current);
+        switch (item.data) {
+            .name => |name| {
+                std.mem.reverse(Step, steps.items);
+                var segments: std.ArrayList(Segment) = .empty;
+                var indexes: std.ArrayList(api.NodeId) = .empty;
+                var segment_name = try analyzer.canon(name, item.span);
+                for (steps.items) |step| switch (step) {
+                    .index => |index| try indexes.append(analyzer.scratch, index),
+                    .member => |member| {
+                        try segments.append(analyzer.scratch, .{ .name = segment_name, .indexes = indexes.items });
+                        indexes = .empty;
+                        segment_name = member;
+                    },
+                };
+                try segments.append(analyzer.scratch, .{ .name = segment_name, .indexes = indexes.items });
+                return .{ .root = current, .segments = segments.items };
+            },
+            .index => |index| {
+                try steps.append(analyzer.scratch, .{ .index = index.index });
+                current = index.base;
+            },
+            .member => |member| {
+                try steps.append(analyzer.scratch, .{ .member = try analyzer.canon(member.name, item.span) });
+                current = member.base;
+            },
+            else => return null,
+        }
+    }
+}
+
+/// The bus a declaration's bus type node names, with its call arguments.
+fn busType(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failure!struct { ?u32, []const api.NodeId, api.Span } {
+    const item = try analyzer.get(id);
+    const callee, const arguments = switch (item.data) {
+        .name => .{ id, &[_]api.NodeId{} },
+        .call => |call| .{ call.callee, call.arguments },
+        else => return analyzer.malformed(item.span, "a bus type is a name or a call"),
+    };
+    const target = try analyzer.get(callee);
+    if (target.data != .name) return analyzer.malformed(target.span, "a bus type is a name or a call");
+    return .{ busNamed(state, try analyzer.canon(target.data.name, target.span)), arguments, item.span };
+}
+
+fn kindOf(kind: api.DeclarationKind) Kind {
+    return switch (kind) {
+        .variable => .variable,
+        .signal_input => .signal_input,
+        .signal_output => .signal_output,
+        .signal_internal => .signal_intermediate,
+        .component => .component,
+    };
+}
+
+// ------------------------------------------------------------------ definitions
+
+/// Accepts a bus root: records it and checks for a duplicated callable name.
+pub fn definition(_: ?*anyopaque, analyzer: *Analyzer, id: api.NodeId) api.Failure!bool {
+    const root = try analyzer.get(id);
+    if (root.data != .bus_definition) return false;
+    const state = try stateOf(analyzer);
+    const bus = root.data.bus_definition;
+    const name = try analyzer.canon(bus.name, root.span);
+    for (bus.parameters) |parameter| _ = try analyzer.canon(parameter, root.span);
+    // `program_merger`: one namespace for templates, functions and buses.
+    for (analyzer.program.roots) |other| {
+        if (other == id) continue;
+        const prior = try analyzer.get(other);
+        const prior_name = switch (prior.data) {
+            .template => |template| template.name,
+            .function => |callable| callable.name,
+            .bus_definition => |definition_node| definition_node.name,
+            else => continue,
+        };
+        if (try analyzer.canon(prior_name, prior.span) == name and (other.index() < id.index() or prior.data == .template))
+            return analyzer.reject(.same_symbol_declared_twice, if (other.index() < id.index()) root.span else prior.span, "T2008: duplicated callable symbol");
+    }
+    const body = try analyzer.get(bus.body);
+    if (body.data != .block) return analyzer.malformed(body.span, "bus body is not a block");
+    var items: std.ArrayList(api.NodeId) = .empty;
+    try flatten(analyzer, body.data.block, &items);
+    for (items.items) |item| try shape(analyzer, item);
+    try state.buses.append(analyzer.scratch, .{ .node = id, .span = root.span, .name = name, .parameters = bus.parameters, .body = items.items });
+    return true;
+}
+
+fn flatten(analyzer: *Analyzer, items: []const api.NodeId, out: *std.ArrayList(api.NodeId)) api.Failure!void {
+    for (items) |id| switch ((try analyzer.get(id)).data) {
+        .block, .initialization => |inner| try flatten(analyzer, inner, out),
+        else => try out.append(analyzer.scratch, id),
+    };
+}
+
+/// Shape checks of a bus body statement, leaving the reference's statement checks to `prepare`.
+fn shape(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
+    const item = try analyzer.get(id);
+    switch (item.data) {
+        .declaration => |declaration| if (declaration.kind == .signal_internal) try declarationShape(analyzer, item, declaration) else try analyzer.statementShape(id),
+        else => try analyzer.statementShape(id),
+    }
+}
+
+fn declarationShape(analyzer: *Analyzer, item: api.Node, declaration: Declaration) api.Failure!void {
+    _ = try analyzer.canon(declaration.name, item.span);
+    if (declaration.tags.len > 0) return analyzer.unsupported(item.span, "tagged buses are not supported");
+    for (declaration.dimensions) |dimension| try analyzer.expressionShape(dimension);
+    if (declaration.initializer != null) return analyzer.malformed(item.span, "signal declarations carry no initializer");
+    if (declaration.bus) |bus| {
+        const bus_node = try analyzer.get(bus);
+        switch (bus_node.data) {
+            .name => |name| _ = try analyzer.canon(name, bus_node.span),
+            .call => |call| {
+                const callee = try analyzer.get(call.callee);
+                if (callee.data != .name) return analyzer.malformed(callee.span, "a bus type is a name or a call");
+                _ = try analyzer.canon(callee.data.name, callee.span);
+                for (call.arguments) |argument| try analyzer.expressionShape(argument);
+            },
+            else => return analyzer.malformed(bus_node.span, "a bus type is a name or a call"),
+        }
+    }
+}
+
+/// Bus-level checks once every definition is known: `free_of_invalid_statements` (T2052), the bus bodies'
+/// `symbol_analysis` and the fields of each bus.
+fn prepare(analyzer: *Analyzer, state: *State) api.Failure!void {
+    state.prepared = true;
+    for (state.buses.items) |*bus| {
+        var scope: Named = .{};
+        try scope.push(analyzer.scratch);
+        for (bus.parameters) |parameter| {
+            const name = try analyzer.canon(parameter, bus.span);
+            if (scope.inInnermost(name)) return analyzer.reject(.same_symbol_declared_twice, bus.span, "T2008: symbol declared twice");
+            try scope.entries.append(analyzer.scratch, .{ .name = name });
+        }
+        var fields: std.ArrayList(Field) = .empty;
+        for (bus.body) |id| {
+            const item = try analyzer.get(id);
+            if (item.data != .declaration or item.data.declaration.kind != .signal_internal)
+                return analyzer.reject(.undefined_bus, item.span, "T2052: only signal and bus declarations are allowed inside a bus");
+            const declaration = item.data.declaration;
+            for (declaration.dimensions) |dimension| try freeExpression(analyzer, state, dimension);
+            if (declaration.bus) |bus_node| {
+                const type_node = try analyzer.get(bus_node);
+                if (type_node.data == .call) for (type_node.data.call.arguments) |argument| try freeExpression(analyzer, state, argument);
+            }
+            try symbolDeclaration(analyzer, state, &scope, item, declaration);
+            const field_bus = if (declaration.bus) |bus_node| (try busType(analyzer, state, bus_node))[0] else null;
+            try fields.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .bus = field_bus, .dimensions = @intCast(declaration.dimensions.len) });
+        }
+        bus.fields = fields.items;
+    }
+}
+
+/// `analyse_expression` of buses_free_of_invalid_statements.rs: no member access and no template or bus call.
+fn freeExpression(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failure!void {
+    const item = try analyzer.get(id);
+    switch (item.data) {
+        .member => return analyzer.reject(.undefined_bus, item.span, "T2052: buses cannot use name-access operators"),
+        .index => |index| {
+            try freeExpression(analyzer, state, index.base);
+            try freeExpression(analyzer, state, index.index);
+        },
+        .unary => |unary| try freeExpression(analyzer, state, unary.operand),
+        .binary => |binary| {
+            try freeExpression(analyzer, state, binary.left);
+            try freeExpression(analyzer, state, binary.right);
+        },
+        .conditional => |conditional| {
+            try freeExpression(analyzer, state, conditional.condition);
+            try freeExpression(analyzer, state, conditional.yes);
+            try freeExpression(analyzer, state, conditional.no);
+        },
+        .call => |call| {
+            const callee = try analyzer.get(call.callee);
+            if (callee.data == .name) {
+                const name = try analyzer.canon(callee.data.name, callee.span);
+                if (analyzer.template(name) != null or busNamed(state, name) != null)
+                    return analyzer.reject(.undefined_bus, item.span, "T2052: only function calls are allowed inside a bus");
+            }
+            for (call.arguments) |argument| try freeExpression(analyzer, state, argument);
+        },
+        .array_literal => |values| for (values) |value| try freeExpression(analyzer, state, value),
+        .anonymous_component => return analyzer.reject(.undefined_bus, item.span, "T2052: template elements declared inside the bus"),
+        else => {},
+    }
+}
+
+// ------------------------------------------------------------------ hook
+
+pub fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!?Outcome {
+    const item = try analyzer.get(id);
+    switch (item.data) {
+        .declaration => |declaration| if (declaration.bus == null) return null,
+        .assignment, .constraint, .name, .index, .member => {},
+        else => return null,
+    }
+    const state = try stateOf(analyzer);
+    // Function definitions run walks during `structure`, before later roots are offered; templates are
+    // registered after every definition.
+    if (!state.prepared and analyzer.templates.items.len > 0 and state.buses.items.len == try definitions(analyzer)) try prepare(analyzer, state);
+    return switch (item.data) {
+        .declaration => |declaration| try busDeclaration(analyzer, state, visit, id, item, declaration),
+        .assignment => |assignment| try busAssignment(analyzer, state, visit, item, assignment),
+        .constraint => |constraint| try busConstraint(analyzer, state, visit, item, constraint.left, constraint.right),
+        else => try busAccess(analyzer, state, visit, id),
+    };
+}
+
+// ------------------------------------------------------------------ declarations
+
+fn busDeclaration(analyzer: *Analyzer, state: *State, visit: Visit, id: api.NodeId, item: api.Node, declaration: Declaration) api.Failure!?Outcome {
+    switch (visit) {
+        .shape => try declarationShape(analyzer, item, declaration),
+        // Core input and output wires: the name and dimension count of the bus signal.
+        .wires, .infer, .apply_inference, .execution => return null,
+        .returns => {},
+        .symbols => |scope| try symbolDeclaration(analyzer, state, scope, item, declaration),
+        .types => |scope| try typeDeclaration(analyzer, state, scope, id, item, declaration),
+        .knownness => |walk| return .{ .exit = try knownDeclaration(analyzer, walk.scope, id, item, declaration) },
+        .inference, .tag, .unknown_index, .uses, .constant => return analyzer.malformed(item.span, "an expression walk visited a statement"),
+    }
+    return .none;
+}
+
+/// symbol_analysis.rs: the dimensions, the declared name, then the `BusCall` of the split substitution.
+fn symbolDeclaration(analyzer: *Analyzer, state: *State, scope: *Named, item: api.Node, declaration: Declaration) api.Failure!void {
+    for (declaration.dimensions) |dimension| try analyzer.symbolExpression(scope, dimension);
+    const name = try analyzer.canon(declaration.name, item.span);
+    if (scope.inInnermost(name)) return analyzer.reject(.same_symbol_declared_twice, item.span, "T2008: symbol declared twice");
+    try scope.entries.append(analyzer.scratch, .{ .name = name });
+    const bus, const arguments, const span = try busType(analyzer, state, declaration.bus orelse return);
+    const index = bus orelse return analyzer.reject(.non_existent_symbol, span, "T2021: calling unknown symbol");
+    if (arguments.len != state.buses.items[index].parameters.len)
+        return analyzer.reject(.bus_wrong_number_of_arguments, span, "BU01: instantiating bus with wrong number of arguments");
+    for (arguments) |argument| try analyzer.symbolExpression(scope, argument);
+}
+
+/// type_check.rs `Declaration` then the `BusCall` of the split substitution.
+fn typeDeclaration(analyzer: *Analyzer, state: *State, scope: *TypedScope, id: api.NodeId, item: api.Node, declaration: Declaration) api.Failure!void {
+    for (declaration.dimensions) |dimension| try singleIndex(analyzer, scope, dimension);
+    const name = try analyzer.canon(declaration.name, item.span);
+    const bus, const arguments, _ = try busType(analyzer, state, declaration.bus.?);
+    const index = bus orelse return analyzer.malformed(item.span, "unresolved bus type");
+    try scope.entries.append(analyzer.scratch, .{
+        .name = name,
+        .kind = kindOf(declaration.kind),
+        .dimensions = @intCast(declaration.dimensions.len),
+        .template = null,
+        .declaration = id,
+        .bus = index,
+    });
+    try analyzer.declared.put(analyzer.scratch, id, try declarationType(analyzer, index, declaration));
+    const dimensions = try analyzer.scratch.alloc(u32, arguments.len);
+    for (arguments, dimensions) |argument, *slot| switch (try analyzer.typeExpression(scope, argument)) {
+        .template => return analyzer.reject(.invalid_argument_in_bus_instantiation_t, (try analyzer.get(argument)).span, "BU02: components can not be passed as bus arguments"),
+        .bus => return analyzer.reject(.invalid_argument_in_bus_instantiation_b, (try analyzer.get(argument)).span, "BU03: buses can not be passed as bus arguments"),
+        .arithmetic => |count| slot.* = count,
+    };
+    try typeBus(analyzer, state, index, dimensions);
+}
+
+fn declarationType(analyzer: *Analyzer, bus: u32, declaration: Declaration) api.Failure!api.TypeId {
+    const element = try analyzer.typeId(.{ .bus = bus });
+    if (declaration.dimensions.len == 0) return element;
+    const lengths = try analyzer.retained.alloc(?u32, declaration.dimensions.len);
+    for (declaration.dimensions, lengths) |dimension, *length| {
+        length.* = null;
+        if (try analyzer.constant(dimension)) |known| length.* = std.math.cast(u32, std.mem.readInt(u256, &known.little_endian, .little));
+    }
+    return analyzer.typeId(.{ .array = .{ .element = element, .dimensions = lengths } });
+}
+
+/// `type_bus`: the body typed once per argument-dimension vector, parameters as variables.
+fn typeBus(analyzer: *Analyzer, state: *State, index: u32, dimensions: []const u32) api.Failure!void {
+    for (state.typed.items) |instance| {
+        if (instance.bus == index and std.mem.eql(u32, instance.dimensions, dimensions)) return;
+    }
+    try state.typed.append(analyzer.scratch, .{ .bus = index, .dimensions = dimensions });
+    const bus = state.buses.items[index];
+    var scope: TypedScope = .{};
+    try scope.push(analyzer.scratch);
+    for (bus.parameters, dimensions) |parameter, count| {
+        try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(parameter, bus.span), .kind = .parameter, .dimensions = count, .template = null, .declaration = bus.node });
+    }
+    for (bus.body) |id| {
+        const item = try analyzer.get(id);
+        const declaration = item.data.declaration;
+        if (declaration.bus == null) {
+            for (declaration.dimensions) |dimension| try singleIndex(analyzer, &scope, dimension);
+            try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .kind = .signal_intermediate, .dimensions = @intCast(declaration.dimensions.len), .template = null, .declaration = id });
+        } else try typeDeclaration(analyzer, state, &scope, id, item, declaration);
+    }
+}
+
+/// An array length or index: a single arithmetic expression (T2033, T2053 for a bus).
+fn singleIndex(analyzer: *Analyzer, scope: *TypedScope, id: api.NodeId) api.Failure!void {
+    switch (try analyzer.typeExpression(scope, id)) {
+        .arithmetic => |dimensions| if (dimensions == 0) return,
+        .bus => return analyzer.reject(.invalid_array_size, (try analyzer.get(id)).span, "T2053: a bus can not be used as an array length or index"),
+        .template => {},
+    }
+    return analyzer.reject(.invalid_array_size, (try analyzer.get(id)).span, "T2033: array lengths and indexes must be single arithmetic expressions");
+}
+
+/// unknown_known_analysis.rs: an unknown signal; known dimensions (T20460) and bus arguments (T20467).
+fn knownDeclaration(analyzer: *Analyzer, scope: *Tagged, id: api.NodeId, item: api.Node, declaration: Declaration) api.Failure!Exit {
+    try scope.entries.append(analyzer.scratch, .{
+        .name = try analyzer.canon(declaration.name, item.span),
+        .kind = kindOf(declaration.kind),
+        .tag = .unknown,
+        .array = declaration.dimensions.len > 0,
+        .declaration = id,
+    });
+    for (declaration.dimensions) |dimension| {
+        try analyzer.recordUses(scope, dimension);
+        if (try analyzer.tag(scope, dimension) == .unknown)
+            return analyzer.reject(.unknown_dimension, (try analyzer.get(dimension)).span, "T20460: the length of every array must be known during the constraint generation phase");
+    }
+    const bus = try analyzer.get(declaration.bus.?);
+    if (bus.data == .call) for (bus.data.call.arguments) |argument| {
+        try analyzer.recordUses(scope, argument);
+        if (try analyzer.tag(scope, argument) == .unknown)
+            return analyzer.reject(.unknown_bus, item.span, "T20467: parameters of a bus must be known during the constraint generation phase");
+    };
+    return .{ .signals = true };
+}
+
+// ------------------------------------------------------------------ accesses
+
+/// What an access designates (`SymbolInformation` of type_check.rs).
+const Designated = union(enum) {
+    variable: u32,
+    signal: u32,
+    component: ?u32,
+    bus: struct { bus: u32, dimensions: u32 },
+};
+
+/// A bus input or output of a template: its bus and dimension count, from the last declaration of `name`.
+fn busWire(analyzer: *Analyzer, state: *State, template: u32, name: api.NameId) api.Failure!?Field {
+    var found: ?Field = null;
+    for (analyzer.templates.items[template].body) |id| try findWire(analyzer, state, id, name, &found);
+    return found;
+}
+
+fn findWire(analyzer: *Analyzer, state: *State, id: api.NodeId, name: api.NameId, found: *?Field) api.Failure!void {
+    const item = try analyzer.get(id);
+    switch (item.data) {
+        .block, .initialization => |items| for (items) |inner| try findWire(analyzer, state, inner, name, found),
+        .if_statement => |statement| {
+            try findWire(analyzer, state, statement.yes, name, found);
+            if (statement.no) |no| try findWire(analyzer, state, no, name, found);
+        },
+        .declaration => |declaration| switch (declaration.kind) {
+            .signal_input, .signal_output => if (try analyzer.canon(declaration.name, item.span) == name) {
+                const bus = if (declaration.bus) |bus_node| (try busType(analyzer, state, bus_node))[0] else null;
+                found.* = .{ .name = name, .bus = bus, .dimensions = @intCast(declaration.dimensions.len) };
+            },
+            else => {},
+        },
+        else => {},
+    }
+}
+
+/// Whether the reference types this chain through a bus: rooted at a bus, a bus input or output of a
+/// component, or two or more member accesses deep.
+fn busChain(analyzer: *Analyzer, state: *State, chain: Chain, bus: bool, template: ?u32) api.Failure!bool {
+    if (bus or chain.members() >= 2) return true;
+    if (chain.members() == 0) return false;
+    const index = template orelse return false;
+    const wire = try busWire(analyzer, state, index, chain.segments[1].name) orelse return false;
+    return wire.bus != null;
+}
+
+/// `apply_access_to_symbol` over a chain through buses and components.
+fn designate(analyzer: *Analyzer, state: *State, scope: *TypedScope, chain: Chain, span: api.Span) api.Failure!Designated {
+    const symbol = (scope.find(chain.segments[0].name) orelse return analyzer.reject(.non_existent_symbol, span, "T2021: undeclared symbol")).*;
+    if (symbol.declaration != chain.root) try analyzer.uses.put(analyzer.scratch, chain.root, symbol.declaration);
+    const before: u32 = @intCast(chain.segments[0].indexes.len);
+    if (before > symbol.dimensions) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+    var dimensions = symbol.dimensions - before;
+    if (chain.members() == 0) return switch (symbol.kind) {
+        .parameter, .variable => .{ .variable = dimensions },
+        .signal_input, .signal_output, .signal_intermediate => if (symbol.bus) |bus| .{ .bus = .{ .bus = bus, .dimensions = dimensions } } else .{ .signal = dimensions },
+        .component => if (dimensions == 0) .{ .component = symbol.template } else analyzer.reject(.invalid_partial_array, span, "T2043: only variable arrays can be accessed partially"),
+    };
+    if (dimensions > 0) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+    var bus: ?u32 = null;
+    var position: usize = 1;
+    switch (symbol.kind) {
+        .component => {
+            const template = symbol.template orelse return analyzer.reject(.uninitialized_component, span, "T20466: accessing a signal of a component that has not been initialized");
+            const segment = chain.segments[1];
+            const wire = analyzer.templates.items[template].wire(segment.name) orelse
+                return analyzer.reject(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed");
+            if (segment.indexes.len > wire.dimensions) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+            dimensions = wire.dimensions - @as(u32, @intCast(segment.indexes.len));
+            bus = (try busWire(analyzer, state, template, segment.name) orelse return analyzer.malformed(span, "unresolved component wire")).bus;
+            position = 2;
+        },
+        .signal_input, .signal_output, .signal_intermediate => bus = symbol.bus,
+        .parameter, .variable => return analyzer.reject(.invalid_tag_access, span, "T2048: variables have no tags or fields"),
+    }
+    while (position < chain.segments.len) : (position += 1) {
+        const segment = chain.segments[position];
+        if (dimensions > 0) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+        // Tagged buses are rejected at their declarations, so a member that is no field is no tag either.
+        const current = bus orelse return analyzer.reject(.invalid_tag_access, span, "T2048: invalid tag access");
+        const field = state.buses.items[current].field(segment.name) orelse
+            return analyzer.reject(.invalid_tag_access, span, "T2048: invalid tag access");
+        if (segment.indexes.len > field.dimensions) return analyzer.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+        dimensions = field.dimensions - @as(u32, @intCast(segment.indexes.len));
+        bus = field.bus;
+    }
+    return if (bus) |found| .{ .bus = .{ .bus = found, .dimensions = dimensions } } else .{ .signal = dimensions };
+}
+
+/// Whether `id` is a chain the bus lane types, and the chain.
+fn claimedChain(analyzer: *Analyzer, state: *State, scope: *TypedScope, id: api.NodeId) api.Failure!?Chain {
+    const chain = try chainOf(analyzer, id) orelse return null;
+    const symbol = scope.find(chain.segments[0].name) orelse return null;
+    const template = if (symbol.kind == .component) symbol.template else null;
+    if (!try busChain(analyzer, state, chain, symbol.bus != null, template)) return null;
+    return chain;
+}
+
+fn typeIndexes(analyzer: *Analyzer, scope: *TypedScope, chain: Chain) api.Failure!void {
+    for (chain.segments) |segment| for (segment.indexes) |index| try singleIndex(analyzer, scope, index);
+}
+
+fn foldDesignated(analyzer: *Analyzer, designated: Designated, span: api.Span) api.Failure!Folded {
+    return switch (designated) {
+        .component => |known| .{ .template = known orelse return analyzer.reject(.uninitialized_symbol_in_expression, span, "T2003: the type of this symbol is not known") },
+        .variable, .signal => |dimensions| .{ .arithmetic = dimensions },
+        .bus => |bus| .{ .bus = .{ .bus = bus.bus, .dimensions = bus.dimensions } },
+    };
+}
+
+fn busAccess(analyzer: *Analyzer, state: *State, visit: Visit, id: api.NodeId) api.Failure!?Outcome {
+    const item = try analyzer.get(id);
+    switch (visit) {
+        .types => |scope| {
+            const chain = try claimedChain(analyzer, state, scope, id) orelse return null;
+            try typeIndexes(analyzer, scope, chain);
+            return .{ .folded = try foldDesignated(analyzer, try designate(analyzer, state, scope, chain, item.span), item.span) };
+        },
+        // The core walks a chain of at most one member; signals and buses are unknown.
+        .shape => {
+            const chain = try chainOf(analyzer, id) orelse return null;
+            if (chain.members() < 2) return null;
+            for (chain.segments) |segment| for (segment.indexes) |index| try analyzer.expressionShape(index);
+            return .none;
+        },
+        .tag => {
+            const chain = try chainOf(analyzer, id) orelse return null;
+            if (chain.members() < 2) return null;
+            return .{ .knownness = .unknown };
+        },
+        .unknown_index => |scope| {
+            const chain = try chainOf(analyzer, id) orelse return null;
+            if (chain.members() < 2) return null;
+            return .{ .flag = try unknownIndex(analyzer, scope, chain) };
+        },
+        else => return null,
+    }
+}
+
+fn unknownIndex(analyzer: *Analyzer, scope: *Tagged, chain: Chain) api.Failure!bool {
+    for (chain.segments) |segment| for (segment.indexes) |index| {
+        if (try analyzer.tag(scope, index) == .unknown) return true;
+    };
+    return false;
+}
+
+// ------------------------------------------------------------------ statements
+
+fn busAssignment(analyzer: *Analyzer, state: *State, visit: Visit, item: api.Node, assignment: Assignment) api.Failure!?Outcome {
+    const chain = try chainOf(analyzer, assignment.target) orelse return null;
+    const deep = chain.members() >= 2;
+    switch (visit) {
+        .shape => {
+            if (!deep) return null;
+            for (chain.segments) |segment| for (segment.indexes) |index| try analyzer.expressionShape(index);
+            try analyzer.expressionShape(assignment.value);
+        },
+        .symbols => |scope| {
+            if (!deep) return null;
+            try analyzer.symbolExpression(scope, assignment.value);
+            if (scope.find(chain.segments[0].name) == null) return analyzer.reject(.non_existent_symbol, item.span, "T2021: undeclared symbol");
+            for (chain.segments) |segment| for (segment.indexes) |index| try analyzer.symbolExpression(scope, index);
+        },
+        .infer, .execution => if (!deep) return null,
+        .knownness => |walk| {
+            if (!deep) return null;
+            try analyzer.recordUses(walk.scope, assignment.target);
+            try analyzer.recordUses(walk.scope, assignment.value);
+            return .{ .exit = try knownAssignment(analyzer, walk.scope, item, assignment, chain) };
+        },
+        .types => |scope| return typeAssignment(analyzer, state, scope, item, assignment, chain),
+        .wires, .returns, .apply_inference => return null,
+        .inference, .tag, .unknown_index, .uses, .constant => return analyzer.malformed(item.span, "an expression walk visited a statement"),
+    }
+    return .none;
+}
+
+/// `Substitution` of unknown_known_analysis.rs for a signal or bus reached through members.
+fn knownAssignment(analyzer: *Analyzer, scope: *Tagged, item: api.Node, assignment: Assignment, chain: Chain) api.Failure!Exit {
+    var exit: Exit = .{};
+    _ = try analyzer.tag(scope, assignment.value);
+    var access: api.Knownness = .known;
+    for (chain.segments) |segment| for (segment.indexes) |index| {
+        if (try analyzer.tag(scope, index) == .unknown) access = .unknown;
+    };
+    const entry = scope.find(chain.segments[0].name) orelse return analyzer.malformed(item.span, "assignment to an unresolved symbol");
+    if (assignment.kind == .constrain_left or assignment.kind == .constrain_right) {
+        exit.constraints = true;
+        if (try analyzer.unknownIndex(scope, assignment.value))
+            return analyzer.reject(.non_quadratic, (try analyzer.get(assignment.value)).span, "T20462: using an unknown index makes the constraint non-quadratic");
+        if (access == .unknown) return analyzer.reject(.non_quadratic, item.span, "T20462: using an unknown index makes the constraint non-quadratic");
+    } else if (entry.kind == .component and access == .unknown) {
+        return analyzer.reject(.unknown_template_assignment, item.span, "T2O461-A: assignments to signals within an unknown access to an array of components are not allowed");
+    }
+    return exit;
+}
+
+/// `Substitution` of type_check.rs when the target or the value is typed through a bus.
+fn typeAssignment(analyzer: *Analyzer, state: *State, scope: *TypedScope, item: api.Node, assignment: Assignment, chain: Chain) api.Failure!?Outcome {
+    const target_claimed = (try claimedChain(analyzer, state, scope, assignment.target)) != null;
+    const value_claimed = (try claimedChain(analyzer, state, scope, assignment.value)) != null;
+    if (!target_claimed and !value_claimed) return null;
+    const span = item.span;
+    const folded = try analyzer.typeExpression(scope, assignment.value);
+    try typeIndexes(analyzer, scope, chain);
+    const designated = try designate(analyzer, state, scope, chain, span);
+    const signal_operator = assignment.kind != .variable;
+    switch (designated) {
+        .signal => if (!signal_operator)
+            return analyzer.reject(.assign_signal_with_variable_operator, span, "T2054: assignments to signals do not allow the operator =, try using <== or <-- instead"),
+        .bus => if (!signal_operator)
+            return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned with the operator ="),
+        .variable, .component => if (signal_operator)
+            return analyzer.reject(.assign_non_signal_with_signal_operator, span, "T2055: only assignments to signals allow the operators <== and <--, try using = instead"),
+    }
+    switch (designated) {
+        .component => return analyzer.reject(.assign_expression_to_component, span, "T2057: expected template but found expression"),
+        .bus => |bus| switch (folded) {
+            .bus => |value| {
+                if (bus.dimensions != value.dimensions) return analyzer.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match");
+                if (bus.bus != value.bus) return analyzer.reject(.wrong_types_in_assign_operation_different_bus, span, "T2059: assignee and assigned are buses of different types");
+                if (assignment.kind != .witness_left and assignment.kind != .witness_right and !try byName(analyzer, state, bus.bus) and try elementwise(analyzer, scope, chain, assignment.value))
+                    return analyzer.unsupported(span, "constraining indexed bus elements whose fields are not declared in name order is not supported");
+            },
+            else => return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned a value that is not a bus"),
+        },
+        .variable, .signal => |dimensions| switch (folded) {
+            .template => return analyzer.reject(.assign_component_to_expression, span, "T2060: expected expression but found template"),
+            .bus => return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned to a signal or variable"),
+            .arithmetic => |found| if (found != dimensions) return analyzer.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match"),
+        },
+    }
+    return .none;
+}
+
+/// Whether every field of `bus`, nested buses included, is declared in name order, so that the flattened
+/// cells are also in `get_accesses_bus` order.
+fn byName(analyzer: *Analyzer, state: *State, bus: u32) api.Failure!bool {
+    const fields = state.buses.items[bus].fields;
+    for (fields, 0..) |field, index| {
+        if (index > 0 and std.mem.order(u8, analyzer.program.names[fields[index - 1].name.index()], analyzer.program.names[field.name.index()]) != .lt) return false;
+        if (field.bus) |nested| if (!try byName(analyzer, state, nested)) return false;
+    }
+    return true;
+}
+
+/// Whether the arrays lane, offered elaboration statements first, stores this whole-bus assignment cell by
+/// cell in flattened order: an own bus indexed without members as the target, or as an `.index` value.
+fn elementwise(analyzer: *Analyzer, scope: *TypedScope, target: Chain, value: api.NodeId) api.Failure!bool {
+    if (target.members() != 0) return false;
+    if (target.segments[0].indexes.len > 0) return true;
+    if ((try analyzer.get(value)).data != .index) return false;
+    const chain = try chainOf(analyzer, value) orelse return false;
+    if (chain.members() != 0) return false;
+    const symbol = scope.find(chain.segments[0].name) orelse return false;
+    return symbol.bus != null;
+}
+
+/// `ConstraintEquality` through buses.
+fn busConstraint(analyzer: *Analyzer, state: *State, visit: Visit, item: api.Node, left: api.NodeId, right: api.NodeId) api.Failure!?Outcome {
+    if (visit != .types) return null;
+    const scope = visit.types;
+    if ((try claimedChain(analyzer, state, scope, left)) == null and (try claimedChain(analyzer, state, scope, right)) == null) return null;
+    const left_type = try analyzer.typeExpression(scope, left);
+    const right_type = try analyzer.typeExpression(scope, right);
+    if (left_type == .template) return analyzer.reject(.must_be_arithmetic, (try analyzer.get(left)).span, "T2047: constraints relate arithmetic expressions, not components");
+    if (right_type == .template) return analyzer.reject(.must_be_arithmetic, (try analyzer.get(right)).span, "T2047: constraints relate arithmetic expressions, not components");
+    if (left_type == .bus and right_type == .bus) {
+        if (left_type.bus.bus != right_type.bus.bus) return analyzer.reject(.must_be_same_bus, (try analyzer.get(left)).span, "BU05: both sides of the constraint must be the same bus");
+    } else if (left_type == .bus) {
+        return analyzer.reject(.must_be_bus, (try analyzer.get(right)).span, "BU06: a bus is constrained to a value that is not a bus");
+    } else if (right_type == .bus) {
+        return analyzer.reject(.must_be_bus, (try analyzer.get(left)).span, "BU06: a bus is constrained to a value that is not a bus");
+    } else if (left_type.arithmetic != right_type.arithmetic) {
+        return analyzer.reject(.must_be_same_dimension, (try analyzer.get(right)).span, "T2046: constrained arrays must have the same dimensions");
+    }
+    _ = item;
+    return .none;
+}

@@ -1,22 +1,23 @@
-//! B21 feature lane: bus definitions, bus signals and field access (docs/contracts/features-v1.md). Bootstrap stub: every handler
-//! declines, so these constructs fail as `UnsupportedFeature`.
+//! B21 feature lane: bus definitions, bus signals and field access (docs/contracts/features-v1.md). Bus
+//! signals flatten into named cells through `OwnSignal.layout`; tagged buses are not supported.
 const std = @import("std");
 const api = @import("api");
 const semantic = @import("semantic");
 const elaborate = @import("elaborate");
 
-pub const bootstrap_stub = true;
+pub const analysis_handler = @import("semantic.zig");
+pub const elaboration_handler = @import("elaborate.zig");
 
-pub fn checkSupport() api.Failure!void {
-    return error.UnsupportedFeature;
-}
+pub const bootstrap_stub = false;
+
+pub fn checkSupport() api.Failure!void {}
 
 /// Handlers the core pipeline registers for this lane (`circom.registered_features`).
 pub const lowering: api.features.Lowering = .{};
-pub const analysis: semantic.Handler = .{};
-pub const elaboration: elaborate.Handler = .{};
+pub const analysis: semantic.Handler = .{ .definition = analysis_handler.definition, .node = analysis_handler.node };
+pub const elaboration: elaborate.Handler = .{ .definition = elaboration_handler.definition, .statement = elaboration_handler.statement, .expression = elaboration_handler.expression };
 
-test "unsupported bootstrap root" {
-    try std.testing.expectError(error.UnsupportedFeature, checkSupport());
+test "lane root" {
+    try checkSupport();
     std.testing.refAllDecls(@This());
 }
