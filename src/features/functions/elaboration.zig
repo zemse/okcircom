@@ -210,8 +210,15 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
     var iterations: usize = 0;
     while (true) : (iterations += 1) {
         if (iterations >= iteration_limit) return executor.fail(.capacity, span);
+        const emitter = &frame.emitter;
+        const blocks = emitter.blocks.items.len;
+        const block = emitter.current;
+        const emitted = emitter.blocks.items[block].items.len;
         const condition = try executor.single(try executor.eval(frame, loop.condition), condition_span);
         if (condition.value != .number) return unknownLoop(executor, frame, call, loop, span);
+        // A known condition's witness code computes a value nothing reads; dropping it keeps an unrolled
+        // loop's code linear in its body alone. Code that opened blocks stays.
+        if (emitter.blocks.items.len == blocks and emitter.current == block) emitter.blocks.items[block].shrinkRetainingCapacity(emitted);
         if (!field.language.truth(condition.value.number)) return;
         try body(executor, frame, loop);
         if (frame.returned != null) return;
