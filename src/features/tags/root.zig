@@ -29,6 +29,39 @@ pub const carriedTags = elaboration_handler.carriedTags;
 pub const tagValue = elaboration_handler.tagValue;
 pub const writeTagValue = elaboration_handler.writeTagValue;
 
+// Bus tags (B21c): `TagWire` values, `BusTagInfo` states kept per frame, and bus inputs of components
+// waiting for tagged inputs.
+
+/// The tags a value carries, a bus value's fields' included.
+pub const TagWire = elaboration_handler.TagWire;
+pub const WireField = elaboration_handler.WireField;
+pub const wireField = elaboration_handler.wireField;
+/// The tag state of a bus or bus field (`BusTagInfo`).
+pub const BusTags = elaboration_handler.BusTags;
+pub const FieldTags = elaboration_handler.FieldTags;
+pub const fieldTags = elaboration_handler.fieldTags;
+/// `environment_shortcut_add_bus_*` with `collect_info_tags`, and `generate_tags_data` for an input.
+pub const declareBus = elaboration_handler.declareBus;
+pub const busFromWire = elaboration_handler.busFromWire;
+/// `compute_propagated_tags_bus` and `perform_tag_propagation_bus`.
+pub const carriedWire = elaboration_handler.carriedWire;
+pub const propagateBus = elaboration_handler.propagateBus;
+/// The states of a frame this lane runs, the wires its instance's inputs received and the tags of values.
+pub const tracked = elaboration_handler.tracked;
+pub const busTags = elaboration_handler.busTags;
+pub const putBusTags = elaboration_handler.putBusTags;
+pub const inputWire = elaboration_handler.inputWire;
+pub const valueWire = elaboration_handler.valueWire;
+/// Components: bus wires of waiting cells, deferred bus input stores, input checks and wire tags.
+pub const Pending = elaboration_handler.Pending;
+pub const Deferred = elaboration_handler.Deferred;
+pub const busMember = elaboration_handler.busMember;
+pub const waitingCell = elaboration_handler.waitingCell;
+pub const deferBusInput = elaboration_handler.deferBusInput;
+pub const checkBusInput = elaboration_handler.checkBusInput;
+pub const componentWire = elaboration_handler.componentWire;
+pub const missingTags = elaboration_handler.missingTags;
+
 pub const bootstrap_stub = false;
 
 pub fn checkSupport() api.Failure!void {}

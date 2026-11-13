@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Invalid assignment: tags cannot be assigned to a signal already initialized[0m
+   [0m[34m┌─[0m "sources/main.circom":15:5
+   [0m[34m│[0m
+[0m[34m15[0m [0m[34m│[0m     [0m[31mb.maxbit = 1[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->AfterInit
+
+[31mprevious errors were found[0m

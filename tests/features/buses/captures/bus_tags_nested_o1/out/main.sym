@@ -1,0 +1,9 @@
+1,1,1,main.o
+2,2,1,main.x
+3,-1,1,main.w.i[0].a
+4,-1,1,main.w.i[1].a
+5,-1,1,main.w.z
+6,-1,0,main.s.o
+7,-1,0,main.s.w.i[0].a
+8,-1,0,main.s.w.i[1].a
+9,-1,0,main.s.w.z

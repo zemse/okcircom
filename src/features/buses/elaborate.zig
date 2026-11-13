@@ -8,10 +8,15 @@
 //! element size, so an indexed read through the core or the arrays lane addresses whole elements. The
 //! address of `dims`, shared with the `Declared` entry of a finished node, identifies the signal's bus.
 //! Whole-bus assignments and equalities pair signals in `get_accesses_bus` order: fields by name.
+//!
+//! Tags of buses and bus fields (`BusTagInfo`) live in the tags lane's frame state and follow its API: this
+//! lane declares them, propagates them through bus assignments, reads and writes them, and defers stores
+//! into a component's bus inputs until the tags lane creates the component.
 const std = @import("std");
 const api = @import("api");
 const algebra = @import("algebra");
 const elaborate = @import("elaborate");
+const tags_lane = @import("tags");
 
 const execute = elaborate.execute;
 const Executor = execute.Executor;
@@ -19,8 +24,12 @@ const Frame = execute.Frame;
 const Value = execute.Value;
 const Cell = execute.Cell;
 const Variable = execute.Variable;
+const Component = execute.Component;
 const ComponentCell = execute.ComponentCell;
 const Assignment = execute.Assignment;
+const TagWire = tags_lane.TagWire;
+const BusTags = tags_lane.BusTags;
+const FieldTags = tags_lane.FieldTags;
 const Expression = algebra.Expression;
 const ir = api.witness;
 const Data = @FieldType(api.Node, "data");
@@ -29,7 +38,7 @@ const Declaration = @FieldType(Data, "declaration");
 const Definition = struct { name: api.NameId, parameters: []const api.NameId, body: []const api.NodeId, span: api.Span };
 
 /// A field of a bus instance; `element` cells per array element, from cell `offset` of the instance.
-const Field = struct { name: api.NameId, text: []const u8, dims: []const usize, bus: ?u32, offset: usize, element: usize };
+const Field = struct { name: api.NameId, text: []const u8, dims: []const usize, bus: ?u32, offset: usize, element: usize, tags: []const api.NameId };
 
 /// An `ExecutedBus`: one bus definition under one parameter vector.
 const Instance = struct {
@@ -41,6 +50,8 @@ const Instance = struct {
     suffixes: []const []const u8,
     /// Cells in `get_accesses_bus` order.
     sorted: []const u32,
+    /// A field declares tags, at any depth.
+    tagged: bool,
 
     fn field(self: Instance, name: api.NameId) ?Field {
         for (self.fields) |item| if (item.name == name) return item;
@@ -151,7 +162,8 @@ fn instantiate(ex: *Executor, frame: *Frame, state: *State, type_node: api.NodeI
         const nested = if (declaration.bus) |bus_node| try instantiate(ex, &inner, state, bus_node) else null;
         const element = if (nested) |position| state.instances.items[position].size else 1;
         const field_name = try ex.canon(declaration.name, declaration_node.span);
-        try fields.append(ex.scratch, .{ .name = field_name, .text = ex.nameText(field_name), .dims = dims, .bus = nested, .offset = size, .element = element });
+        const tags = try canonTags(ex, declaration.tags, declaration_node.span);
+        try fields.append(ex.scratch, .{ .name = field_name, .text = ex.nameText(field_name), .dims = dims, .bus = nested, .offset = size, .element = element, .tags = tags });
         size = std.math.add(usize, size, std.math.mul(usize, try count(ex, dims, declaration_node.span), element) catch return error.CapacityExceeded) catch return error.CapacityExceeded;
         _ = try count(ex, &.{size}, declaration_node.span);
     }
@@ -182,6 +194,13 @@ fn instantiate(ex: *Executor, frame: *Frame, state: *State, type_node: api.NodeI
             } else try sorted.append(ex.scratch, @intCast(first));
         }
     }
+    var tagged = false;
+    for (fields.items) |field| {
+        if (field.tags.len > 0) tagged = true;
+        if (field.bus) |nested| if (state.instances.items[nested].tagged) {
+            tagged = true;
+        };
+    }
     const result: u32 = @intCast(state.instances.items.len);
     try state.instances.append(ex.scratch, .{
         .definition = index,
@@ -190,15 +209,21 @@ fn instantiate(ex: *Executor, frame: *Frame, state: *State, type_node: api.NodeI
         .size = size,
         .suffixes = suffixes.items,
         .sorted = sorted.items,
+        .tagged = tagged,
     });
     return result;
+}
+
+fn canonTags(ex: *Executor, tags: []const api.NameId, span: api.Span) api.Failure![]const api.NameId {
+    const names = try ex.scratch.alloc(api.NameId, tags.len);
+    for (tags, names) |tag, *slot| slot.* = try ex.canon(tag, span);
+    return names;
 }
 
 // ------------------------------------------------------------------ declarations
 
 /// `execute_bus_declaration` then the bus call of the split substitution: one flattened `OwnSignal`.
 fn declare(ex: *Executor, frame: *Frame, state: *State, declaration: Declaration, span: api.Span) api.Failure!void {
-    if (declaration.tags.len > 0) return ex.unsupported(span, "tagged buses are not supported");
     if (frame.unknown) return ex.fail(.declaration_in_unknown, span);
     const name = try ex.canon(declaration.name, span);
     const dims = try ex.dimensions(frame, declaration.dimensions, span);
@@ -227,6 +252,33 @@ fn declare(ex: *Executor, frame: *Frame, state: *State, declaration: Declaration
     try frame.signals.append(ex.scratch, .{ .name = name, .kind = kind, .dims = own, .layout = layout, .first_key = try frame.key(cells), .states = assignments });
     try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .signal = signal } });
     try state.wires.put(ex.scratch, @intFromPtr(own.ptr), .{ .instance = index, .dims = dims });
+    try declareTags(ex, frame, state, signal, declaration, index, elements, span);
+}
+
+/// The bus's `BusTagInfo` in the tags lane: an input of a component from the wire its instance received
+/// (`generate_tags_data`), any other bus from its declared tags with every field's (`collect_info_tags`).
+fn declareTags(ex: *Executor, frame: *Frame, state: *State, signal: u32, declaration: Declaration, instance: u32, elements: usize, span: api.Span) api.Failure!void {
+    if (!try tags_lane.tracked(ex, frame)) {
+        if (declaration.tags.len > 0 or state.instances.items[instance].tagged)
+            return ex.unsupported(span, "tagged buses in a template the tags lane does not run are not supported");
+        return;
+    }
+    const input = declaration.kind == .signal_input;
+    const tags = if (input and !frame.is_main) try tags_lane.busFromWire(ex, try tags_lane.inputWire(ex, frame, try ex.canon(declaration.name, span)) orelse return ex.malformed(span)) else try tags_lane.declareBus(ex, try canonTags(ex, declaration.tags, span), elements, elements, input, try fieldTags(ex, state, instance, elements, span));
+    try tags_lane.putBusTags(ex, frame, signal, tags);
+}
+
+/// `collect_info_tags`: each field's declared tags without values, over `inserts` elements of its bus.
+fn fieldTags(ex: *Executor, state: *State, instance: u32, inserts: usize, span: api.Span) api.Failure![]FieldTags {
+    const fields = state.instances.items[instance].fields;
+    const out = try ex.scratch.alloc(FieldTags, fields.len);
+    for (fields, out) |field, *slot| {
+        const size = try count(ex, field.dims, span);
+        const cells = std.math.mul(usize, size, inserts) catch return error.CapacityExceeded;
+        const inner: []FieldTags = if (field.bus) |nested| try fieldTags(ex, state, nested, cells, span) else &.{};
+        slot.* = .{ .name = field.name, .tags = try tags_lane.declareBus(ex, field.tags, cells, size, false, inner) };
+    }
+    return out;
 }
 
 // ------------------------------------------------------------------ accesses
@@ -273,7 +325,7 @@ fn chainOf(ex: *Executor, id: api.NodeId) api.Failure!?[]const Segment {
 /// Where an access chain through a bus lands: contiguous cells of an own signal or of a component's child
 /// node, with the remaining array lengths and the bus when the cells are whole bus elements.
 const Place = struct {
-    owner: union(enum) { own: u32, component: *ComponentCell },
+    owner: union(enum) { own: u32, component: Owner },
     /// Child signal kind for a component, own signal kind otherwise.
     kind: ir.SignalKind,
     first: usize,
@@ -294,6 +346,9 @@ const Place = struct {
         return dims;
     }
 };
+
+/// A component cell and where it sits in its component.
+const Owner = struct { cell: *ComponentCell, component: *Component, offset: usize };
 
 /// The root name of an access chain and its first member, read without allocating; null for any other node.
 const Root = struct { name: api.NameId, member: ?api.NameId };
@@ -341,7 +396,16 @@ fn known(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span
     return ex.requireKnown(try ex.indexes(frame, nodes, span), span);
 }
 
+/// The component cell a chain's root indexes designate.
+fn ownerOf(ex: *Executor, frame: *Frame, component: *Component, segment: Segment, span: api.Span) api.Failure!Owner {
+    const at = try known(ex, frame, segment.indexes, span);
+    const cell = try ex.componentCell(component, at, span);
+    const offset, _ = execute.locate(component.dims, at).?;
+    return .{ .cell = cell, .component = component, .offset = offset };
+}
+
 /// `treat_accessing_bus` and the walk of `get_field`/`assign_value_to_field` down a chain rooted at a bus.
+/// A component still waiting for tagged inputs cannot be read (`check_initialized_inputs`).
 fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, span: api.Span) api.Failure!Place {
     const symbol = frame.find(segments[0].name) orelse return ex.malformed(span);
     var place: Place = undefined;
@@ -356,15 +420,15 @@ fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
         },
         .component => |component| {
             if (segments.len < 2) return ex.malformed(span);
-            const at = try known(ex, frame, segments[0].indexes, span);
-            const cell = try ex.componentCell(component, at, span);
-            const child = ex.nodes.items[cell.node orelse return ex.fail(.uninitialized_component, span)];
+            const owner = try ownerOf(ex, frame, component, segments[0], span);
+            if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
+            const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
             const declared = child.find(segments[1].name) orelse return ex.malformed(span);
             if (declared.kind == .intermediate) return ex.malformed(span);
             const wire = state.wire(declared.dims) orelse return ex.malformed(span);
             const after = try known(ex, frame, segments[1].indexes, span);
             const offset, const rest = execute.locate(wire.dims, after) orelse return ex.fail(.out_of_bounds, span);
-            place = .{ .owner = .{ .component = cell }, .kind = declared.kind, .first = declared.first + offset * state.instances.items[wire.instance].size, .dims = rest, .instance = wire.instance };
+            place = .{ .owner = .{ .component = owner }, .kind = declared.kind, .first = declared.first + offset * state.instances.items[wire.instance].size, .dims = rest, .instance = wire.instance };
             position = 2;
         },
         .variable => return ex.malformed(span),
@@ -372,8 +436,8 @@ fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
     while (position < segments.len) : (position += 1) {
         const segment = segments[position];
         if (place.dims.len != 0) return ex.malformed(span);
-        const instance = state.instances.items[place.instance orelse return ex.unsupported(span, api.features.unsupported(.tags))];
-        const field = instance.field(segment.name) orelse return ex.unsupported(span, "tagged buses are not supported");
+        const instance = state.instances.items[place.instance orelse return ex.malformed(span)];
+        const field = instance.field(segment.name) orelse return ex.malformed(span);
         const at = try known(ex, frame, segment.indexes, span);
         const offset, const rest = execute.locate(field.dims, at) orelse return ex.fail(.out_of_bounds, span);
         place.first += field.offset + offset * field.element;
@@ -383,9 +447,14 @@ fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
     return place;
 }
 
-/// The chain of `id` when it starts through a bus.
+/// The chain of `id` when it starts through a bus, a bus wire of a component waiting for tagged inputs
+/// included.
 fn claimed(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!?[]const Segment {
-    if (rootWire(ex, frame, state, try rootOf(ex, id) orelse return null) == null) return null;
+    const root = try rootOf(ex, id) orelse return null;
+    if (rootWire(ex, frame, state, root) == null) {
+        const symbol = frame.find(root.name) orelse return null;
+        if (symbol.data != .component or !try tags_lane.busMember(ex, frame, symbol.data.component, root.member orelse return null)) return null;
+    }
     return try chainOf(ex, id);
 }
 
@@ -406,7 +475,8 @@ fn read(ex: *Executor, frame: *Frame, state: *State, place: Place, span: api.Spa
                 cell.* = .{ .value = .{ .signal = @fromBackingInt(key) }, .register = out };
             }
         },
-        .component => |component| {
+        .component => |owner| {
+            const component = owner.cell;
             if (place.kind == .output and component.remaining != 0) return ex.fail(.missing_inputs, span);
             for (cells, 0..) |*cell, position| {
                 const local: u32 = @intCast(place.first + position);
@@ -427,6 +497,88 @@ fn uninitialized(ex: *Executor, place: Place, span: api.Span) api.Failure {
     return busError(ex, .uninitialized_signal, span, "Exception caused by invalid access: trying to access to a bus whose fields have not been completely initialized");
 }
 
+// ------------------------------------------------------------------ tags
+
+/// A chain ending at a tag: the fields after the root (and a component's wire) down to the tagged one, and
+/// the tag.
+const TagAccess = struct { fields: []const api.NameId, tag: api.NameId };
+
+/// Whether the members after `first` reach a tag rather than a field, from bus instance `start`.
+fn tagAccess(ex: *Executor, state: *State, segments: []const Segment, first: usize, start: u32) api.Failure!?TagAccess {
+    var fields: std.ArrayList(api.NameId) = .empty;
+    var bus: ?u32 = start;
+    for (segments[first..], first..) |segment, position| {
+        if (bus) |current| if (state.instances.items[current].field(segment.name)) |field| {
+            try fields.append(ex.scratch, field.name);
+            bus = field.bus;
+            continue;
+        };
+        if (position != segments.len - 1) return null;
+        return .{ .fields = fields.items, .tag = segment.name };
+    }
+    return null;
+}
+
+/// `execute_bus` on a tag of a bus or bus field, and `get_tag_value` on one of a component's bus output.
+fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, span: api.Span) api.Failure!?u256 {
+    const symbol = frame.find(segments[0].name) orelse return null;
+    switch (symbol.data) {
+        .signal => |index| {
+            const wire = state.wire(frame.signals.items[index].dims) orelse return null;
+            const access = try tagAccess(ex, state, segments, 1, wire.instance) orelse return null;
+            var tags = try tags_lane.busTags(ex, frame, index) orelse return ex.unsupported(span, "tags of buses in a template the tags lane does not run are not supported");
+            for (access.fields) |name| tags = tags_lane.fieldTags(tags, name) orelse return ex.malformed(span);
+            return try tags_lane.tagValue(ex, tags.state, access.tag, span);
+        },
+        .component => |component| {
+            if (segments.len < 3) return null;
+            const owner = try ownerOf(ex, frame, component, segments[0], span);
+            if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
+            const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
+            const declared = child.find(segments[1].name) orelse return ex.malformed(span);
+            const wire = state.wire(declared.dims) orelse return null;
+            const access = try tagAccess(ex, state, segments, 2, wire.instance) orelse return null;
+            if (declared.kind == .output and owner.cell.remaining != 0) return ex.fail(.missing_inputs, span);
+            var tags = try tags_lane.componentWire(ex, frame, component, owner.offset, segments[1].name, span) orelse return ex.malformed(span);
+            for (access.fields) |name| tags = (tags_lane.wireField(tags, name) orelse return ex.malformed(span)).*;
+            for (tags.tags) |tag| if (tag.name == access.tag) if (tag.value) |value| return value;
+            return ex.fail(.tag_not_initialized, span);
+        },
+        .variable => return null,
+    }
+}
+
+/// `perform_assign` on a tag of an own bus or bus field, after the value is evaluated: an input bus, an
+/// unknown condition, an unknown value, an assigned bus or field and a second value fail in that order.
+fn writeTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, value_node: api.NodeId, span: api.Span) api.Failure!bool {
+    const symbol = frame.find(segments[0].name) orelse return false;
+    if (symbol.data != .signal) return false;
+    const index = symbol.data.signal;
+    const signal = frame.signals.items[index];
+    const wire = state.wire(signal.dims) orelse return false;
+    const access = try tagAccess(ex, state, segments, 1, wire.instance) orelse return false;
+    const value = (try ex.single(try ex.eval(frame, value_node), span)).value;
+    if (signal.kind == .input) return ex.fail(.tag_input, span);
+    if (frame.unknown) return ex.fail(.tag_assignment_in_unknown, span);
+    if (value != .number) return ex.fail(.non_valid_tag_assignment, span);
+    var tags = try tags_lane.busTags(ex, frame, index) orelse return ex.unsupported(span, "tags of buses in a template the tags lane does not run are not supported");
+    for (access.fields) |name| tags = tags_lane.fieldTags(tags, name) orelse return ex.malformed(span);
+    if (tags.state.init) return ex.fail(.tag_after_init, span);
+    for (tags.state.tags.items) |*tag| if (tag.name == access.tag) {
+        if (tag.value != null) return ex.fail(.tag_twice, span);
+        tag.value = value.number;
+        tag.value_defined = true;
+    };
+    return true;
+}
+
+/// The tags an assignment's value carries into a bus or field: a bus value's always, a signal value's only
+/// through `<==`.
+fn assignedTags(ex: *Executor, frame: *Frame, value_node: api.NodeId, bus: bool, origin: ir.Origin) api.Failure!TagWire {
+    if (!bus and origin != .constrained) return .{};
+    return try tags_lane.valueWire(ex, frame, value_node) orelse .{};
+}
+
 // ------------------------------------------------------------------ hooks
 
 pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
@@ -438,9 +590,9 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
             return true;
         },
         .assignment => |assignment| {
-            if (assignment.kind == .variable) return false;
             const state = try stateOf(ex);
             const segments = try claimed(ex, frame, state, assignment.target) orelse return false;
+            if (assignment.kind == .variable) return writeTag(ex, frame, state, segments, assignment.value, item.span);
             const origin: ir.Origin = if (assignment.kind == .witness_left or assignment.kind == .witness_right) .witness else .constrained;
             try assign(ex, frame, state, segments, assignment.value, origin, item.span);
             return true;
@@ -463,13 +615,14 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
     }
     const state = try stateOf(ex);
     const segments = try claimed(ex, frame, state, id) orelse return null;
+    if (item.data == .member) if (try readTag(ex, frame, state, segments, item.span)) |value| return try ex.scalar(.{ .number = value }, try ex.constant(frame, value));
     return try read(ex, frame, state, try resolve(ex, frame, state, segments, item.span), item.span);
 }
 
 /// Whether `id` is a chain designating whole bus elements, decided without evaluating it.
 fn busValued(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!bool {
     const segments = try claimed(ex, frame, state, id) orelse return false;
-    const wire = rootWire(ex, frame, state, (try rootOf(ex, id)).?).?;
+    const wire = rootWire(ex, frame, state, (try rootOf(ex, id)).?) orelse return false;
     const symbol = frame.find(segments[0].name).?;
     var bus: ?u32 = wire.instance;
     const first: usize = if (symbol.data == .component) 2 else 1;
@@ -502,7 +655,8 @@ fn store(ex: *Executor, frame: *Frame, place: Place, cell: usize, value: ir.Regi
             try frame.emitter.emit(ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = key }, .value = value, .origin = origin, .span = span } });
             return key;
         },
-        .component => |component| {
+        .component => |owner| {
+            const component = owner.cell;
             const local: u32 = @intCast(cell);
             const key = try Executor.componentKey(frame, component, local);
             component.remaining -|= 1;
@@ -522,47 +676,82 @@ fn store(ex: *Executor, frame: *Frame, place: Place, cell: usize, value: ir.Regi
 fn stateCells(frame: *Frame, place: Place) []Assignment {
     return switch (place.owner) {
         .own => |index| frame.signals.items[index].states,
-        .component => |component| component.inputs,
+        .component => |owner| owner.cell.inputs,
     };
 }
 
-/// `perform_assign` with a bus or a bus field as the target.
-fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
-    const place = try resolve(ex, frame, state, segments, span);
+/// The checks and assignment states of a store of `value` into `place`: the target and value cell of each
+/// pair, in constraint order. `bus` is the value's bus for a bus value.
+fn pair(ex: *Executor, state: *State, frame: *Frame, place: Place, value: Value, value_place: ?Place, condition: Assignment, span: api.Span) api.Failure![]const [2]usize {
     const total = try place.cells(ex, state, span);
     const targets = stateCells(frame, place)[place.first .. place.first + total];
-    const condition = try ex.currentState(frame, span);
-    // Target cell and value cell of each pair, in constraint order.
     var pairs: std.ArrayList([2]usize) = .empty;
-    var value: Value = undefined;
     if (place.instance) |index| {
-        const assigned = try busValue(ex, frame, state, value_node);
-        value = assigned.value;
-        try checkInput(ex, place, span);
-        if (!std.mem.eql(usize, place.dims, assigned.place.dims)) return ex.fail(if (place.dims.len != assigned.place.dims.len) .out_of_bounds else .mismatched_dimensions, span);
+        const assigned = value_place orelse return ex.malformed(span);
+        if (!std.mem.eql(usize, place.dims, assigned.dims)) return ex.fail(if (place.dims.len != assigned.dims.len) .out_of_bounds else .mismatched_dimensions, span);
         const instance = state.instances.items[index];
         const elements = try count(ex, place.dims, span);
         for (0..elements) |element| {
             const cells = targets[element * instance.size ..][0..instance.size];
             // `completely_assign_bus`: no field assigned for sure, then the same bus instance.
             for (cells) |cell| if (cell == .assigned) return busError(ex, .signal_assigned_twice, span, "Exception caused by invalid assignment\n Bus contains fields that have been previously initialized");
-            if (assigned.place.instance.? != index) return busError(ex, .mismatched_dimensions, span, "Exception caused by invalid assignment: trying to assign a different instance of the bus. The instances of the buses should be equal");
+            if (assigned.instance.? != index) return busError(ex, .mismatched_dimensions, span, "Exception caused by invalid assignment: trying to assign a different instance of the bus. The instances of the buses should be equal");
             try ex.markAssigned(cells, condition, span);
             for (instance.sorted) |cell| try pairs.append(ex.scratch, .{ element * instance.size + cell, element * instance.size + cell });
         }
     } else {
-        value = try ex.eval(frame, value_node);
-        try checkInput(ex, place, span);
         _ = try ex.checkDims(place.dims, &.{}, value.dims, span);
         try ex.markAssigned(targets, condition, span);
         for (0..total) |cell| try pairs.append(ex.scratch, .{ cell, cell });
     }
-    const keys = try ex.scratch.alloc(u32, pairs.items.len);
-    for (pairs.items, keys) |pair, *key| key.* = try store(ex, frame, place, place.first + pair[0], value.cells[pair[1]].register, origin, span);
+    return pairs.items;
+}
+
+/// `perform_assign` with a bus or a bus field as the target.
+fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    const symbol = frame.find(segments[0].name) orelse return ex.malformed(span);
+    if (symbol.data == .component) {
+        const owner = try ownerOf(ex, frame, symbol.data.component, segments[0], span);
+        if (try tags_lane.waitingCell(ex, frame, owner.component, owner.offset)) |pending| return deferInput(ex, frame, state, pending, owner, segments, value_node, origin, span);
+    }
+    const place = try resolve(ex, frame, state, segments, span);
+    const condition = try ex.currentState(frame, span);
+    var value: Value = undefined;
+    var value_place: ?Place = null;
+    if (place.instance != null) {
+        const assigned = try busValue(ex, frame, state, value_node);
+        value = assigned.value;
+        value_place = assigned.place;
+    } else value = try ex.eval(frame, value_node);
+    try checkInput(ex, place, span);
+    if (place.owner == .component) {
+        const owner = place.owner.component;
+        const path = try ex.scratch.alloc(api.NameId, segments.len - 1);
+        for (segments[1..], path) |segment, *slot| slot.* = segment.name;
+        try tags_lane.checkBusInput(ex, frame, owner.component, owner.offset, path, try assignedTags(ex, frame, value_node, false, origin), span);
+    }
+    const pairs = try pair(ex, state, frame, place, value, value_place, condition, span);
+    if (place.owner == .own) try propagate(ex, frame, state, segments, place, value_node, origin, span);
+    const keys = try ex.scratch.alloc(u32, pairs.len);
+    for (pairs, keys) |item, *key| key.* = try store(ex, frame, place, place.first + item[0], value.cells[item[1]].register, origin, span);
+    try addRows(ex, frame, value, pairs, keys, origin, span);
+}
+
+/// `perform_tag_propagation_bus` into the assigned bus or field of an own bus, over the elements or cells
+/// assigned.
+fn propagate(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, place: Place, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    var tags = try tags_lane.busTags(ex, frame, place.owner.own) orelse return;
+    for (segments[1..]) |segment| tags = tags_lane.fieldTags(tags, segment.name) orelse return ex.malformed(span);
+    const inserts = if (place.instance != null) try count(ex, place.dims, span) else try place.cells(ex, state, span);
+    try tags_lane.propagateBus(ex, tags, try assignedTags(ex, frame, value_node, place.instance != null, origin), inserts);
+}
+
+/// The constraint rows of a `<==` store, each target key minus its value cell.
+fn addRows(ex: *Executor, frame: *Frame, value: Value, pairs: []const [2]usize, keys: []const u32, origin: ir.Origin, span: api.Span) api.Failure!void {
     if (origin != .constrained) return;
     if (frame.unknown) return ex.fail(.constraint_in_unknown, span);
-    for (pairs.items, keys) |pair, key| {
-        const cell = value.cells[pair[1]];
+    for (pairs, keys) |item, key| {
+        const cell = value.cells[item[1]];
         if (cell.value == .non_quadratic) return ex.fail(.non_quadratic, span);
         const difference = algebra.expression.sub(ex.scratch, .{ .signal = @fromBackingInt(key) }, cell.value) catch |err| return ex.arithmetic(err, span);
         try ex.addRow(frame, difference, span);
@@ -581,6 +770,114 @@ fn busError(ex: *Executor, code: elaborate.Code, span: api.Span, message: []cons
     const err = ex.fail(code, span);
     if (ex.report) |out| out.diagnostic.message = message;
     return err;
+}
+
+// ------------------------------------------------------------------ inputs of components waiting for tags
+
+/// A store into a bus input of a component waiting for its tagged inputs (`to_assign_input_buses` and
+/// `to_assign_input_bus_fields`): the access and value evaluated when the statement ran, and the keys its
+/// constraint rows already use.
+const Waiting = struct {
+    state: *State,
+    owner: Owner,
+    /// The input, then the fields down to the assigned one, with their indexes.
+    names: []const api.NameId,
+    indexes: []const []const usize,
+    value: Value,
+    /// The value's bus for a bus value.
+    value_place: ?Place,
+    keys: []const u32,
+    condition: Assignment,
+    origin: ir.Origin,
+    unknown: bool,
+    block: usize,
+    span: api.Span,
+};
+
+/// `assign_value_to_bus_no_init` and `assign_value_to_bus_field_no_init`: the tags checked now, the store
+/// once the component exists; the rows use fresh keys the store binds.
+fn deferInput(ex: *Executor, frame: *Frame, state: *State, pending: *tags_lane.Pending, owner: Owner, segments: []const Segment, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    const bus = try busValued(ex, frame, state, value_node);
+    var value: Value = undefined;
+    var value_place: ?Place = null;
+    if (bus) {
+        const assigned = try busValue(ex, frame, state, value_node);
+        value = assigned.value;
+        value_place = assigned.place;
+    } else value = try ex.eval(frame, value_node);
+    const names = try ex.scratch.alloc(api.NameId, segments.len - 1);
+    const indexes = try ex.scratch.alloc([]const usize, segments.len - 1);
+    for (segments[1..], names, indexes) |segment, *name, *slot| {
+        name.* = segment.name;
+        slot.* = try known(ex, frame, segment.indexes, span);
+    }
+    var pairs: std.ArrayList([2]usize) = .empty;
+    if (value_place) |place| {
+        const instance = state.instances.items[place.instance.?];
+        for (0..try count(ex, place.dims, span)) |element| for (instance.sorted) |cell| try pairs.append(ex.scratch, .{ element * instance.size + cell, element * instance.size + cell });
+    } else for (0..value.cells.len) |cell| try pairs.append(ex.scratch, .{ cell, cell });
+    const keys = try ex.scratch.alloc(u32, if (origin == .constrained) value.cells.len else 0);
+    for (keys) |*key| key.* = try frame.key(1);
+    const entry = try ex.scratch.create(Waiting);
+    entry.* = .{
+        .state = state,
+        .owner = owner,
+        .names = names,
+        .indexes = indexes,
+        .value = value,
+        .value_place = value_place,
+        .keys = keys,
+        .condition = try ex.currentState(frame, span),
+        .origin = origin,
+        .unknown = frame.unknown,
+        .block = frame.emitter.current,
+        .span = span,
+    };
+    const tags = try assignedTags(ex, frame, value_node, false, origin);
+    try tags_lane.deferBusInput(ex, frame, pending, names, tags, .{ .context = entry, .replay = replay }, names.len == 1, span);
+    if (origin != .constrained) return;
+    const row_keys = try ex.scratch.alloc(u32, pairs.items.len);
+    for (pairs.items, row_keys) |item, *key| key.* = keys[item[0]];
+    try addRows(ex, frame, value, pairs.items, row_keys, origin, span);
+}
+
+/// Stores a deferred input once its component exists, into the block it was made in.
+fn replay(context: *anyopaque, ex: *Executor, frame: *Frame, cell: *ComponentCell, child_index: u32) api.Failure!void {
+    const entry: *Waiting = @ptrCast(@alignCast(context));
+    const state = entry.state;
+    const span = entry.span;
+    const child = ex.nodes.items[child_index];
+    const declared = child.find(entry.names[0]) orelse return ex.malformed(span);
+    if (declared.kind != .input) return ex.fail(.assignment_output, span);
+    const wire = state.wire(declared.dims) orelse return ex.malformed(span);
+    const offset, const rest = execute.locate(wire.dims, entry.indexes[0]) orelse return ex.fail(.out_of_bounds, span);
+    var place: Place = .{ .owner = .{ .component = .{ .cell = cell, .component = entry.owner.component, .offset = entry.owner.offset } }, .kind = .input, .first = declared.first + offset * state.instances.items[wire.instance].size, .dims = rest, .instance = wire.instance };
+    for (entry.names[1..], entry.indexes[1..]) |name, at| {
+        if (place.dims.len != 0) return ex.malformed(span);
+        const field = state.instances.items[place.instance orelse return ex.malformed(span)].field(name) orelse return ex.malformed(span);
+        const field_offset, const field_rest = execute.locate(field.dims, at) orelse return ex.fail(.out_of_bounds, span);
+        place.first += field.offset + field_offset * field.element;
+        place.dims = field_rest;
+        place.instance = field.bus;
+    }
+    const pairs = try pair(ex, state, frame, place, entry.value, entry.value_place, entry.condition, span);
+    for (pairs) |item| {
+        const local: u32 = @intCast(place.first + item[0]);
+        if (entry.keys.len > 0) {
+            if (cell.keys[local] != 0 and cell.keys[local] != entry.keys[item[1]])
+                return ex.unsupported(span, "an input assigned twice before its component with tagged inputs is created is not supported");
+            cell.keys[local] = entry.keys[item[1]];
+        } else _ = try Executor.componentKey(frame, cell, local);
+        cell.remaining -|= 1;
+        const trigger: ir.Trigger = if (entry.unknown) .unknown else if (cell.remaining == 0) .last else .not_last;
+        try frame.emitter.blocks.items[entry.block].append(ex.scratch, .{ .store_signal = .{
+            .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local },
+            .value = entry.value.cells[item[1]].register,
+            .origin = entry.origin,
+            .trigger = trigger,
+            .span = span,
+        } });
+    }
 }
 
 /// `ConstraintEquality` of two buses: each pair of signals in `get_accesses_bus` order.

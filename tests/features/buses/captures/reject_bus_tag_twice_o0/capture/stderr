@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Invalid assignment: this tag already got a value[0m
+   [0m[34m┌─[0m "sources/main.circom":13:5
+   [0m[34m│[0m
+[0m[34m13[0m [0m[34m│[0m     [0m[31mb.maxbit = 2[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->Twice
+
+[31mprevious errors were found[0m

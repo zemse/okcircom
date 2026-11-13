@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Component s is created but not all its inputs are initialized[0m
+   [0m[34m┌─[0m "sources/main.circom":18:5
+   [0m[34m│[0m
+[0m[34m18[0m [0m[34m│[0m     [0m[31mcomponent s = Sink()[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->Unassigned
+
+[31mprevious errors were found[0m

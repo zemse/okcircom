@@ -1,0 +1,11 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Invalid assignment: tags required by the input signal always have to have the same value. 
+ Problematic tag: input signal b already has a different value for tag maxbit[0m
+   [0m[34m┌─[0m "sources/main.circom":25:5
+   [0m[34m│[0m
+[0m[34m25[0m [0m[34m│[0m     [0m[31ms.b[1] <== b2[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->InputTwice
+
+[31mprevious errors were found[0m

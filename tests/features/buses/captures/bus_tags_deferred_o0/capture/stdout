@@ -1,0 +1,11 @@
+[32mtemplate instances[0m: 6
+non-linear constraints: 7
+linear constraints: 42
+public inputs: 0
+private inputs: 5
+public outputs: 7
+wires: 56
+labels: 56
+[32mWritten successfully:[0m out/main.r1cs
+[32mWritten successfully:[0m out/main.sym
+[32mEverything went okay[0m

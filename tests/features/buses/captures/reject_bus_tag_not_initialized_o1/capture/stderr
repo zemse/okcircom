@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Tag value has not been previously initialized[0m
+   [0m[34m┌─[0m "sources/main.circom":12:15
+   [0m[34m│[0m
+[0m[34m12[0m [0m[34m│[0m     o <== i * [0m[31mf.v.binary[0m;
+   [0m[34m│[0m               [0m[31m^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->NotInitialized
+
+[31mprevious errors were found[0m

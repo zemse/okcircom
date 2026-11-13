@@ -1,6 +1,6 @@
 //! B21 feature lane: bus definitions, bus signals and field access (docs/contracts/features-v1.md). Bus
-//! signals flatten into named cells through `OwnSignal.layout`. Tags of buses and bus fields are typed and
-//! checked; their elaboration fails closed.
+//! signals flatten into named cells through `OwnSignal.layout`; tags of buses and bus fields are typed,
+//! checked and elaborated through the tags lane's API.
 const std = @import("std");
 const api = @import("api");
 const semantic = @import("semantic");
