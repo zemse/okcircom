@@ -9,6 +9,12 @@
       "runs_per_case": 6,
       "timeout_ms": 60000,
       "note": "B21 bus cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 3 -- <the B21b fixtures>",
+      "runs_per_case": 3,
+      "timeout_ms": 60000,
+      "note": "B21b bus cases, recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of the session",
@@ -99,6 +105,28 @@
       "r1cs_sha256": "97e72266f805d3de6ee6c4f81fdc733c973be2d8b4191be50da0b8236af50c9e",
       "sym_sha256": "8deed5263c2ef95fc77f804e808087dfb11230df4b470a2d0e614851907c1574",
       "stdout_sha256": "08f5f73ca6cbfca0ecf9d9c910ec0e8fd9cf72f89c587bd1b2acfb2f6cb8714a",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "bus_field_order_o0",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "fc865dd9f9d811213da0da9ba71a3ae5aad40f98414e8d1fd0a7523dab1df816",
+      "sym_sha256": "0fee4ca714da55cae7808e2f12269c34849e6c27492ae59b2a76aa07c7775cc2",
+      "stdout_sha256": "93424d7963d664d64edbbe20a314c060d6091355e13097ac2186c3d389116002",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "bus_field_order_o1",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "f9045e078fe939895f4783d20f70c564b0c42efd9a9f0bacc86be3dcb5a52c25",
+      "sym_sha256": "eba599c571f0b3c3f8aa5521c219e29c82529e2bfa9af6e152225928c7f3d4df",
+      "stdout_sha256": "73476ec55101ae7194c3ed058ff2c6b52c4e15bec3c74784a24c1d51f7f98e43",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {

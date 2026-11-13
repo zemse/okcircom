@@ -668,8 +668,6 @@ fn typeAssignment(analyzer: *Analyzer, state: *State, scope: *TypedScope, item: 
             .bus => |value| {
                 if (bus.dimensions != value.dimensions) return analyzer.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match");
                 if (bus.bus != value.bus) return analyzer.reject(.wrong_types_in_assign_operation_different_bus, span, "T2059: assignee and assigned are buses of different types");
-                if (assignment.kind != .witness_left and assignment.kind != .witness_right and !try byName(analyzer, state, bus.bus) and try elementwise(analyzer, scope, chain, assignment.value))
-                    return analyzer.unsupported(span, "constraining indexed bus elements whose fields are not declared in name order is not supported");
             },
             else => return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned a value that is not a bus"),
         },
@@ -680,29 +678,6 @@ fn typeAssignment(analyzer: *Analyzer, state: *State, scope: *TypedScope, item: 
         },
     }
     return .none;
-}
-
-/// Whether every field of `bus`, nested buses included, is declared in name order, so that the flattened
-/// cells are also in `get_accesses_bus` order.
-fn byName(analyzer: *Analyzer, state: *State, bus: u32) api.Failure!bool {
-    const fields = state.buses.items[bus].fields;
-    for (fields, 0..) |field, index| {
-        if (index > 0 and std.mem.order(u8, analyzer.program.names[fields[index - 1].name.index()], analyzer.program.names[field.name.index()]) != .lt) return false;
-        if (field.bus) |nested| if (!try byName(analyzer, state, nested)) return false;
-    }
-    return true;
-}
-
-/// Whether the arrays lane, offered elaboration statements first, stores this whole-bus assignment cell by
-/// cell in flattened order: an own bus indexed without members as the target, or as an `.index` value.
-fn elementwise(analyzer: *Analyzer, scope: *TypedScope, target: Chain, value: api.NodeId) api.Failure!bool {
-    if (target.members() != 0) return false;
-    if (target.segments[0].indexes.len > 0) return true;
-    if ((try analyzer.get(value)).data != .index) return false;
-    const chain = try chainOf(analyzer, value) orelse return false;
-    if (chain.members() != 0) return false;
-    const symbol = scope.find(chain.segments[0].name) orelse return false;
-    return symbol.bus != null;
 }
 
 /// `ConstraintEquality` through buses.

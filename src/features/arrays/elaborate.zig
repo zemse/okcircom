@@ -59,7 +59,8 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
                     },
                     .signal => {},
                 },
-                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and access.member == null and (access.before.len > 0 or try foldable(ex, frame, assignment.value))) {
+                // A bus signal (`layout` set) is the buses lane's, which stores whole bus elements by field.
+                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and frame.signals.items[symbol.data.signal].layout == null and access.member == null and (access.before.len > 0 or try foldable(ex, frame, assignment.value))) {
                     const origin: ir.Origin = if (assignment.kind == .witness_left or assignment.kind == .witness_right) .witness else .constrained;
                     try assignSignal(ex, frame, symbol.data.signal, access, assignment.value, origin, item.span);
                     return true;
@@ -334,7 +335,7 @@ fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
             const symbol = frame.find(access.name) orelse return false;
             return switch (symbol.data) {
                 .variable => |source| access.before.len < source.dims.len,
-                .signal => |index| access.before.len < frame.signals.items[index].dims.len,
+                .signal => |index| frame.signals.items[index].layout == null and access.before.len < frame.signals.items[index].dims.len,
                 .component => false,
             };
         },
@@ -379,7 +380,7 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             const symbol = frame.find(access.name) orelse return null;
             const dims = switch (symbol.data) {
                 .variable => |source| source.dims,
-                .signal => |index| frame.signals.items[index].dims,
+                .signal => |index| if (frame.signals.items[index].layout == null) frame.signals.items[index].dims else return null,
                 .component => return null,
             };
             if (access.before.len >= dims.len) return null;
@@ -565,6 +566,7 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
 fn read(ex: *Executor, frame: *Frame, access: Access, span: api.Span) api.Failure!?Value {
     const symbol = frame.find(access.name) orelse return ex.malformed(span);
     if (symbol.data != .component and access.member != null) return null;
+    if (symbol.data == .signal and frame.signals.items[symbol.data.signal].layout != null) return null;
     const items = if (symbol.data == .component) &.{} else try indexes(ex, frame, access.before, span);
     return readWith(ex, frame, symbol, access, items, span);
 }
@@ -593,8 +595,8 @@ fn readWith(ex: *Executor, frame: *Frame, symbol: *execute.Symbol, access: Acces
             return .{ .dims = rest, .cells = cells };
         },
         .signal => |index| {
-            if (access.member != null) return null;
             const signal = frame.signals.items[index];
+            if (access.member != null or signal.layout != null) return null;
             const at = (try numbers(ex, items)) orelse {
                 if (items.len != signal.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
                 const flat = try flatIndex(ex, frame, signal.dims, items, span);

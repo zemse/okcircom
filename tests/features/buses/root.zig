@@ -19,6 +19,7 @@ const bases = [_]Base{
     .{ .name = "bus_components" },
     .{ .name = "bus_edges" },
     .{ .name = "bus_equality" },
+    .{ .name = "bus_field_order" },
     .{ .name = "bus_flatten" },
     .{ .name = "bus_main_arrays" },
     .{ .name = "bus_nested" },
@@ -206,9 +207,6 @@ test "bus forms left unsupported fail closed" {
         // Tagged buses wait for the tags lane (B20).
         "bus B() { signal x; } template T() { B input {binary} b; signal output o; o <== b.x; } component main = T();",
         "bus B() { signal {binary} x; } template T() { B input b; signal output o; o <== b.x; } component main = T();",
-        // The arrays lane stores an indexed bus element cell by cell in declaration order, while the reference
-        // pairs fields by name.
-        "bus B() { signal y; signal x; } template T() { B input b; B output o[1]; o[0] <== b; } component main = T();",
         // An unknown index into a bus field.
         "bus B() { signal x[2]; } template T() { B input b; signal input i; signal output o; o <-- b.x[i]; o * 0 === 0; } component main = T();",
     };
@@ -220,8 +218,8 @@ test "bus forms left unsupported fail closed" {
     }
 }
 
-test "the same bus elements in name order store through the arrays lane exactly" {
-    // `o[0] <== b` above, with the fields declared in name order: cell order and name order agree.
+test "an indexed bus element stores through the buses lane" {
+    // `bus_field_order` covers fields declared out of name order.
     const bytes = "bus B() { signal x; signal y; } template T() { B input b; B output o[1]; o[0] <== b; } component main = T();";
     var compiled = try circom.compileSources(testing.allocator, &.{source(bytes)}, .{ .optimization = .O0 }, null, null);
     defer compiled.deinit();
@@ -230,7 +228,7 @@ test "the same bus elements in name order store through the arrays lane exactly"
 
 test "repeated compilations give identical bytes" {
     // Lane state lives in the analyzer and executor: a second run of the same program must not see the first's.
-    const case = cases[14];
+    const case = cases[16];
     try testing.expectEqualStrings("bus_params_o0", case.id);
     const src: api.Source = .{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source };
     for (0..3) |_| {
