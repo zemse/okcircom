@@ -72,6 +72,7 @@ pub const Code = enum {
     input_tag_cannot_be_accessed_outside,
     unreachable_tags,
     main_component_with_tags,
+    non_valid_tag_assignment,
     // Buses (B21).
     undefined_bus,
     unknown_bus,
@@ -142,6 +143,7 @@ pub const Code = enum {
             .input_tag_cannot_be_modified_outside => "T2048-B",
             .input_tag_cannot_be_accessed_outside => "T2048-C",
             .main_component_with_tags => "T2051",
+            .non_valid_tag_assignment => "T2062",
             .undefined_bus => "T2052",
             .unknown_bus => "T20467",
             .invalid_argument_in_call_bus => "T2029",
@@ -1065,7 +1067,7 @@ pub const Analyzer = struct {
                 .template => return self.reject(.assign_component_to_expression, span, "T2060: expected expression but found template"),
                 .arithmetic => |found| if (found != dimensions)
                     return self.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match"),
-                .bus => return self.reject(.must_be_same_bus, span, "BU05: a bus is assigned to a signal or variable"),
+                .bus => return self.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned to a signal or variable"),
             },
         }
     }

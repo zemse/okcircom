@@ -416,6 +416,28 @@
       "stderr_sha256": "3a3e40ff86ff9c68410253f79f1a0eb9a13c4dcba8ea1368b522feca63d37cdb"
     },
     {
+      "case_id": "reject_bus_switch_to_signal_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "575bb4c0e2487bc29bb6730d0884359d1918ba56d06a8ebbcbc00f6deb4a875d"
+    },
+    {
+      "case_id": "reject_bus_switch_to_signal_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "575bb4c0e2487bc29bb6730d0884359d1918ba56d06a8ebbcbc00f6deb4a875d"
+    },
+    {
       "case_id": "reject_bus_to_signal_o0",
       "runs": 6,
       "classification": "rejected",

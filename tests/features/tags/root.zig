@@ -51,9 +51,8 @@ const bases = [_]Base{
     .{ .name = "reject_tags_missing", .expect = .rejected, .code = "missing_tags", .diagnostic = "Missing tag: input signal in requires tag maxbit" },
     .{ .name = "reject_tags_missing_input_tags", .expect = .rejected, .code = "missing_inputs", .diagnostic = "not all its inputs with tags initialized" },
     .{ .name = "reject_tags_missing_input_tags_indexed", .expect = .rejected, .code = "missing_inputs", .diagnostic = "not all its inputs with tags initialized" },
-    // The reference rejects an unknown tag value in type analysis (T2062), which has no semantic code here;
-    // elaboration rejects it for the same reason.
     .{ .name = "reject_tags_non_valid", .expect = .rejected, .code = "non_valid_tag_assignment", .diagnostic = "error[T2062]" },
+    .{ .name = "reject_tags_non_valid_variable", .expect = .rejected, .code = "non_valid_tag_assignment", .diagnostic = "error[T2062]" },
     .{ .name = "reject_tags_not_found", .expect = .rejected, .code = "invalid_tag_access", .diagnostic = "error[T2048]" },
     .{ .name = "reject_tags_not_initialized", .expect = .rejected, .code = "tag_not_initialized", .diagnostic = "Tag value has not been previously initialized" },
     .{ .name = "reject_tags_output_modified", .expect = .rejected, .code = "output_tag_cannot_be_modified_outside", .diagnostic = "error[T2048-A]" },

@@ -76,7 +76,7 @@ Status: B19 frozen. B20 (tags) and B21 (buses) run in parallel against this sect
 ### Types
 
 - `api.Type.bus` names a bus by ordinal among bus definitions in root order; arrays of buses use `Type.array` over it.
-- `semantic.Folded.bus` (`bus`, `dimensions`) is the folded type of a bus expression; only the buses lane produces it. Core and other lanes treat it as the reference does where they meet it (a bus as a template or function argument is T2029, assigned to a plain signal or variable BU05, to a component T2057); inline arrays of buses are left to the buses lane.
+- `semantic.Folded.bus` (`bus`, `dimensions`) is the folded type of a bus expression; only the buses lane produces it. Core and other lanes treat it as the reference does where they meet it (a bus as a template or function argument is T2029, assigned to a plain signal or variable T2059 (B21b; the reference's `WrongTypesInAssignOperationBus`), to a component T2057); inline arrays of buses are left to the buses lane.
 - `semantic.Typed.bus` marks a bus symbol in the typing scope.
 
 ### Specialization
@@ -98,7 +98,7 @@ A bus signal is one `OwnSignal` whose `layout` lists the cell name suffixes in t
 
 ### Codes
 
-- Semantic, tags: `wrong_signal_tags` T2040, `invalid_signal_tag_access` T2047, `invalid_tag_access` T2048, `output_tag_cannot_be_modified_outside` T2048-A, `input_tag_cannot_be_modified_outside` T2048-B, `input_tag_cannot_be_accessed_outside` T2048-C, `invalid_tag_access_after_array` and `unreachable_tags` T2049, `main_component_with_tags` T2051.
+- Semantic, tags: `wrong_signal_tags` T2040, `invalid_signal_tag_access` T2047, `invalid_tag_access` T2048, `output_tag_cannot_be_modified_outside` T2048-A, `input_tag_cannot_be_modified_outside` T2048-B, `input_tag_cannot_be_accessed_outside` T2048-C, `invalid_tag_access_after_array` and `unreachable_tags` T2049, `main_component_with_tags` T2051, `non_valid_tag_assignment` T2062 (B21b, raised in the knownness walk at the value's span).
 - Semantic, buses: `undefined_bus` T2052, `unknown_bus` T20467, `invalid_argument_in_call_bus` T2029, `invalid_array_type_different_buses` T2034, `wrong_types_in_assign_operation_array_buses` T2058, `wrong_types_in_assign_operation_bus` and `wrong_types_in_assign_operation_different_bus` T2059, `bus_wrong_number_of_arguments` BU01, `invalid_argument_in_bus_instantiation_t` BU02, `invalid_argument_in_bus_instantiation_b` BU03, `invalid_signal_access_in_bus` BU04, `must_be_same_bus` BU05, `must_be_bus` BU06.
 - Elaboration (T3001): `tag_assignment_in_unknown`, `non_valid_tag_assignment`, `missing_tags`, `tag_after_init`, `tag_twice`, `tag_input_twice`, `tag_input`, `tag_not_initialized`, `multiple_sizes_inline_buses`, `different_buses_inline`. A lane may replace the message with the reference's formatted one after `Executor.fail`.
 

@@ -241,6 +241,13 @@ fn assignmentNode(analyzer: *Analyzer, visit: Visit, item: api.Node, assignment:
             return .none;
         },
         .knownness => |state| if (try taggedTagChain(analyzer, state.scope, chain)) {
+            // `NonValidTagAssignment`: an unknown value, then an unknown index of the tag access.
+            if (try analyzer.tag(state.scope, assignment.value) == .unknown)
+                return analyzer.reject(.non_valid_tag_assignment, (try analyzer.get(assignment.value)).span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
+            for (chain.before) |index| if (try analyzer.tag(state.scope, index) == .unknown)
+                return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
+            for (chain.members) |member| for (member.indexes) |index| if (try analyzer.tag(state.scope, index) == .unknown)
+                return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
             try analyzer.recordUses(state.scope, assignment.target);
             try analyzer.recordUses(state.scope, assignment.value);
             (try stateOf(analyzer)).assignments += 1;

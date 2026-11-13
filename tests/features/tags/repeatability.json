@@ -284,6 +284,28 @@
       "stderr_sha256": "1fdce18219134d1f23adc954251a8814de2ee07cab8765d69a42abb338473771"
     },
     {
+      "case_id": "reject_tags_non_valid_variable_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "0ae9ce6c4653d0d5d351b401072a461a6c00abdfa9e4bf667fbe879b67063a2a"
+    },
+    {
+      "case_id": "reject_tags_non_valid_variable_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "0ae9ce6c4653d0d5d351b401072a461a6c00abdfa9e4bf667fbe879b67063a2a"
+    },
+    {
       "case_id": "reject_tags_not_found_o0",
       "runs": 3,
       "classification": "rejected",

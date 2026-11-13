@@ -33,6 +33,7 @@ const bases = [_]Base{
     .{ .name = "reject_bus_input_field", .code = "assignment_input", .reference = "T3001" },
     .{ .name = "reject_bus_invalid_statement", .code = "undefined_bus", .reference = "T2052" },
     .{ .name = "reject_bus_partially_assigned", .code = "signal_assigned_twice", .reference = "T3001" },
+    .{ .name = "reject_bus_switch_to_signal", .code = "wrong_types_in_assign_operation_bus", .reference = "T2059" },
     .{ .name = "reject_bus_to_signal", .code = "wrong_types_in_assign_operation_bus", .reference = "T2059" },
     .{ .name = "reject_bus_uninitialized", .code = "uninitialized_signal", .reference = "T3001" },
     .{ .name = "reject_bus_unknown_field", .code = "invalid_tag_access", .reference = "T2048" },
