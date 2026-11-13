@@ -1,6 +1,7 @@
-//! B33 lane tests: the generated Montgomery field against B03's language operations, generation
-//! determinism and fail-closed rejections, and a few generated projects built (Debug) and run against
-//! the interpreter. `zig build codegen-zig` runs the full ReleaseFast sweep.
+//! B33/B34 lane tests: the generated Zig and Rust Montgomery fields against B03's language operations,
+//! generation determinism and fail-closed rejections, and generated Zig and cargo projects built (debug)
+//! and run against the interpreter. `zig build codegen-zig` and `zig build codegen-rust` run the full
+//! release sweeps. The Rust tests skip when `-Dcargo` (default `cargo` on PATH) cannot be started.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -130,7 +131,7 @@ test "generation is deterministic and lays out the project" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const sources = sampleSources();
-    const prepared = try harness.prepare(arena_state.allocator(), &sources, .O1, "sample");
+    const prepared = try harness.prepare(arena_state.allocator(), &sources, .O1, "sample", .zig);
     try testing.expect(!prepared.nondeterministic);
     try testing.expectEqualStrings("sample_zig", prepared.project.directory);
     const paths = [_][]const u8{ "build.zig", "build.zig.zon", "src/main.zig", "src/root.zig", "src/runtime.zig", "src/field.zig", "src/io/api.zig", "src/io/input.zig", "src/io/wtns.zig", "src/circuit.zig" };
@@ -179,9 +180,9 @@ test "generated projects build and match the interpreter" {
     defer tmp.cleanup();
     const parent = try tmp.dir.realPathFileAlloc(io, ".", arena);
     const sources = sampleSources();
-    const prepared = try harness.prepare(arena, &sources, .O1, "sample");
+    const prepared = try harness.prepare(arena, &sources, .O1, "sample", .zig);
     const project = try harness.write(io, arena, parent, prepared.project);
-    var child = try harness.startBuild(io, arena, codegen_options.zig_exe, project, "Debug");
+    var child = try harness.startBuild(io, arena, .zig, codegen_options.zig_exe, project, "Debug");
     if (!try harness.finishBuild(io, &child)) {
         const log = try tmp.dir.readFileAlloc(io, "sample_zig/build.log", arena, .limited(1 << 20));
         std.debug.print("generated project failed to build:\n{s}\n", .{log});
@@ -200,7 +201,7 @@ test "generated projects build and match the interpreter" {
     var kinds: [3]usize = @splat(0);
     for (cases) |json| {
         const want = try harness.expected(arena, prepared, json, null);
-        const got = try harness.run(io, arena, project, "sample", json, null);
+        const got = try harness.run(io, arena, project, try harness.binary(arena, .zig, "Debug", "sample"), json, null);
         if (!want.eql(got)) {
             std.debug.print("{s}: interpreter {s}, generated {s}\n", .{ json, try want.describe(arena), try got.describe(arena) });
             return error.TestUnexpectedResult;
@@ -214,4 +215,235 @@ test "generated projects build and match the interpreter" {
     }
     // Two witnesses, four input rejections and one assert fault.
     try testing.expectEqual([3]usize{ 2, 4, 1 }, kinds);
+}
+
+/// A cargo project around the generated Rust field that evaluates `opcode a b` lines (hex residues)
+/// and prints each result in hex, or `-` where it reports division by zero.
+const field_driver =
+    \\mod field;
+    \\use std::io::{BufRead, Write};
+    \\
+    \\fn parse(text: &str) -> field::Fe {
+    \\    let padded = format!("{text:0>64}");
+    \\    let mut out = field::ZERO;
+    \\    for (limb, word) in out.iter_mut().enumerate() {
+    \\        *word = u64::from_str_radix(&padded[64 - 16 * (limb + 1)..64 - 16 * limb], 16).unwrap();
+    \\    }
+    \\    out
+    \\}
+    \\
+    \\fn main() {
+    \\    let input = std::fs::File::open(std::env::args().nth(1).unwrap()).unwrap();
+    \\    let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+    \\    for line in std::io::BufReader::new(input).lines() {
+    \\        let line = line.unwrap();
+    \\        let parts: Vec<&str> = line.split(' ').collect();
+    \\        let (x, y) = (field::to_mont(parse(parts[1])), field::to_mont(parse(parts[2])));
+    \\        let result = match parts[0] {
+    \\            "add" => Ok(field::add(x, y)),
+    \\            "sub" => Ok(field::sub(x, y)),
+    \\            "mul" => Ok(field::mul(x, y)),
+    \\            "div" => field::div(x, y),
+    \\            "pow" => Ok(field::power(x, y)),
+    \\            "neg" => Ok(field::neg(x)),
+    \\            "int_div" => field::int_div(x, y),
+    \\            "mod" => field::modulo(x, y),
+    \\            "shl" => Ok(field::shl(x, y)),
+    \\            "shr" => Ok(field::shr(x, y)),
+    \\            "bit_and" => Ok(field::bit_and(x, y)),
+    \\            "bit_or" => Ok(field::bit_or(x, y)),
+    \\            "bit_xor" => Ok(field::bit_xor(x, y)),
+    \\            "complement" => Ok(field::complement(x)),
+    \\            "eq" => Ok(field::eq(x, y)),
+    \\            "ne" => Ok(field::ne(x, y)),
+    \\            "lt" => Ok(field::lt(x, y)),
+    \\            "le" => Ok(field::le(x, y)),
+    \\            "gt" => Ok(field::gt(x, y)),
+    \\            "ge" => Ok(field::ge(x, y)),
+    \\            "bool_and" => Ok(field::bool_and(x, y)),
+    \\            "bool_or" => Ok(field::bool_or(x, y)),
+    \\            "bool_not" => Ok(field::bool_not(x)),
+    \\            other => panic!("unknown opcode {other}"),
+    \\        };
+    \\        match result {
+    \\            Ok(value) => {
+    \\                let value = field::from_mont(value);
+    \\                writeln!(out, "{:x}{:016x}{:016x}{:016x}", value[3], value[2], value[1], value[0]).unwrap();
+    \\            }
+    \\            Err(_) => writeln!(out, "-").unwrap(),
+    \\        }
+    \\    }
+    \\}
+    \\
+;
+
+/// Runs `cargo <arguments>` in `project` and returns its stdout, or null when cargo cannot be started.
+fn cargo(io: std.Io, arena: std.mem.Allocator, project: []const u8, arguments: []const []const u8) !?[]const u8 {
+    const argv = try std.mem.concat(arena, []const u8, &.{ &.{codegen_options.cargo_exe}, arguments });
+    const result = std.process.run(arena, io, .{ .argv = argv, .cwd = .{ .path = project } }) catch |err| switch (err) {
+        error.FileNotFound => return null,
+        else => return err,
+    };
+    const ok = switch (result.term) {
+        .exited => |code| code == 0,
+        else => false,
+    };
+    if (!ok) {
+        std.debug.print("cargo {s} failed:\n{s}\n", .{ arguments[0], result.stderr });
+        return error.TestUnexpectedResult;
+    }
+    return result.stdout;
+}
+
+test "the Rust field agrees with the interpreter on every opcode" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.createDirPath(io, "field/src");
+    const field_source = for (lane.rust.static_files) |file| {
+        if (std.mem.eql(u8, file.path, "src/field.rs")) break file.bytes;
+    } else unreachable;
+    try tmp.dir.writeFile(io, .{ .sub_path = "field/Cargo.toml", .data = "[package]\nname = \"field-check\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "field/src/field.rs", .data = field_source });
+    try tmp.dir.writeFile(io, .{ .sub_path = "field/src/main.rs", .data = field_driver });
+
+    const half = p / 2;
+    const edges = [_]u256{ 0, 1, 2, 3, 7, 64, 253, 254, 255, 256, 1 << 64, (1 << 64) - 1, (1 << 128) + 3, (1 << 127) - 1, half - 1, half, half + 1, p - 1, p - 2, p - 254, p - 64, (1 << 253) + 5, ((1 << 254) - 1 - (1 << 200)) % p };
+    var prng: std.Random.DefaultPrng = .init(0x5eed_b34);
+    const random = prng.random();
+    var values: [edges.len + 24]u256 = undefined;
+    @memcpy(values[0..edges.len], &edges);
+    for (values[edges.len..], 0..) |*value, index| value.* = (random.int(u256) >> @intCast(index * 9)) % p;
+    var vectors: std.Io.Writer.Allocating = .init(arena);
+    var expected: std.ArrayList(?u256) = .empty;
+    for (std.meta.tags(Opcode)) |opcode| {
+        for (values) |a| for (values) |b| {
+            try vectors.writer.print("{t} {x} {x}\n", .{ opcode, a, b });
+            try expected.append(arena, reference(opcode, a, b));
+        };
+    }
+    try tmp.dir.writeFile(io, .{ .sub_path = "field/vectors", .data = vectors.written() });
+    const project = try tmp.dir.realPathFileAlloc(io, "field", arena);
+    _ = try cargo(io, arena, project, &.{ "test", "--quiet" }) orelse return error.SkipZigTest;
+    const output = (try cargo(io, arena, project, &.{ "run", "--quiet", "--", "vectors" })).?;
+    var lines = std.mem.splitScalar(u8, output, '\n');
+    var checked: usize = 0;
+    for (std.meta.tags(Opcode)) |opcode| {
+        for (values) |a| for (values) |b| {
+            const line = lines.next() orelse return error.TestUnexpectedResult;
+            const got: ?u256 = if (std.mem.eql(u8, line, "-")) null else try std.fmt.parseUnsigned(u256, line, 16);
+            const want = expected.items[checked];
+            if (want != got) {
+                std.debug.print("{t}({d}, {d}): interpreter {?d}, Rust {?d}\n", .{ opcode, a, b, want, got });
+                return error.TestUnexpectedResult;
+            }
+            checked += 1;
+        };
+    }
+    try testing.expect(checked > 0);
+}
+
+test "Rust generation is deterministic and lays out the project" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const sources = sampleSources();
+    const prepared = try harness.prepare(arena_state.allocator(), &sources, .O1, "sample", .rust);
+    try testing.expect(!prepared.nondeterministic);
+    try testing.expectEqualStrings("sample_rust", prepared.project.directory);
+    const paths = [_][]const u8{ "Cargo.toml", "src/main.rs", "src/lib.rs", "src/runtime.rs", "src/field.rs", "src/input.rs", "src/wtns.rs", "src/circuit.rs" };
+    try testing.expectEqual(paths.len, prepared.project.files.len);
+    for (paths, prepared.project.files) |path, file| try testing.expectEqualStrings(path, file.path);
+    const circuit = prepared.project.files[paths.len - 1].bytes;
+    try testing.expect(std.mem.indexOf(u8, circuit, "body_") != null);
+    try testing.expect(std.mem.indexOf(u8, circuit, "fn func_0(") != null);
+    try testing.expect(std.mem.indexOf(u8, circuit, " + 0") == null);
+    try testing.expectEqualStrings("a_b-c", try lane.rust.executableName(arena_state.allocator(), "a.b-c"));
+    try testing.expectEqualStrings("build_", try lane.rust.executableName(arena_state.allocator(), "build"));
+}
+
+test "generated Rust projects build, pass clippy and match the interpreter" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const parent = try tmp.dir.realPathFileAlloc(io, ".", arena);
+    const sources = sampleSources();
+    const prepared = try harness.prepare(arena, &sources, .O1, "sample", .rust);
+    const project = try harness.write(io, arena, parent, prepared.project);
+    _ = try cargo(io, arena, project, &.{ "test", "--quiet" }) orelse return error.SkipZigTest;
+    var child = try harness.startBuild(io, arena, .rust, codegen_options.cargo_exe, project, "debug");
+    if (!try harness.finishBuild(io, &child)) {
+        const log = try tmp.dir.readFileAlloc(io, "sample_rust/build.log", arena, .limited(1 << 20));
+        std.debug.print("generated project failed to build:\n{s}\n", .{log});
+        return error.TestUnexpectedResult;
+    }
+    // The B33 inputs, then input-protocol edge cases for the Rust port of the JSON reader.
+    const cases = [_][]const u8{
+        "{\"in\": [\"1\", \"2\", \"3\"]}",
+        "{\"in\": [\"-1\", \"0\", \"0x10\"]}",
+        "{\"in\": [5, 0, 0]}",
+        "{\"in\": [1, 2]}",
+        "{\"in\": [1, 2, 3], \"x\": 1}",
+        "{\"in\": [1, 2, 3.5]}",
+        "{",
+        " \t\r\n{\"in\":[\"0b101\",\"0O17\",\" 9 \"]} \n",
+        "{\"in\": [1e3, -0, 21888242871839275222246405745257275088548364400416034343698204186575808495617]}",
+        "{\"in\": [1, 2, 1e400]}",
+        "{\"in\": [1, 2, -1.5e-7]}",
+        "{\"in\": [1, 2, 123456789012345678901234567]}",
+        "{\"in\": [true, false, \"\"]}",
+        "{\"in\": [\"1\", \"2\", \"x\"]}",
+        "{\"in\": [\"1\", \"2\", \"-0x1\"]}",
+        "{\"in\": [\"1\", \"2\", \"\\u0033\"]}",
+        "{\"in\": [\"1\", \"2\", \"\\ud83d\\ude00\"]}",
+        "{\"in\": [\"1\", \"2\", \"\\ud83d\"]}",
+        "{\"in\": [\"1\", \"2\", \"\\udc00\"]}",
+        "{\"in\": [\"1\", \"2\", \"\\x\"]}",
+        "{\"in\": [\"1\", \"2\", \"a\tb\"]}",
+        "{\"in\": [1, [2, [3]]]}",
+        "{\"in\": [1, 2, \"3\"]}",
+        "{\"in\": [1, 2, null]}",
+        "{\"in\": null}",
+        "{\"in\": [1, 2, 3], \"in\": [4, 5, 6]}",
+        "{\"in\": [1, 2, 3], \"__proto__\": [1]}",
+        "{\"1_0\": 1, \"in\": [1, 2, 3]}",
+        "{\"in\": [1, 2, 3],}",
+        "[1, 2, 3]",
+        "{\"in\": [01, 2, 3]}",
+        "{\"in\": [1, 2, 3]} x",
+        "{\"in\": [\"-1\", 2, 3], \"zz\": [1]}",
+        "{\"in\": [1, 2, 3], \"zz\": []}",
+        "{\"in\": [{\"a\": 1}, {\"a\": 2}, {\"a\": 3}]}",
+        "\xff",
+        "",
+        "{\"in\": [1, 2, 0.5e1]}",
+        "{\"in\": [1, 2, 1E2]}",
+        "{\"in\": [1, 2, 4294967296]}",
+        "{\"in\": [1, 2, \"\\u00a0 7\\u3000\"]}",
+    };
+    var kinds: [3]usize = @splat(0);
+    const exe = try harness.binary(arena, .rust, "debug", "sample");
+    for (cases) |json| {
+        var want_log: []const u8 = undefined;
+        var got_log: []const u8 = undefined;
+        const want = try harness.expected(arena, prepared, json, &want_log);
+        const got = try harness.run(io, arena, project, exe, json, &got_log);
+        if (!want.eql(got) or !std.mem.eql(u8, want_log, got_log)) {
+            std.debug.print("{s}: interpreter {s}, generated {s}\n", .{ json, try want.describe(arena), try got.describe(arena) });
+            return error.TestUnexpectedResult;
+        }
+        kinds[
+            switch (got) {
+                .wtns => 0,
+                .failed => |failed| failed.status,
+            }
+        ] += 1;
+    }
+    // Witnesses, input rejections and the assert fault all occur.
+    try testing.expect(kinds[0] > 2 and kinds[1] > 4 and kinds[2] > 0);
 }

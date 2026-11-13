@@ -1,14 +1,16 @@
-//! B33 Zig backend gate: every reference witness golden (`tests/witness/io/golden`) and every accepted
-//! capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig
-//! project generated twice (byte-identical), checked against `okcircom --zig` for single-file cases,
-//! built with the same zig, and run. Every run must match the interpreter (B23 with B25 io) exactly:
-//! the same `.wtns` bytes, the same input rejection line, or the same fault, and the same `log` output on
-//! stdout. Goldens use their input JSON and must also match the reference witness; captures use the B23
-//! sweep's four input sets.
+//! B33/B34 backend gates: every reference witness golden (`tests/witness/io/golden`) and every accepted
+//! capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig or
+//! cargo project generated twice (byte-identical), checked against `okcircom --zig`/`--rust` for
+//! single-file cases, built (the Rust one also linted with `cargo clippy -- -D warnings`), and run.
+//! Every run must match the interpreter (B23 with B25 io) exactly: the same `.wtns` bytes, the same
+//! input rejection line, or the same fault, and the same `log` output on stdout. Goldens use their
+//! input JSON and must also match the reference witness; captures use the B23 sweep's four input sets.
 //!
-//!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR]
+//!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N]
+//!   zig build codegen-rust [-- ...] [--max-source BYTES]
 //!
-//! Projects are written to OUT/<case> (default zig-out/codegen-zig) and kept only for failing cases.
+//! Projects are written to OUT/<case> (default zig-out/codegen-<backend>) and kept only for failing
+//! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches.
 const std = @import("std");
 const api = @import("api");
 const manifest = @import("manifest");
@@ -26,6 +28,12 @@ const recorded = [_][]const u8{};
 /// Captures okcircom rejects by design (the B23 sweep's `uncompiled`), by base name.
 const uncompiled = [_][]const u8{"custom_templates"};
 
+/// Cases whose generated main source exceeds `--max-source` (the Rust gate's default 8 MiB), which are
+/// generated and checked for determinism but not built: the plan is fully unrolled until B33a re-rolls
+/// loops, and rustc takes too long on them. A case over the limit must be listed, and a listed case
+/// must be over it.
+const oversized = [_][]const u8{};
+
 fn listedUncompiled(name: []const u8) bool {
     const leaf = std.fs.path.basename(name);
     const base = if (std.mem.endsWith(u8, leaf, "_o0") or std.mem.endsWith(u8, leaf, "_o1")) leaf[0 .. leaf.len - 3] else leaf;
@@ -34,24 +42,48 @@ fn listedUncompiled(name: []const u8) bool {
 }
 
 const Config = struct {
-    zig: []const u8,
+    backend: harness.Backend,
+    /// The zig executable, or cargo.
+    tool: []const u8,
     okcircom: []const u8,
     root: []const u8,
     only: []const u8 = "",
     jobs: usize = 4,
-    optimize: []const u8 = "ReleaseFast",
-    out: []const u8 = "zig-out/codegen-zig",
+    /// A zig `-Doptimize` mode, or `release` or `debug` for cargo.
+    optimize: []const u8,
+    out: []const u8,
+    shard: usize = 0,
+    shards: usize = 1,
+    max_source: usize,
 };
 
 fn usage() noreturn {
-    std.debug.print("usage: codegen-zig ZIG OKCIRCOM ROOT [--only TEXT] [--jobs N] [--optimize MODE] [--out DIR]\n", .{});
+    std.debug.print("usage: codegen-gate zig|rust TOOL OKCIRCOM ROOT [--only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--max-source BYTES]\n", .{});
     std.process.exit(2);
 }
 
 fn parse(args: []const []const u8) !Config {
-    if (args.len < 4) usage();
-    var config: Config = .{ .zig = args[1], .okcircom = args[2], .root = args[3] };
-    var index: usize = 4;
+    if (args.len < 5) usage();
+    const backend = std.meta.stringToEnum(harness.Backend, args[1]) orelse usage();
+    var config: Config = .{
+        .backend = backend,
+        .tool = args[2],
+        .okcircom = args[3],
+        .root = args[4],
+        .optimize = switch (backend) {
+            .zig => "ReleaseFast",
+            .rust => "release",
+        },
+        .out = switch (backend) {
+            .zig => "zig-out/codegen-zig",
+            .rust => "zig-out/codegen-rust",
+        },
+        .max_source = switch (backend) {
+            .zig => std.math.maxInt(usize),
+            .rust => 8 << 20,
+        },
+    };
+    var index: usize = 5;
     while (index < args.len) : (index += 1) {
         const arg = args[index];
         if (index + 1 >= args.len) usage();
@@ -65,6 +97,13 @@ fn parse(args: []const []const u8) !Config {
             config.optimize = value;
         } else if (std.mem.eql(u8, arg, "--out")) {
             config.out = value;
+        } else if (std.mem.eql(u8, arg, "--shard")) {
+            const slash = std.mem.indexOfScalar(u8, value, '/') orelse usage();
+            config.shard = try std.fmt.parseUnsigned(usize, value[0..slash], 10);
+            config.shards = try std.fmt.parseUnsigned(usize, value[slash + 1 ..], 10);
+            if (config.shards == 0 or config.shard >= config.shards) usage();
+        } else if (std.mem.eql(u8, arg, "--max-source")) {
+            config.max_source = try std.fmt.parseUnsigned(usize, value, 10);
         } else usage();
     }
     return config;
@@ -89,7 +128,20 @@ const Case = struct {
     problem: ?[]const u8 = null,
     /// Rejected by okcircom by design, so nothing is generated.
     skipped: bool = false,
+    /// Over the source size limit and listed, so not built.
+    oversized: bool = false,
 };
+
+fn listedOversized(name: []const u8) bool {
+    for (oversized) |entry| if (std.mem.eql(u8, entry, name)) return true;
+    return false;
+}
+
+/// The size of the project's generated main source.
+fn sourceSize(project: harness.Prepared) usize {
+    const last = project.project.files[project.project.files.len - 1];
+    return last.bytes.len;
+}
 
 fn sortedChildren(io: Io, arena: std.mem.Allocator, dir: Dir, sub_path: []const u8, kind: Io.File.Kind) ![]const []const u8 {
     var opened = dir.openDir(io, sub_path, .{ .iterate = true }) catch |err| switch (err) {
@@ -195,23 +247,26 @@ fn inputValue(set: usize, position: usize) u256 {
     };
 }
 
-/// `okcircom <entry> --zig` must write the in-process project byte for byte.
+/// `okcircom <entry> --zig` (or `--rust`) must write the in-process project byte for byte.
 fn checkCli(io: Io, arena: std.mem.Allocator, config: Config, case: *Case, work: []const u8) !?[]const u8 {
     const out = try std.fs.path.join(arena, &.{ work, "cli" });
     try Dir.cwd().createDirPath(io, out);
     const entry = try std.fs.path.join(arena, &.{ config.root, case.dir, case.entry });
     var child = try std.process.spawn(io, .{
-        .argv = &.{ config.okcircom, entry, "--zig", if (case.mode == .O0) "--O0" else "--O1", "-o", out },
+        .argv = &.{ config.okcircom, entry, switch (config.backend) {
+            .zig => "--zig",
+            .rust => "--rust",
+        }, if (case.mode == .O0) "--O0" else "--O1", "-o", out },
         .stdin = .ignore,
         .stdout = .ignore,
         .stderr = .ignore,
     });
     const term = try child.wait(io);
-    if (term != .exited or term.exited != 0) return "okcircom --zig failed";
+    if (term != .exited or term.exited != 0) return "okcircom failed to write the project";
     const project = case.prepared.project;
     for (project.files) |file| {
-        const bytes = Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ out, project.directory, file.path }), arena, .limited(1 << 30)) catch return "okcircom --zig misses a file";
-        if (!std.mem.eql(u8, bytes, file.bytes)) return try std.fmt.allocPrint(arena, "okcircom --zig writes a different {s}", .{file.path});
+        const bytes = Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ out, project.directory, file.path }), arena, .limited(1 << 30)) catch return "okcircom misses a file";
+        if (!std.mem.eql(u8, bytes, file.bytes)) return try std.fmt.allocPrint(arena, "okcircom writes a different {s}", .{file.path});
     }
     return null;
 }
@@ -226,13 +281,14 @@ pub fn main(init: std.process.Init) !void {
     try goldens(io, arena, root, &all);
     try captures(io, arena, root, &all);
     var cases: std.ArrayList(*Case) = .empty;
-    for (all.items) |*case| {
+    for (all.items, 0..) |*case, position| {
+        if (position % config.shards != config.shard) continue;
         if (std.mem.indexOf(u8, case.name, config.only) != null) try cases.append(arena, case);
     }
     try Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ config.out, "work" }));
     // Absolute, since builds and runs change their working directory.
     const work_root = try Dir.cwd().realPathFileAlloc(io, try std.fs.path.join(arena, &.{ config.out, "work" }), arena);
-    var totals: struct { cases: usize = 0, cli: usize = 0, built: usize = 0, runs: usize = 0, identical: usize = 0, input: usize = 0, fault: usize = 0, golden: usize = 0, recorded: usize = 0, uncompiled: usize = 0, failures: usize = 0 } = .{};
+    var totals: struct { cases: usize = 0, cli: usize = 0, built: usize = 0, runs: usize = 0, identical: usize = 0, input: usize = 0, fault: usize = 0, golden: usize = 0, recorded: usize = 0, uncompiled: usize = 0, oversized: usize = 0, failures: usize = 0 } = .{};
 
     // Generate, check determinism and the CLI, and compute the interpreter's outcomes.
     for (cases.items) |case| {
@@ -240,7 +296,7 @@ pub fn main(init: std.process.Init) !void {
         const work = try std.fs.path.join(arena, &.{ work_root, case.name });
         Dir.cwd().deleteTree(io, work) catch {};
         try Dir.cwd().createDirPath(io, work);
-        case.prepared = harness.prepare(arena, case.sources, case.mode, "main") catch |err| {
+        case.prepared = harness.prepare(arena, case.sources, case.mode, "main", config.backend) catch |err| {
             if (listedUncompiled(case.name)) {
                 case.skipped = true;
                 totals.uncompiled += 1;
@@ -253,6 +309,19 @@ pub fn main(init: std.process.Init) !void {
         }
         if (case.prepared.nondeterministic) {
             case.problem = "two generations differ";
+            continue;
+        }
+        const size = sourceSize(case.prepared);
+        if (size > config.max_source) {
+            if (listedOversized(case.name)) {
+                case.oversized = true;
+                totals.oversized += 1;
+                std.debug.print("{s} oversized: {d} source bytes, not built\n", .{ case.name, size });
+            } else case.problem = try std.fmt.allocPrint(arena, "{d} source bytes exceed --max-source and the case is not listed as oversized", .{size});
+            continue;
+        }
+        if (listedOversized(case.name) and config.max_source != std.math.maxInt(usize)) {
+            case.problem = "listed as oversized but within --max-source";
             continue;
         }
         if (case.sources.len == 1) {
@@ -286,8 +355,8 @@ pub fn main(init: std.process.Init) !void {
         if (next < cases.items.len and running.items.len < config.jobs) {
             const case = cases.items[next];
             next += 1;
-            if (case.problem != null or case.skipped) continue;
-            try running.append(arena, .{ .case = case, .child = try harness.startBuild(io, arena, config.zig, case.project, config.optimize) });
+            if (case.problem != null or case.skipped or case.oversized) continue;
+            try running.append(arena, .{ .case = case, .child = try harness.startBuild(io, arena, config.backend, config.tool, case.project, config.optimize) });
             continue;
         }
         var job = running.orderedRemove(0);
@@ -295,10 +364,11 @@ pub fn main(init: std.process.Init) !void {
     }
 
     // Run serially and compare.
+    const binary = try harness.binary(arena, config.backend, config.optimize, "main");
     for (cases.items) |case| {
-        if (case.problem == null and !case.skipped) for (case.inputs, case.expected, case.logs, 0..) |json, want, want_log, set| {
+        if (case.problem == null and !case.skipped and !case.oversized) for (case.inputs, case.expected, case.logs, 0..) |json, want, want_log, set| {
             var log: []const u8 = undefined;
-            const got = try harness.run(io, arena, case.project, "main", json, &log);
+            const got = try harness.run(io, arena, case.project, binary, json, &log);
             totals.runs += 1;
             if (!want.eql(got)) {
                 case.problem = try std.fmt.allocPrint(arena, "input {d}: interpreter {s}, generated {s}", .{ set, try want.describe(arena), try got.describe(arena) });
@@ -336,8 +406,8 @@ pub fn main(init: std.process.Init) !void {
             Dir.cwd().deleteTree(io, try std.fs.path.join(arena, &.{ work_root, case.name })) catch {};
         }
     }
-    std.debug.print("codegen-zig ({s}): cases={d} cli_checked={d} built={d} runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} failures={d}\n", .{
-        config.optimize, totals.cases, totals.cli, totals.built, totals.runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.failures,
+    std.debug.print("codegen-{t} ({s}, shard {d}/{d}): cases={d} cli_checked={d} built={d} runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} oversized={d} failures={d}\n", .{
+        config.backend, config.optimize, config.shard, config.shards, totals.cases, totals.cli, totals.built, totals.runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.oversized, totals.failures,
     });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }

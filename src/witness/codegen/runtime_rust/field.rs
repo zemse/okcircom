@@ -1,0 +1,470 @@
+//! BN128 scalar field in Montgomery form on four 64-bit limbs, and Circom v2.2.3's integer
+//! operations on canonical residues. `Fe` holds `x * 2^256 mod p`, limbs little-endian; integer and
+//! comparison operations convert out of Montgomery form, compute on the residue and convert back.
+
+/// A Montgomery-form residue, or a canonical one where a function says so, as little-endian limbs.
+pub type Fe = [u64; 4];
+
+pub const MODULUS: Fe = [0x43e1f593f0000001, 0x2833e84879b97091, 0xb85045b68181585d, 0x30644e72e131a029];
+/// `-p^-1 mod 2^64`.
+const INV: u64 = 0xc2e1f593efffffff;
+/// `2^512 mod p`.
+const R2: Fe = [0x1bb8e645ae216da7, 0x53fe3ab1e35c59e3, 0x8c49833d53bb8085, 0x0216d0b17f4e44a5];
+/// `2^768 mod p`.
+const R3: Fe = [0x5e94d8e1b4bf0040, 0x2a489cbe1cfbb6b8, 0x893cc664a19fcfed, 0x0cf8594b7fcc657c];
+
+pub const ZERO: Fe = [0; 4];
+pub const ONE: Fe = [0xac96341c4ffffffb, 0x36fc76959f60cd29, 0x666ea36f7879462e, 0x0e0a77c19a07df2f];
+
+/// `p / 2`: residues above it are negative for comparisons, and shift amounts above it shift the other way.
+pub const HALF: Fe = [0xa1f0fac9f8000000, 0x9419f4243cdcb848, 0xdc2822db40c0ac2e, 0x183227397098d014];
+/// `2^254 - 1`, one bit per bit of the modulus.
+const MASK: Fe = [u64::MAX, u64::MAX, u64::MAX, (1 << 62) - 1];
+
+/// A zero divisor, or a shift amount at or above 2^64.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DivisionByZero;
+
+/// `a < b` as integers.
+pub fn less(a: &Fe, b: &Fe) -> bool {
+    for limb in (0..4).rev() {
+        if a[limb] != b[limb] {
+            return a[limb] < b[limb];
+        }
+    }
+    false
+}
+
+/// `a + b` modulo 2^256, with the carry out.
+fn add_raw(a: &Fe, b: &Fe) -> (Fe, bool) {
+    let mut out = ZERO;
+    let mut carry = false;
+    for limb in 0..4 {
+        let (sum, first) = a[limb].overflowing_add(b[limb]);
+        let (sum, second) = sum.overflowing_add(carry as u64);
+        out[limb] = sum;
+        carry = first || second;
+    }
+    (out, carry)
+}
+
+/// `a - b` modulo 2^256, with the borrow out.
+fn sub_raw(a: &Fe, b: &Fe) -> (Fe, bool) {
+    let mut out = ZERO;
+    let mut borrow = false;
+    for limb in 0..4 {
+        let (difference, first) = a[limb].overflowing_sub(b[limb]);
+        let (difference, second) = difference.overflowing_sub(borrow as u64);
+        out[limb] = difference;
+        borrow = first || second;
+    }
+    (out, borrow)
+}
+
+fn reduce(a: Fe) -> Fe {
+    if less(&a, &MODULUS) {
+        a
+    } else {
+        sub_raw(&a, &MODULUS).0
+    }
+}
+
+/// Residues are below 2^254, so the sum never carries out.
+pub fn add(a: Fe, b: Fe) -> Fe {
+    reduce(add_raw(&a, &b).0)
+}
+
+pub fn sub(a: Fe, b: Fe) -> Fe {
+    let (difference, borrow) = sub_raw(&a, &b);
+    if borrow {
+        add_raw(&difference, &MODULUS).0
+    } else {
+        difference
+    }
+}
+
+pub fn neg(a: Fe) -> Fe {
+    if a == ZERO {
+        ZERO
+    } else {
+        sub_raw(&MODULUS, &a).0
+    }
+}
+
+/// Montgomery product `a * b / 2^256 mod p`: CIOS with the no-carry variant, valid because the top
+/// limb of p is below `2^63 - 1`.
+pub fn mul(a: Fe, b: Fe) -> Fe {
+    let mut t = ZERO;
+    for &b_i in &b {
+        let mut s = a[0] as u128 * b_i as u128 + t[0] as u128;
+        let mut carry_x = (s >> 64) as u64;
+        let low = s as u64;
+        let m = low.wrapping_mul(INV);
+        s = m as u128 * MODULUS[0] as u128 + low as u128;
+        let mut carry_m = (s >> 64) as u64;
+        for j in 1..4 {
+            s = a[j] as u128 * b_i as u128 + carry_x as u128 + t[j] as u128;
+            carry_x = (s >> 64) as u64;
+            t[j] = s as u64;
+            s = m as u128 * MODULUS[j] as u128 + t[j] as u128 + carry_m as u128;
+            carry_m = (s >> 64) as u64;
+            t[j - 1] = s as u64;
+        }
+        t[3] = carry_m.wrapping_add(carry_x);
+    }
+    reduce(t)
+}
+
+pub fn square(a: Fe) -> Fe {
+    mul(a, a)
+}
+
+/// Canonical residue to Montgomery form.
+pub fn to_mont(canonical: Fe) -> Fe {
+    mul(canonical, R2)
+}
+
+/// Montgomery form to the canonical residue.
+pub fn from_mont(a: Fe) -> Fe {
+    mul(a, [1, 0, 0, 0])
+}
+
+fn bit(a: &Fe, index: u32) -> bool {
+    (a[(index / 64) as usize] >> (index % 64)) & 1 != 0
+}
+
+fn bit_length(a: &Fe) -> u32 {
+    for limb in (0..4).rev() {
+        if a[limb] != 0 {
+            return 64 * limb as u32 + 64 - a[limb].leading_zeros();
+        }
+    }
+    0
+}
+
+/// `base ** exponent` for a canonical exponent; `x ** 0` is one, as in Circom.
+pub fn pow(base: Fe, exponent: Fe) -> Fe {
+    let mut result = ONE;
+    let mut index = bit_length(&exponent);
+    while index > 0 {
+        index -= 1;
+        result = square(result);
+        if bit(&exponent, index) {
+            result = mul(result, base);
+        }
+    }
+    result
+}
+
+/// `a >> 1`.
+fn half(a: &Fe) -> Fe {
+    [a[0] >> 1 | a[1] << 63, a[1] >> 1 | a[2] << 63, a[2] >> 1 | a[3] << 63, a[3] >> 1]
+}
+
+/// `x / 2 mod p` for `x < p`.
+fn halve(x: &Fe) -> Fe {
+    if x[0] & 1 == 0 {
+        half(x)
+    } else {
+        half(&add_raw(x, &MODULUS).0)
+    }
+}
+
+const ONE_RAW: Fe = [1, 0, 0, 0];
+
+/// Binary extended Euclid on the Montgomery value `aR`, giving `a^-1 R^-1`; the product with `R^3`
+/// is `a^-1 R`. Several times faster than Fermat's `a^(p-2)`.
+pub fn inverse(a: Fe) -> Result<Fe, DivisionByZero> {
+    if a == ZERO {
+        return Err(DivisionByZero);
+    }
+    let mut u = a;
+    let mut v = MODULUS;
+    let mut x1 = ONE_RAW;
+    let mut x2 = ZERO;
+    while u != ONE_RAW && v != ONE_RAW {
+        while u[0] & 1 == 0 {
+            u = half(&u);
+            x1 = halve(&x1);
+        }
+        while v[0] & 1 == 0 {
+            v = half(&v);
+            x2 = halve(&x2);
+        }
+        if !less(&u, &v) {
+            u = sub_raw(&u, &v).0;
+            x1 = sub(x1, x2);
+        } else {
+            v = sub_raw(&v, &u).0;
+            x2 = sub(x2, x1);
+        }
+    }
+    Ok(mul(if u == ONE_RAW { x1 } else { x2 }, R3))
+}
+
+pub fn div(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
+    Ok(mul(a, inverse(b)?))
+}
+
+/// `**` with a Montgomery exponent.
+pub fn power(a: Fe, b: Fe) -> Fe {
+    pow(a, from_mont(b))
+}
+
+pub fn boolean(value: bool) -> Fe {
+    if value {
+        ONE
+    } else {
+        ZERO
+    }
+}
+
+pub fn truth(a: Fe) -> bool {
+    a != ZERO
+}
+
+fn negative(a: &Fe) -> bool {
+    less(&HALF, a)
+}
+
+/// Signed order on canonical residues.
+pub fn less_canonical(a: &Fe, b: &Fe) -> bool {
+    if negative(a) != negative(b) {
+        return negative(a);
+    }
+    less(a, b)
+}
+
+/// `a << bits` modulo 2^256, for `bits < 256`.
+fn shift_left(a: &Fe, bits: u32) -> Fe {
+    let mut out = ZERO;
+    let words = (bits / 64) as usize;
+    let rest = bits % 64;
+    for limb in words..4 {
+        out[limb] = a[limb - words] << rest;
+        if rest > 0 && limb > words {
+            out[limb] |= a[limb - words - 1] >> (64 - rest);
+        }
+    }
+    out
+}
+
+/// `a >> bits`, for `bits < 256`.
+fn shift_right(a: &Fe, bits: u32) -> Fe {
+    let mut out = ZERO;
+    let words = (bits / 64) as usize;
+    let rest = bits % 64;
+    for limb in 0..4 - words {
+        out[limb] = a[limb + words] >> rest;
+        if rest > 0 && limb + words + 1 < 4 {
+            out[limb] |= a[limb + words + 1] << (64 - rest);
+        }
+    }
+    out
+}
+
+fn and(a: &Fe, b: &Fe) -> Fe {
+    [a[0] & b[0], a[1] & b[1], a[2] & b[2], a[3] & b[3]]
+}
+
+/// The amount as a host integer, or `DivisionByZero` at or above 2^64 as the reference reports it.
+fn shift_amount(amount: &Fe) -> Result<u64, DivisionByZero> {
+    if amount[1] != 0 || amount[2] != 0 || amount[3] != 0 {
+        return Err(DivisionByZero);
+    }
+    Ok(amount[0])
+}
+
+pub fn shift_left_canonical(a: &Fe, amount: &Fe) -> Result<Fe, DivisionByZero> {
+    if less(&HALF, amount) {
+        return shift_right_canonical(a, &sub_raw(&MODULUS, amount).0);
+    }
+    let bits = shift_amount(amount)?;
+    if bits >= 254 {
+        return Ok(ZERO);
+    }
+    let bits = bits as u32;
+    Ok(reduce(shift_left(&and(a, &shift_right(&MASK, bits)), bits)))
+}
+
+pub fn shift_right_canonical(a: &Fe, amount: &Fe) -> Result<Fe, DivisionByZero> {
+    if less(&HALF, amount) {
+        return shift_left_canonical(a, &sub_raw(&MODULUS, amount).0);
+    }
+    let bits = shift_amount(amount)?;
+    if bits >= 256 {
+        return Ok(ZERO);
+    }
+    Ok(shift_right(a, bits as u32))
+}
+
+/// Quotient and remainder of canonical residues, `y` nonzero.
+fn divide(x: &Fe, y: &Fe) -> (Fe, Fe) {
+    if x[2] == 0 && x[3] == 0 && y[2] == 0 && y[3] == 0 {
+        let a = x[0] as u128 | (x[1] as u128) << 64;
+        let b = y[0] as u128 | (y[1] as u128) << 64;
+        let (q, r) = (a / b, a % b);
+        return ([q as u64, (q >> 64) as u64, 0, 0], [r as u64, (r >> 64) as u64, 0, 0]);
+    }
+    let mut quotient = ZERO;
+    let mut remainder = ZERO;
+    for index in (0..bit_length(x)).rev() {
+        remainder = shift_left(&remainder, 1);
+        remainder[0] |= bit(x, index) as u64;
+        if !less(&remainder, y) {
+            remainder = sub_raw(&remainder, y).0;
+            quotient[(index / 64) as usize] |= 1 << (index % 64);
+        }
+    }
+    (quotient, remainder)
+}
+
+pub fn int_div(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
+    let y = from_mont(b);
+    if y == ZERO {
+        return Err(DivisionByZero);
+    }
+    Ok(to_mont(divide(&from_mont(a), &y).0))
+}
+
+pub fn modulo(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
+    let y = from_mont(b);
+    if y == ZERO {
+        return Err(DivisionByZero);
+    }
+    Ok(to_mont(divide(&from_mont(a), &y).1))
+}
+
+/// The reference runtime (`Fr_shl`/`Fr_shr`) yields zero where the shift amount converts to no host integer.
+pub fn shl(a: Fe, b: Fe) -> Fe {
+    to_mont(shift_left_canonical(&from_mont(a), &from_mont(b)).unwrap_or(ZERO))
+}
+
+pub fn shr(a: Fe, b: Fe) -> Fe {
+    to_mont(shift_right_canonical(&from_mont(a), &from_mont(b)).unwrap_or(ZERO))
+}
+
+pub fn bit_and(a: Fe, b: Fe) -> Fe {
+    to_mont(and(&from_mont(a), &from_mont(b)))
+}
+
+pub fn bit_or(a: Fe, b: Fe) -> Fe {
+    let (x, y) = (from_mont(a), from_mont(b));
+    to_mont(reduce([x[0] | y[0], x[1] | y[1], x[2] | y[2], x[3] | y[3]]))
+}
+
+pub fn bit_xor(a: Fe, b: Fe) -> Fe {
+    let (x, y) = (from_mont(a), from_mont(b));
+    to_mont(reduce([x[0] ^ y[0], x[1] ^ y[1], x[2] ^ y[2], x[3] ^ y[3]]))
+}
+
+pub fn complement(a: Fe) -> Fe {
+    to_mont(reduce(sub_raw(&MASK, &from_mont(a)).0))
+}
+
+pub fn eq(a: Fe, b: Fe) -> Fe {
+    boolean(a == b)
+}
+
+pub fn ne(a: Fe, b: Fe) -> Fe {
+    boolean(a != b)
+}
+
+pub fn lt(a: Fe, b: Fe) -> Fe {
+    boolean(less_canonical(&from_mont(a), &from_mont(b)))
+}
+
+pub fn le(a: Fe, b: Fe) -> Fe {
+    boolean(!less_canonical(&from_mont(b), &from_mont(a)))
+}
+
+pub fn gt(a: Fe, b: Fe) -> Fe {
+    boolean(less_canonical(&from_mont(b), &from_mont(a)))
+}
+
+pub fn ge(a: Fe, b: Fe) -> Fe {
+    boolean(!less_canonical(&from_mont(a), &from_mont(b)))
+}
+
+pub fn bool_and(a: Fe, b: Fe) -> Fe {
+    boolean(a != ZERO && b != ZERO)
+}
+
+pub fn bool_or(a: Fe, b: Fe) -> Fe {
+    boolean(a != ZERO || b != ZERO)
+}
+
+pub fn bool_not(a: Fe) -> Fe {
+    boolean(a == ZERO)
+}
+
+/// A host index from a residue, or `None` at or above `extent`.
+pub fn index(a: Fe, extent: u32) -> Option<u32> {
+    let value = from_mont(a);
+    if value[1] == 0 && value[2] == 0 && value[3] == 0 && value[0] < extent as u64 {
+        Some(value[0] as u32)
+    } else {
+        None
+    }
+}
+
+/// A canonical residue from 32 little-endian bytes, or `None` at or above p.
+pub fn from_bytes(bytes: &[u8; 32]) -> Option<Fe> {
+    let out: Fe = std::array::from_fn(|limb| {
+        let mut word = [0; 8];
+        word.copy_from_slice(&bytes[8 * limb..8 * limb + 8]);
+        u64::from_le_bytes(word)
+    });
+    if less(&out, &MODULUS) {
+        Some(out)
+    } else {
+        None
+    }
+}
+
+/// 32 little-endian bytes of a canonical residue.
+pub fn to_bytes(a: &Fe) -> [u8; 32] {
+    std::array::from_fn(|at| a[at / 8].to_le_bytes()[at % 8])
+}
+
+/// The decimal digits of a canonical residue.
+pub fn decimal(a: &Fe) -> String {
+    const CHUNK: u64 = 10_000_000_000_000_000_000;
+    let mut value = *a;
+    let mut chunks = Vec::new();
+    loop {
+        let mut remainder: u128 = 0;
+        for limb in (0..4).rev() {
+            let current = remainder << 64 | value[limb] as u128;
+            value[limb] = (current / CHUNK as u128) as u64;
+            remainder = current % CHUNK as u128;
+        }
+        chunks.push(remainder as u64);
+        if value == ZERO {
+            break;
+        }
+    }
+    let mut out = chunks.pop().unwrap_or(0).to_string();
+    for chunk in chunks.iter().rev() {
+        out.push_str(&format!("{chunk:019}"));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn montgomery_round_trip_and_identities() {
+        let top = sub_raw(&MODULUS, &[1, 0, 0, 0]).0;
+        assert_eq!(from_mont(ONE), [1, 0, 0, 0]);
+        assert_eq!(from_mont(to_mont(top)), top);
+        assert_eq!(from_mont(mul(to_mont(top), to_mont(top))), [1, 0, 0, 0]);
+        assert_eq!(power(ZERO, ZERO), ONE);
+        assert_eq!(inverse(to_mont(top)), Ok(to_mont(top)));
+        assert_eq!(div(ONE, ZERO), Err(DivisionByZero));
+        assert_eq!(decimal(&top), "21888242871839275222246405745257275088548364400416034343698204186575808495616");
+        assert_eq!(decimal(&ZERO), "0");
+    }
+}

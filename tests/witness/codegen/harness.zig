@@ -1,6 +1,6 @@
-//! Shared by the lane tests and the `codegen-zig` gate: compiles a case in-process, generates its Zig
-//! project, computes the interpreter's outcome for an input JSON (B23 with B25 io) in the same textual
-//! form the generated binary reports, builds the project and runs its binary.
+//! Shared by the lane tests and the `codegen-zig` and `codegen-rust` gates: compiles a case in-process,
+//! generates its Zig or cargo project, computes the interpreter's outcome for an input JSON (B23 with
+//! B25 io) in the same textual form the generated binary reports, builds the project and runs its binary.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -12,6 +12,9 @@ const Io = std.Io;
 const Dir = Io.Dir;
 
 pub const Mode = @FieldType(api.CompileOptions, "optimization");
+
+/// The generated project's language.
+pub const Backend = enum { zig, rust };
 
 /// What a run produced: `.wtns` bytes, or the exit status and stderr line the generated binary prints.
 pub const Outcome = union(enum) {
@@ -45,12 +48,16 @@ pub const Prepared = struct {
 
 /// Compiles and elaborates `sources` and generates the project named `name` twice. Everything lives
 /// in `arena`.
-pub fn prepare(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode, name: []const u8) !Prepared {
+pub fn prepare(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode, name: []const u8, backend: Backend) !Prepared {
     const compiled = try circom.compileSources(arena, sources, .{ .optimization = mode }, null, null);
     const elaborated = try circom.elaborateSourcesWith(arena, sources, null, &circom.registered_features);
     const request: lane.Request = .{ .plan = elaborated.value.witness, .signals = elaborated.value.circuit.signals, .wire_signals = compiled.value.wire_signals };
-    const first = try lane.generateZig(arena, request, name, null);
-    const second = try lane.generateZig(arena, request, name, null);
+    const generate = switch (backend) {
+        .zig => &lane.generateZig,
+        .rust => &lane.generateRust,
+    };
+    const first = try generate(arena, request, name, null);
+    const second = try generate(arena, request, name, null);
     var same = first.value.files.len == second.value.files.len and std.mem.eql(u8, first.value.directory, second.value.directory);
     if (same) for (first.value.files, second.value.files) |a, b| {
         same = same and std.mem.eql(u8, a.path, b.path) and std.mem.eql(u8, a.bytes, b.bytes);
@@ -110,14 +117,21 @@ pub fn write(io: Io, arena: std.mem.Allocator, parent: []const u8, project: lane
     return root_path;
 }
 
-/// Starts `zig build -Doptimize=<optimize>` in `project`, its output in `project/build.log`.
-pub fn startBuild(io: Io, arena: std.mem.Allocator, zig_exe: []const u8, project: []const u8, optimize: []const u8) !std.process.Child {
+/// Starts the build in `project`, its output in `project/build.log`: `zig build -Doptimize=<optimize>`
+/// with `tool` the zig executable, or with `tool` cargo, `cargo build` and then
+/// `cargo clippy -- -D warnings`, both with `--release` unless `optimize` is `debug`.
+pub fn startBuild(io: Io, arena: std.mem.Allocator, backend: Backend, tool: []const u8, project: []const u8, optimize: []const u8) !std.process.Child {
     var dir = try Dir.cwd().openDir(io, project, .{});
     defer dir.close(io);
     const log = try dir.createFile(io, "build.log", .{});
     defer log.close(io);
+    const profile = if (std.mem.eql(u8, optimize, "debug")) "" else " --release";
+    const argv: []const []const u8 = switch (backend) {
+        .zig => &.{ tool, "build", try std.fmt.allocPrint(arena, "-Doptimize={s}", .{optimize}) },
+        .rust => &.{ "/bin/sh", "-c", try std.fmt.allocPrint(arena, "\"$0\" build --target-dir target{s} && \"$0\" clippy --target-dir target{s} -- -D warnings", .{ profile, profile }), tool },
+    };
     return std.process.spawn(io, .{
-        .argv = &.{ zig_exe, "build", try std.fmt.allocPrint(arena, "-Doptimize={s}", .{optimize}) },
+        .argv = argv,
         .cwd = .{ .path = project },
         .stdin = .ignore,
         .stdout = .{ .file = log },
@@ -134,18 +148,26 @@ pub fn finishBuild(io: Io, child: *std.process.Child) !bool {
     };
 }
 
-/// Runs the project's binary on `json` (written beside it as `input.json`) and reads its outcome;
-/// `log` receives its stdout.
-pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, exe: []const u8, json: []const u8, log: ?*[]const u8) !Outcome {
+/// The built binary `exe`, relative to its project.
+pub fn binary(arena: std.mem.Allocator, backend: Backend, optimize: []const u8, exe: []const u8) ![]const u8 {
+    return switch (backend) {
+        .zig => std.fs.path.join(arena, &.{ "zig-out", "bin", exe }),
+        .rust => std.fs.path.join(arena, &.{ "target", if (std.mem.eql(u8, optimize, "debug")) "debug" else "release", exe }),
+    };
+}
+
+/// Runs the project's binary (`relative` to it) on `json`, written beside it as `input.json`, and
+/// reads its outcome; `log` receives its stdout.
+pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, relative: []const u8, json: []const u8, log: ?*[]const u8) !Outcome {
     var dir = try Dir.cwd().openDir(io, project, .{});
     defer dir.close(io);
     try dir.writeFile(io, .{ .sub_path = "input.json", .data = json });
     dir.deleteFile(io, "witness.wtns") catch {};
     const stderr_file = try dir.createFile(io, "stderr", .{});
     const stdout_file = try dir.createFile(io, "stdout", .{});
-    const binary = try std.fs.path.join(arena, &.{ project, "zig-out", "bin", exe });
+    const path = try std.fs.path.join(arena, &.{ project, relative });
     var child = try std.process.spawn(io, .{
-        .argv = &.{ binary, "input.json", "witness.wtns" },
+        .argv = &.{ path, "input.json", "witness.wtns" },
         .cwd = .{ .path = project },
         .stdin = .ignore,
         .stdout = .{ .file = stdout_file },

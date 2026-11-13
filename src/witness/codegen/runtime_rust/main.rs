@@ -1,0 +1,98 @@
+//! Generated witness calculator: `<name> <input.json> <witness.wtns> [--repeat N]`. The `.wtns` file is
+//! written only when the whole run succeeds. `--repeat N` first runs the calculation N more times and
+//! prints the median and minimum in-process time (JSON to `.wtns` bytes) to stderr.
+//!
+//! Exit status and stderr:
+//!   0  success, nothing printed
+//!   1  the input protocol rejected the JSON: the reference runtime's error line, for example
+//!      `Error: Too many values for input signal a`
+//!   2  the run faulted: `fault: reason=R instance=I function=F block=B instruction=N signal=S span=SRC:START-END`
+//!   3  usage error
+//!   4  the input or output file cannot be read or written
+use std::ffi::OsString;
+use std::io::{BufWriter, Write};
+use std::process::ExitCode;
+use std::time::Instant;
+use witness::{Error, Options};
+
+/// The Zig error name okcircom's generated Zig binary prints for the same failure.
+fn error_name(error: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match error.kind() {
+        ErrorKind::NotFound => "FileNotFound".into(),
+        ErrorKind::PermissionDenied => "AccessDenied".into(),
+        ErrorKind::IsADirectory => "IsDir".into(),
+        ErrorKind::NotADirectory => "NotDir".into(),
+        ErrorKind::OutOfMemory => "OutOfMemory".into(),
+        kind => format!("{kind:?}"),
+    }
+}
+
+fn main() -> ExitCode {
+    let stderr = std::io::stderr();
+    let mut err = BufWriter::new(stderr.lock());
+    let status = calculate(&mut err, std::env::args_os().collect());
+    let _ = err.flush();
+    ExitCode::from(status)
+}
+
+fn calculate(err: &mut BufWriter<std::io::StderrLock>, args: Vec<OsString>) -> u8 {
+    let repeat = if args.len() == 5 && args[3] == "--repeat" {
+        witness::input::parse_unsigned(args[4].as_encoded_bytes()).unwrap_or(0) as usize
+    } else {
+        0
+    };
+    if args.len() != 3 && repeat == 0 {
+        let _ = writeln!(err, "usage: {} <input.json> <witness.wtns> [--repeat N]", witness::NAME);
+        return 3;
+    }
+    let json = match std::fs::read(&args[1]) {
+        Ok(json) => json,
+        Err(error) => {
+            let _ = writeln!(err, "error: cannot read {}: {}", args[1].to_string_lossy(), error_name(&error));
+            return 4;
+        }
+    };
+    if repeat > 0 {
+        let mut times = Vec::with_capacity(repeat);
+        for _ in 0..repeat {
+            let start = Instant::now();
+            if witness::wtns_from_json(&json, Options::default()).is_err() {
+                break;
+            }
+            times.push(start.elapsed().as_nanos() as u64);
+        }
+        if times.len() == repeat {
+            times.sort_unstable();
+            let _ = writeln!(
+                err,
+                "time: runs={} median_ms={:.3} min_ms={:.3}",
+                repeat,
+                times[repeat / 2] as f64 / 1e6,
+                times[0] as f64 / 1e6
+            );
+        }
+    }
+    let result = witness::wtns_from_json(&json, Options { log: Some(&mut *err), ..Options::default() });
+    let bytes = match result {
+        Ok(bytes) => bytes,
+        Err(Error::Input(rejection)) => {
+            let _ = rejection.render(err);
+            let _ = err.write_all(b"\n");
+            return 1;
+        }
+        Err(Error::Fault(fault)) => {
+            let _ = writeln!(err, "fault: {fault}");
+            return 2;
+        }
+        Err(Error::InvalidInput) => {
+            let _ = writeln!(err, "error: invalid input");
+            return 1;
+        }
+    };
+    if let Err(error) = std::fs::write(&args[2], bytes) {
+        let _ = writeln!(err, "error: cannot write {}: {}", args[2].to_string_lossy(), error_name(&error));
+        return 4;
+    }
+    0
+}

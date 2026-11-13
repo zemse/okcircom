@@ -12,6 +12,8 @@ pub fn build(b: *std.Build) void {
     }
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
+    // B34 builds generated cargo projects in the lane tests and the `codegen-rust` gate.
+    const cargo = b.option([]const u8, "cargo", "cargo executable for the Rust witness generator checks (default: cargo on PATH)") orelse "cargo";
     const api = b.addModule("api", .{ .root_source_file = b.path("src/api/root.zig"), .target = target, .optimize = optimize });
     const manifest = b.addModule("manifest", .{ .root_source_file = b.path("tests/manifests/root.zig"), .target = target, .optimize = optimize });
     const driver = b.addModule("driver", .{ .root_source_file = b.path("src/driver/root.zig"), .target = target, .optimize = optimize });
@@ -86,6 +88,7 @@ pub fn build(b: *std.Build) void {
         if (comptime std.mem.eql(u8, lane.name, "witness_codegen")) {
             const options = b.addOptions();
             options.addOption([]const u8, "zig_exe", b.graph.zig_exe);
+            options.addOption([]const u8, "cargo_exe", cargo);
             tests.addOptions("codegen_options", options);
         }
         const step = b.step("test-" ++ lane.name, "Run " ++ lane.name ++ " unit tests");
@@ -159,11 +162,20 @@ pub fn build(b: *std.Build) void {
         if (std.mem.eql(u8, lane.name, "witness_io") or std.mem.eql(u8, lane.name, "witness_runtime")) codegen_gate.root_module.addImport(lane.name, mod);
     }
     const run_codegen_gate = b.addRunArtifact(codegen_gate);
+    run_codegen_gate.addArg("zig");
     run_codegen_gate.addArg(b.graph.zig_exe);
     run_codegen_gate.addFileArg(exe.getEmittedBin());
     run_codegen_gate.addArg(b.root.joinString(b.graph.arena, ".") catch @panic("OOM"));
     run_codegen_gate.addPassthruArgs();
     b.step("codegen-zig", "Build every generated Zig witness generator and compare its witnesses with the interpreter's").dependOn(&run_codegen_gate.step);
+    // B34: the same gate over generated cargo projects, built and linted with `cargo`.
+    const run_codegen_rust = b.addRunArtifact(codegen_gate);
+    run_codegen_rust.addArg("rust");
+    run_codegen_rust.addArg(cargo);
+    run_codegen_rust.addFileArg(exe.getEmittedBin());
+    run_codegen_rust.addArg(b.root.joinString(b.graph.arena, ".") catch @panic("OOM"));
+    run_codegen_rust.addPassthruArgs();
+    b.step("codegen-rust", "Build and lint every generated Rust witness generator and compare its witnesses with the interpreter's").dependOn(&run_codegen_rust.step);
     const codegen_bench = b.addExecutable(.{ .name = "codegen-bench", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/witness/codegen/bench.zig"),
         .target = target,

@@ -113,6 +113,17 @@ const Tracker = struct {
 /// generator project for its witness plan, named after the entry's file stem. Nothing is written. A plan
 /// the generator cannot represent fails with `InvalidCircuit` at stage `witness`, `rejection` set.
 pub fn generateZig(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report, rejection: ?*witness_codegen.Rejection) api.Failure!api.Owned(witness_codegen.Project) {
+    return generateWitness(allocator, io, request, report, rejection, .zig);
+}
+
+/// `generateZig` for the cargo witness generator project (B34).
+pub fn generateRust(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report, rejection: ?*witness_codegen.Rejection) api.Failure!api.Owned(witness_codegen.Project) {
+    return generateWitness(allocator, io, request, report, rejection, .rust);
+}
+
+const Backend = enum { zig, rust };
+
+fn generateWitness(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report, rejection: ?*witness_codegen.Rejection, backend: Backend) api.Failure!api.Owned(witness_codegen.Project) {
     var tracker: Tracker = try .init(request.options, request.clock, report);
     tracker.begin(.source);
     var sources = source.resolve(allocator, io, .{
@@ -135,13 +146,21 @@ pub fn generateZig(allocator: std.mem.Allocator, io: std.Io, request: Request, r
     defer elaborated.deinit();
     tracker.begin(.witness);
     var failed: witness_codegen.Rejection = .{ .reason = .invalid_plan };
-    const project = witness_codegen.generateZig(allocator, .{
+    const generate_request: witness_codegen.Request = .{
         .plan = elaborated.value.witness,
         .signals = elaborated.value.circuit.signals,
         .wire_signals = compiled.value.wire_signals,
-    }, std.fs.path.stem(request.entry), &failed) catch |err| {
+    };
+    const stem = std.fs.path.stem(request.entry);
+    const project = switch (backend) {
+        .zig => witness_codegen.generateZig(allocator, generate_request, stem, &failed),
+        .rust => witness_codegen.generateRust(allocator, generate_request, stem, &failed),
+    } catch |err| {
         if (rejection) |out| out.* = failed;
-        return tracker.fail(.witness, err, if (err == error.InvalidCircuit) @tagName(failed.reason) else "", .{ .kind = .invalid_source, .span = null, .message = "cannot generate the Zig witness generator" });
+        return tracker.fail(.witness, err, if (err == error.InvalidCircuit) @tagName(failed.reason) else "", .{ .kind = .invalid_source, .span = null, .message = switch (backend) {
+            .zig => "cannot generate the Zig witness generator",
+            .rust => "cannot generate the Rust witness generator",
+        } });
     };
     tracker.end(.witness);
     return project;
@@ -337,16 +356,17 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, o
         .include_dirs = command.include_dirs,
         .options = .{ .optimization = command.optimization },
     };
-    if (command.zig) {
-        var project = generateZig(allocator, io, request, &report, null) catch |e| return reportFailure(err, command, &report, e);
+    for ([_]struct { bool, Backend, []const u8 }{ .{ command.zig, .zig, "cannot write the Zig project into" }, .{ command.rust, .rust, "cannot write the Rust project into" } }) |entry| {
+        if (!entry[0]) continue;
+        var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(err, command, &report, e);
         defer project.deinit();
         writeProject(io, command.output_dir, project.value) catch |e| {
-            complain(err, @errorName(e), "cannot write the Zig project into", command.output_dir);
+            complain(err, @errorName(e), entry[2], command.output_dir);
             return exit_failure;
         };
         out.print("Written successfully: {s}/{s}/\n", .{ command.output_dir, project.value.directory }) catch {};
-        if (!command.r1cs and !command.sym) return 0;
     }
+    if ((command.zig or command.rust) and !command.r1cs and !command.sym) return 0;
     var compiled = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(err, command, &report, e);
     defer compiled.deinit();
     emit(allocator, io, command, compiled.value) catch |e| {
