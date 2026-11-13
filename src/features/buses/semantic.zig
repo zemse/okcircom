@@ -54,6 +54,8 @@ const State = struct {
     buses: std.ArrayList(Bus) = .empty,
     prepared: bool = false,
     typed: std.ArrayList(Instance) = .empty,
+    /// `busWire` results by template and wire name.
+    wires: std.AutoHashMapUnmanaged(struct { u32, api.NameId }, ?Field) = .empty,
 };
 
 fn stateOf(analyzer: *Analyzer) api.Failure!*State {
@@ -123,6 +125,30 @@ fn chainOf(analyzer: *Analyzer, id: api.NodeId) api.Failure!?Chain {
             else => return null,
         }
     }
+}
+
+/// The root name, first member and member count of an access chain, read without allocating.
+const Peek = struct { name: api.NameId, member: ?api.NameId, members: usize };
+
+fn peek(analyzer: *Analyzer, id: api.NodeId) api.Failure!?Peek {
+    var member: ?api.NameId = null;
+    var members: usize = 0;
+    var current = id;
+    var steps: usize = 0;
+    while (steps < semantic.max_depth) : (steps += 1) {
+        const item = try analyzer.get(current);
+        switch (item.data) {
+            .name => |name| return .{ .name = try analyzer.canon(name, item.span), .member = member, .members = members },
+            .index => |index| current = index.base,
+            .member => |access| {
+                member = try analyzer.canon(access.name, item.span);
+                members += 1;
+                current = access.base;
+            },
+            else => return null,
+        }
+    }
+    return analyzer.reject(.capacity, null, "access chain exceeds the semantic depth limit");
 }
 
 /// The bus a declaration's bus type node names, with its call arguments.
@@ -297,7 +323,7 @@ pub fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) a
     return switch (item.data) {
         .declaration => |declaration| try busDeclaration(analyzer, state, visit, id, item, declaration),
         .assignment => |assignment| try busAssignment(analyzer, state, visit, item, assignment),
-        .constraint => |constraint| try busConstraint(analyzer, state, visit, item, constraint.left, constraint.right),
+        .constraint => |constraint| try busConstraint(analyzer, state, visit, constraint.left, constraint.right),
         else => try busAccess(analyzer, state, visit, id),
     };
 }
@@ -433,8 +459,10 @@ const Designated = union(enum) {
 
 /// A bus input or output of a template: its bus and dimension count, from the last declaration of `name`.
 fn busWire(analyzer: *Analyzer, state: *State, template: u32, name: api.NameId) api.Failure!?Field {
+    if (state.wires.get(.{ template, name })) |known| return known;
     var found: ?Field = null;
     for (analyzer.templates.items[template].body) |id| try findWire(analyzer, state, id, name, &found);
+    try state.wires.put(analyzer.scratch, .{ template, name }, found);
     return found;
 }
 
@@ -459,11 +487,10 @@ fn findWire(analyzer: *Analyzer, state: *State, id: api.NodeId, name: api.NameId
 
 /// Whether the reference types this chain through a bus: rooted at a bus, a bus input or output of a
 /// component, or two or more member accesses deep.
-fn busChain(analyzer: *Analyzer, state: *State, chain: Chain, bus: bool, template: ?u32) api.Failure!bool {
-    if (bus or chain.members() >= 2) return true;
-    if (chain.members() == 0) return false;
-    const index = template orelse return false;
-    const wire = try busWire(analyzer, state, index, chain.segments[1].name) orelse return false;
+fn busChain(analyzer: *Analyzer, state: *State, chain: Peek, bus: bool, template: ?u32) api.Failure!bool {
+    if (bus or chain.members >= 2) return true;
+    const member = chain.member orelse return false;
+    const wire = try busWire(analyzer, state, template orelse return false, member) orelse return false;
     return wire.bus != null;
 }
 
@@ -512,11 +539,11 @@ fn designate(analyzer: *Analyzer, state: *State, scope: *TypedScope, chain: Chai
 
 /// Whether `id` is a chain the bus lane types, and the chain.
 fn claimedChain(analyzer: *Analyzer, state: *State, scope: *TypedScope, id: api.NodeId) api.Failure!?Chain {
-    const chain = try chainOf(analyzer, id) orelse return null;
-    const symbol = scope.find(chain.segments[0].name) orelse return null;
+    const chain = try peek(analyzer, id) orelse return null;
+    const symbol = scope.find(chain.name) orelse return null;
     const template = if (symbol.kind == .component) symbol.template else null;
     if (!try busChain(analyzer, state, chain, symbol.bus != null, template)) return null;
-    return chain;
+    return try chainOf(analyzer, id);
 }
 
 fn typeIndexes(analyzer: *Analyzer, scope: *TypedScope, chain: Chain) api.Failure!void {
@@ -541,19 +568,18 @@ fn busAccess(analyzer: *Analyzer, state: *State, visit: Visit, id: api.NodeId) a
         },
         // The core walks a chain of at most one member; signals and buses are unknown.
         .shape => {
-            const chain = try chainOf(analyzer, id) orelse return null;
-            if (chain.members() < 2) return null;
+            if ((try peek(analyzer, id) orelse return null).members < 2) return null;
+            const chain = (try chainOf(analyzer, id)).?;
             for (chain.segments) |segment| for (segment.indexes) |index| try analyzer.expressionShape(index);
             return .none;
         },
         .tag => {
-            const chain = try chainOf(analyzer, id) orelse return null;
-            if (chain.members() < 2) return null;
+            if ((try peek(analyzer, id) orelse return null).members < 2) return null;
             return .{ .knownness = .unknown };
         },
         .unknown_index => |scope| {
-            const chain = try chainOf(analyzer, id) orelse return null;
-            if (chain.members() < 2) return null;
+            if ((try peek(analyzer, id) orelse return null).members < 2) return null;
+            const chain = (try chainOf(analyzer, id)).?;
             return .{ .flag = try unknownIndex(analyzer, scope, chain) };
         },
         else => return null,
@@ -680,7 +706,7 @@ fn elementwise(analyzer: *Analyzer, scope: *TypedScope, target: Chain, value: ap
 }
 
 /// `ConstraintEquality` through buses.
-fn busConstraint(analyzer: *Analyzer, state: *State, visit: Visit, item: api.Node, left: api.NodeId, right: api.NodeId) api.Failure!?Outcome {
+fn busConstraint(analyzer: *Analyzer, state: *State, visit: Visit, left: api.NodeId, right: api.NodeId) api.Failure!?Outcome {
     if (visit != .types) return null;
     const scope = visit.types;
     if ((try claimedChain(analyzer, state, scope, left)) == null and (try claimedChain(analyzer, state, scope, right)) == null) return null;
@@ -697,6 +723,5 @@ fn busConstraint(analyzer: *Analyzer, state: *State, visit: Visit, item: api.Nod
     } else if (left_type.arithmetic != right_type.arithmetic) {
         return analyzer.reject(.must_be_same_dimension, (try analyzer.get(right)).span, "T2046: constrained arrays must have the same dimensions");
     }
-    _ = item;
     return .none;
 }

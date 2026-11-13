@@ -295,17 +295,39 @@ const Place = struct {
     }
 };
 
+/// The root name of an access chain and its first member, read without allocating; null for any other node.
+const Root = struct { name: api.NameId, member: ?api.NameId };
+
+fn rootOf(ex: *Executor, id: api.NodeId) api.Failure!?Root {
+    var member: ?api.NameId = null;
+    var current = id;
+    var steps: usize = 0;
+    while (steps < execute.max_depth) : (steps += 1) {
+        const item = try ex.get(current);
+        switch (item.data) {
+            .name => |name| return .{ .name = try ex.canon(name, item.span), .member = member },
+            .index => |index| current = index.base,
+            .member => |access| {
+                member = try ex.canon(access.name, item.span);
+                current = access.base;
+            },
+            else => return null,
+        }
+    }
+    return null;
+}
+
 /// The bus a chain starts through, without evaluating anything: an own bus signal, or a component whose
 /// first member is a bus input or output of a created cell. Null for any other chain.
-fn rootWire(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment) ?Wire {
-    const symbol = frame.find(segments[0].name) orelse return null;
+fn rootWire(ex: *Executor, frame: *Frame, state: *State, root: Root) ?Wire {
+    const symbol = frame.find(root.name) orelse return null;
     switch (symbol.data) {
         .signal => |index| return state.wire(frame.signals.items[index].dims),
         .component => |component| {
-            if (segments.len < 2) return null;
+            const member = root.member orelse return null;
             for (component.cells) |cell| {
                 const child = ex.nodes.items[cell.node orelse continue];
-                const declared = child.find(segments[1].name) orelse return null;
+                const declared = child.find(member) orelse return null;
                 return state.wire(declared.dims);
             }
             return null;
@@ -363,9 +385,8 @@ fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
 
 /// The chain of `id` when it starts through a bus.
 fn claimed(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!?[]const Segment {
-    const segments = try chainOf(ex, id) orelse return null;
-    if (rootWire(ex, frame, state, segments) == null) return null;
-    return segments;
+    if (rootWire(ex, frame, state, try rootOf(ex, id) orelse return null) == null) return null;
+    return try chainOf(ex, id);
 }
 
 /// `execute_bus` and the bus cases of `execute_component`: the addressed cells, each assigned unless
@@ -442,7 +463,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
 /// Whether `id` is a chain designating whole bus elements, decided without evaluating it.
 fn busValued(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!bool {
     const segments = try claimed(ex, frame, state, id) orelse return false;
-    const wire = rootWire(ex, frame, state, segments).?;
+    const wire = rootWire(ex, frame, state, (try rootOf(ex, id)).?).?;
     const symbol = frame.find(segments[0].name).?;
     var bus: ?u32 = wire.instance;
     const first: usize = if (symbol.data == .component) 2 else 1;
