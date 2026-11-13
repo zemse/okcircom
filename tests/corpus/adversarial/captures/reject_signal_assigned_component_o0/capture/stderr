@@ -1,0 +1,8 @@
+[0m[1m[38;5;9merror[T2060][0m[1m: Typing error found[0m
+   [0m[34m┌─[0m "sources/main.circom":12:5
+   [0m[34m│[0m
+[0m[34m12[0m [0m[34m│[0m     [0m[31mo <== A()[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^[0m [0m[31mAssignee and assigned types do not match.
+ Expected expression found template.[0m
+
+[31mprevious errors were found[0m

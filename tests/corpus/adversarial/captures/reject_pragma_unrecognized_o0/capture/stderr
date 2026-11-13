@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[P1011][0m[1m: unrecognized argument in pragma directive[0m
+  [0m[34m┌─[0m "sources/main.circom":2:8
+  [0m[34m│[0m
+[0m[34m2[0m [0m[34m│[0m pragma [0m[31mfoo[0m;
+  [0m[34m│[0m        [0m[31m^^^[0m [0m[31mthis argument[0m
+
+[31mprevious errors were found[0m

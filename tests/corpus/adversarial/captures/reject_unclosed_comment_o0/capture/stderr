@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[P1005][0m[1m: unterminated /* */[0m
+  [0m[34m┌─[0m "sources/main.circom":8:3
+  [0m[34m│[0m
+[0m[34m8[0m [0m[34m│[0m /*[0m[31m [0mnever closed
+  [0m[34m│[0m   [0m[31m^[0m [0m[31mComment starts here[0m
+
+[31mprevious errors were found[0m

@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: The size of the array is expected to be a usize[0m
+  [0m[34m┌─[0m "sources/main.circom":6:5
+  [0m[34m│[0m
+[0m[34m6[0m [0m[34m│[0m     [0m[31mvar arr[-1][0m;
+  [0m[34m│[0m     [0m[31m^^^^^^^^^^^[0m [0m[31mfound here[0m
+  [0m[34m│[0m
+  [0m[34m=[0m call trace:
+    ->T
+
+[31mprevious errors were found[0m

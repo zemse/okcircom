@@ -1,0 +1,8 @@
+[0m[1m[38;5;9merror[T2032][0m[1m: Typing error found[0m
+  [0m[34m┌─[0m "sources/main.circom":7:15
+  [0m[34m│[0m
+[0m[34m7[0m [0m[34m│[0m     o <== a * [0m[31mx[0][0m;
+  [0m[34m│[0m               [0m[31m^^^^[0m [0m[31mArray access does not match the dimensions of the expression. 
+ Expected 0 dimensions, given 1.[0m
+
+[31mprevious errors were found[0m

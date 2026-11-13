@@ -1,0 +1,8 @@
+1,1,2,main.o
+2,2,2,main.a
+3,3,0,main.s1.y
+4,-1,0,main.s1.x
+5,4,0,main.s2.y
+6,-1,0,main.s2.x
+7,-1,1,main.s3.y
+8,-1,1,main.s3.x

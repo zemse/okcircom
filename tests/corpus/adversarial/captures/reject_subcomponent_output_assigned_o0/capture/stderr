@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component[0m
+   [0m[34m┌─[0m "sources/main.circom":14:5
+   [0m[34m│[0m
+[0m[34m14[0m [0m[34m│[0m     [0m[31mc.y <== a[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->T
+
+[31mprevious errors were found[0m

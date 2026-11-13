@@ -1,0 +1,3 @@
+[0m[1m[38;5;11mwarning[P1004][0m[1m: File "sources/main.circom" does not include pragma version. Assuming pragma version 2.2.3[0m
+ [0m[34m=[0m At the beginning of file "sources/main.circom", you should add the directive "pragma circom <Version>", to indicate which compiler version you are using.
+

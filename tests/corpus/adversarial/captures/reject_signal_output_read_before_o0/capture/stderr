@@ -1,0 +1,11 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.
+ Missing input: x[0m
+   [0m[34m┌─[0m "sources/main.circom":13:11
+   [0m[34m│[0m
+[0m[34m13[0m [0m[34m│[0m     o <== [0m[31mc.y[0m;
+   [0m[34m│[0m           [0m[31m^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->T
+
+[31mprevious errors were found[0m

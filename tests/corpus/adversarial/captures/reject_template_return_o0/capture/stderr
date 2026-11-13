@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2024][0m[1m: Return found in template[0m
+  [0m[34m┌─[0m "sources/main.circom":7:5
+  [0m[34m│[0m
+[0m[34m7[0m [0m[34m│[0m     [0m[31mreturn 1;[0m
+  [0m[34m│[0m     [0m[31m^^^^^^^^^[0m [0m[31mThis return statement is inside a template[0m
+
+[31mprevious errors were found[0m

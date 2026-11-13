@@ -1,0 +1,109 @@
+{
+  "schema_version": 1,
+  "case_id": "include_twice_o1",
+  "mode": "O1",
+  "field": "bn128",
+  "expected": "accepted",
+  "entry": "sources/main.circom",
+  "include_dirs": [
+    "lib"
+  ],
+  "sources": [
+    {
+      "file": {
+        "path": "sources/main.circom",
+        "sha256": "183f90a6f4bd21179abfa1cadef14c0f5df0a987e333c676e25cffe57a1d96fc",
+        "byte_length": 315
+      },
+      "provenance": "Original circom-zig B22 grammar inventory source",
+      "license": "project-original, no distribution license selected"
+    },
+    {
+      "file": {
+        "path": "lib/square.circom",
+        "sha256": "2724f9f05f45e91ccb462f8f429fb458529bf316206620e33d837bc57b3198ff",
+        "byte_length": 102
+      },
+      "provenance": "Original circom-zig B22 grammar inventory source",
+      "license": "project-original, no distribution license selected"
+    }
+  ],
+  "oracle": {
+    "release": "v2.2.3",
+    "revision": "ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+    "source_sha256": "8a1bc628c071ff8e9023fe465cd659cc5b7878d4898ad54b175462e9d3abb911",
+    "source_url": "https://github.com/iden3/circom/tree/ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "toolchains": [
+      {
+        "name": "rustc",
+        "version": "1.99.1 (58cf8f9c3 2026-10-13)"
+      },
+      {
+        "name": "cargo",
+        "version": "1.99.1 (5f94df478 2026-08-27)"
+      },
+      {
+        "name": "clang",
+        "version": "Apple clang 21.0.0 (clang-2100.4.1.1)"
+      },
+      {
+        "name": "ld",
+        "version": "ld-27106.1"
+      }
+    ],
+    "os": "macOS 27.2.1 (26B131), Darwin 27.2.0",
+    "architecture": "aarch64"
+  },
+  "argv": [
+    "circom",
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-l",
+    "lib",
+    "-o",
+    "out"
+  ],
+  "environment": [],
+  "capture": {
+    "sample_id": "include_twice_o1.0",
+    "repetition": 0,
+    "classification": "accepted",
+    "exit_code": 0,
+    "signal": null,
+    "stdout": {
+      "path": "capture/stdout",
+      "sha256": "d4a7fbcd0c196ed5b336ea4f2784cce3296cb5e0320cecdc392080f7424a17ee",
+      "byte_length": 270
+    },
+    "stderr": {
+      "path": "capture/stderr",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "byte_length": 0
+    },
+    "artifacts": [
+      {
+        "kind": "r1cs",
+        "file": {
+          "path": "out/main.r1cs",
+          "sha256": "9b9f7bb175a0d35dae77317a6db299a9a4f360990cdcbfc3dea97c3ab62cac08",
+          "byte_length": 256
+        }
+      },
+      {
+        "kind": "sym",
+        "file": {
+          "path": "out/main.sym",
+          "sha256": "de72e62d0cd57835153a0a950c4c45670fd7fc2f8d9094fffef78080bd07ef7b",
+          "byte_length": 58
+        }
+      }
+    ],
+    "counts": null,
+    "timeout_ms": 60000
+  }
+}
