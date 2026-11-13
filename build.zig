@@ -131,6 +131,22 @@ pub fn build(b: *std.Build) void {
     run_circomlib.addPassthruArgs();
     b.step("circomlib", "Compare okcircom with the captured reference on circomlib wrappers (needs the tools/local/circomlib clone)").dependOn(&run_circomlib.step);
 
+    // B26a circomlib witness gate: the same clone, okcircom's witness interpreter in process, no node.
+    const circomlib_witness = b.addExecutable(.{ .name = "circomlib-witness", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/corpus/real/witness_gate.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "api", .module = api }, .{ .name = "circom", .module = core }, .{ .name = "manifest", .module = manifest } },
+    }) });
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "witness_io")) circomlib_witness.root_module.addImport(lane.name, mod);
+    }
+    const run_circomlib_witness = b.addRunArtifact(circomlib_witness);
+    run_circomlib_witness.addDirectoryArg(b.path("tests/corpus/real"));
+    run_circomlib_witness.addArg(b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM"));
+    run_circomlib_witness.addPassthruArgs();
+    b.step("circomlib-witness", "Compare okcircom witnesses with the reference's on circomlib wrappers (needs the tools/local/circomlib clone)").dependOn(&run_circomlib_witness.step);
+
     // B33 Zig backend gate: builds every generated project with this zig, so it stays out of `test`.
     const codegen_gate = b.addExecutable(.{ .name = "codegen-zig", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/witness/codegen/gate.zig"),
