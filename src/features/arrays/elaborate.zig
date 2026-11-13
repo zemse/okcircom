@@ -765,7 +765,10 @@ fn createComponent(ex: *Executor, frame: *Frame, component: *Component, at: []co
     const offset, _ = execute.locate(component.dims, at) orelse return ex.fail(.out_of_bounds, span);
     const cell = &component.cells[offset];
     if (cell.node != null) return ex.fail(.component_assigned_twice, span);
-    const child_index = try executeInstance(ex, template, values, span);
+    ex.lend(frame);
+    const executed = executeInstance(ex, template, values, span);
+    ex.reclaim(frame);
+    const child_index = try executed;
     const child = ex.nodes.items[child_index];
     const inputs = try ex.scratch.alloc(Assignment, child.locals.len);
     for (inputs, child.locals) |*state, local| state.* = if (local.kind == .input) .none else .{ .assigned = null };
@@ -798,6 +801,8 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
     defer ex.leave();
     const definition = ex.templates.items[template];
     var frame: Frame = .{ .template = template, .params = key, .public = &.{}, .is_main = false };
+    ex.adopt(&frame);
+    defer ex.release(&frame);
     _ = try frame.emitter.block(ex.scratch);
     try frame.marks.append(ex.scratch, 0);
     for (definition.parameters, values) |name, value| {

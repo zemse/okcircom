@@ -319,6 +319,8 @@ pub const Executor = struct {
     depth: u32 = 0,
     /// Per-elaboration state of each feature lane, null until its handler sets it; allocate it from `scratch`.
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
+    /// Condition states lent to the next template body, see `lend`.
+    inherited: std.ArrayList(Condition) = .empty,
 
     // ------------------------------------------------------------------ support
 
@@ -444,6 +446,30 @@ pub const Executor = struct {
         return main orelse self.malformed(null);
     }
 
+    /// The reference keeps one `conditions_state` across template calls, saving it only around function
+    /// calls: a child template starts with its creator's condition states and its loops may push and pop
+    /// them. `lend` hands the caller's list to the next template body, which `adopt`s it and `release`s it
+    /// when the body ends; `reclaim` takes it back.
+    pub fn lend(self: *Executor, caller: *Frame) void {
+        self.inherited = caller.conditions;
+        caller.conditions = .empty;
+    }
+
+    pub fn reclaim(self: *Executor, caller: *Frame) void {
+        caller.conditions = self.inherited;
+        self.inherited = .empty;
+    }
+
+    pub fn adopt(self: *Executor, frame: *Frame) void {
+        frame.conditions = self.inherited;
+        self.inherited = .empty;
+    }
+
+    pub fn release(self: *Executor, frame: *Frame) void {
+        self.inherited = frame.conditions;
+        frame.conditions = .empty;
+    }
+
     pub fn templateNamed(self: *Executor, name: api.NameId) ?u32 {
         for (self.templates.items, 0..) |template, index| {
             if (template.name == name) return @intCast(index);
@@ -491,6 +517,8 @@ pub const Executor = struct {
         defer self.leave();
         const definition = self.templates.items[template];
         var frame: Frame = .{ .template = template, .params = params, .public = public, .is_main = is_main };
+        self.adopt(&frame);
+        defer self.release(&frame);
         _ = try frame.emitter.block(self.scratch);
         try frame.marks.append(self.scratch, 0);
         for (definition.parameters, params) |name, value| {
@@ -733,7 +761,10 @@ pub const Executor = struct {
         const offset, _ = locate(component.dims, at) orelse return self.fail(.out_of_bounds, span);
         const cell = &component.cells[offset];
         if (cell.node != null) return self.fail(.component_assigned_twice, span);
-        const child_index = try self.execute(template, params, &.{}, false, span);
+        self.lend(frame);
+        const executed = self.execute(template, params, &.{}, false, span);
+        self.reclaim(frame);
+        const child_index = try executed;
         const child = self.nodes.items[child_index];
         const inputs = try self.scratch.alloc(Assignment, child.locals.len);
         for (inputs, child.locals) |*state, local| state.* = if (local.kind == .input) .none else .{ .assigned = null };
