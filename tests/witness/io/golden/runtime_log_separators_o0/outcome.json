@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_log_separators_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "56a24a0bf7163f2a226788d9c1dea7ae1c72438b55309bfa9e9b4946db6adacf",
+  "wtns_sha256": "e97e0aea8304f974e01d392de05e095880eea3cb3f88c06189c52b986f6950b2",
+  "wtns_bytes": 172
+}

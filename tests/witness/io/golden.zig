@@ -57,7 +57,12 @@ const Kind = enum { identical, input_rejection, runtime_rejection, divergent };
 
 /// Accepted cases whose okcircom witness is known to differ from the reference's, with the exact
 /// mismatch. The input protocol and encoding agree; the difference is in the B23 run of the plan.
-const divergences = [_]struct { name: []const u8, problem: []const u8 }{};
+const divergences = [_]struct { name: []const u8, problem: []const u8 }{
+    // `x[i]` with i = 4 past `signal input x[4]`: the reference's generated code does not bounds-check
+    // run-time indexes and reads the next signal in memory (input `i`, so a = 4) and a stale variable
+    // slot for `t[4]`; okcircom faults with `index_out_of_range` by design.
+    .{ .name = "runtime_unknown_index_range_o1", .problem = "the reference accepts; okcircom fails with InvalidCircuit" },
+};
 
 fn read(arena: std.mem.Allocator, root: Io.Dir, parts: []const []const u8) ![]const u8 {
     return root.readFileAlloc(testing.io, try std.fs.path.join(arena, parts), arena, .limited(1 << 24));
@@ -180,10 +185,10 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     try testing.expectEqual(0, problems);
-    // 78 goldens: 54 byte-identical witnesses, 17 input rejections matching the reference's error
-    // line, 7 run-time check failures or divisions by zero and the listed divergences.
-    try testing.expectEqual(54, counts.get(.identical));
+    // 94 goldens: 67 byte-identical witnesses, 17 input rejections matching the reference's error
+    // line, 9 run-time check failures or divisions by zero and the listed divergences.
+    try testing.expectEqual(67, counts.get(.identical));
     try testing.expectEqual(17, counts.get(.input_rejection));
-    try testing.expectEqual(7, counts.get(.runtime_rejection));
+    try testing.expectEqual(9, counts.get(.runtime_rejection));
     try testing.expectEqual(divergences.len, counts.get(.divergent));
 }

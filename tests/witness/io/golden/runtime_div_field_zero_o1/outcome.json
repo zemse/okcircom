@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_div_field_zero_o1",
   "mode": "O1",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "48a77fdf39af8e44ee225092fbdd75001013989a6f740eb70308f736ae6db8f1",

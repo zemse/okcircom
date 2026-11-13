@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_tags_o1",
   "mode": "O1",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "cb801660e4845465881b067ae2a8e43a6f818dc57f2edf5afc4d99ae1aa3f293",

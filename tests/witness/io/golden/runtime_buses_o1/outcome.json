@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_buses_o1",
   "mode": "O1",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "681624394dc65d2b22f384ecb7214f5ca1a647612c5db5673fd2a834ca6a8cf3",

@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_recursion_o1",
   "mode": "O1",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "0ea0600d3696f13bbaf2eacdfe942c8f8f500fbd6e9ce29226879cee618d9dd6",

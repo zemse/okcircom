@@ -1,0 +1,5 @@
+{
+  "case_id": "runtime_log_edge_assert_o0",
+  "mode": "O0",
+  "provenance": "Original circom-zig B26b runtime parity fixture source"
+}

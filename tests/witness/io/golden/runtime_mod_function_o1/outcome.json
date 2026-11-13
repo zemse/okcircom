@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_mod_function_o1",
   "mode": "O1",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "48b59ee703162c1d5e80f11588d1b6969f7b77c67a051c32fb0d6e02a9e93a50",

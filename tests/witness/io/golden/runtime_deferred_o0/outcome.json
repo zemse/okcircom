@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_deferred_o0",
   "mode": "O0",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "a66fb0e78edf850782baa4a348d8c9fcbc671cf1131d12488fa01d742db180cf",

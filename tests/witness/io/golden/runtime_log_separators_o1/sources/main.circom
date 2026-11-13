@@ -1,0 +1,26 @@
+pragma circom 2.2.3;
+
+// `log` separators as the reference's JS prints them: a space goes before an item only when the
+// line so far is not empty, and an item that is exactly a newline ends the line.
+template LogSeparators() {
+    signal input x;
+    signal output y;
+    log("", x);
+    log(x, "");
+    log("a", "", "b");
+    log("", "", x, "", x);
+    log("\n", x);
+    log(x, "\n", x);
+    log("first\nsecond", x);
+    log("");
+    log("", "");
+    log(" ", x);
+    log("\41\42 hex, \u{263a} and caf\u{e9}", x);
+    log("raw é", x);
+    log("cut\00here", x);
+    log("0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789", x);
+    log("\t\t012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789", x);
+    y <== x * x;
+}
+
+component main = LogSeparators();

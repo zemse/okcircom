@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_operators_small_o1",
   "mode": "O1",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "918f7a9caac08a07336d16b66a9b142d4ded91dfd1e8e2408958774d0bd687bd",

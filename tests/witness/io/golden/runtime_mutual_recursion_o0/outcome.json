@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_mutual_recursion_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "5e9cc17002311b75703e1d5f1c2079a9759a2e471e994b41de7229d2503002ad",
+  "wtns_sha256": "14b78e9113a76d42dd5744ca501027600dda385bd6de6cb25fa992ba0b012df7",
+  "wtns_bytes": 332
+}

@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_loops_o0",
   "mode": "O0",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "20c31c2e59bb40b1c4cadd3fff10a2d5a7dad154f066f99677652ffb4c6f8344",

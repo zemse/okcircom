@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_template_if_else_o1",
   "mode": "O1",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "21744e2011f8098c84d1972499bb09deae14ed9245793eb1e6c96fd2b0198c2b",

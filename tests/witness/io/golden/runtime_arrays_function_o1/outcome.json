@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_arrays_function_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "5aaa054af5d604e84f63716281cf9e6274552dd857ae0ca3806cf06169fadc9d",
+  "wtns_sha256": "184d897ab12abc404ea6ea0a07a5df7cc0ea689eb5f17f341aae143d77a7b81b",
+  "wtns_bytes": 332
+}

@@ -1,7 +1,7 @@
 {
   "case_id": "runtime_operators_negative_o0",
   "mode": "O0",
-  "repetitions": 1,
+  "repetitions": 3,
   "exit_code": 0,
   "error": null,
   "wasm_sha256": "067785827dfe9d70cbe1ff23fb31cf34d96738868b98f2a7a3f1f80528921c11",
