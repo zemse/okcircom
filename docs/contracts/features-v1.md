@@ -25,6 +25,7 @@ A node no handler accepts fails as `UnsupportedFeature` with `api.features.unsup
 - `initialization: []const NodeId`: the declarations and assignments one declaration splits into where no block can splice them (`parseStatement`, `for` initializers). No new scope.
 - `array_literal`, `tuple` (two or more elements), `underscore`, `parallel: NodeId`, `anonymous_component: { template, arguments, inputs: []ComponentInput }`, `bus_definition`.
 - Defaulted fields: `declaration.tags`, `declaration.bus` (the bus type name or call), `template.parallel`.
+- `declaration.anonymous` (B19): an anonymous component created inside a loop, as the sugar lowering hoists it (`VariableType::AnonymousComponent`). Its one dimension is the loop's `anon_var_{line}_{offset}` counter, never evaluated; the core declares an empty component array and `Executor.reserveAnonymous` adds the cell each creation `name[counter] = T(...)` addresses, so `.sym` names it `T_{line}_{offset}[k]` as the reference does.
 - `assignment.target` is any expression. A tuple declaration `var (a, b) = e` is the declarations followed by one assignment to `tuple(a, b)`, as `split_declaration_into_single_nodes_and_multisubstitution`.
 
 Buses still fail in the parser (`bus B`, `B x`, `input B x`) until B19 freezes their declaration context; their variants are declared now. Sinks copy every variable-length payload, `ComponentInput` lists included (`semantic.copyNode`).

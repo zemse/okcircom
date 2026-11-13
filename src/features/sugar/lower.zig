@@ -60,6 +60,9 @@ const Signature = struct {
 /// One input assignment of an anonymous component, keyed by signal name.
 const Input = struct { name: api.NameId, kind: AssignmentKind, value: api.NodeId };
 
+/// The counter of one loop; `used` once an anonymous component is created in its body, nested loops included.
+const Counter = struct { name: api.NameId, used: bool = false };
+
 const Lowering = struct {
     arena: Allocator,
     sources: []const api.Source,
@@ -70,8 +73,12 @@ const Lowering = struct {
     signatures: std.StringHashMapUnmanaged(Signature) = .empty,
     /// Component declarations hoisted to the front of the template being lowered, in reference order.
     components: std.ArrayList(api.NodeId) = .empty,
-    /// Nonzero inside a loop body, where the reference builds an anonymous component array.
-    loops: u32 = 0,
+    /// `anon_var_{line}_{offset}` counters of the enclosing loops, innermost last. Inside a loop the reference
+    /// builds an anonymous component array indexed by the innermost counter.
+    loops: std.ArrayList(Counter) = .empty,
+    /// Counter declarations and their `= 0` resets, hoisted around `components` in reference order.
+    counters: std.ArrayList(api.NodeId) = .empty,
+    resets: std.ArrayList(api.NodeId) = .empty,
     depth: u32 = 0,
 
     fn run(self: *Lowering, roots: []const api.NodeId) api.Failure!void {
@@ -190,9 +197,11 @@ const Lowering = struct {
         if (body.data != .block) return self.malformed(body.span, "template body is not a block");
         try self.checkAnonymousStatement(definition.body);
         self.components.clearRetainingCapacity();
+        self.counters.clearRetainingCapacity();
+        self.resets.clearRetainingCapacity();
         const rewritten = try self.anonymousStatement(definition.body);
         const items = (try self.get(rewritten)).data.block;
-        const merged = try std.mem.concat(self.arena, api.NodeId, &.{ self.components.items, items });
+        const merged = try std.mem.concat(self.arena, api.NodeId, &.{ self.counters.items, self.components.items, self.resets.items, items });
         const hoisted = if (self.components.items.len == 0) rewritten else try self.append(body.span, .{ .block = merged });
         try self.checkTuplesStatement(hoisted);
         const lowered = try self.tuplesStatement(hoisted);
@@ -428,25 +437,53 @@ const Lowering = struct {
             .block => |items| return self.anonymousItems(id, node.span, items, false),
             .initialization => |items| return self.anonymousItems(id, node.span, items, true),
             .while_statement => |loop| {
-                self.loops += 1;
-                defer self.loops -= 1;
                 var rewritten = loop;
-                rewritten.body = try self.anonymousStatement(loop.body);
+                rewritten.body = try self.loopBody(node.span, loop.body);
                 if (rewritten.body == loop.body) return id;
                 return self.append(node.span, .{ .while_statement = rewritten });
             },
             .for_statement => |loop| {
+                // `for_into_while`: the loop is a `while` at the `for` statement's position.
+                if (try self.contains(loop.step, .anonymous)) {
+                    self.diagnostic.* = .{ .kind = .unsupported, .span = node.span, .message = "anonymous components in a for step are not supported" };
+                    return error.UnsupportedFeature;
+                }
                 var rewritten = loop;
                 rewritten.initializer = try self.anonymousStatement(loop.initializer);
-                self.loops += 1;
-                defer self.loops -= 1;
-                rewritten.body = try self.anonymousStatement(loop.body);
-                rewritten.step = try self.anonymousStatement(loop.step);
+                rewritten.body = try self.loopBody(node.span, loop.body);
                 if (std.meta.eql(rewritten, loop)) return id;
                 return self.append(node.span, .{ .for_statement = rewritten });
             },
             else => return id,
         }
+    }
+
+    /// The `While` case of `remove_anonymous_from_statement`: a body creating anonymous components gets the
+    /// loop's counter, declared and reset to zero before the template body and incremented after each pass.
+    fn loopBody(self: *Lowering, span: api.Span, body: api.NodeId) api.Failure!api.NodeId {
+        if (span.source.index() >= self.sources.len) return self.malformed(span, "span names an unknown source");
+        const bytes = self.sources[span.source.index()].bytes;
+        if (span.start > bytes.len) return self.malformed(span, "span outside its source");
+        const line = std.mem.count(u8, bytes[0..span.start], "\n") + 1;
+        const name = try self.intern(try std.fmt.allocPrint(self.arena, "anon_var_{d}_{d}", .{ line, span.start }));
+        try self.loops.append(self.arena, .{ .name = name });
+        const rewritten = self.anonymousStatement(body) catch |err| {
+            _ = self.loops.pop();
+            return err;
+        };
+        const counter = self.loops.pop().?;
+        if (!counter.used) return rewritten;
+        if (self.loops.items.len > 0) self.loops.items[self.loops.items.len - 1].used = true;
+        // The reference declares the counter with `build_declaration`, without the parser's zero store.
+        try self.counters.append(self.arena, try self.append(span, .{ .declaration = .{ .kind = .variable, .name = name, .dimensions = &.{}, .initializer = null } }));
+        const zero = try self.append(span, .{ .literal = .{ .little_endian = @splat(0) } });
+        try self.resets.append(self.arena, try self.append(span, .{ .assignment = .{ .kind = .variable, .target = try self.append(span, .{ .name = name }), .value = zero } }));
+        var one: [32]u8 = @splat(0);
+        one[0] = 1;
+        const read = try self.append(span, .{ .name = name });
+        const sum = try self.append(span, .{ .binary = .{ .op = .add, .left = read, .right = try self.append(span, .{ .literal = .{ .little_endian = one } }) } });
+        const increment = try self.append(span, .{ .assignment = .{ .kind = .variable, .target = try self.append(span, .{ .name = name }), .value = sum } });
+        return self.append(span, .{ .block = try self.arena.dupe(api.NodeId, &.{ rewritten, increment }) });
     }
 
     fn anonymousItems(self: *Lowering, id: api.NodeId, span: api.Span, items: []const api.NodeId, initialization: bool) api.Failure!api.NodeId {
@@ -489,10 +526,6 @@ const Lowering = struct {
     }
 
     fn instantiate(self: *Lowering, span: api.Span, anonymous_data: @FieldType(Data, "anonymous_component"), statements: *std.ArrayList(api.NodeId)) api.Failure!api.NodeId {
-        if (self.loops > 0) {
-            self.diagnostic.* = .{ .kind = .unsupported, .span = span, .message = "anonymous components inside loops are not supported" };
-            return error.UnsupportedFeature;
-        }
         const template_name = try self.spelling(anonymous_data.template);
         const signature = self.signatures.getPtr(template_name) orelse return self.reject(span, "The template of this anonymous component does not exist");
 
@@ -503,11 +536,18 @@ const Lowering = struct {
         const line = std.mem.count(u8, bytes[0..span.start], "\n") + 1;
         const instance = try self.intern(try std.fmt.allocPrint(self.arena, "{s}_{d}_{d}", .{ template_name, line, span.start }));
 
-        try self.components.append(self.arena, try self.append(span, .{ .declaration = .{ .kind = .component, .name = instance, .dimensions = &.{}, .initializer = null } }));
+        // Inside a loop, `{instance}[anon_var]` of an anonymous component array; otherwise a plain component.
+        const counter: ?api.NameId = if (self.loops.items.len == 0) null else blk: {
+            const innermost = &self.loops.items[self.loops.items.len - 1];
+            innermost.used = true;
+            break :blk innermost.name;
+        };
+        const dimensions: []const api.NodeId = if (counter) |name| try self.arena.dupe(api.NodeId, &.{try self.append(span, .{ .name = name })}) else &.{};
+        try self.components.append(self.arena, try self.append(span, .{ .declaration = .{ .kind = .component, .name = instance, .dimensions = dimensions, .initializer = null, .anonymous = counter != null } }));
         var sequence: std.ArrayList(api.NodeId) = .empty;
         const callee = try self.append(span, .{ .name = anonymous_data.template });
         const call = try self.append(span, .{ .call = .{ .callee = callee, .arguments = anonymous_data.arguments } });
-        try sequence.append(self.arena, try self.append(span, .{ .assignment = .{ .kind = .variable, .target = try self.append(span, .{ .name = instance }), .value = call } }));
+        try sequence.append(self.arena, try self.append(span, .{ .assignment = .{ .kind = .variable, .target = try self.cell(span, instance, counter), .value = call } }));
 
         // Inputs go through a map ordered by signal name (a `BTreeMap`), a later repeat replacing an earlier one.
         var inputs: std.ArrayList(Input) = .empty;
@@ -536,22 +576,28 @@ const Lowering = struct {
         std.mem.sort(Input, inputs.items, Order{ .lowering = self }, Order.less);
         for (inputs.items) |input| {
             const value = try self.anonymousExpression(input.value, &sequence);
-            const target = try self.access(span, instance, input.name);
+            const target = try self.access(span, instance, counter, input.name);
             try sequence.append(self.arena, try self.append(span, .{ .assignment = .{ .kind = input.kind, .target = target, .value = value } }));
         }
         try statements.append(self.arena, try self.append(span, .{ .block = sequence.items }));
 
         // One output is its access; any other count is the tuple of them.
         const outputs = signature.outputs.items;
-        if (outputs.len == 1) return self.access(span, instance, outputs[0]);
+        if (outputs.len == 1) return self.access(span, instance, counter, outputs[0]);
         const values = try self.arena.alloc(api.NodeId, outputs.len);
-        for (outputs, values) |output, *value| value.* = try self.access(span, instance, output);
+        for (outputs, values) |output, *value| value.* = try self.access(span, instance, counter, output);
         return self.append(span, .{ .tuple = values });
     }
 
-    fn access(self: *Lowering, span: api.Span, instance: api.NameId, signal: api.NameId) api.Failure!api.NodeId {
+    /// `instance`, or `instance[counter]` inside a loop.
+    fn cell(self: *Lowering, span: api.Span, instance: api.NameId, counter: ?api.NameId) api.Failure!api.NodeId {
         const base = try self.append(span, .{ .name = instance });
-        return self.append(span, .{ .member = .{ .base = base, .name = signal } });
+        const name = counter orelse return base;
+        return self.append(span, .{ .index = .{ .base = base, .index = try self.append(span, .{ .name = name }) } });
+    }
+
+    fn access(self: *Lowering, span: api.Span, instance: api.NameId, counter: ?api.NameId, signal: api.NameId) api.Failure!api.NodeId {
+        return self.append(span, .{ .member = .{ .base = try self.cell(span, instance, counter), .name = signal } });
     }
 
     fn same(self: *Lowering, a: api.NameId, b: api.NameId) api.Failure!bool {

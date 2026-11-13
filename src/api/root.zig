@@ -137,6 +137,11 @@ pub const Node = struct {
             tags: []const NameId = &.{},
             /// Bus type (`B` or `B(args)`, a name or call node) of a bus declaration of `kind` signal_*.
             bus: ?NodeId = null,
+            /// An anonymous component created inside a loop (`VariableType::AnonymousComponent`), which only
+            /// the sugar lowering produces: a one-dimensional component array indexed by the loop's
+            /// `anon_var` counter, its single dimension that counter, unevaluated at the declaration. Each
+            /// creation at the next index adds a cell.
+            anonymous: bool = false,
         },
         /// The nodes one declaration splits into (declarations and their initializing assignments) where no
         /// enclosing block can splice them: a `parseStatement` result or a `for` initializer. No new scope.

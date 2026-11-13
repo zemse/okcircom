@@ -185,6 +185,8 @@ pub const Component = struct {
     name: api.NameId,
     dims: []const usize,
     cells: []ComponentCell,
+    /// An anonymous component array created in a loop: one dimension that grows with each creation.
+    anonymous: bool = false,
 };
 
 pub const Symbol = struct {
@@ -573,6 +575,16 @@ pub const Executor = struct {
 
     pub fn declare(self: *Executor, frame: *Frame, declaration: @FieldType(Data, "declaration"), span: api.Span) api.Failure!void {
         const name = try self.canon(declaration.name, span);
+        if (declaration.anonymous) {
+            // `execute_anonymous_component_declaration`: the dimension is not evaluated here.
+            if (declaration.kind != .component or declaration.dimensions.len != 1 or declaration.initializer != null) return self.malformed(span);
+            if (frame.unknown) return self.fail(.declaration_in_unknown, span);
+            const component = try self.scratch.create(Component);
+            component.* = .{ .name = name, .dims = try self.scratch.dupe(usize, &.{0}), .cells = &.{}, .anonymous = true };
+            try frame.components.append(self.scratch, component);
+            try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .component = component } });
+            return;
+        }
         const dims = try self.dimensions(frame, declaration.dimensions, span);
         const count = try cellCount(dims);
         switch (declaration.kind) {
@@ -715,6 +727,7 @@ pub const Executor = struct {
         const template, const params = try self.callee(frame, call_node.data.call, call_node.span);
         if (frame.unknown) return self.unsupported(span, "components created under unknown conditions are not supported");
         if (at.len != component.dims.len) return self.unsupported(span, "partial component array assignments are not supported");
+        try self.reserveAnonymous(component, at);
         const offset, _ = locate(component.dims, at) orelse return self.fail(.out_of_bounds, span);
         const cell = &component.cells[offset];
         if (cell.node != null) return self.fail(.component_assigned_twice, span);
@@ -730,6 +743,19 @@ pub const Executor = struct {
         try frame.slots.append(self.scratch, @intCast(frame.links.items.len));
         try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
         try frame.emitter.emit(self.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
+    }
+
+    /// Grows an anonymous component array so `at` addresses a cell. The reference keeps one cell and only
+    /// names each creation by the counter, which never repeats an index, so the cells are those names.
+    pub fn reserveAnonymous(self: *Executor, component: *Component, at: []const usize) api.Failure!void {
+        if (!component.anonymous or at.len != 1 or at[0] < component.cells.len) return;
+        const length = std.math.add(usize, at[0], 1) catch return error.CapacityExceeded;
+        _ = try cellCount(&.{length});
+        const cells = try self.scratch.alloc(ComponentCell, length);
+        @memcpy(cells[0..component.cells.len], component.cells);
+        @memset(cells[component.cells.len..], .{});
+        component.cells = cells;
+        component.dims = try self.scratch.dupe(usize, &.{length});
     }
 
     pub fn currentState(self: *Executor, frame: *Frame, span: api.Span) api.Failure!Assignment {

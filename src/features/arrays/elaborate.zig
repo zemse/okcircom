@@ -37,7 +37,7 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
     const item = try ex.get(id);
     switch (item.data) {
         .declaration => |declaration| {
-            if (declaration.tags.len > 0 or declaration.bus != null) return false;
+            if (declaration.tags.len > 0 or declaration.bus != null or declaration.anonymous) return false;
             const array_call = if (declaration.kind == .component and declaration.initializer != null) try arrayCall(ex, frame, declaration.initializer.?) else false;
             if (declaration.dimensions.len == 0 and !array_call) return false;
             try declare(ex, frame, declaration, item.span);
@@ -604,6 +604,7 @@ fn createComponent(ex: *Executor, frame: *Frame, component: *Component, at: []co
     }
     if (frame.unknown) return ex.unsupported(span, "components created under unknown conditions are not supported");
     if (at.len != component.dims.len) return ex.unsupported(span, "partial component array assignments are not supported");
+    try ex.reserveAnonymous(component, at);
     const offset, _ = execute.locate(component.dims, at) orelse return ex.fail(.out_of_bounds, span);
     const cell = &component.cells[offset];
     if (cell.node != null) return ex.fail(.component_assigned_twice, span);

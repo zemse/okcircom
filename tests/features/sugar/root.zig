@@ -1,7 +1,7 @@
 //! B18 syntax sugar: reference fixtures captured from the pinned Circom v2.2.3 host oracle (`repeatability.json`),
 //! lowering equivalences against hand-desugared core programs, and the `_` handlers through the stage adapters.
 //! Accepted scalar cases must reproduce the golden `.r1cs` and `.sym` bytes; rejections must fail for the
-//! reference's reason; cases needing arrays or loops wait for B19 and may only match exactly or fail closed.
+//! reference's reason. The `waiting_` cases, which also need arrays or loops, became exact in B19.
 const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
@@ -17,11 +17,10 @@ const Expect = enum {
     exact,
     /// Rejected by the reference: `InvalidSource` with `code`, the reference stderr naming `diagnostic`.
     rejected,
-    /// Needs arrays (B17) or loops (B16) as well; exact acceptance belongs to B19.
-    waiting,
 };
 
-const Base = struct { name: []const u8, expect: Expect, code: []const u8 = "", diagnostic: []const u8 = "" };
+/// `alone` is false for cases that also need the functions or arrays lane, which run with every lane registered.
+const Base = struct { name: []const u8, expect: Expect, code: []const u8 = "", diagnostic: []const u8 = "", alone: bool = true };
 
 const bases = [_]Base{
     .{ .name = "anonymous_positional", .expect = .exact },
@@ -49,9 +48,9 @@ const bases = [_]Base{
     .{ .name = "reject_tuple_target", .expect = .rejected, .code = "lowering", .diagnostic = "This expression must be a tuple, a component, a signal or a variable" },
     .{ .name = "reject_parallel_main", .expect = .rejected, .code = "lowering", .diagnostic = "the main component should be a template" },
     .{ .name = "reject_underscore_component", .expect = .rejected, .code = "must_be_arithmetic", .diagnostic = "error[T2047]" },
-    .{ .name = "waiting_anonymous_arrays", .expect = .waiting },
-    .{ .name = "waiting_anonymous_loop", .expect = .waiting },
-    .{ .name = "waiting_tuple_arrays", .expect = .waiting },
+    .{ .name = "waiting_anonymous_arrays", .expect = .exact, .alone = false },
+    .{ .name = "waiting_anonymous_loop", .expect = .exact, .alone = false },
+    .{ .name = "waiting_tuple_arrays", .expect = .exact, .alone = false },
 };
 
 const File = struct { path: []const u8, bytes: []const u8 };
@@ -194,11 +193,12 @@ fn expectBytes(case: Case, kind: []const u8, expected: []const u8, actual: []con
     return error.TestUnexpectedResult;
 }
 
-test "reference fixtures: exact artifacts, the reference's rejections, and waiting cases exact or closed" {
+test "reference fixtures: exact artifacts and the reference's rejections" {
     const registered = circom.registered_features;
     const alone = sugarOnly();
     for (cases) |case| {
         for ([_]*const circom.Features{ &registered, &alone }) |features| {
+            if (features == &alone and !case.base.alone) continue;
             var report: circom.Report = .{};
             const result = circom.compileSourcesWith(testing.allocator, &.{source("sources/main.circom", case.source)}, .{ .optimization = case.optimization }, null, &report, features);
             switch (case.base.expect) {
@@ -222,17 +222,6 @@ test "reference fixtures: exact artifacts, the reference's rejections, and waiti
                         try testing.expectEqual(error.InvalidSource, err);
                         try testing.expectEqualStrings(case.base.code, report.code);
                         try testing.expect(report.message.len > 0 and report.location().len > 0);
-                    }
-                },
-                .waiting => {
-                    if (result) |compiled| {
-                        var owned = compiled;
-                        defer owned.deinit();
-                        try expectBytes(case, "r1cs", case.r1cs, owned.value.r1cs);
-                        try expectBytes(case, "sym", case.sym, owned.value.sym);
-                    } else |err| {
-                        errdefer std.debug.print("{s}: {t} at {t}/{s}: {s}\n", .{ case.id, err, report.stage, report.code, report.message });
-                        try testing.expectEqual(error.UnsupportedFeature, err);
                     }
                 },
             }
@@ -336,7 +325,7 @@ fn expectRejected(bytes: []const u8, expected: anyerror, code: []const u8, messa
     try testing.expectEqualStrings(message, report.message);
 }
 
-test "malformed sugar is rejected at its span; anonymous components in loops fail closed" {
+test "malformed sugar is rejected at its span; anonymous components in a for step fail closed" {
     const header = "template A() { signal input x; signal output o; o <== x; } template N() { signal input x; x === 1; }\n";
     try expectRejected(header ++ "template T() { signal input a; (a, _, _) <== (1, 2); } component main = T();", error.InvalidSource, "lowering", "The number of elements in both tuples does not coincide");
     try expectRejected(header ++ "template T() { signal input a; A()(a); } component main = T();", error.InvalidSource, "lowering", "This expression must be a tuple or an anonymous component");
@@ -345,7 +334,7 @@ test "malformed sugar is rejected at its span; anonymous components in loops fai
     try expectRejected(header ++ "template T() { signal input a; signal output o; o <== A()(a, a); } component main = T();", error.InvalidSource, "lowering", "The number of template input signals must coincide with the number of input parameters ");
     try expectRejected(header ++ "template T() { signal input a; signal output o; log(A()(a)); o <== a; } component main = T();", error.InvalidSource, "lowering", "An anonymous component cannot be used inside a log");
     try expectRejected(header ++ "template T() { signal input a; signal output o; o <== a; assert((a, a)); } component main = T();", error.InvalidSource, "lowering", "A tuple cannot be used in a return ");
-    try expectRejected(header ++ "template T() { signal input a; signal output o; var i = 0; while (i < 1) { o <== A()(a); i++; } } component main = T();", error.UnsupportedFeature, "lowering", "anonymous components inside loops are not supported");
+    try expectRejected(header ++ "template T() { signal input a; signal output o; var i = 0; for (i = 0; i < 1; i = A()(a)) { o <== a; } } component main = T();", error.UnsupportedFeature, "lowering", "anonymous components in a for step are not supported");
 }
 
 test "a program without sugar is left unchanged" {
