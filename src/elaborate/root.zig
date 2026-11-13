@@ -5,6 +5,7 @@ const std = @import("std");
 const api = @import("api");
 const algebra = @import("algebra");
 pub const execute = @import("execute.zig");
+const Stack = @import("stack.zig").Stack;
 
 const ir = api.witness;
 
@@ -49,7 +50,9 @@ pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, re
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
-    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .program = program.program, .report = report, .extensions = extensions };
+    var stack: Stack = .{ .child = allocator };
+    defer stack.deinit();
+    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .program = program.program, .report = report, .extensions = extensions };
     const main = try executor.prepare();
     const root = try executor.run(main);
     owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root);
@@ -199,4 +202,5 @@ test "lane root" {
     try checkSupport();
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(execute);
+    std.testing.refAllDecls(@import("stack.zig"));
 }

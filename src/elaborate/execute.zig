@@ -7,6 +7,7 @@ const api = @import("api");
 const algebra = @import("algebra");
 const field = @import("field");
 const ir = api.witness;
+const Stack = @import("stack.zig").Stack;
 
 const Expression = algebra.Expression;
 const Map = algebra.Map;
@@ -228,18 +229,166 @@ pub const Link = struct { component: *Component, name: []const u8, indexes: []co
 
 pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId };
 
+/// A `constant` kept out of the blocks until an instruction reads its register.
+pub const Deferred = struct {
+    register: ir.Register,
+    value: api.FieldElement,
+    /// The block it belongs to, and its position there once placed.
+    block: usize,
+    placed: ?usize = null,
+};
+
+/// A `store_local` kept out of its block until the local is loaded or emission leaves the block; its
+/// value's constant, when that was deferred, in case the constant's statement has ended by then.
+pub const Store = struct { register: ir.Register, value: ?api.FieldElement };
+
+/// Whether emitters defer constants and stores and statements free their values' cells, as `Executor.run`
+/// sets it. The tags and buses lanes append to blocks directly, count the stores there and keep values past
+/// their statement, so a program using them runs without.
+pub threadlocal var deferring: bool = false;
+
 pub const Emitter = struct {
     blocks: std.ArrayList(std.ArrayList(ir.Instruction)) = .empty,
     current: usize = 0,
     registers: u32 = 0,
     locals: u32 = 0,
     slots: u32 = 0,
+    /// Constants of the statements under execution, in register order. Elaboration emits one for every
+    /// known value and few are read, so a constant reaches a block only before an instruction there reads
+    /// it or when emission leaves its block, and `forget` drops the rest when their statement ends.
+    deferred: std.ArrayList(Deferred) = .empty,
+    /// Entries from here on are unplaced and belong to block `last`.
+    flushed: usize = 0,
+    /// Stores to locals not loaded since, all in block `last`. A store replaces the one before it, so an
+    /// unrolled loop leaves one store per local and block rather than one per iteration.
+    stores: std.AutoArrayHashMapUnmanaged(ir.Local, Store) = .empty,
+    /// The block emission was last in.
+    last: usize = 0,
 
     pub fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{OutOfMemory}!void {
+        // A branch or loop runs its blocks' code here, and that code may load any local.
+        const barrier = instruction == .branch or instruction == .loop;
+        if (self.last != self.current or barrier) {
+            try self.flush(gpa);
+            self.last = self.current;
+        }
+        switch (instruction) {
+            .constant => |op| if (deferring) {
+                try self.deferred.append(gpa, .{ .register = op.result, .value = op.value, .block = self.current });
+                return;
+            },
+            .load_local => |op| if (self.stores.fetchSwapRemove(op.local)) |entry| try self.store(gpa, self.current, entry.key, entry.value),
+            .load_signal, .create_component => {},
+            .store_local => |op| if (deferring) {
+                const entry = try self.stores.getOrPut(gpa, op.local);
+                entry.value_ptr.* = .{ .register = op.value, .value = if (self.find(op.value)) |constant| if (self.isPlaced(constant.*)) null else constant.value else null };
+                return;
+            } else try self.need(gpa, op.value, self.current),
+            .store_signal => |op| try self.need(gpa, op.value, self.current),
+            .unary => |op| try self.need(gpa, op.operand, self.current),
+            .binary => |op| {
+                try self.need(gpa, op.left, self.current);
+                try self.need(gpa, op.right, self.current);
+            },
+            .check_constraint => |op| {
+                try self.need(gpa, op.left, self.current);
+                try self.need(gpa, op.right, self.current);
+            },
+            .assert => |op| try self.need(gpa, op.condition, self.current),
+            .branch => |op| try self.need(gpa, op.condition, self.current),
+            .loop => |op| try self.need(gpa, op.condition, self.current),
+            .log => |arguments| for (arguments) |argument| switch (argument) {
+                .value => |value| try self.need(gpa, value, self.current),
+                .text => {},
+            },
+            .call => |op| for (op.arguments) |argument| try self.need(gpa, argument, self.current),
+            .@"return" => |values| for (values) |value| try self.need(gpa, value, self.current),
+        }
         try self.blocks.items[self.current].append(gpa, instruction);
     }
 
+    fn find(self: *Emitter, read: ir.Register) ?*Deferred {
+        const items = self.deferred.items;
+        if (items.len == 0 or read.index() < items[0].register.index()) return null;
+        const index = std.sort.binarySearch(Deferred, items, read, struct {
+            fn order(wanted: ir.Register, entry: Deferred) std.math.Order {
+                return std.math.order(wanted.index(), entry.register.index());
+            }
+        }.order) orelse return null;
+        return &items[index];
+    }
+
+    /// Places the deferred constant of `read`, if any, at the end of `block` unless it is placed.
+    fn need(self: *Emitter, gpa: std.mem.Allocator, read: ir.Register, into: usize) error{OutOfMemory}!void {
+        const entry = self.find(read) orelse return;
+        if (self.isPlaced(entry.*)) return;
+        const list = &self.blocks.items[into];
+        entry.block = into;
+        entry.placed = list.items.len;
+        try list.append(gpa, .{ .constant = .{ .result = entry.register, .value = entry.value } });
+    }
+
+    /// Whether `entry`'s constant is still at its place; a lane may have cut its block since.
+    fn isPlaced(self: *const Emitter, entry: Deferred) bool {
+        const position = entry.placed orelse return false;
+        if (entry.block >= self.blocks.items.len) return false;
+        const list = self.blocks.items[entry.block].items;
+        if (position >= list.len) return false;
+        return switch (list[position]) {
+            .constant => |op| op.result == entry.register,
+            else => false,
+        };
+    }
+
+    fn store(self: *Emitter, gpa: std.mem.Allocator, into: usize, target: ir.Local, pending: Store) error{OutOfMemory}!void {
+        const list = &self.blocks.items[into];
+        if (pending.value) |value| {
+            if (self.find(pending.register) != null)
+                try self.need(gpa, pending.register, into)
+            else
+                try list.append(gpa, .{ .constant = .{ .result = pending.register, .value = value } });
+        }
+        try list.append(gpa, .{ .store_local = .{ .local = target, .value = pending.register } });
+    }
+
+    /// Places the unplaced constants and the stores at the end of block `last`, which emission is leaving.
+    fn flush(self: *Emitter, gpa: std.mem.Allocator) error{OutOfMemory}!void {
+        for (self.deferred.items[self.flushed..]) |*entry| {
+            if (entry.placed != null or entry.block >= self.blocks.items.len or entry.register.index() >= self.registers) continue;
+            const list = &self.blocks.items[entry.block];
+            entry.placed = list.items.len;
+            try list.append(gpa, .{ .constant = .{ .result = entry.register, .value = entry.value } });
+        }
+        self.flushed = self.deferred.items.len;
+        if (self.last < self.blocks.items.len) {
+            for (self.stores.keys(), self.stores.values()) |target, pending| try self.store(gpa, self.last, target, pending);
+        }
+        self.stores.clearRetainingCapacity();
+    }
+
+    /// Drops the deferred constants of registers from `first` on: their statement has ended, so nothing
+    /// emitted later reads them.
+    pub fn forget(self: *Emitter, first: u32) void {
+        var length = self.deferred.items.len;
+        while (length > 0 and self.deferred.items[length - 1].register.index() >= first) length -= 1;
+        self.deferred.shrinkRetainingCapacity(length);
+        self.flushed = @min(self.flushed, length);
+    }
+
+    /// Drops what is pending for blocks from `first` on, which the caller removes.
+    pub fn discard(self: *Emitter, first: usize) void {
+        for (self.deferred.items[self.flushed..]) |*entry| {
+            if (entry.block >= first) entry.block = std.math.maxInt(usize);
+        }
+        if (self.last >= first) {
+            self.stores.clearRetainingCapacity();
+            self.last = self.current;
+        }
+    }
+
     pub fn register(self: *Emitter) error{CapacityExceeded}!ir.Register {
+        // A lane that rolled `registers` back leaves constants of registers it will hand out again.
+        self.forget(self.registers);
         const result = try ir.Register.fromIndex(self.registers);
         self.registers = std.math.add(u32, self.registers, 1) catch return error.CapacityExceeded;
         return result;
@@ -335,6 +484,9 @@ pub const Indexes = ?[]const usize;
 
 pub const Executor = struct {
     scratch: std.mem.Allocator,
+    /// Cells of the values a statement computes and consumes, freed when it ends; null allocates them
+    /// from `scratch`.
+    stack: ?*Stack = null,
     program: api.Program,
     report: ?*Report,
     extensions: *const Extensions = &no_extensions,
@@ -401,6 +553,23 @@ pub const Executor = struct {
             const hook = handler.finish orelse continue;
             try hook(handler.context, self, frame);
         }
+    }
+
+    /// The allocator of cells a statement computes and consumes. A value kept past its statement needs
+    /// its cells copied to `scratch`.
+    pub fn transient(self: *Executor) std.mem.Allocator {
+        const stack = self.stack orelse return self.scratch;
+        return if (deferring) stack.allocator() else self.scratch;
+    }
+
+    /// A point `freeTransient` frees transient cells back to.
+    pub fn transientMark(self: *Executor) ?Stack.Mark {
+        const stack = self.stack orelse return null;
+        return if (deferring) stack.mark() else null;
+    }
+
+    pub fn freeTransient(self: *Executor, mark: ?Stack.Mark) void {
+        if (mark) |at| self.stack.?.restore(at);
     }
 
     pub fn offerDefinition(self: *Executor, id: api.NodeId) api.Failure!bool {
@@ -515,6 +684,12 @@ pub const Executor = struct {
 
     /// Executes `component main = T(args)`; returns the main node.
     pub fn run(self: *Executor, main: @FieldType(Data, "main")) api.Failure!u32 {
+        const saved = deferring;
+        defer deferring = saved;
+        deferring = for (self.program.nodes) |node| {
+            const lane = api.features.owner(node.data) orelse continue;
+            if (lane == .tags or lane == .buses) break false;
+        } else true;
         const call_node = try self.get(main.initializer);
         if (call_node.data != .call) return self.malformed(call_node.span);
         var frame: Frame = .{ .template = 0, .params = &.{}, .public = &.{}, .is_main = false };
@@ -586,6 +761,14 @@ pub const Executor = struct {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        const first = frame.emitter.registers;
+        const mark = self.transientMark();
+        try self.dispatchStatement(frame, id, node);
+        frame.emitter.forget(first);
+        self.freeTransient(mark);
+    }
+
+    fn dispatchStatement(self: *Executor, frame: *Frame, id: api.NodeId, node: api.Node) api.Failure!void {
         if (try self.offerStatement(frame, id)) return;
         switch (node.data) {
             .declaration => |declaration| try self.declare(frame, declaration, node.span),
@@ -1001,7 +1184,7 @@ pub const Executor = struct {
     }
 
     pub fn scalar(self: *Executor, value: Expression, register: ir.Register) api.Failure!Value {
-        const cells = try self.scratch.alloc(Cell, 1);
+        const cells = try self.transient().alloc(Cell, 1);
         cells[0] = .{ .value = value, .register = register };
         return .{ .dims = &.{}, .cells = cells };
     }
@@ -1114,7 +1297,7 @@ pub const Executor = struct {
                 const at = try self.requireKnown(try self.indexes(frame, access.before, span), span);
                 const offset, const rest = locate(variable.dims, at) orelse return self.fail(.out_of_bounds, span);
                 const count = try cellCount(rest);
-                const cells = try self.scratch.alloc(Cell, count);
+                const cells = try self.transient().alloc(Cell, count);
                 for (cells, 0..) |*cell, index| {
                     const value = variable.cells[offset + index];
                     cell.* = .{ .value = value, .register = if (value == .number) try self.constant(frame, value.number) else blk: {
@@ -1131,7 +1314,7 @@ pub const Executor = struct {
                 const signal = frame.signals.items[index];
                 const offset, const rest = locate(signal.dims, at) orelse return self.fail(.out_of_bounds, span);
                 const count = try cellCount(rest);
-                const cells = try self.scratch.alloc(Cell, count);
+                const cells = try self.transient().alloc(Cell, count);
                 for (cells, 0..) |*cell, position| {
                     if (signal.states[offset + position] == .none and frame.speculative == 0) return self.fail(.uninitialized_signal, span);
                     const key = signal.first_key + @as(u32, @intCast(offset + position));
@@ -1153,7 +1336,7 @@ pub const Executor = struct {
                 if (declared.kind == .output and cell.remaining != 0) return self.fail(.missing_inputs, span);
                 const offset, const rest = locate(declared.dims, after) orelse return self.fail(.out_of_bounds, span);
                 const count = try cellCount(rest);
-                const cells = try self.scratch.alloc(Cell, count);
+                const cells = try self.transient().alloc(Cell, count);
                 for (cells, 0..) |*item, position| {
                     const local = declared.first + @as(u32, @intCast(offset + position));
                     if (cell.inputs[local] == .none and frame.speculative == 0) return self.fail(.uninitialized_signal, span);

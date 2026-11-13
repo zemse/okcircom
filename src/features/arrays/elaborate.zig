@@ -267,7 +267,7 @@ fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span
 /// stored cell is `NonQuadratic`.
 fn storeVariable(ex: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value: Value, span: api.Span) api.Failure!void {
     var copies: std.ArrayList(Copy) = .empty;
-    _ = insertPlan(ex.scratch, variable.dims, at, value.dims, 0, &copies) catch |err| switch (err) {
+    _ = insertPlan(ex.transient(), variable.dims, at, value.dims, 0, &copies) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.OutOfBounds => return ex.fail(.out_of_bounds, span),
     };

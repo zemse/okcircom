@@ -214,11 +214,17 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
         const blocks = emitter.blocks.items.len;
         const block = emitter.current;
         const emitted = emitter.blocks.items[block].items.len;
+        const registers = emitter.registers;
+        const stores = emitter.stores.count();
+        const mark = executor.transientMark();
         const condition = try executor.single(try executor.eval(frame, loop.condition), condition_span);
         if (condition.value != .number) return unknownLoop(executor, frame, call, loop, span);
         // A known condition's witness code computes a value nothing reads; dropping it keeps an unrolled
-        // loop's code linear in its body alone. Code that opened blocks stays.
-        if (emitter.blocks.items.len == blocks and emitter.current == block) emitter.blocks.items[block].shrinkRetainingCapacity(emitted);
+        // loop's code linear in its body alone. Code that opened blocks or placed a pending store stays.
+        if (emitter.blocks.items.len == blocks and emitter.current == block and emitter.stores.count() == stores)
+            emitter.blocks.items[block].shrinkRetainingCapacity(emitted);
+        emitter.forget(registers);
+        executor.freeTransient(mark);
         if (!field.language.truth(condition.value.number)) return;
         try body(executor, frame, loop);
         if (frame.returned != null) return;
@@ -251,6 +257,7 @@ fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, spa
     const first = try unknownPass(executor, frame, loop);
     emitter.blocks.shrinkRetainingCapacity(mark);
     emitter.current = parent;
+    emitter.discard(mark);
     if (first) |value| try settle(executor, call, value, span);
 
     const header = try emitter.block(scratch);
