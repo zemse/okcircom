@@ -399,7 +399,7 @@ fn read(ex: *Executor, frame: *Frame, state: *State, place: Place, span: api.Spa
             const signal = frame.signals.items[index];
             for (cells, 0..) |*cell, position| {
                 const at = place.first + position;
-                if (signal.states[at] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
+                if (signal.states[at] == .none and frame.speculative == 0) return uninitialized(ex, place, span);
                 const key = signal.first_key + @as(u32, @intCast(at));
                 const out = try frame.emitter.register();
                 try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .offset = key }, .span = span } });
@@ -410,7 +410,7 @@ fn read(ex: *Executor, frame: *Frame, state: *State, place: Place, span: api.Spa
             if (place.kind == .output and component.remaining != 0) return ex.fail(.missing_inputs, span);
             for (cells, 0..) |*cell, position| {
                 const local: u32 = @intCast(place.first + position);
-                if (component.inputs[local] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
+                if (component.inputs[local] == .none and frame.speculative == 0) return uninitialized(ex, place, span);
                 const key = try Executor.componentKey(frame, component, local);
                 const out = try frame.emitter.register();
                 try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(component.slot) }, .offset = local }, .span = span } });
@@ -419,6 +419,12 @@ fn read(ex: *Executor, frame: *Frame, state: *State, place: Place, span: api.Spa
         },
     }
     return .{ .dims = try place.valueDims(ex, state), .cells = cells };
+}
+
+/// `NoInitializedSignal`, or `NoInitializedBus` for whole bus elements.
+fn uninitialized(ex: *Executor, place: Place, span: api.Span) api.Failure {
+    if (place.instance == null) return ex.fail(.uninitialized_signal, span);
+    return busError(ex, .uninitialized_signal, span, "Exception caused by invalid access: trying to access to a bus whose fields have not been completely initialized");
 }
 
 // ------------------------------------------------------------------ hooks
@@ -540,7 +546,7 @@ fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment
             const cells = targets[element * instance.size ..][0..instance.size];
             // `completely_assign_bus`: no field assigned for sure, then the same bus instance.
             for (cells) |cell| if (cell == .assigned) return busError(ex, .signal_assigned_twice, span, "Exception caused by invalid assignment\n Bus contains fields that have been previously initialized");
-            if (assigned.place.instance.? != index) return busError(ex, .mismatched_dimensions, span, "Exception caused by invalid assignment\n Assigned bus instances are different");
+            if (assigned.place.instance.? != index) return busError(ex, .mismatched_dimensions, span, "Exception caused by invalid assignment: trying to assign a different instance of the bus. The instances of the buses should be equal");
             try ex.markAssigned(cells, condition, span);
             for (instance.sorted) |cell| try pairs.append(ex.scratch, .{ element * instance.size + cell, element * instance.size + cell });
         }
@@ -586,7 +592,8 @@ fn constrainBuses(ex: *Executor, frame: *Frame, state: *State, left_node: api.No
     const index = left.place.instance.?;
     const instance = state.instances.items[index];
     const elements = try count(ex, left.place.dims, span);
-    if (elements > 0 and instance.size > 0 and right.place.instance.? != index) return busError(ex, .mismatched_dimensions, span, "Typing error found: mismatched instances of buses.");
+    if (elements > 0 and right.place.instance.? != index)
+        return busError(ex, .mismatched_dimensions, span, "Typing error found: mismatched instances.\n Trying to compare two different instances of a bus, the instances must be equal");
     for (0..elements) |element| for (instance.sorted) |cell| {
         const l = left.value.cells[element * instance.size + cell];
         const r = right.value.cells[element * instance.size + cell];
