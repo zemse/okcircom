@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Non quadratic constraints are not allowed![0m
+   [0m[34m┌─[0m "sources/main.circom":21:9
+   [0m[34m│[0m
+[0m[34m21[0m [0m[34m│[0m         [0m[31mo[i] <== square(a[i]) * t[i][0m;
+   [0m[34m│[0m         [0m[31m^^^^^^^^^^^^^^^^^^^^^^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->T
+
+[31mprevious errors were found[0m
