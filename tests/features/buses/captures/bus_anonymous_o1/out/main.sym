@@ -1,0 +1,12 @@
+1,1,2,main.y
+2,2,2,main.x
+3,3,2,main.q.lo
+4,-1,2,main.q.hi
+5,-1,2,main.r.lo
+6,-1,2,main.r.hi
+7,-1,1,main.Mul_31_542.o
+8,-1,1,main.Mul_31_542.p.lo
+9,-1,1,main.Mul_31_542.p.hi
+10,-1,0,main.s.p.lo
+11,-1,0,main.s.p.hi
+12,-1,0,main.s.x

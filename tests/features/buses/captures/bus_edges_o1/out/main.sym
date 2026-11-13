@@ -1,0 +1,11 @@
+1,1,0,main.copy.inner.v[0]
+2,2,0,main.copy.inner.v[1]
+3,3,0,main.copy.tail
+4,4,0,main.o
+5,5,0,main.w0.tail
+6,-1,0,main.w.inner.v[0]
+7,-1,0,main.w.inner.v[1]
+8,-1,0,main.w.tail
+9,-1,0,main.weak.inner.v[0]
+10,-1,0,main.weak.inner.v[1]
+11,-1,0,main.weak.tail

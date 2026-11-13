@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2052][0m[1m: Substitution statement used inside the bus[0m
+   [0m[34m┌─[0m "sources/main.circom":20:5
+   [0m[34m│[0m
+[0m[34m20[0m [0m[34m│[0m     [0m[31mx <== 1[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^[0m [0m[31mUsing invalid statement[0m
+
+[31mprevious errors were found[0m

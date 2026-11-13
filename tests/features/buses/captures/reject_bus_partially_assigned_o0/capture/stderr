@@ -1,0 +1,11 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Exception caused by invalid assignment
+ Bus contains fields that have been previously initialized[0m
+   [0m[34m┌─[0m "sources/main.circom":22:5
+   [0m[34m│[0m
+[0m[34m22[0m [0m[34m│[0m     [0m[31mq <== p[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->RejectBusPartiallyAssigned
+
+[31mprevious errors were found[0m

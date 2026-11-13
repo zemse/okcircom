@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[BU05][0m[1m: Typing error found[0m
+   [0m[34m┌─[0m "sources/main.circom":22:5
+   [0m[34m│[0m
+[0m[34m22[0m [0m[34m│[0m     [0m[31mp[0m === q;
+   [0m[34m│[0m     [0m[31m^[0m [0m[31mBoth kind of buses must be equals[0m
+
+[31mprevious errors were found[0m

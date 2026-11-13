@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Exception caused by invalid assignment: trying to assign a different instance of the bus. The instances of the buses should be equal[0m
+   [0m[34m┌─[0m "sources/main.circom":26:5
+   [0m[34m│[0m
+[0m[34m26[0m [0m[34m│[0m     [0m[31mb <== a[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->RejectBusDifferentInstances
+
+[31mprevious errors were found[0m

@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Exception caused by invalid access: trying to access to a bus whose fields have not been completely initialized[0m
+   [0m[34m┌─[0m "sources/main.circom":23:11
+   [0m[34m│[0m
+[0m[34m23[0m [0m[34m│[0m     q <== [0m[31mm[0m;
+   [0m[34m│[0m           [0m[31m^[0m [0m[31mfound here[0m
+   [0m[34m│[0m
+   [0m[34m=[0m call trace:
+     ->RejectBusUninitialized
+
+[31mprevious errors were found[0m
