@@ -153,6 +153,31 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
     var tracker: Tracker = try .init(options, clock, report);
     tracker.sources = sources;
 
+    var program = try parse(allocator, &tracker, sources);
+    defer program.deinit();
+
+    const circuit = try lower(arena, allocator, &tracker, program.value, options, features);
+
+    tracker.begin(.output);
+    const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    tracker.end(.output);
+    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value };
+    return owned;
+}
+
+/// The pipeline up to elaboration with `features`, for tests that inspect the raw circuit or the witness
+/// plan: sources, parsing, lane lowerings, semantic analysis and elaboration, failing as `compileSourcesWith`.
+pub fn elaborateSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, report: ?*Report, features: *const Features) api.Failure!api.Owned(api.Elaborated) {
+    var tracker: Tracker = try .init(.{}, null, report);
+    tracker.sources = sources;
+    var program = try parse(allocator, &tracker, sources);
+    defer program.deinit();
+    return elaborateProgram(allocator, &tracker, program.value, features);
+}
+
+fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const api.Source) api.Failure!api.Owned(api.Program) {
     tracker.begin(.parse);
     var scratch_state = std.heap.ArenaAllocator.init(allocator);
     defer scratch_state.deinit();
@@ -164,19 +189,9 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
         list.* = lexed.value;
     }
     var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
-    var program = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
-    defer program.deinit();
+    const program = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
     tracker.end(.parse);
-
-    const circuit = try lower(arena, allocator, &tracker, program.value, options, features);
-
-    tracker.begin(.output);
-    const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
-    const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
-    const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
-    tracker.end(.output);
-    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value };
-    return owned;
+    return program;
 }
 
 /// Parse failures use `semantic.check`'s codes.
@@ -192,6 +207,13 @@ fn parseCode(err: api.Failure) []const u8 {
 /// Feature lowering and semantic analysis through numbering. The circuit is allocated in `arena`;
 /// intermediates in `allocator`.
 fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
+    var elaborated = try elaborateProgram(allocator, tracker, parsed, features);
+    defer elaborated.deinit();
+    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options);
+}
+
+/// Feature lowerings, semantic analysis and elaboration; the result is allocated in `allocator`.
+fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features) api.Failure!api.Owned(api.Elaborated) {
     tracker.begin(.semantic);
     // Lane lowerings run in lane order, each on the previous result; failures report code `lowering`.
     var lowered: ?api.Owned(api.Program) = null;
@@ -214,11 +236,12 @@ fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const
 
     tracker.begin(.elaborate);
     var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
-    var elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| return tracker.fail(.elaborate, err, @tagName(executed.code), executed.diagnostic);
-    defer elaborated.deinit();
+    const elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| return tracker.fail(.elaborate, err, @tagName(executed.code), executed.diagnostic);
     tracker.end(.elaborate);
-    const raw = elaborated.value.circuit;
+    return elaborated;
+}
 
+fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
             tracker.begin(.numbering);
