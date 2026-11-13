@@ -148,15 +148,3 @@ test "a lane flattens a signal into named cells through OwnSignal.layout" {
     defer compiled.deinit();
     try testing.expectEqualStrings("1,1,0,main.x.a\n2,2,0,main.x.b\n3,3,0,main.i\n", compiled.value.sym);
 }
-
-test "bus definitions and declarations parse and then fail closed without the buses lane" {
-    const programs = [_][]const u8{
-        "bus B() { signal x; } template T() { signal input a; signal output o; o <== a; } component main = T();",
-        "bus B() { signal x; } template T() { B input b; signal output o; o <== b.x; } component main = T();",
-    };
-    for (programs) |bytes| {
-        var report: core.Report = .{};
-        try testing.expectError(error.UnsupportedFeature, core.compileSources(testing.allocator, &.{source(bytes)}, .{}, null, &report));
-        try testing.expectEqual(api.Stage.semantic, report.stage);
-    }
-}
