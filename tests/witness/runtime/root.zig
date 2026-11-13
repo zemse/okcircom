@@ -10,6 +10,10 @@ const ir = api.witness;
 const Instruction = ir.Instruction;
 const SignalKind = ir.SignalKind;
 
+test {
+    _ = @import("sweep.zig");
+}
+
 const p: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
 
 fn r(index: u32) ir.Register {
@@ -404,7 +408,7 @@ test "loops, branches and locals" {
 
 // for (var i = 0; i < n; i++) { acc += i; s[i] <-- i + 1; } t <-- acc;  where s has two cells and n is a
 // known bound; the index is known but checked against the extent at run time.
-fn indexed(bound: u256, fault: ?*lane.Fault) !api.Owned([]const api.FieldElement) {
+fn indexed(bound: u256, options: lane.Options, fault: ?*lane.Fault) !api.Owned([]const api.FieldElement) {
     const entry = [_]Instruction{
         constant(0, bound),
         constant(1, 0),
@@ -426,22 +430,26 @@ fn indexed(bound: u256, fault: ?*lane.Fault) !api.Owned([]const api.FieldElement
     };
     const blocks = [_][]const Instruction{ &entry, &loop_header, &body };
     var single: Single = .{};
-    return lane.executeWith(gpa, single.plan(&.{ .intermediate, .intermediate, .intermediate }, &blocks, 13, 2), &.{}, .{}, fault);
+    return lane.executeWith(gpa, single.plan(&.{ .intermediate, .intermediate, .intermediate }, &blocks, 13, 2), &.{}, options, fault);
 }
 
 test "indexes are checked against their extent" {
-    var owned = try indexed(2, null);
+    var owned = try indexed(2, .{}, null);
     defer owned.deinit();
     const expected = [_]u256{ 1, 1, 1, 2 };
     for (expected, owned.value) |want, got| try testing.expectEqual(want, residue(got));
     var fault: lane.Fault = undefined;
-    try testing.expectError(error.InvalidCircuit, indexed(3, &fault));
+    try testing.expectError(error.InvalidCircuit, indexed(3, .{}, &fault));
     try testing.expectEqual(lane.Reason.index_out_of_range, fault.reason);
     try testing.expectEqual(at(8), fault.span.?);
     // One iteration leaves the second cell unassigned.
-    try testing.expectError(error.InvalidCircuit, indexed(1, &fault));
+    try testing.expectError(error.InvalidCircuit, indexed(1, .{}, &fault));
     try testing.expectEqual(lane.Reason.signal_unassigned, fault.reason);
     try testing.expectEqual(s(3), fault.signal.?);
+    var zeroed = try indexed(1, .{ .unassigned = .zero }, null);
+    defer zeroed.deinit();
+    try testing.expectEqual(0, residue(zeroed.value[3]));
+    try testing.expectEqual(1, residue(zeroed.value[2]));
 }
 
 // function fact(n) { if (n == 0) return 1; return n * fact(n - 1); }  with two results: (n!, n).

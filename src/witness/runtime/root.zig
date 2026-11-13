@@ -25,6 +25,9 @@ pub const Limits = struct {
 
 pub const Options = struct {
     limits: Limits = .{},
+    /// A signal no instruction assigned: rejected as `signal_unassigned`, or left zero. Reads before
+    /// assignment fail either way.
+    unassigned: enum { reject, zero } = .reject,
     /// Receives `log` output in the reference's format; null discards it. Logged values are runtime data.
     log: ?*std.Io.Writer = null,
 };
@@ -78,7 +81,7 @@ pub fn execute(allocator: std.mem.Allocator, plan: api.witness.Plan, inputs: []c
 }
 
 /// Validates `plan`, sets `inputs` and runs it. The result is indexed by original signal ID, constant one
-/// at zero, and every signal is assigned. Failures are `InvalidCircuit` (plan, input or runtime check),
+/// at zero, and every signal is assigned unless `options.unassigned` is `zero`. Failures are `InvalidCircuit` (plan, input or runtime check),
 /// `DivisionByZero` or `CapacityExceeded`; `fault` receives the first one.
 pub fn executeWith(allocator: std.mem.Allocator, plan: api.witness.Plan, inputs: []const api.SignalValue, options: Options, fault: ?*Fault) api.Failure!api.Owned([]const api.FieldElement) {
     var rejection: ir.Rejection = undefined;
@@ -93,9 +96,9 @@ pub fn executeWith(allocator: std.mem.Allocator, plan: api.witness.Plan, inputs:
     var state = try machine.Machine.init(scratch_state.allocator(), plan, options, fault);
     try setInputs(&state, inputs);
     try state.run();
-    for (state.assigned, 0..) |assigned, index| {
+    if (options.unassigned == .reject) for (state.assigned, 0..) |assigned, index| {
         if (!assigned) return failWith(fault, .signal_unassigned, try api.SignalId.fromIndex(index));
-    }
+    };
     var owned = try api.Owned([]const api.FieldElement).init(allocator);
     errdefer owned.deinit();
     owned.value = try owned.arena.allocator().dupe(api.FieldElement, state.signals);
