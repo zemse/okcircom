@@ -354,7 +354,7 @@ pub const Machine = struct {
 
     /// The reference's `log`: arguments separated by one space, values in decimal, then a newline.
     fn log(self: *Machine, arguments: []const ir.LogArgument) Failure!void {
-        var values = try self.scratch.alloc(api.FieldElement, arguments.len);
+        const values = try self.scratch.alloc(api.FieldElement, arguments.len);
         defer self.scratch.free(values);
         for (arguments, 0..) |argument, position| switch (argument) {
             .value => |register| values[position] = try self.read(register),
