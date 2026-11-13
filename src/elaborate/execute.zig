@@ -244,12 +244,7 @@ pub const Deferred = struct {
 /// virtual register, its constant, in case the constant's statement has ended by then.
 pub const Store = struct { register: ir.Register, value: ?api.FieldElement };
 
-/// Whether emitters defer constants and stores and statements free their values' cells, as `Executor.run`
-/// sets it. The tags and buses lanes append to blocks directly, count the stores there and keep values past
-/// their statement, so a program using them runs without.
-pub threadlocal var deferring: bool = false;
-
-/// The bit that marks a register returned by `Emitter.constant` while deferring.
+/// The bit that marks a register `Emitter.constant` returns while deferring.
 const virtual_bit: u32 = 1 << 31;
 
 fn isVirtual(register: ir.Register) bool {
@@ -275,6 +270,8 @@ pub const Emitter = struct {
     stores: std.AutoArrayHashMapUnmanaged(ir.Local, Store) = .empty,
     /// The block emission was last in.
     last: usize = 0,
+    /// Whether constants and stores wait as above; `Executor.deferring` for the frames it builds.
+    deferring: bool = false,
 
     /// Emits `instruction`, replacing each virtual register it reads with its constant's register.
     pub fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{ OutOfMemory, CapacityExceeded }!void {
@@ -289,7 +286,7 @@ pub const Emitter = struct {
             .constant => {},
             .load_local => |op| if (self.stores.fetchSwapRemove(op.local)) |entry| try self.store(gpa, self.current, entry.key, entry.value),
             .load_signal, .create_component => {},
-            .store_local => |*op| if (deferring) {
+            .store_local => |*op| if (self.deferring) {
                 const entry = try self.stores.getOrPut(gpa, op.local);
                 const pending = self.find(op.value);
                 entry.value_ptr.* = if (pending) |known| if (self.isPlaced(known.*))
@@ -324,7 +321,7 @@ pub const Emitter = struct {
 
     /// The register of a constant of `value` that no block holds yet.
     pub fn constant(self: *Emitter, gpa: std.mem.Allocator, value: api.FieldElement) error{ OutOfMemory, CapacityExceeded }!ir.Register {
-        if (!deferring) {
+        if (!self.deferring) {
             const result = try self.register();
             try self.emit(gpa, .{ .constant = .{ .result = result, .value = value } });
             return result;
@@ -523,6 +520,10 @@ pub const Executor = struct {
     stack: ?*Stack = null,
     /// Frames of function calls under execution, freed when a call leaves nothing behind but known values.
     frames: ?*Stack = null,
+    /// Whether emitters defer constants and stores and statements free their values' cells, as `run` sets
+    /// it. The tags and buses lanes append to blocks directly, count the stores there and keep values past
+    /// their statement, so a program using them runs without.
+    deferring: bool = false,
     program: api.Program,
     report: ?*Report,
     extensions: *const Extensions = &no_extensions,
@@ -595,13 +596,13 @@ pub const Executor = struct {
     /// its cells copied to `scratch`.
     pub fn transient(self: *Executor) std.mem.Allocator {
         const stack = self.stack orelse return self.scratch;
-        return if (deferring) stack.allocator() else self.scratch;
+        return if (self.deferring) stack.allocator() else self.scratch;
     }
 
     /// A point `freeTransient` frees transient cells back to.
     pub fn transientMark(self: *Executor) ?Stack.Mark {
         const stack = self.stack orelse return null;
-        return if (deferring) stack.mark() else null;
+        return if (self.deferring) stack.mark() else null;
     }
 
     pub fn freeTransient(self: *Executor, mark: ?Stack.Mark) void {
@@ -720,15 +721,14 @@ pub const Executor = struct {
 
     /// Executes `component main = T(args)`; returns the main node.
     pub fn run(self: *Executor, main: @FieldType(Data, "main")) api.Failure!u32 {
-        const saved = deferring;
-        defer deferring = saved;
-        deferring = for (self.program.nodes) |node| {
+        self.deferring = for (self.program.nodes) |node| {
             const lane = api.features.owner(node.data) orelse continue;
             if (lane == .tags or lane == .buses) break false;
         } else true;
         const call_node = try self.get(main.initializer);
         if (call_node.data != .call) return self.malformed(call_node.span);
         var frame: Frame = .{ .template = 0, .params = &.{}, .public = &.{}, .is_main = false };
+        frame.emitter.deferring = self.deferring;
         _ = try frame.emitter.block(self.scratch);
         const call = call_node.data.call;
         const template, const params = try self.callee(&frame, call, call_node.span);
@@ -764,6 +764,7 @@ pub const Executor = struct {
         defer self.leave();
         const definition = self.templates.items[template];
         var frame: Frame = .{ .template = template, .params = params, .public = public, .is_main = is_main };
+        frame.emitter.deferring = self.deferring;
         self.adopt(&frame);
         defer self.release(&frame);
         _ = try frame.emitter.block(self.scratch);

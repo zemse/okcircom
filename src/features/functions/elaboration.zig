@@ -375,7 +375,7 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     defer executor.leave();
     // The body allocates from `frames`, freed below when the call leaves only known values behind: no
     // witness function and no lane state a handler created on first use.
-    const frames = if (execute.deferring) executor.frames else null;
+    const frames = if (executor.deferring) executor.frames else null;
     const mark = if (frames) |stack| stack.mark() else undefined;
     const functions = executor.functions.items.len;
     const lanes = executor.lanes;
@@ -383,6 +383,7 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     defer executor.scratch = scratch;
     const local = executor.scratch;
     var frame: Frame = .{ .template = caller.template, .params = &.{}, .public = &.{}, .is_main = false, .speculative = caller.speculative };
+    frame.emitter.deferring = executor.deferring;
     _ = try frame.emitter.block(local);
     var parameters: usize = 0;
     for (function.parameters, arguments) |parameter, argument| {

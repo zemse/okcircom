@@ -803,6 +803,7 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
     defer ex.leave();
     const definition = ex.templates.items[template];
     var frame: Frame = .{ .template = template, .params = key, .public = &.{}, .is_main = false };
+    frame.emitter.deferring = ex.deferring;
     ex.adopt(&frame);
     defer ex.release(&frame);
     _ = try frame.emitter.block(ex.scratch);
