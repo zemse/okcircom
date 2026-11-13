@@ -617,6 +617,26 @@ test "log writes the reference format" {
     try testing.expectEqualStrings("x is 3 !\n21888242871839275222246405745257275088548364400416034343698204186575808495614\n", writer.buffered());
 }
 
+test "log text decodes escapes and spaces items as the reference's JS does" {
+    const code = [_]Instruction{
+        load(0, own(1)),
+        .{ .log = &.{ .{ .text = "" }, .{ .value = r(0) }, .{ .text = "" } } },
+        .{ .log = &.{ .{ .text = "a" }, .{ .text = "" }, .{ .text = "b" } } },
+        .{ .log = &.{ .{ .text = "\\n" }, .{ .value = r(0) } } },
+        .{ .log = &.{ .{ .text = "\\t\\41\\\\\\u{e9}" }, .{ .text = "cut\\00here" }, .{ .value = r(0) } } },
+        .{ .log = &.{ .{ .text = "\\00" }, .{ .value = r(0) } } },
+        .{ .log = &.{.{ .text = "é" }} },
+        store(own(0), 0),
+    };
+    var single: Single = .{};
+    const plan = single.plan(&.{ .output, .input }, &.{&code}, 1, 0);
+    var buffer: [256]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    var owned = try lane.executeWith(gpa, plan, &.{input(2, 3)}, .{ .log = &writer }, null);
+    owned.deinit();
+    try testing.expectEqualStrings("3\na b\n\n3\n\tA\\\xc3\x83\xc2\xa9 cut 3\n3\n\xc3\x83\xc2\xa9\n", writer.buffered());
+}
+
 test "wire extraction follows the surviving-wire map" {
     const values = [_]api.FieldElement{ number(1), number(10), number(20), number(30), number(40) };
     // Signals 2 and 4 eliminated by O1; wires 0..2 are signals 0, 1, 3.
