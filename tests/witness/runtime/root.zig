@@ -185,8 +185,19 @@ test "signed comparisons and runtime shift boundaries" {
     try testing.expectEqual(1 << 253, residue(masked[1 + 7]));
 }
 
-test "division by zero fails at its span without values" {
-    for ([_]ir.Opcode{ .div, .int_div, .mod }) |opcode| {
+test "field division by zero gives zero as the reference's Fr_div does" {
+    for ([_]u256{ 5, 0 }) |numerator| {
+        const code = [_]Instruction{ load(0, own(1)), constant(1, 0), binary(2, .div, 0, 1), store(own(0), 2) };
+        const blocks = [_][]const Instruction{&code};
+        var single: Single = .{};
+        const values = try run(single.plan(&.{ .output, .input }, &blocks, 3, 0), &.{input(2, numerator)});
+        defer gpa.free(values);
+        try testing.expectEqual(0, residue(values[1]));
+    }
+}
+
+test "integer division by zero fails at its span without values" {
+    for ([_]ir.Opcode{ .int_div, .mod }) |opcode| {
         const code = [_]Instruction{ load(0, own(1)), constant(1, 0), binary(2, opcode, 0, 1), store(own(0), 2) };
         const blocks = [_][]const Instruction{&code};
         var single: Single = .{};
