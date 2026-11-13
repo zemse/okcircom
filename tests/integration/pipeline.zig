@@ -18,7 +18,7 @@ const Expect = enum {
     exact,
     /// Reference rejection inside the core subset: rejected, no artifacts.
     rejected,
-    /// Programs outside the core subset (loops): `UnsupportedFeature`, no artifacts.
+    /// Programs outside the supported language: `UnsupportedFeature`, no artifacts.
     unsupported,
 };
 
@@ -57,7 +57,7 @@ const bases = [_]Base{
     .{ .name = "row_grouping", .expect = .exact },
     .{ .name = "reject_field_div_zero", .expect = .rejected },
     .{ .name = "reject_int_div_zero", .expect = .rejected },
-    // Outside the core subset (loops), whatever the reference outcome: crash or rejection.
+    // The reference panics (exit 101) on `probe_mod_zero` and rejects the 2^64 shifts; both mean no artifacts.
     .{ .name = "probe_mod_zero", .expect = .rejected },
     .{ .name = "probe_shift_left_2pow64", .expect = .rejected },
     .{ .name = "probe_shift_right_2pow64", .expect = .rejected },

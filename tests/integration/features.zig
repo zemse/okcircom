@@ -48,8 +48,6 @@ const One = struct {
 
 test "registered feature handlers decline and feature constructs fail closed" {
     const cases = [_][]const u8{
-        "function f() { return 1; } template T() { signal output o; o <== 1; } component main = T();",
-        "template T() { signal output o; var i = 0; while (i < 1) { i++; } o <== i; } component main = T();",
         "template T() { signal input {binary} a; signal output o; o <== a; } component main = T();",
     };
     for (cases) |bytes| {

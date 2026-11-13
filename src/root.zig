@@ -367,10 +367,10 @@ test "stages report begin and end in pipeline order" {
 }
 
 test "failures report their stage and location" {
-    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "loop.circom", .bytes = "template T() { signal input a; var i;\nfor (i = 0; i < 2; i++) {} } component main = T();" };
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "tag.circom", .bytes = "template T() { signal output o;\nsignal input {binary} a; o <== a; } component main = T();" };
     var report: Report = .{};
     try std.testing.expectError(error.UnsupportedFeature, compileSources(std.testing.allocator, &.{src}, .{}, null, &report));
     try std.testing.expect(report.stage == .semantic or report.stage == .parse);
     try std.testing.expectEqualStrings("unsupported_feature", report.code);
-    try std.testing.expect(std.mem.startsWith(u8, report.location(), "loop.circom:"));
+    try std.testing.expect(std.mem.startsWith(u8, report.location(), "tag.circom:"));
 }
