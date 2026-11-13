@@ -317,6 +317,8 @@ pub const Executor = struct {
     nodes: std.ArrayList(Node) = .empty,
     unknown_counter: u32 = 0,
     depth: u32 = 0,
+    /// Per-elaboration state of each feature lane, null until its handler sets it; allocate it from `scratch`.
+    lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
 
     // ------------------------------------------------------------------ support
 

@@ -16,27 +16,20 @@ const Data = @FieldType(api.Node, "data");
 /// A typed template instance: the template and the dimension count of each argument.
 const Instance = struct { template: u32, dimensions: []const u32 };
 
-/// `registered_calls` of the analysis running on this thread. Handlers carry no per-compilation state, so
-/// the registry is keyed by its analyzer and program and restarts when a new analysis begins: every
-/// analysis offers the `shape` walk before any `types` walk.
+/// `registered_calls` of one analysis, kept in its `Analyzer.lanes` slot.
 const Registry = struct {
-    analyzer: ?*Analyzer = null,
-    nodes: ?[*]const api.Node = null,
-    typing: bool = false,
     instances: std.ArrayList(Instance) = .empty,
 };
 
-threadlocal var registry: Registry = .{};
-
-fn track(analyzer: *Analyzer, visit: Visit) void {
-    const stale = registry.analyzer != analyzer or registry.nodes != analyzer.program.nodes.ptr or (visit == .shape and registry.typing);
-    // The previous analysis owned the old list's memory; drop it without touching it.
-    if (stale) registry = .{ .analyzer = analyzer, .nodes = analyzer.program.nodes.ptr };
-    if (visit == .types) registry.typing = true;
+fn registryOf(analyzer: *Analyzer) api.Failure!*Registry {
+    if (analyzer.lanes.get(.arrays)) |state| return @ptrCast(@alignCast(state));
+    const registry = try analyzer.scratch.create(Registry);
+    registry.* = .{};
+    analyzer.lanes.set(.arrays, registry);
+    return registry;
 }
 
 pub fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!?Outcome {
-    track(analyzer, visit);
     const item = try analyzer.get(id);
     return switch (item.data) {
         .array_literal => |elements| try arrayLiteral(analyzer, visit, item, elements),
@@ -105,6 +98,7 @@ fn templateCall(analyzer: *Analyzer, scope: *TypedScope, item: api.Node, call: @
 }
 
 fn typeInstance(analyzer: *Analyzer, index: u32, dimensions: []const u32) api.Failure!void {
+    const registry = try registryOf(analyzer);
     for (registry.instances.items) |instance| {
         if (instance.template == index and std.mem.eql(u32, instance.dimensions, dimensions)) return;
     }

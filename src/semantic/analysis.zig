@@ -328,6 +328,8 @@ pub const Analyzer = struct {
     use_knownness: std.AutoHashMapUnmanaged(api.NodeId, api.Knownness) = .empty,
     declared_knownness: std.AutoHashMapUnmanaged(api.NodeId, api.Knownness) = .empty,
     bindings: std.ArrayList(api.Binding) = .empty,
+    /// Per-analysis state of each feature lane, null until its handler sets it; allocate it from `scratch`.
+    lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
 
     // ------------------------------------------------------------------ support
 
