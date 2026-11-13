@@ -27,6 +27,7 @@ const Pool = struct {
             .log_statement, .initialization, .tuple => |*items| items.* = try gpa.dupe(api.NodeId, items.*),
             .template => |*template| template.parameters = try gpa.dupe(api.NameId, template.parameters),
             .function => |*function| function.parameters = try gpa.dupe(api.NameId, function.parameters),
+            .bus_definition => |*bus| bus.parameters = try gpa.dupe(api.NameId, bus.parameters),
             .main => |*main| main.public_inputs = try gpa.dupe(api.NameId, main.public_inputs),
             else => {},
         }
@@ -265,6 +266,10 @@ const Fixture = struct {
             .block => |items| try self.list(out, "block", items),
             .declaration => |declaration| {
                 try out.print(gpa, "({s} {s}", .{ @tagName(declaration.kind), self.pool.name(declaration.name) });
+                if (declaration.bus) |bus| {
+                    try out.appendSlice(gpa, " bus=");
+                    try self.render(out, bus);
+                }
                 if (declaration.tags.len > 0) {
                     try out.append(gpa, ' ');
                     try self.names(out, declaration.tags);
@@ -302,6 +307,13 @@ const Fixture = struct {
                 try self.names(out, template.parameters);
                 try out.append(gpa, ' ');
                 try self.render(out, template.body);
+                try out.append(gpa, ')');
+            },
+            .bus_definition => |bus| {
+                try out.print(gpa, "(bus {s} ", .{self.pool.name(bus.name)});
+                try self.names(out, bus.parameters);
+                try out.append(gpa, ' ');
+                try self.render(out, bus.body);
                 try out.append(gpa, ')');
             },
             .function => |function| {
@@ -612,7 +624,8 @@ test "circom quirk: template parentheses are optional, function parentheses are 
 test "circom quirk: signal type may precede the signal keyword" {
     // SignalHeader (lang.lalrpop:178-191) also admits ParseSignalType "signal".
     try expectBody("input signal a; output signal b[2];", "(signal_input a) (signal_output b [2])");
-    try expectBodyFailure("input input signal a;", error.UnsupportedFeature, .unsupported, "input input");
+    // `input input`: the second `input` is neither `signal` nor a bus type.
+    try expectBodyFailure("input input signal a;", error.InvalidSource, .invalid_source, "input");
 }
 
 test "circom quirk: a signal declaration list is all <-- or all plain and <==" {
@@ -724,13 +737,20 @@ test "unsupported constructs fail explicitly" {
     try expectFailure("pragma custom_templates;", error.UnsupportedFeature, .unsupported, "pragma custom_templates;");
     try expectFailure("template custom T() {}", error.UnsupportedFeature, .unsupported, "custom");
     try expectFailure("template extern_c T() {}", error.UnsupportedFeature, .unsupported, "extern_c");
-    // Buses parse once B19 freezes their context; their nodes (`bus_definition`, `declaration.bus`) are declared.
-    try expectFailure("bus B() { signal x; }", error.UnsupportedFeature, .unsupported, "bus");
-    try expectBodyFailure("B x;", error.UnsupportedFeature, .unsupported, "B");
-    try expectBodyFailure("B(1, f(2)) output x;", error.UnsupportedFeature, .unsupported, "B");
-    try expectBodyFailure("B {binary} x;", error.UnsupportedFeature, .unsupported, "B");
-    try expectBodyFailure("input B() b;", error.UnsupportedFeature, .unsupported, "input B");
-    try expectBodyFailure("output B b;", error.UnsupportedFeature, .unsupported, "output B");
+}
+
+test "bus definitions and every BusHeader form parse into bus nodes" {
+    // lang.lalrpop:137 and `BusHeader` (:193-232); later stages accept or reject them (B21).
+    try expectProgram("bus B() { signal x; }", "(bus B () (block (signal_internal x)))");
+    try expectProgram("bus P(n) { signal a[n]; B b; }", "(bus P (n) (block (signal_internal a [n]) (signal_internal b bus=B)))");
+    try expectProgram("bus Q { signal x; }", "(bus Q () (block (signal_internal x)))");
+    try expectBody("B x;", "(signal_internal x bus=B)");
+    try expectBody("B(1, f(2)) output x;", "(signal_output x bus=(call B 1 (call f 2)))");
+    try expectBody("B {binary} x;", "(signal_internal x bus=B (binary))");
+    try expectBody("input B() b[2];", "(signal_input b bus=(call B) [2])");
+    try expectBody("output B b <== c;", "(signal_output b bus=B) (<== b c)");
+    try expectBody("B input {t} x, y;", "(signal_input x bus=B (t)) (signal_input y bus=B (t))");
+    try expectBodyFailure("input B(1 b;", error.InvalidSource, .invalid_source, "b");
 }
 
 test "feature syntax parses into its nodes for later stages to accept or reject" {
@@ -795,7 +815,7 @@ test "malformed statements and definitions fail with spans" {
     try expectBodyFailure("var a,;", error.InvalidSource, .invalid_source, ";");
     try expectBodyFailure("component main = T();", error.InvalidSource, .invalid_source, "main");
     try expectBodyFailure("a <== b <== c;", error.InvalidSource, .invalid_source, "<== c");
-    try expectBodyFailure("a b;", error.UnsupportedFeature, .unsupported, "a");
+    try expectBody("a b;", "(signal_internal b bus=a)");
     try expectBodyFailure("a = b c;", error.InvalidSource, .invalid_source, "c;");
     try expectBodyFailure("a < b;", error.InvalidSource, .invalid_source, "a < b");
     try expectBodyFailure("if a { }", error.InvalidSource, .invalid_source, "a");

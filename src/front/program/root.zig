@@ -248,12 +248,11 @@ const Parser = struct {
         return self.append(first, semicolon, .{ .include = literal.span });
     }
 
-    /// `ParseDefinition`. Template parentheses are optional; function parentheses are not.
+    /// `ParseDefinition`. Template and bus parentheses are optional; function parentheses are not.
     fn definition(self: *Parser) api.ParseError!Parsed {
         const scratch = self.context.scratch_allocator;
         const first = self.context.cursor.position;
         const value = (try self.peek()).?;
-        if (value == .bus) return self.unsupported(first, first, "bus definitions are not supported");
         self.advance();
         const modifier = self.context.cursor.position;
         var parallel = false;
@@ -272,6 +271,7 @@ const Parser = struct {
         const body = try self.block();
         return self.append(first, body.last, switch (value) {
             .template => .{ .template = .{ .name = name, .parameters = parameters.items, .body = body.node, .parallel = parallel } },
+            .bus => .{ .bus_definition = .{ .name = name, .parameters = parameters.items, .body = body.node } },
             else => .{ .function = .{ .name = name, .parameters = parameters.items, .body = body.node } },
         });
     }
@@ -381,19 +381,27 @@ const Parser = struct {
     fn declaration(self: *Parser, out: *std.ArrayList(api.NodeId)) api.ParseError!void {
         const scratch = self.context.scratch_allocator;
         const first = self.context.cursor.position;
-        const value = (try self.peek()) orelse return self.unsupported(first, first, "bus declarations are not supported");
-        self.advance();
-        const kind: DeclarationKind = switch (value) {
-            .@"var" => .variable,
-            .component => .component,
-            .signal => try self.signalType() orelse .signal_internal,
-            .input, .output => blk: {
-                const at = self.context.cursor.position;
-                if (try self.peek() != .signal) return self.unsupported(first, at, "bus declarations are not supported");
-                self.advance();
-                break :blk if (value == .input) .signal_input else .signal_output;
-            },
-            else => unreachable,
+        // `BusHeader`: the bus type, a name or call, before or after the optional `input`/`output`.
+        var bus: ?api.NodeId = null;
+        const kind: DeclarationKind = if (try self.peek()) |value| blk: {
+            self.advance();
+            break :blk switch (value) {
+                .@"var" => .variable,
+                .component => .component,
+                .signal => try self.signalType() orelse .signal_internal,
+                .input, .output => wire: {
+                    if (try self.peek() == .signal) {
+                        self.advance();
+                    } else {
+                        bus = try self.busType();
+                    }
+                    break :wire if (value == .input) .signal_input else .signal_output;
+                },
+                else => unreachable,
+            };
+        } else blk: {
+            bus = try self.busType();
+            break :blk try self.signalType() orelse .signal_internal;
         };
         const signal = kind != .variable and kind != .component;
         var tags: std.ArrayList(api.NameId) = .empty;
@@ -404,7 +412,7 @@ const Parser = struct {
             try self.identifierList(&tags, "expected a tag name");
             _ = try self.expect(.@"}", "expected ',' or '}' after signal tags");
         }
-        if (try self.peek() == .@"(") return self.tupleDeclaration(first, kind, tags.items, out);
+        if (bus == null and try self.peek() == .@"(") return self.tupleDeclaration(first, kind, tags.items, out);
 
         var symbols: std.ArrayList(Symbol) = .empty;
         defer symbols.deinit(scratch);
@@ -449,6 +457,7 @@ const Parser = struct {
                 .dimensions = dimensions.items[symbol.dimensions[0]..symbol.dimensions[1]],
                 .initializer = if (signal) null else symbol.initializer,
                 .tags = tags.items,
+                .bus = bus,
             } });
             try out.append(scratch, declared.node);
             if (!signal) continue;
@@ -461,6 +470,24 @@ const Parser = struct {
             } });
             try out.append(scratch, assigned.node);
         }
+    }
+
+    /// The bus type of a `BusHeader`: `B` as a name node or `B(args)` as a call node over its span.
+    fn busType(self: *Parser) api.ParseError!api.NodeId {
+        const first = self.context.cursor.position;
+        const name = try self.intern(try self.identifier("expected a bus type"));
+        const callee = try self.append(first, first, .{ .name = name });
+        if (try self.peek() != .@"(") return callee.node;
+        self.advance();
+        var arguments: std.ArrayList(api.NodeId) = .empty;
+        defer arguments.deinit(self.context.scratch_allocator);
+        if (try self.peek() != .@")") while (true) {
+            try arguments.append(self.context.scratch_allocator, (try self.expression()).node);
+            if (try self.peek() != .@",") break;
+            self.advance();
+        };
+        const close = try self.expect(.@")", "expected ',' or ')' in bus arguments");
+        return (try self.append(first, close, .{ .call = .{ .callee = callee.node, .arguments = arguments.items } })).node;
     }
 
     /// `"(" SimpleSymbol ("," SimpleSymbol)* ")" TupleInitialization?` after the declaration header
