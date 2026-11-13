@@ -275,5 +275,5 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
     try testing.expectEqual(@as(u32, 290), totals.cases);
     try testing.expectEqual(@as(u32, 175), totals.accepted);
     try testing.expectEqual(@as(u32, 89), totals.by_digest);
-    try testing.expectEqual(@as(u32, 24), totals.rejected);
+    try testing.expectEqual(@as(u32, 26), totals.rejected);
 }
