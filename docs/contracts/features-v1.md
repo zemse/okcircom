@@ -4,7 +4,7 @@ Status: B15 frozen. Feature lanes B16 (functions), B17 (arrays), B18 (sugar), B2
 
 ## Lanes and ownership
 
-`api.features.Lane` lists the lanes in dispatch order: `functions`, `arrays`, `sugar`, `tags`, `buses`. `api.features.owner(node.data)` names the lane owning a feature node; core nodes have none.
+`api.features.Lane` lists the lanes in dispatch order: `functions`, `tags`, `arrays`, `sugar`, `buses`. Tags precede arrays (B21b) so the tags lane is offered every statement and member read of the bodies it follows, loop bodies and main included, before the arrays lane takes them. `api.features.owner(node.data)` names the lane owning a feature node; core nodes have none.
 
 | Lane | Bucket | Owns |
 | --- | --- | --- |
@@ -50,6 +50,7 @@ pub const elaboration: elaborate.Handler = .{};
 | Elaboration | `elaborate.Handler.definition(context, *Executor, NodeId) Failure!bool` | Offered `function` and `bus_definition` roots by `prepare`. |
 | Elaboration | `elaborate.Handler.statement(context, *Executor, *Frame, NodeId) Failure!bool` | Offered every statement before the core executes it. A `return` sets `Frame.returned`; `Executor.statements` stops a block while it is set. |
 | Elaboration | `elaborate.Handler.expression(context, *Executor, *Frame, NodeId) Failure!?Value` | Offered every expression before the core evaluates it. |
+| Elaboration | `elaborate.Handler.finish(context, *Executor, *Frame) Failure!void` | B21b. Offered every template body `Executor.execute` ran, main included, after its last statement and before the core checks its components' inputs. Every lane's hook runs, in lane order; the tags lane checks main's components waiting for tagged inputs here. |
 | Witness plan | `Instruction.call`, `Instruction.return`, `Plan.functions`, `witness.Function` | Function code reached by `call`: arguments in the first locals, results flattened row-major, no signal or component access. Handlers append functions to `Executor.functions`; `elaborate` publishes them. B12 validates arity, range, placement and purity; B23 rejects plans it cannot run. |
 
 Host API: the `pub` methods and types of `semantic.Analyzer` (`src/semantic/analysis.zig`: walks, `reject`, `unsupported`, `get`, `canon`, `path`, `designate`, `constant`, scope types) and `elaborate.Executor` (`src/elaborate/execute.zig`: `statement`, `statements`, `eval`, `read`, `assignSignal`, `declare`, `fail`, `unsupported`, `scalar`, `constant`, `Frame`, `Emitter`, `Value`, `cellCount`, `locate`) are the frozen host surface. Handlers may read and mutate walk state through them; they must keep the reference evaluation and declaration order, never reorder signals or rows, and report rejections through the host so codes and spans reach `Report`. Per-compilation lane state lives in `Analyzer.lanes` and `Executor.lanes` (B19), one slot per lane allocated from that stage's `scratch`, never in globals or thread-locals.

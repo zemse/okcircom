@@ -7,16 +7,17 @@ const api = @import("root.zig");
 
 const Data = @FieldType(api.Node, "data");
 
-/// Feature lanes in dispatch order.
+/// Feature lanes in dispatch order. Tags precede arrays so the tags lane is offered every statement and
+/// member read of the bodies it follows before the arrays lane takes them.
 pub const Lane = enum {
     /// B16: functions, calls and returns, `while` and `for`.
     functions,
+    /// B20: signal tags and tag access.
+    tags,
     /// B17: inline arrays and array semantics the core leaves unsupported.
     arrays,
     /// B18: tuples, `_`, anonymous components, `parallel` and multiple substitutions.
     sugar,
-    /// B20: signal tags and tag access.
-    tags,
     /// B21: bus definitions, bus signals and field access.
     buses,
 };

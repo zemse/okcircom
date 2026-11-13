@@ -28,6 +28,9 @@ const bases = [_]Base{
     .{ .name = "tags_arrays", .expect = .exact, .alone = false },
     .{ .name = "tags_deferred_branches", .expect = .exact },
     .{ .name = "tags_deferred_inputs", .expect = .exact },
+    .{ .name = "tags_loop_store", .expect = .exact, .alone = false },
+    .{ .name = "tags_loop_variable", .expect = .exact, .alone = false },
+    .{ .name = "tags_main_last", .expect = .exact, .alone = false },
     .{ .name = "tags_main_loop", .expect = .exact, .alone = false },
     .{ .name = "tags_main_takeover", .expect = .exact, .alone = false },
     .{ .name = "tags_nested", .expect = .exact },
@@ -47,6 +50,7 @@ const bases = [_]Base{
     .{ .name = "reject_tags_main_unassigned", .expect = .rejected, .code = "unassigned_component_inputs", .diagnostic = "Component c is created but not all its inputs are initialized", .alone = false },
     .{ .name = "reject_tags_missing", .expect = .rejected, .code = "missing_tags", .diagnostic = "Missing tag: input signal in requires tag maxbit" },
     .{ .name = "reject_tags_missing_input_tags", .expect = .rejected, .code = "missing_inputs", .diagnostic = "not all its inputs with tags initialized" },
+    .{ .name = "reject_tags_missing_input_tags_indexed", .expect = .rejected, .code = "missing_inputs", .diagnostic = "not all its inputs with tags initialized" },
     // The reference rejects an unknown tag value in type analysis (T2062), which has no semantic code here;
     // elaboration rejects it for the same reason.
     .{ .name = "reject_tags_non_valid", .expect = .rejected, .code = "non_valid_tag_assignment", .diagnostic = "error[T2062]" },
@@ -268,28 +272,6 @@ test "accepted fixtures specialize like the reference and elaborate to valid wit
             try testing.expectEqualStrings(a.name, b.name);
             try testing.expectEqual(a.signals.len, b.signals.len);
         }
-    }
-}
-
-test "tag forms the lane cannot follow fail closed" {
-    const header =
-        \\template Src(n) { signal input a; signal output {maxbit} o; o.maxbit = n; o <== a + n; }
-        \\template Bound() { signal input {maxbit} in; signal output {maxbit} out; out.maxbit = in.maxbit + 1; out <== in * in.maxbit; }
-        \\
-    ;
-    const sources = [_][]const u8{
-        // A '<==' write in a loop body without braces is the arrays lane's, before this one.
-        header ++ "template Copy() { signal input {maxbit} in[2]; signal output {maxbit} out[2]; for (var i = 0; i < 2; i++) out[i] <== in[i]; }\n" ++
-            "template M() { signal input x; signal output o; component s = Src(3); s.a <== x; component c = Copy(); c.in[0] <== s.o; c.in[1] <== s.o; o <== c.out[0] * c.out.maxbit; } component main = M();",
-        // A component with tagged inputs created inside main's loop, with no later statement of main that lets
-        // the lane check its inputs at the end of main.
-        header ++ "template M() { signal input x[2]; component s[2]; component c[2]; for (var i = 0; i < 2; i++) { s[i] = Src(i + 2); s[i].a <== x[i]; c[i] = Bound(); c[i].in <== s[i].o; } } component main = M();",
-    };
-    for (sources) |bytes| {
-        errdefer std.debug.print("source {s}\n", .{bytes});
-        var report: circom.Report = .{};
-        try testing.expectError(error.UnsupportedFeature, circom.compileSources(testing.allocator, &.{source("main.circom", bytes)}, .{}, null, &report));
-        try testing.expectEqualStrings("unsupported_feature", report.code);
     }
 }
 

@@ -268,6 +268,9 @@ pub const Handler = struct {
     statement: ?*const fn (?*anyopaque, *Executor, *Frame, api.NodeId) api.Failure!bool = null,
     /// Offered every expression before the core evaluates it. A value means handled.
     expression: ?*const fn (?*anyopaque, *Executor, *Frame, api.NodeId) api.Failure!?Value = null,
+    /// Offered every template body `Executor.execute` ran, after its last statement and before the core's
+    /// check of its components' inputs. Every lane's hook runs, in lane order.
+    finish: ?*const fn (?*anyopaque, *Executor, *Frame) api.Failure!void = null,
 };
 
 /// Handlers by lane, offered in lane order; the first to accept wins.
@@ -390,6 +393,14 @@ pub const Executor = struct {
             if (try hook(handler.context, self, frame, id)) |value| return value;
         }
         return null;
+    }
+
+    pub fn offerFinish(self: *Executor, frame: *Frame) api.Failure!void {
+        if (self.extensions == &no_extensions) return;
+        for (&self.extensions.values) |*handler| {
+            const hook = handler.finish orelse continue;
+            try hook(handler.context, self, frame);
+        }
     }
 
     pub fn offerDefinition(self: *Executor, id: api.NodeId) api.Failure!bool {
@@ -559,6 +570,7 @@ pub const Executor = struct {
         const body = try self.get(definition.body);
         if (body.data != .block) return self.malformed(body.span);
         try self.statements(&frame, body.data.block);
+        try self.offerFinish(&frame);
         // `environment_check_all_components_assigned`, in declaration order.
         for (frame.components.items) |component| {
             for (component.cells) |cell| {

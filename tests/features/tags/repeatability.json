@@ -9,6 +9,12 @@
       "runs_per_case": 3,
       "timeout_ms": 60000,
       "note": "B20 signal tag cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 3 -- <the B21b fixtures>",
+      "runs_per_case": 3,
+      "timeout_ms": 60000,
+      "note": "B21b cases (loop stores, main without a later statement, indexed reads of waiting components), recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of the session",
@@ -188,6 +194,28 @@
       "sym_sha256": null,
       "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr_sha256": "a2e0b1f53c67599717525de97c65c02db60afb9aa364e68679b8bcead0609b9f"
+    },
+    {
+      "case_id": "reject_tags_missing_input_tags_indexed_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "5eb7daef77ad426e26f59c9829c0bf9df3ca50f59d2838efa2eee0b6848cb2f8"
+    },
+    {
+      "case_id": "reject_tags_missing_input_tags_indexed_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "5eb7daef77ad426e26f59c9829c0bf9df3ca50f59d2838efa2eee0b6848cb2f8"
     },
     {
       "case_id": "reject_tags_missing_input_tags_o0",
@@ -539,6 +567,72 @@
       "r1cs_sha256": "369bfe63eb7f86de110d899c08780ff73ac7fc4a23b939afb4706bb00cc4d9f7",
       "sym_sha256": "9806fb39dcc1b4cfd81c124eb01312e4cb3ac4d7865f4815d8ec2edce9c74d9f",
       "stdout_sha256": "067c76b4b5104980141b8abace66747dddb753c315409f4abacb006a92f9fa67",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "tags_loop_store_o0",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "e32a3f2f24cb0833e7b95a19002f5f0a751e2e677aefe987f8e5f7ae3ca80329",
+      "sym_sha256": "5c081db2a4c8883b650ee94db0681411cc4319452a1cd380cbe9253e39056166",
+      "stdout_sha256": "ea804854d50c1d1865dda2cc8482844c08cd64997ed258e5a689c8b50ca61a89",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "tags_loop_store_o1",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "bf9ad481189bfab6a6c18e8050b903836d63b4e41a5ac2403144ab312ae0fcf4",
+      "sym_sha256": "de347316b49b876ee0b31ddc7f0a99aca35daf656d0207e0e9a4b8f41f5f8433",
+      "stdout_sha256": "2b99b972a66091fc52fc40a3ad9885165e5db91101639735cca08ebaf7d291fb",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "tags_loop_variable_o0",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "21d992776d477b0da0590e07c2d2ddc5dd91425ad2f66b65b0dc984b165d9420",
+      "sym_sha256": "877aa49deeb8fd5fa94d7b27c9b3b1cf99ba443766d73af7d21ae56318b1f6b2",
+      "stdout_sha256": "c4db9f366e8f344b571445587e6142d99de473afa6242b9d3dd77d68db84b7bc",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "tags_loop_variable_o1",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "0db47427ef47f83cda7bdb33a16314d8f61833bea6ef44dd5c4ec6e472e9fa6a",
+      "sym_sha256": "a38ced616858d6e2e12cc44c6e8eb8f9af3312c619c37a24e2b4a1c4f45de236",
+      "stdout_sha256": "65856888b20f6b2f576be6d17b5aa79d36b86a86bfbb1634ba6e84ce451331c9",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "tags_main_last_o0",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "d9b2f48621a29cbc512040dab357ea159356d98632b9fe2a4f608ccbe80e5d39",
+      "sym_sha256": "598db42616027c49fdc2251026a471cb49d2699980577b3aba0543172ba6ed6d",
+      "stdout_sha256": "a79745a170787296c5e15cac7007aa64ac3ce04706ba7e16ef79f08cccb0285e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "tags_main_last_o1",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "541362534dddbfc7ee410a7a3ec30df8c2dff99f5ffaf6b0672dd33385779f6a",
+      "sym_sha256": "87685c777e7815c4f0cbc623fb3043b921a240cfbc516724eda4395e0826e41b",
+      "stdout_sha256": "4e37c49062b1da120841fb55d7e636c93f603eeaf2818650cd41113c0fe00240",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
