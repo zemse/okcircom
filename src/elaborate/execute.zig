@@ -483,6 +483,8 @@ pub const Frame = struct {
     speculative: u32 = 0,
     /// Set by a feature handler's `return`; blocks stop executing statements while it is set.
     returned: ?Value = null,
+    /// Per-frame state of each feature lane, null until its handler sets it; allocate it from `Executor.scratch`.
+    lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;

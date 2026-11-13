@@ -1,0 +1,10 @@
+{
+  "case_id": "stale_rows_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "a442147ca8d19d3127aa9a18d984870bcabe0f30c700801cdc4a3033047c57f9",
+  "wtns_sha256": "5b7237c0b08cffcd0c61324bcc4bb180f199c555f029075d26b37644dce635ab",
+  "wtns_bytes": 844
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "stale_nested_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "caf88845d59ddd68330bb6971655a0980b498932db3e73d01c407670038cd19c",
+  "wtns_sha256": "7e11ded635fc7e717bc5d016733c73d98909e7866c1e7eb5ab9eff07827cf779",
+  "wtns_bytes": 684
+}

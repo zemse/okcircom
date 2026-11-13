@@ -56,11 +56,7 @@ const Kind = enum { identical, input_rejection, runtime_rejection, divergent };
 
 /// Accepted cases whose okcircom witness is known to differ from the reference's, with the exact
 /// mismatch. The input protocol and encoding agree; the difference is in the B23 run of the plan.
-const divergences = [_]struct { name: []const u8, problem: []const u8 }{
-    // `grid[1 - i] = [7]` stores a short array into a row through an unknown index; the reference
-    // reads that row's other cells as zero, giving row = [11, 5, 6] on m[1] = [4, 5, 6].
-    .{ .name = "mixed_array_forms_o1", .problem = "2 wires differ, first wire 5 (signal 5) is 0, the reference's 5" },
-};
+const divergences = [_]struct { name: []const u8, problem: []const u8 }{};
 
 fn read(arena: std.mem.Allocator, root: Io.Dir, parts: []const []const u8) ![]const u8 {
     return root.readFileAlloc(testing.io, try std.fs.path.join(arena, parts), arena, .limited(1 << 24));
@@ -166,9 +162,9 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     try testing.expectEqual(0, problems);
-    // 45 goldens at B25: 24 byte-identical witnesses, 17 input rejections matching the reference's
-    // error line, 3 run-time check failures and the listed divergence.
-    try testing.expectEqual(24, counts.get(.identical));
+    // 45 goldens: 25 byte-identical witnesses, 17 input rejections matching the reference's error
+    // line, 3 run-time check failures and the listed divergences.
+    try testing.expectEqual(25, counts.get(.identical));
     try testing.expectEqual(17, counts.get(.input_rejection));
     try testing.expectEqual(3, counts.get(.runtime_rejection));
     try testing.expectEqual(divergences.len, counts.get(.divergent));
