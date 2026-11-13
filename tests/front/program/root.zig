@@ -610,7 +610,29 @@ test "circom quirk: top-level items come in pragma, include, definition, main or
     try expectFailure("component main = T(); component main = T();", error.InvalidSource, .invalid_source, "component");
     try expectFailure("component c = T();", error.InvalidSource, .invalid_source, "c");
     try expectFailure("var x;", error.InvalidSource, .invalid_source, "var");
-    try expectProgram("pragma circom 2.0.0; pragma circom 2.1.0; include \"a\"; include \"b\";", "(pragma 2.0.0)\n(pragma 2.1.0)\n(include \"a\")\n(include \"b\")");
+    try expectProgram("pragma circom 2.0.0; include \"a\"; include \"b\";", "(pragma 2.0.0)\n(include \"a\")\n(include \"b\")");
+}
+
+test "circom quirk: a pragma circom newer than 2.2.3, or of another major, is rejected" {
+    // parser/src/lib.rs check_number_version: the same major, then minor and patch no newer than the compiler's.
+    try expectProgram("pragma circom 2.2.3;", "(pragma 2.2.3)");
+    try expectProgram("pragma circom 2.2.0;", "(pragma 2.2.0)");
+    try expectProgram("pragma circom 2.1.9;", "(pragma 2.1.9)");
+    try expectProgram("pragma circom 2.0.0;", "(pragma 2.0.0)");
+    try expectFailure("pragma circom 2.2.4;", error.InvalidSource, .invalid_source, "2.2.4");
+    try expectFailure("pragma circom 2.3.0;", error.InvalidSource, .invalid_source, "2.3.0");
+    try expectFailure("pragma circom 3.0.0;", error.InvalidSource, .invalid_source, "3.0.0");
+    try expectFailure("pragma circom 1.9.9;", error.InvalidSource, .invalid_source, "1.9.9");
+    try expectFailure("pragma circom 2.2.4; template T() {}", error.InvalidSource, .invalid_source, "2.2.4");
+    // A parse error in the file is reported before the version check.
+    try expectFailure("pragma circom 2.2.4; template T() { a <== ; }", error.InvalidSource, .invalid_source, ";");
+}
+
+test "circom quirk: two pragma circom directives in one file are rejected" {
+    try expectFailure("pragma circom 2.0.0; pragma circom 2.0.0;", error.InvalidSource, .invalid_source, "pragma circom 2.0.0;");
+    try expectFailure("pragma circom 2.2.3;\npragma circom 2.1.0; include \"a\";", error.InvalidSource, .invalid_source, "pragma circom 2.1.0");
+    // The duplicate is reported before the version check.
+    try expectFailure("pragma circom 2.2.4; pragma circom 2.2.4;", error.InvalidSource, .invalid_source, "pragma circom 2.2.4;");
 }
 
 test "circom quirk: template parentheses are optional, function parentheses are not" {

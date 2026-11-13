@@ -50,6 +50,20 @@ pub fn parseProgramReport(allocator: std.mem.Allocator, context: *api.ParseConte
     return owned;
 }
 
+const Version = struct { value: [3]u64, span: api.Span };
+
+/// The compiler version a `pragma circom` is checked against (`check_number_version`): the same major, and a
+/// minor and patch no newer than 2.2.3.
+const compiler_version = struct {
+    const major = 2;
+    const minor = 2;
+    const patch = 3;
+
+    fn accepts(required: [3]u64) bool {
+        return required[0] == major and (required[1] < minor or (required[1] == minor and required[2] <= patch));
+    }
+};
+
 /// A node with the token range it was parsed from.
 const Parsed = struct { node: api.NodeId, first: usize, last: usize };
 
@@ -173,16 +187,27 @@ const Parser = struct {
         // `ParseAst`: ParsePragma* ParseInclude* ParseDefinition* ParseMainComponent?, in that fixed order.
         const Phase = enum { pragma, include, definition, main };
         var phase: Phase = .pragma;
+        var version: ?Version = null;
         while (true) {
             const at = try self.current();
-            if (at.kind == .eof) return;
+            if (at.kind == .eof) {
+                // Reference order: the duplicate check runs at AST construction, the version check after the file parses.
+                if (version) |found| if (!compiler_version.accepts(found.value))
+                    return self.fail(.invalid_source, found.span, "pragma version is not supported by the compiler (version 2.2.3)", error.InvalidSource);
+                return;
+            }
             if (phase == .main) return self.fail(.invalid_source, at.span, "the main component must be the last item", error.InvalidSource);
             const value = (try self.peek()) orelse
                 return self.fail(.invalid_source, at.span, "expected a pragma, include, definition or main component", error.InvalidSource);
             const root = switch (value) {
                 .pragma => blk: {
                     if (phase != .pragma) return self.fail(.invalid_source, at.span, "pragmas must precede includes and definitions", error.InvalidSource);
-                    break :blk try self.pragma();
+                    const parsed = try self.pragma();
+                    if (parsed.version) |found| {
+                        if (version != null) return self.fail(.invalid_source, at.span, "multiple pragma directives", error.InvalidSource);
+                        version = found;
+                    }
+                    break :blk parsed.root;
                 },
                 .include => blk: {
                     if (@backingInt(phase) > @backingInt(Phase.include))
@@ -205,7 +230,7 @@ const Parser = struct {
     }
 
     /// `ParsePragma`: `pragma circom Version;` yields the version span; `pragma custom_templates;` is unsupported.
-    fn pragma(self: *Parser) api.ParseError!Parsed {
+    fn pragma(self: *Parser) api.ParseError!struct { root: Parsed, version: ?Version } {
         const first = self.context.cursor.position;
         self.advance();
         if (try self.peek() == .custom_templates) {
@@ -215,26 +240,31 @@ const Parser = struct {
         }
         _ = try self.expect(.circom, "unrecognized pragma");
         const version = self.context.cursor.position;
-        try self.versionNumber();
+        const major = try self.versionNumber();
         _ = try self.expect(.@".", "expected '.' in pragma version");
-        try self.versionNumber();
+        const minor = try self.versionNumber();
         _ = try self.expect(.@".", "expected '.' in pragma version");
-        try self.versionNumber();
+        const patch = try self.versionNumber();
         const last = self.context.cursor.position - 1;
         const semicolon = try self.expect(.@";", "expected ';' after pragma");
-        return self.append(first, semicolon, .{ .pragma = try self.span(version, last) });
+        const version_span = try self.span(version, last);
+        return .{
+            .root = try self.append(first, semicolon, .{ .pragma = version_span }),
+            .version = .{ .value = .{ major, minor, patch }, .span = version_span },
+        };
     }
 
     /// `SMALL_DECNUMBER`: a decimal token parsed as `usize`; the reference panics on overflow.
-    fn versionNumber(self: *Parser) api.ParseError!void {
+    fn versionNumber(self: *Parser) api.ParseError!u64 {
         const value = try self.current();
         const bytes = value.span.bytes(try self.sourceOf(value)) catch
             return self.fail(.invalid_source, value.span, "token span outside its source", error.InvalidSource);
         if (value.kind != .number or std.mem.startsWith(u8, bytes, "0x"))
             return self.fail(.invalid_source, value.span, "expected a decimal pragma version number", error.InvalidSource);
-        _ = std.fmt.parseInt(u64, bytes, 10) catch
+        const number = std.fmt.parseInt(u64, bytes, 10) catch
             return self.fail(.invalid_source, value.span, "pragma version number overflows", error.InvalidSource);
         self.advance();
+        return number;
     }
 
     /// `ParseInclude`: the node payload is the string token, quotes included.
