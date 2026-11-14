@@ -38,6 +38,9 @@ const Index = struct { value: ?usize, register: ir.Register };
 /// arithmetic over them emit code, each scalar read or operation records what it computed, and `finish`
 /// turns the code of the expressions that always computed one value back into that constant.
 const Fold = struct {
+    /// Whether reads record and keep stale cells; set at the frame's first folded store, or from its start
+    /// by `prepare`.
+    active: bool = false,
     /// Locals of the stale cells.
     locals: std.AutoHashMapUnmanaged(u32, void) = .empty,
     /// Registers holding the witness value of a known value computed from stale cells.
@@ -72,15 +75,111 @@ const Fold = struct {
 
 fn foldOf(frame: *Frame) ?*Fold {
     const state = frame.lanes.get(.arrays) orelse return null;
-    return @ptrCast(@alignCast(state));
+    const fold: *Fold = @ptrCast(@alignCast(state));
+    return if (fold.active) fold else null;
 }
 
 fn foldFor(ex: *Executor, frame: *Frame) api.Failure!*Fold {
-    if (foldOf(frame)) |fold| return fold;
+    if (frame.lanes.get(.arrays)) |state| {
+        const fold: *Fold = @ptrCast(@alignCast(state));
+        fold.active = true;
+        return fold;
+    }
     const fold = try ex.scratch.create(Fold);
-    fold.* = .{};
+    fold.* = .{ .active = true };
     frame.lanes.set(.arrays, fold);
     return fold;
+}
+
+/// Per elaboration: whether each template's loops may fold a store (`loopFolds`), by template index.
+const Templates = struct { loops: std.AutoHashMapUnmanaged(u32, bool) = .empty };
+
+/// Starts the frame's `Fold` before its first statement when a loop of its template stores a form
+/// `storeFolded` may fold into a variable. A read the loop runs before that store then records what it
+/// computed before the cells went stale, as the reference's code generation counts every execution.
+fn prepare(ex: *Executor, frame: *Frame) api.Failure!void {
+    const templates: *Templates = if (ex.lanes.get(.arrays)) |slot| @ptrCast(@alignCast(slot)) else blk: {
+        const created = try ex.scratch.create(Templates);
+        created.* = .{};
+        ex.lanes.set(.arrays, created);
+        break :blk created;
+    };
+    const entry = try templates.loops.getOrPut(ex.scratch, frame.template);
+    if (!entry.found_existing) {
+        entry.value_ptr.* = false;
+        if (frame.template < ex.templates.items.len) {
+            var dims: std.AutoHashMapUnmanaged(api.NameId, usize) = .empty;
+            const body = ex.templates.items[frame.template].body;
+            try declaredDims(ex, body, &dims);
+            entry.value_ptr.* = try loopFolds(ex, body, false, &dims);
+        }
+    }
+    const fold = try ex.scratch.create(Fold);
+    fold.* = .{ .active = entry.value_ptr.* };
+    frame.lanes.set(.arrays, fold);
+}
+
+/// Statements a scan of a body descends into.
+fn children(item: api.Node) []const api.NodeId {
+    return switch (item.data) {
+        .block, .initialization => |inner| inner,
+        else => &.{},
+    };
+}
+
+/// The largest dimension count each variable name is declared with in `id`.
+fn declaredDims(ex: *Executor, id: api.NodeId, dims: *std.AutoHashMapUnmanaged(api.NameId, usize)) api.Failure!void {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .declaration => |declaration| if (declaration.kind == .variable) {
+            const entry = try dims.getOrPut(ex.scratch, try ex.canon(declaration.name, item.span));
+            entry.value_ptr.* = if (entry.found_existing) @max(entry.value_ptr.*, declaration.dimensions.len) else declaration.dimensions.len;
+        },
+        .if_statement => |choice| {
+            try declaredDims(ex, choice.yes, dims);
+            if (choice.no) |no| try declaredDims(ex, no, dims);
+        },
+        .while_statement => |loop| try declaredDims(ex, loop.body, dims),
+        .for_statement => |loop| {
+            try declaredDims(ex, loop.initializer, dims);
+            try declaredDims(ex, loop.body, dims);
+        },
+        else => for (children(item)) |child| try declaredDims(ex, child, dims),
+    }
+}
+
+/// Whether a loop in `id` stores into a variable a value whose shape `storeFolded` may fold.
+fn loopFolds(ex: *Executor, id: api.NodeId, in_loop: bool, dims: *const std.AutoHashMapUnmanaged(api.NameId, usize)) api.Failure!bool {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .declaration => |declaration| if (in_loop and declaration.kind == .variable) if (declaration.initializer) |value| return mayFold(ex, value, dims),
+        .assignment => |assignment| if (in_loop and assignment.kind == .variable) return mayFold(ex, assignment.value, dims),
+        .if_statement => |choice| return try loopFolds(ex, choice.yes, in_loop, dims) or (if (choice.no) |no| try loopFolds(ex, no, in_loop, dims) else false),
+        .while_statement => |loop| return loopFolds(ex, loop.body, true, dims),
+        .for_statement => |loop| return loopFolds(ex, loop.body, true, dims),
+        else => for (children(item)) |child| if (try loopFolds(ex, child, in_loop, dims)) return true,
+    }
+    return false;
+}
+
+/// `foldable` by shape alone: an inline switch, a variable read with fewer indexes than any declaration of
+/// its name has dimensions, a component signal read, or an inline array with one of these.
+fn mayFold(ex: *Executor, id: api.NodeId, dims: *const std.AutoHashMapUnmanaged(api.NameId, usize)) api.Failure!bool {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .conditional => return true,
+        .member => return true,
+        .index => {
+            const access = try accessOf(ex, id) orelse return false;
+            if (access.member != null) return true;
+            return access.before.len < dims.get(access.name) orelse return false;
+        },
+        .array_literal => |elements| {
+            for (elements) |element_node| if (try mayFold(ex, element_node, dims)) return true;
+            return false;
+        },
+        else => return false,
+    }
 }
 
 fn fieldElement(value: u256) api.FieldElement {
@@ -92,6 +191,7 @@ fn fieldElement(value: u256) api.FieldElement {
 // ------------------------------------------------------------------ hooks
 
 pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    if (frame.lanes.get(.arrays) == null) try prepare(ex, frame);
     const item = try ex.get(id);
     switch (item.data) {
         .declaration => |declaration| {
@@ -135,14 +235,16 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
 pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
     const item = try ex.get(id);
     switch (item.data) {
-        .array_literal => |elements| return try arrayLiteral(ex, frame, elements, item.span),
-        // `InlineSwitchOp` over arrays: an unknown condition folds to one `NonQuadratic`, which cannot carry
-        // the selected array's witness values.
+        .array_literal => |elements| {
+            const literal = try arrayLiteral(ex, frame, elements, item.span);
+            if (!literal.aligned) return ex.unsupported(item.span, "inline arrays whose folded elements change their shape are not supported here");
+            return literal.value;
+        },
+        // `InlineSwitchOp` over arrays: an unknown condition folds to one `NonQuadratic`, whose witness is the
+        // first cell of the selected array.
         .conditional => |choice| {
             if (!try arrayValued(ex, frame, choice.yes)) return null;
-            const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
-            if (condition.value == .number) return try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
-            return ex.unsupported(item.span, "inline switches over arrays with an unknown condition are not supported");
+            return (try element(ex, frame, id)).value;
         },
         .index, .member => {
             const access = try accessOf(ex, id) orelse return null;
@@ -348,30 +450,40 @@ fn insertPlan(gpa: std.mem.Allocator, dims: []const usize, access: []const usize
     return .weak;
 }
 
-/// `ArrayInLine`: rows padded with zeros to the largest length in each dimension.
-fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span: api.Span) api.Failure!Value {
+/// An evaluated `ArrayInLine`. `rows` are its elements. `folded` when one of them is a folded form, whose
+/// witness is a whole array where `value` has one cell; `aligned` when every such array still fits its row
+/// of `value`, whose cells then carry the witness (the auxiliary variable the reference's sugar removal
+/// stores each element into).
+const Literal = struct { value: Value, rows: []const Element, folded: bool, aligned: bool };
+
+/// `ArrayInLine`: rows padded with zeros to the largest length in each dimension. A folded element is one
+/// cell, and an element with more dimensions than the first crashes the reference.
+fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span: api.Span) api.Failure!Literal {
     if (elements.len == 0) return ex.malformed(span);
-    const values = try ex.scratch.alloc(Value, elements.len);
-    for (elements, values) |element, *value| value.* = try ex.eval(frame, element);
-    const dims = try ex.scratch.alloc(usize, values[0].dims.len + 1);
+    const rows = try ex.scratch.alloc(Element, elements.len);
+    for (elements, rows) |id, *row| row.* = try element(ex, frame, id);
+    const first = rows[0].value;
+    const dims = try ex.scratch.alloc(usize, first.dims.len + 1);
     dims[0] = elements.len;
-    @memcpy(dims[1..], values[0].dims);
-    for (values[1..]) |value| {
-        if (value.dims.len != values[0].dims.len) return ex.malformed(span);
-        for (value.dims, dims[1..]) |length, *largest| largest.* = @max(largest.*, length);
+    @memcpy(dims[1..], first.dims);
+    var folded = false;
+    for (rows) |row| {
+        if (row.witness != null) folded = true;
+        if (row.value.dims.len > first.dims.len) return ex.unsupported(span, "an inline array whose element has more dimensions than its first crashes the reference");
+        for (row.value.dims, dims[1..][0..row.value.dims.len]) |length, *largest| largest.* = @max(largest.*, length);
     }
     const cells = try ex.scratch.alloc(Cell, try count(ex, dims, span));
     const filled = try ex.scratch.alloc(bool, cells.len);
     @memset(filled, false);
     var copies: std.ArrayList(Copy) = .empty;
-    for (values, 0..) |value, row| {
+    for (rows, 0..) |row, index| {
         copies.clearRetainingCapacity();
-        _ = insertPlan(ex.scratch, dims, &.{row}, value.dims, 0, &copies) catch |err| switch (err) {
+        _ = insertPlan(ex.scratch, dims, &.{index}, row.value.dims, 0, &copies) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.OutOfBounds => return ex.malformed(span),
         };
         for (copies.items) |copy| {
-            cells[copy.target] = value.cells[copy.source];
+            cells[copy.target] = row.value.cells[copy.source];
             filled[copy.target] = true;
         }
     }
@@ -380,7 +492,212 @@ fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span
         if (zero == null) zero = try ex.constant(frame, 0);
         cell.* = .{ .value = .{ .number = 0 }, .register = zero.? };
     };
-    return .{ .dims = dims, .cells = cells };
+    const value: Value = .{ .dims = dims, .cells = cells };
+    if (!folded) return .{ .value = value, .rows = rows, .folded = false, .aligned = true };
+    // The witness stores each element into its row, the cells the element has: a folded element's whole
+    // array where the constraint value has its first cell.
+    const width = try count(ex, dims[1..], span);
+    for (rows) |row| {
+        const witness = row.witness orelse continue;
+        if (witness.cells.len > width) return .{ .value = value, .rows = rows, .folded = true, .aligned = false };
+    }
+    const fold = try foldFor(ex, frame);
+    for (rows, 0..) |row, index| {
+        const witness = row.witness orelse continue;
+        for (witness.cells, cells[index * width ..][0..witness.cells.len]) |source, *cell| {
+            cell.register = source.register;
+            if (cell.value == .number) try fold.registers.put(ex.scratch, source.register, {});
+        }
+    }
+    return .{ .value = value, .rows = rows, .folded = true, .aligned = true };
+}
+
+/// A value as both passes of the reference see it: `value` at constraint generation, and `witness` when the
+/// witness holds more: the whole array a folded form selects at run time, where `value` is one
+/// `NonQuadratic` cell (its register the array's first cell).
+const Element = struct { value: Value, witness: ?Value = null };
+
+fn oneCell(ex: *Executor, frame: *Frame, witness: Value) api.Failure!Element {
+    const register = if (witness.cells.len > 0) witness.cells[0].register else try ex.constant(frame, 0);
+    return .{ .value = try ex.scalar(.non_quadratic, register), .witness = witness };
+}
+
+/// Evaluates `id`, keeping the witness of a folded form: an inline switch over arrays with an unknown
+/// condition, or a read that leaves dimensions through an unknown index.
+fn element(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Element {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .conditional => |choice| if (try arrayValued(ex, frame, choice.yes)) {
+            const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
+            if (condition.value == .number) return .{ .value = try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no) };
+            return oneCell(ex, frame, try switchArrays(ex, frame, choice.yes, choice.no, condition.register));
+        },
+        .name, .index, .member => if (try accessOf(ex, id)) |access| if (frame.find(access.name)) |symbol| {
+            if (try partial(ex, frame, id, symbol, access, item.span)) |result| return result;
+        },
+        else => {},
+    }
+    return .{ .value = try ex.eval(frame, id) };
+}
+
+/// The dimensions a read of `access` leaves before evaluating it, or null when it is no array read this lane
+/// selects at run time (a bus signal, or a component member it does not know).
+fn leftDims(ex: *Executor, frame: *Frame, symbol: *execute.Symbol, access: Access) ?usize {
+    switch (symbol.data) {
+        .variable => |variable| return if (access.member == null and access.before.len < variable.dims.len) variable.dims.len - access.before.len else null,
+        .signal => |index| {
+            const signal = frame.signals.items[index];
+            return if (access.member == null and signal.layout == null and access.before.len < signal.dims.len) signal.dims.len - access.before.len else null;
+        },
+        .component => |component| {
+            const member = access.member orelse return null;
+            const dims = memberDims(ex, component, member) orelse return null;
+            return if (access.after.len < dims.len) dims.len - access.after.len else null;
+        },
+    }
+}
+
+/// The dimensions of `member` in every created cell of `component`, or null when the cells disagree or none
+/// declares it.
+fn memberDims(ex: *Executor, component: *Component, member: api.NameId) ?[]const usize {
+    var dims: ?[]const usize = null;
+    for (component.cells) |cell| {
+        const declared = ex.nodes.items[cell.node orelse continue].find(member) orelse return null;
+        if (dims) |seen| {
+            if (!std.mem.eql(usize, seen, declared.dims)) return null;
+        } else dims = declared.dims;
+    }
+    return dims;
+}
+
+/// A read of `access` that leaves dimensions: as the core reads it when every index is known, otherwise
+/// one `NonQuadratic` cell whose witness is the selected array. Null, evaluating nothing, for any other read.
+fn partial(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbol, access: Access, span: api.Span) api.Failure!?Element {
+    if (leftDims(ex, frame, symbol, access) == null) return null;
+    switch (symbol.data) {
+        .variable => |variable| {
+            const items = try indexes(ex, frame, access.before, span);
+            if (try numbers(ex, items) != null) return .{ .value = (try readWith(ex, frame, id, symbol, access, items, span)).? };
+            return try oneCell(ex, frame, try selectRows(ex, frame, .{ .local = variable.first_local }, variable.dims, items, span));
+        },
+        .signal => |index| {
+            const items = try indexes(ex, frame, access.before, span);
+            if (try numbers(ex, items) != null) return .{ .value = (try readWith(ex, frame, id, symbol, access, items, span)).? };
+            const signal = frame.signals.items[index];
+            return try oneCell(ex, frame, try selectRows(ex, frame, .{ .signal = signal.first_key }, signal.dims, items, span));
+        },
+        .component => |component| {
+            const before = try indexes(ex, frame, access.before, span);
+            const after = try indexes(ex, frame, access.after, span);
+            if (try numbers(ex, before) != null and try numbers(ex, after) != null) return .{ .value = try readComponent(ex, frame, component, access.member.?, before, after, span) };
+            return try oneCell(ex, frame, try componentRows(ex, frame, component, access.member.?, before, after, span));
+        },
+    }
+}
+
+/// Where `selectRows` reads: variable locals or own signals from the first cell.
+const Source = union(enum) { local: u32, signal: u32 };
+
+/// Body locals set to zero, so that values selected under unknown branches are always defined.
+fn zeroLocals(ex: *Executor, frame: *Frame, cells: usize) api.Failure!u32 {
+    const first = try frame.emitter.local(cells);
+    if (cells > 0) {
+        const zero = try ex.constant(frame, 0);
+        for (0..cells) |cell| try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(cell))), .value = zero } });
+    }
+    return first;
+}
+
+fn loadLocals(ex: *Executor, frame: *Frame, first: u32, dims: []const usize, cells: usize) api.Failure!Value {
+    const out = try ex.scratch.alloc(Cell, cells);
+    for (out, 0..) |*cell, position| cell.* = .{ .value = .non_quadratic, .register = try loadLocal(ex, frame, first + @as(u32, @intCast(position))) };
+    return .{ .dims = dims, .cells = out };
+}
+
+/// The array of `dims` that unknown `items` select at run time, through zeroed locals.
+fn selectRows(ex: *Executor, frame: *Frame, source: Source, dims: []const usize, items: []const Index, span: api.Span) api.Failure!Value {
+    const rest = dims[items.len..];
+    const stride = try count(ex, rest, span);
+    const total = try count(ex, dims, span);
+    const flat = try flatIndex(ex, frame, dims, items, span);
+    const first = try zeroLocals(ex, frame, stride);
+    var row: usize = 0;
+    while (stride > 0 and row < total) : (row += stride) {
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, row, span));
+        for (0..stride) |cell| {
+            const at: u32 = @intCast(row + cell);
+            const out = switch (source) {
+                .local => |local| try loadLocal(ex, frame, local + at),
+                .signal => |key| blk: {
+                    const register = try frame.emitter.register();
+                    try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = register, .signal = .{ .offset = key + at }, .span = span } });
+                    break :blk register;
+                },
+            };
+            try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(cell))), .value = out } });
+        }
+        close(frame, parent);
+    }
+    return loadLocals(ex, frame, first, rest, stride);
+}
+
+/// The array a component signal read with an unknown index leaves: of each created cell the run-time
+/// indexes may select, the member array `after` selects.
+fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, span: api.Span) api.Failure!Value {
+    if (before.len != component.dims.len) return ex.malformed(span);
+    const dims = memberDims(ex, component, member) orelse return ex.malformed(span);
+    if (after.len > dims.len) return ex.malformed(span);
+    const rest = dims[after.len..];
+    const stride = try count(ex, rest, span);
+    const total = try count(ex, dims, span);
+    const flat = try flatIndex(ex, frame, component.dims, before, span);
+    const first = try zeroLocals(ex, frame, stride);
+    for (component.cells, 0..) |*cell, position| {
+        const child_index = cell.node orelse continue;
+        const declared = ex.nodes.items[child_index].find(member) orelse return ex.malformed(span);
+        if (declared.kind == .intermediate) return ex.malformed(span);
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, position, span));
+        const inner = try flatIndex(ex, frame, declared.dims, after, span);
+        var row: usize = 0;
+        while (stride > 0 and row < total) : (row += stride) {
+            const branch = try open(ex, frame, try selects(ex, frame, inner, 0, row, span));
+            for (0..stride) |offset| {
+                const out = try frame.emitter.register();
+                try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = declared.first + @as(u32, @intCast(row + offset)) }, .span = span } });
+                try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(offset))), .value = out } });
+            }
+            close(frame, branch);
+        }
+        close(frame, parent);
+    }
+    return loadLocals(ex, frame, first, rest, stride);
+}
+
+/// The array an inline switch with an unknown condition selects at run time, the shape of its first arm.
+/// The reference does not run either arm at constraint generation.
+fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, condition: ir.Register) api.Failure!Value {
+    const parent = frame.emitter.current;
+    frame.speculative += 1;
+    defer frame.speculative -= 1;
+    var arms: [2]ir.BlockId = undefined;
+    var values: [2]Value = undefined;
+    var first: u32 = 0;
+    for ([_]api.NodeId{ yes, no }, &arms, &values, 0..) |arm, *slot, *value, index| {
+        slot.* = try frame.emitter.block(ex.scratch);
+        frame.emitter.current = slot.index();
+        value.* = try ex.eval(frame, arm);
+        if (index == 0) first = try frame.emitter.local(value.cells.len);
+        for (value.cells[0..@min(value.cells.len, values[0].cells.len)], 0..) |cell, position| {
+            try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = cell.register } });
+        }
+    }
+    frame.emitter.current = parent;
+    if (values[1].cells.len < values[0].cells.len) {
+        const zero = try ex.constant(frame, 0);
+        for (values[1].cells.len..values[0].cells.len) |position| try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = zero } });
+    }
+    try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition, .then = arms[0], .otherwise = arms[1] } });
+    return loadLocals(ex, frame, first, values[0].dims, values[0].cells.len);
 }
 
 /// A variable store at known indexes (`perform_assign` with `is_strict` false). Inside an unknown block every
@@ -415,12 +732,13 @@ fn storeUnknown(ex: *Executor, frame: *Frame, variable: *Variable, items: []cons
     var copies: std.ArrayList(Copy) = .empty;
     _ = insertPlan(ex.scratch, rest, &.{}, value.dims, 0, &copies) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.OutOfBounds => return ex.unsupported(span, "variable stores of a larger value through unknown indexes are not supported"),
+        // Type checking rejects a value with more dimensions than the row (T2061).
+        error.OutOfBounds => return ex.malformed(span),
     };
     const flat = try flatIndex(ex, frame, variable.dims, items, span);
     const stride = try count(ex, rest, span);
     var row: usize = 0;
-    while (row < variable.cells.len) : (row += stride) {
+    while (stride > 0 and row < variable.cells.len) : (row += stride) {
         const parent = try open(ex, frame, try selects(ex, frame, flat, 0, row, span));
         for (copies.items) |copy| {
             const local = variable.first_local + @as(u32, @intCast(row + copy.target));
@@ -451,21 +769,20 @@ const Target = union(enum) {
     }
 };
 
-/// Whether `id` has a form `storeFolded` may fold: an array-valued inline switch or a read that may leave
-/// dimensions.
+/// Whether `id` has a form `storeFolded` may fold: an array-valued inline switch, a read that may leave
+/// dimensions, or an inline array with such an element.
 fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
     const item = try ex.get(id);
     switch (item.data) {
         .conditional => |choice| return arrayValued(ex, frame, choice.yes),
-        .index => {
+        .index, .member => {
             const access = try accessOf(ex, id) orelse return false;
-            if (access.member != null) return false;
             const symbol = frame.find(access.name) orelse return false;
-            return switch (symbol.data) {
-                .variable => |source| access.before.len < source.dims.len,
-                .signal => |index| frame.signals.items[index].layout == null and access.before.len < frame.signals.items[index].dims.len,
-                .component => false,
-            };
+            return leftDims(ex, frame, symbol, access) != null;
+        },
+        .array_literal => |elements| {
+            for (elements) |element_node| if (try foldable(ex, frame, element_node)) return true;
+            return false;
         },
         else => return false,
     }
@@ -474,8 +791,9 @@ fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
 /// The reference folds an array-valued inline switch with an unknown condition, and a read through unknown
 /// indexes that leaves dimensions, to one `NonQuadratic` cell. Stored into a variable at known indexes, that
 /// cell lands first (a weak store) and the rest keep their values; stored into a signal, every addressed
-/// cell counts as assigned (`perform_signal_assignment`). The witness stores the whole selected array. Null when `value_node` is neither form, or its condition and
-/// indexes are known.
+/// cell counts as assigned (`perform_signal_assignment`). The witness stores the whole selected array. An
+/// inline array with such an element stores through `storeRows`. Null when `value_node` is none of these
+/// forms; its value when its condition and indexes are known.
 fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!?Value {
     const item = try ex.get(value_node);
     var copies: std.ArrayList(Copy) = .empty;
@@ -502,43 +820,22 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             frame.emitter.current = parent;
             try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition.register, .then = arms[0], .otherwise = arms[1] } });
         },
-        .name, .index => {
+        .name, .index, .member => {
             const access = try accessOf(ex, value_node) orelse return null;
-            if (access.member != null) return null;
             const symbol = frame.find(access.name) orelse return null;
-            const dims = switch (symbol.data) {
-                .variable => |source| source.dims,
-                .signal => |index| if (frame.signals.items[index].layout == null) frame.signals.items[index].dims else return null,
-                .component => return null,
-            };
-            if (access.before.len >= dims.len) return null;
-            const items = try indexes(ex, frame, access.before, item.span);
-            if (try numbers(ex, items) != null) return try readWith(ex, frame, value_node, symbol, access, items, item.span);
-            const rest = dims[items.len..];
-            _ = insertPlan(ex.scratch, target.dims(), at, rest, 0, &copies) catch |err| switch (err) {
+            const read_value = try partial(ex, frame, value_node, symbol, access, item.span) orelse return null;
+            const witness = read_value.witness orelse return read_value.value;
+            _ = insertPlan(ex.scratch, target.dims(), at, witness.dims, 0, &copies) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.OutOfBounds => return ex.fail(.out_of_bounds, span),
             };
-            const flat = try flatIndex(ex, frame, dims, items, item.span);
-            const stride = try count(ex, rest, span);
-            const total = try count(ex, dims, span);
-            var row: usize = 0;
-            while (row < total) : (row += stride) {
-                const parent = try open(ex, frame, try selects(ex, frame, flat, 0, row, span));
-                for (copies.items) |copy| {
-                    const out = switch (symbol.data) {
-                        .variable => |source| try loadLocal(ex, frame, source.first_local + @as(u32, @intCast(row + copy.source))),
-                        else => blk: {
-                            const signal = frame.signals.items[symbol.data.signal];
-                            const register = try frame.emitter.register();
-                            try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = register, .signal = .{ .offset = signal.first_key + @as(u32, @intCast(row + copy.source)) }, .span = item.span } });
-                            break :blk register;
-                        },
-                    };
-                    try target.store(ex, frame, copy.target, out, span);
-                }
-                close(frame, parent);
-            }
+            for (copies.items) |copy| try target.store(ex, frame, copy.target, witness.cells[copy.source].register, span);
+        },
+        .array_literal => |elements| {
+            const literal = try arrayLiteral(ex, frame, elements, item.span);
+            if (!literal.folded) return literal.value;
+            try storeRows(ex, frame, target, at, literal, span);
+            return .{ .dims = &.{}, .cells = &.{} };
         },
         else => return null,
     }
@@ -559,6 +856,49 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
     return .{ .dims = &.{}, .cells = &.{} };
 }
 
+/// A store of an inline array with a folded element at known indexes `at`. Constraint generation stores its
+/// value as any other (`insert_values`, strict for a signal). The reference's sugar removal turns the witness
+/// into one store per element, `target[at][k] = element`, of as many cells as both the element and the row
+/// have; one past the target's last cell writes past the array in the reference, and is left out.
+fn storeRows(ex: *Executor, frame: *Frame, target: Target, at: []const usize, literal: Literal, span: api.Span) api.Failure!void {
+    const value = literal.value;
+    const dims = target.dims();
+    switch (target) {
+        .variable => |variable| {
+            var copies: std.ArrayList(Copy) = .empty;
+            _ = insertPlan(ex.scratch, dims, at, value.dims, 0, &copies) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.OutOfBounds => return ex.fail(.out_of_bounds, span),
+            };
+            for (copies.items) |copy| variable.cells[copy.target] = if (frame.unknown) .non_quadratic else value.cells[copy.source].value;
+        },
+        .signal => |store| {
+            _ = try ex.checkDims(dims, at, value.dims, span);
+            const offset, _ = execute.locate(dims, at).?;
+            try ex.markAssigned(store.signal.states[offset .. offset + value.cells.len], try ex.currentState(frame, span), span);
+        },
+    }
+    if (at.len >= dims.len) return ex.fail(.out_of_bounds, span);
+    const start, _ = execute.locate(dims, at) orelse return ex.fail(.out_of_bounds, span);
+    const width = try count(ex, dims[at.len + 1 ..], span);
+    const total = try count(ex, dims, span);
+    const fold = try foldFor(ex, frame);
+    for (literal.rows, 0..) |row, index| {
+        const source = row.witness orelse row.value;
+        for (source.cells[0..@min(width, source.cells.len)], 0..) |cell, position| {
+            const target_cell = start + index * width + position;
+            if (target_cell >= total) break;
+            try target.store(ex, frame, target_cell, cell.register, span);
+            if (target == .variable) {
+                const variable = target.variable;
+                const local = variable.first_local + @as(u32, @intCast(target_cell));
+                if (variable.cells[target_cell] == .number) try fold.locals.put(ex.scratch, local, {}) else _ = fold.locals.remove(local);
+            }
+        }
+    }
+    if (target == .signal and target.signal.origin == .constrained) return ex.fail(if (frame.unknown) .constraint_in_unknown else .non_quadratic, span);
+}
+
 /// A variable store of `value_node` at known indexes `at`, through `storeFolded` when it applies.
 fn storeNode(ex: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value_node: api.NodeId, span: api.Span) api.Failure!void {
     const value = try storeFolded(ex, frame, .{ .variable = variable }, at, value_node, span) orelse try ex.eval(frame, value_node);
@@ -570,8 +910,8 @@ fn storeNode(ex: *Executor, frame: *Frame, variable: *Variable, at: []const usiz
 fn assignVariable(ex: *Executor, frame: *Frame, variable: *Variable, access: Access, value_node: api.NodeId, span: api.Span) api.Failure!void {
     const items = try indexes(ex, frame, access.before, span);
     if (try numbers(ex, items)) |at| return storeNode(ex, frame, variable, at, value_node, span);
-    const value = try ex.eval(frame, value_node);
-    return storeUnknown(ex, frame, variable, items, value, span);
+    const value = try element(ex, frame, value_node);
+    return storeUnknown(ex, frame, variable, items, value.witness orelse value.value, span);
 }
 
 // ------------------------------------------------------------------ declarations
@@ -651,7 +991,9 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
         if (signal.kind == .input) return ex.fail(.assignment_input, span);
         break :blk try storeFolded(ex, frame, .{ .signal = .{ .signal = signal, .origin = origin } }, at, value_node, span);
     } else null;
-    const value = folded orelse try ex.eval(frame, value_node);
+    // Through unknown indexes a folded value is checked as its one cell and stored whole.
+    const unknown_value: ?Element = if (known_at == null) try element(ex, frame, value_node) else null;
+    const value = folded orelse if (unknown_value) |result| result.value else try ex.eval(frame, value_node);
     // A folded store has already happened and returns no cells.
     if (folded != null and value.cells.len == 0) return;
     const state = try ex.currentState(frame, span);
@@ -681,14 +1023,20 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
     // Type checking rejects constraints through unknown indexes (T20462).
     if (origin == .constrained) return ex.unsupported(span, "constraints through unknown indexes are not supported");
     const rest = signal.dims[items.len..];
-    if (!std.mem.eql(usize, rest, value.dims)) return ex.unsupported(span, "signal stores of a different shape through unknown indexes are not supported");
+    // A shorter row keeps the cells it has (`perform_signal_assignment` checks the whole signal).
+    const stored = unknown_value.?.witness orelse value;
+    var copies: std.ArrayList(Copy) = .empty;
+    _ = insertPlan(ex.scratch, rest, &.{}, stored.dims, 0, &copies) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.OutOfBounds => return ex.malformed(span),
+    };
     const flat = try flatIndex(ex, frame, signal.dims, items, span);
-    for (value.cells, 0..) |cell, shift| {
-        for (shift..signal.states.len) |target| {
-            const parent = try open(ex, frame, try selects(ex, frame, flat, shift, target, span));
-            try frame.emitter.emit(ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = signal.first_key + @as(u32, @intCast(target)) }, .value = cell.register, .origin = origin, .span = span } });
-            close(frame, parent);
-        }
+    const stride = try count(ex, rest, span);
+    var row: usize = 0;
+    while (stride > 0 and row < signal.states.len) : (row += stride) {
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, row, span));
+        for (copies.items) |copy| try frame.emitter.emit(ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = signal.first_key + @as(u32, @intCast(row + copy.target)) }, .value = stored.cells[copy.source].register, .origin = origin, .span = span } });
+        close(frame, parent);
     }
 }
 
@@ -713,7 +1061,11 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
             if (access.member != null) return null;
             const fold = foldOf(frame);
             const at = (try numbers(ex, items)) orelse {
-                if (items.len != variable.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
+                if (items.len < variable.dims.len) {
+                    const rows = try oneCell(ex, frame, try selectRows(ex, frame, .{ .local = variable.first_local }, variable.dims, items, span));
+                    if (fold) |state| try state.record(ex, frame, id, .non_quadratic, null);
+                    return rows.value;
+                }
                 const flat = try flatIndex(ex, frame, variable.dims, items, span);
                 const out = try selectLocal(ex, frame, flat, variable.first_local, variable.cells.len, span);
                 if (fold) |state| try state.record(ex, frame, id, .non_quadratic, null);
@@ -743,7 +1095,7 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
             const signal = frame.signals.items[index];
             if (access.member != null or signal.layout != null) return null;
             const at = (try numbers(ex, items)) orelse {
-                if (items.len != signal.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
+                if (items.len < signal.dims.len) return (try oneCell(ex, frame, try selectRows(ex, frame, .{ .signal = signal.first_key }, signal.dims, items, span))).value;
                 const flat = try flatIndex(ex, frame, signal.dims, items, span);
                 const local = try zeroLocal(ex, frame);
                 for (0..signal.states.len) |cell| {
@@ -770,28 +1122,33 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
             const member = access.member orelse return null;
             const before = try indexes(ex, frame, access.before, span);
             const after = try indexes(ex, frame, access.after, span);
-            const at = try numbers(ex, before);
-            const tail = try numbers(ex, after);
-            if (at == null or tail == null) return try readUnknownComponent(ex, frame, component, member, before, after, span);
-            const cell = try ex.componentCell(component, at.?, span);
-            const child_index = cell.node orelse return ex.fail(.uninitialized_component, span);
-            const child = ex.nodes.items[child_index];
-            const declared = child.find(member) orelse return ex.malformed(span);
-            if (declared.kind == .intermediate) return ex.malformed(span);
-            if (declared.kind == .output and cell.remaining != 0) return ex.fail(.missing_inputs, span);
-            const offset, const rest = execute.locate(declared.dims, tail.?) orelse return ex.fail(.out_of_bounds, span);
-            const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
-            for (cells, 0..) |*item, position| {
-                const local = declared.first + @as(u32, @intCast(offset + position));
-                if (cell.inputs[local] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
-                const key = try Executor.componentKey(frame, cell, local);
-                const out = try frame.emitter.register();
-                try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local }, .span = span } });
-                item.* = .{ .value = .{ .signal = @fromBackingInt(key) }, .register = out };
-            }
-            return .{ .dims = rest, .cells = cells };
+            return try readComponent(ex, frame, component, member, before, after, span);
         },
     }
+}
+
+/// A component signal read with its indexes evaluated.
+fn readComponent(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, span: api.Span) api.Failure!Value {
+    const at = try numbers(ex, before);
+    const tail = try numbers(ex, after);
+    if (at == null or tail == null) return try readUnknownComponent(ex, frame, component, member, before, after, span);
+    const cell = try ex.componentCell(component, at.?, span);
+    const child_index = cell.node orelse return ex.fail(.uninitialized_component, span);
+    const child = ex.nodes.items[child_index];
+    const declared = child.find(member) orelse return ex.malformed(span);
+    if (declared.kind == .intermediate) return ex.malformed(span);
+    if (declared.kind == .output and cell.remaining != 0) return ex.fail(.missing_inputs, span);
+    const offset, const rest = execute.locate(declared.dims, tail.?) orelse return ex.fail(.out_of_bounds, span);
+    const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
+    for (cells, 0..) |*item, position| {
+        const local = declared.first + @as(u32, @intCast(offset + position));
+        if (cell.inputs[local] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
+        const key = try Executor.componentKey(frame, cell, local);
+        const out = try frame.emitter.register();
+        try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local }, .span = span } });
+        item.* = .{ .value = .{ .signal = @fromBackingInt(key) }, .register = out };
+    }
+    return .{ .dims = rest, .cells = cells };
 }
 
 /// A body local set to zero, so that a value selected under unknown branches is always defined.
@@ -829,7 +1186,7 @@ fn readUnknownComponent(ex: *Executor, frame: *Frame, component: *Component, mem
         const child_index = cell.node orelse continue;
         const declared = ex.nodes.items[child_index].find(member) orelse return ex.malformed(span);
         if (declared.kind == .intermediate) return ex.malformed(span);
-        if (after.len != declared.dims.len) return ex.unsupported(span, "partial array reads through unknown indexes are not supported");
+        if (after.len != declared.dims.len) return (try oneCell(ex, frame, try componentRows(ex, frame, component, member, before, after, span))).value;
         const parent = try open(ex, frame, try selects(ex, frame, flat, 0, position, span));
         const inner = try flatIndex(ex, frame, declared.dims, after, span);
         var cells: usize = 1;

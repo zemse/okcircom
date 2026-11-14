@@ -9,10 +9,10 @@ Status: B15 frozen. Feature lanes B16 (functions), B17 (arrays), B18 (sugar), B2
 | Lane | Bucket | Owns |
 | --- | --- | --- |
 | functions | B16 | `function` roots, calls resolving to functions, `return_statement`, `while_statement`, `for_statement` (its initializer may be an `initialization`) |
-| arrays | B17 | `array_literal`, plus array forms the core leaves unsupported: unknown indexes, shape-changing variable stores, array template arguments, partial component arrays, smaller-than-target signal stores |
+| arrays | B17 | `array_literal`, plus array forms the core leaves unsupported: unknown indexes, shape-changing variable stores, array template arguments, partial component arrays, smaller-than-target signal stores; B26c: reads that leave dimensions and inline switches over arrays with an unknown index or condition (one `NonQuadratic` cell at constraint generation, the selected array in the witness) as values, inline array elements and stores |
 | sugar | B18 | `tuple`, `underscore`, `parallel`, `anonymous_component` (also as a statement), `template.parallel`, and assignments whose target is not a variable access (multiple substitutions) |
 | tags | B20 | `declaration.tags`, tag reads and writes through `member` |
-| buses | B21 | `bus_definition`, `declaration.bus`, bus field `member` chains |
+| buses | B21 | `bus_definition`, `declaration.bus`, bus field `member` chains; B26c: reads and own-bus stores through unknown indexes |
 
 A node no handler accepts fails as `UnsupportedFeature` with `api.features.unsupported(lane)`, at the first stage that meets it. Owners cannot be inferred for calls and multiple substitutions from the node alone; the lane checks resolution itself.
 

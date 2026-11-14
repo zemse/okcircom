@@ -20,6 +20,10 @@ const bases = [_][]const u8{
     "component_array_order",
     "unknown_index_reads",
     "unknown_index_writes",
+    "unknown_partial_rows",
+    "unknown_partial_signals",
+    "unknown_switch_arrays",
+    "stale_loop_reads",
     "reject_array_component_element",
     "reject_array_main_nonhomogeneous",
     "reject_array_nonhomogeneous",
@@ -32,6 +36,8 @@ const bases = [_][]const u8{
     "reject_array_unknown_template_arg",
     "reject_array_unknown_write_shape",
     "reject_component_array_out_of_bounds",
+    "reject_unknown_partial_argument",
+    "reject_unknown_switch_argument",
 };
 
 const Case = struct {
@@ -184,12 +190,12 @@ test "accepted fixtures elaborate to valid witness plans" {
     }
 }
 
-test "array forms left unsupported fail closed" {
+test "array forms that crash the reference fail closed" {
     const sources = [_][]const u8{
-        // An inline switch over arrays with an unknown condition inside an inline array (B19 folds one stored
-        // directly into a variable or signal).
+        // A folded element (an inline switch over arrays with an unknown condition, or a partial read through
+        // an unknown index) is one cell at constraint generation; first in an inline array whose later rows
+        // are arrays, it panics the reference (execute.rs, index out of bounds).
         "template T() { signal input a; signal output o; var v[2][2] = [a == 1 ? [1, 2] : [3, 4], [5, 6]]; o <-- v[1][0]; o === a; } component main = T();",
-        // A partial read through an unknown index inside an inline array.
         "template T() { signal input a; signal output o; var v[2][2] = [[1, 2], [3, 4]]; var w[2][2] = [v[a], [5, 6]]; o <-- w[1][0]; o === a; } component main = T();",
     };
     for (sources) |bytes| {
