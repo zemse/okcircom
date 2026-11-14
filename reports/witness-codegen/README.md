@@ -13,6 +13,8 @@ binary and library compute the same `.wtns` bytes as okcircom's interpreter (B23
   constants are pooled as canonical residues, equal fault sites share one ID, statements after an
   always-returning one are dropped. Code stays per body (one template specialization); instances carry
   only a storage base and child list. A Rust backend (B34) emits from the same `ir.Program`.
+- `src/witness/codegen/roll.zig` (B33a): re-rolls unrolled known loops into `repeat` statements, see
+  [Re-rolled loops](#re-rolled-loops-b33a). `pack.zig` packs the per-site and per-signal tables.
 - `src/witness/codegen/zig.zig`: the Zig emitter. Bodies become functions over Montgomery `u256` locals,
   children run as direct calls, constants are emitted pre-converted to Montgomery form, identical bodies
   share one function, and bodies over 64 top-level statements run as chunks over a preallocated frame
@@ -85,16 +87,20 @@ outputs byte-identical across the three.
 
 Interpreter peak heap during a run: 14.6, 11.5, 1.6, 1.4, 1.6 MB respectively.
 
-sha256_64 does not fit this backend yet: the plan is fully unrolled wiring (58k signal loads, 58k
-stores), `circuit.zig` is 29 MB, and a ReleaseFast build ran over 40 minutes at 5 to 10 GB RSS without
-finishing; a Debug build takes 70 s and runs in 80 ms of process time against the interpreter's 56 ms.
+Before B33a sha256_64 did not fit this backend: the plan is fully unrolled wiring (58k signal loads,
+58k stores), `circuit.zig` was 29 MB, and a ReleaseFast build ran over 40 minutes at 5 to 10 GB RSS
+without finishing. B33a re-rolls it; see below.
 
 ## Open work
 
-- Build time grows with the unrolled plan: re-rolling repeated statement groups into loops over
-  per-iteration tables in `ir.Program` would cut both the Zig and a Rust backend's compile cost.
 - Known indexes and loop counters are evaluated in Montgomery form at run time; generation-time
   evaluation of known values would remove that work.
+- Rolling compares iterations as written; rounds whose iterations differ in shape (a first or last
+  iteration with another trigger, `t < 16` against `t >= 16` in sha256) stay separate runs, so
+  Sha256compression keeps about 1.8 MB of code. Rolling the remaining rounds needs iterations to be
+  matched up to a guarded difference.
+- Registers are numbered once per statement by the elaborator; an indexed frame keeps every one
+  (54k cells for Sha256compression). Register compaction would shrink frames and functions' stack arrays.
 
 ## Rust backend (B34)
 
@@ -161,6 +167,72 @@ interpreter and node.
 The Rust binary is 1.1x to 1.6x slower than the Zig one in process on the field-heavy circuits (the
 curve circuits spend their time in inversions and Montgomery products, where Zig's `u256` code
 generates tighter code than the limb arrays) and slightly faster on mimcsponge; both stay 4x to 10x
-ahead of the interpreter and an order of magnitude ahead of node. sha256_64 was not built with cargo:
-its plan has the same unrolled size problem as for Zig (B33a).
+ahead of the interpreter and an order of magnitude ahead of node. sha256_64 was not built with cargo
+here: its plan had the same unrolled size problem as for Zig, fixed by B33a below.
 
+
+## Re-rolled loops (B33a)
+
+The elaborator unrolls every known loop, so a template body or function holds long runs of statements
+that differ only in their numbers. `roll.zig` runs on each body and function after lowering and finds,
+left to right, the run of equal-shaped iterations covering the most statements (candidate periods from
+statement shape hashes, verified iteration by iteration), and replaces it with one `repeat` statement:
+the first iteration as its body, every number that changes per iteration (signal offset, slot, extent,
+constant, site, register, local) a variable `base + stride * i` or a table entry. Passes repeat, so loops
+around rolled loops roll too (nested tables merge into one, indexed through a varying base). Prior art:
+circom's own C++ and wasm backends never unroll (per-template code with loops, offsets computed at run
+time), and LLVM's former loop-reroll pass did the same kind of matching on unrolled IR.
+
+- Execution is unchanged: the same statements run in the same order with the same sites, so every check
+  and fault field matches the interpreter.
+- A register or local the iteration owns (all its mentions inside it, first written by a statement that
+  always runs, never addressed by a varying number) is shared by every iteration. Any other one must be
+  equal in every iteration or vary; a varying one makes the unit `indexed`: its registers and locals live
+  in one frame array (`State.frames` for bodies, a stack array for functions). Units under 4096
+  statements never vary registers, which keeps small circuits' code scalar.
+- Both emitters write a `repeat` as a counted loop that first sets the variables its code reads; tables
+  and, when a constant varies, the Montgomery constant pool are emitted as data. Calls and returns over
+  consecutive frame cells pass slices.
+- `pack.zig` stores the fault sites (six words each), the cell and signal maps and the wire map as
+  periodic segments (template rows plus a step per period), decoded by `rt.Packed`; these were 8 MB of
+  sha256_64's 22.7 MB.
+
+Gate `zig build codegen-circomlib [-- --backend zig|rust|both --only TEXT --jobs N --shard K/N --circomlib
+PATH]` (`tests/witness/codegen/circomlib.zig`) runs every B26a circomlib witness golden through both
+backends: each fixture staged from the clone, generated twice, built (cargo also clippy `-D warnings`),
+run on all its input sets and compared with the interpreter (bytes, rejection line or fault, log) and
+the reference capture (witness bytes or digest, or a rejection). Four shards, ReleaseSafe gate binary,
+2026-11-14, rebased on main `ea388e5`:
+
+```
+codegen-circomlib: cases=292 built=292 runs=580 identical=528 rejected=52 failures=0   (4 shards)
+codegen-zig (ReleaseFast): cases=348 cli_checked=342 built=346 runs=1072 identical=915 input_rejections=17
+faults=140 golden_identical=77 golden_recorded=0 uncompiled=2 oversized=0 failures=0   (4 shards)
+codegen-rust (release): same counts, failures=0                                        (4 shards)
+```
+
+`zig build test -j1`: 137/137 steps, 119/119 tests; ReleaseSafe 472/472.
+
+Before (main `3079126`) and after, one benchmark batch per four circuits under the shared compute lock
+(`uptime` load 6.3 to 9.5), every case built and run in the same batch, `circuit.zig`/`circuit.rs`
+bytes, ReleaseFast `zig build` and `cargo build --release` wall seconds (warm global caches), in-process
+median of 20 runs (`--repeat 20`). Every `.wtns` identical between Zig, Rust, before and after.
+
+| circuit | zig source MB | rust source MB | zig build s | cargo build s | zig in-process ms | rust in-process ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| sha256_64 | 22.7 to 2.46 | 21.2 to 2.27 | >2400 (unfinished) to 44.5 | not built to 33.5 | to 4.95 | to 5.46 |
+| smtprocessor_20 | 3.13 to 1.03 | 2.91 to 0.96 | 27.9 to 19.6 | 20.1 to 8.3 | 1.62 to 1.73 | 1.23 to 1.41 |
+| pedersen_old_500 | 1.76 to 0.80 | 1.73 to 0.82 | 20.8 to 16.1 | 10.5 to 4.0 | 1.00 to 1.00 | 1.35 to 1.38 |
+| poseidon_16 | 2.36 to 0.51 | 2.11 to 0.52 | 36.4 to 14.8 | 28.2 to 2.8 | 0.234 to 0.223 | 0.245 to 0.187 |
+| pedersen_256 | 0.54 to 0.11 | 0.53 to 0.11 | 14.7 to 12.4 | 3.1 to 1.0 | 1.60 to 1.58 | 2.48 to 2.50 |
+| mimcsponge (2, 220, 1) | 0.70 to 0.03 | 0.61 to 0.03 | 17.7 to 12.0 | 6.4 to 0.8 | 0.092 to 0.088 | 0.075 to 0.079 |
+| escalarmulany (253) | 0.60 to 0.10 | 0.58 to 0.09 | 15.1 to 12.3 | 3.4 to 0.9 | 1.28 to 1.27 | 2.02 to 2.07 |
+| eddsaposeidon | 4.46 to 1.03 | 4.08 to 0.95 | 40.6 to 19.4 | 37.4 to 9.8 | 3.38 to 3.40 | 5.36 to 5.36 |
+
+The largest circomlib cases after B33a (codegen-circomlib, ReleaseFast and release, 4 parallel builds,
+build seconds Zig / Rust, source MB Zig / Rust): sha256_448 48 / 46, 2.63 / 2.43; eddsa_256 and eddsa 23 /
+22, 1.30 / 1.17; eddsaposeidon 20 / 20; eddsamimc and eddsamimcsponge 17 / 17, 0.75 / 0.69;
+smtprocessor_20 20 / 20; pedersen_old_500 17 / 15. A Zig build's floor is about 12 s (runtime, io and
+std). Run time is within noise of before except smtprocessor_20 (7% Zig, 14% Rust slower: its rolled
+loops index registers through the frame); sha256_64 runs in 9.0 ms of process time (Zig) against the
+interpreter's 56 ms.

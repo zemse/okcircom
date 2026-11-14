@@ -29,9 +29,9 @@ const recorded = [_][]const u8{};
 const uncompiled = [_][]const u8{"custom_templates"};
 
 /// Cases whose generated main source exceeds `--max-source` (the Rust gate's default 8 MiB), which are
-/// generated and checked for determinism but not built: the plan is fully unrolled until B33a re-rolls
-/// loops, and rustc takes too long on them. A case over the limit must be listed, and a listed case
-/// must be over it.
+/// generated and checked for determinism but not built: rustc takes too long on them. B33a's rolled
+/// loops keep every gate case far below the limit. A case over the limit must be listed, and a listed
+/// case must be over it.
 const oversized = [_][]const u8{};
 
 fn listedUncompiled(name: []const u8) bool {
