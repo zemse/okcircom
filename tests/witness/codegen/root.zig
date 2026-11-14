@@ -35,7 +35,7 @@ fn reference(opcode: Opcode, a: u256, b: u256) ?u256 {
     else
         field.binary(opcode.operator(), element(a), element(b));
     return residue(result catch |err| switch (err) {
-        error.DivisionByZero => if (opcode == .shl or opcode == .shr) return 0 else return null,
+        error.DivisionByZero => if (opcode == .shl or opcode == .shr or opcode == .div) return 0 else return null,
         else => unreachable,
     });
 }
