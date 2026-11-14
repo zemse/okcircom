@@ -15,7 +15,7 @@ pub use runtime::{Fault, Reason};
 pub const NAME: &str = circuit::NAME;
 /// Main inputs, in label order.
 pub static INPUTS: &[runtime::Input] = &circuit::INPUTS;
-pub const WIRE_COUNT: usize = circuit::WIRES.len();
+pub const WIRE_COUNT: usize = circuit::WIRE_COUNT;
 
 /// A canonical BN128 residue, 32 bytes little-endian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -99,7 +99,7 @@ fn run(values: &[field::Fe], options: Options) -> Result<Vec<FieldElement>, Erro
         return Err(Error::Fault(state.fault));
     }
     if options.unassigned == Unassigned::Reject {
-        for (signal, &cell) in circuit::CELL_OF.iter().enumerate() {
+        for (signal, cell) in circuit::CELL_OF.iter().enumerate() {
             if !state.assigned[cell as usize] {
                 return Err(Error::Fault(Fault { signal: Some(signal as u32), ..Fault::new(Reason::SignalUnassigned) }));
             }
@@ -107,7 +107,7 @@ fn run(values: &[field::Fe], options: Options) -> Result<Vec<FieldElement>, Erro
     }
     Ok(circuit::WIRES
         .iter()
-        .map(|&cell| FieldElement { little_endian: field::to_bytes(&field::from_mont(state.signals[cell as usize])) })
+        .map(|cell| FieldElement { little_endian: field::to_bytes(&field::from_mont(state.signals[cell as usize])) })
         .collect())
 }
 
@@ -127,7 +127,8 @@ pub fn wtns_from_json(json: &[u8], options: Options) -> Result<Vec<u8>, Error> {
 mod tests {
     #[test]
     fn the_circuit_tables_are_consistent() {
-        assert_eq!(super::circuit::CELLS, super::circuit::CELL_OF.len());
-        assert_eq!(super::circuit::WIRES[0], 0);
+        assert_eq!(super::circuit::CELLS, super::circuit::CELL_OF.rows as usize);
+        assert_eq!(super::circuit::WIRES.get(0, 0), 0);
+        assert_eq!(super::circuit::WIRE_COUNT, super::circuit::WIRES.rows as usize);
     }
 }

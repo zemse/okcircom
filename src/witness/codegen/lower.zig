@@ -3,6 +3,7 @@ const std = @import("std");
 const api = @import("api");
 const witness_plan = @import("witness_plan");
 const ir = @import("ir.zig");
+const roll = @import("roll.zig");
 
 const plan_ir = api.witness;
 
@@ -45,7 +46,11 @@ const Lowering = struct {
     function: ?u32 = null,
 
     /// Equal sites share one ID, so bodies with the same code lower to the same statements.
-    fn site(self: *Lowering, block: usize, instruction: usize, span: ?api.Span) error{OutOfMemory}!u32 {
+    fn site(self: *Lowering, block: usize, instruction: usize, span: ?api.Span) error{OutOfMemory}!ir.Number {
+        return .fixed(try self.siteId(block, instruction, span));
+    }
+
+    fn siteId(self: *Lowering, block: usize, instruction: usize, span: ?api.Span) error{OutOfMemory}!u32 {
         const value: ir.Site = .{ .function = self.function, .block = @intCast(block), .instruction = @intCast(instruction), .span = span };
         const none = std.math.maxInt(u32);
         const key: SiteKey = .{
@@ -64,19 +69,19 @@ const Lowering = struct {
         return entry.value_ptr.*;
     }
 
-    fn constant(self: *Lowering, value: api.FieldElement) error{OutOfMemory}!u32 {
+    fn constant(self: *Lowering, value: api.FieldElement) error{OutOfMemory}!ir.Number {
         const residue = std.mem.readInt(u256, &value.little_endian, .little);
         const entry = try self.pool.getOrPut(self.arena, residue);
         if (!entry.found_existing) {
             entry.value_ptr.* = @intCast(self.constants.items.len);
             try self.constants.append(self.arena, residue);
         }
-        return entry.value_ptr.*;
+        return .fixed(entry.value_ptr.*);
     }
 
-    fn registers(self: *Lowering, list: []const plan_ir.Register) error{OutOfMemory}![]const u32 {
-        const out = try self.arena.alloc(u32, list.len);
-        for (out, list) |*slot, register| slot.* = @intCast(register.index());
+    fn registers(self: *Lowering, list: []const plan_ir.Register) error{OutOfMemory}![]const ir.Number {
+        const out = try self.arena.alloc(ir.Number, list.len);
+        for (out, list) |*slot, register| slot.* = reg(register);
         return out;
     }
 
@@ -93,8 +98,8 @@ const Lowering = struct {
     fn lowerStatement(self: *Lowering, block_id: usize, position: usize, instruction: plan_ir.Instruction) error{OutOfMemory}!ir.Statement {
         return switch (instruction) {
             .constant => |op| .{ .constant = .{ .result = reg(op.result), .constant = try self.constant(op.value) } },
-            .load_local => |op| .{ .load_local = .{ .result = reg(op.result), .local = @intCast(op.local.index()) } },
-            .store_local => |op| .{ .store_local = .{ .local = @intCast(op.local.index()), .value = reg(op.value) } },
+            .load_local => |op| .{ .load_local = .{ .result = reg(op.result), .local = .fixed(@intCast(op.local.index())) } },
+            .store_local => |op| .{ .store_local = .{ .local = .fixed(@intCast(op.local.index())), .value = reg(op.value) } },
             .load_signal => |op| .{ .load_signal = .{ .result = reg(op.result), .address = address(op.signal), .site = try self.site(block_id, position, op.span) } },
             .store_signal => |op| .{ .store_signal = .{ .address = address(op.signal), .value = reg(op.value), .trigger = op.trigger, .site = try self.site(block_id, position, op.span) } },
             .unary => |op| .{ .unary = .{ .result = reg(op.result), .opcode = op.opcode, .operand = reg(op.operand) } },
@@ -107,7 +112,7 @@ const Lowering = struct {
                 .otherwise = if (op.otherwise) |otherwise| try self.lowerBlock(otherwise.index()) else &.{},
             } },
             .loop => |op| .{ .loop = .{ .header = try self.lowerBlock(op.header.index()), .condition = reg(op.condition), .body = try self.lowerBlock(op.body.index()) } },
-            .create_component => |op| .{ .create_component = .{ .slot = @intCast(op.slot.index()), .site = try self.site(block_id, position, op.span) } },
+            .create_component => |op| .{ .create_component = .{ .slot = .fixed(@intCast(op.slot.index())), .site = try self.site(block_id, position, op.span) } },
             .log => |arguments| blk: {
                 const out = try self.arena.alloc(ir.LogArgument, arguments.len);
                 for (out, arguments) |*slot, argument| slot.* = switch (argument) {
@@ -127,19 +132,19 @@ const Lowering = struct {
     }
 };
 
-fn reg(register: plan_ir.Register) u32 {
-    return @intCast(register.index());
+fn reg(register: plan_ir.Register) ir.Number {
+    return .fixed(@intCast(register.index()));
 }
 
 fn address(ref: plan_ir.SignalRef) ir.Address {
     return .{
         .slot = switch (ref.owner) {
             .self => null,
-            .component => |slot| @intCast(slot.index()),
+            .component => |slot| .fixed(@intCast(slot.index())),
         },
-        .offset = ref.offset,
+        .offset = .fixed(ref.offset),
         .index = if (ref.index) |index| reg(index) else null,
-        .extent = ref.extent,
+        .extent = .fixed(ref.extent),
     };
 }
 
@@ -150,6 +155,8 @@ pub fn terminates(statement: ir.Statement) bool {
         .branch => |op| blockTerminates(op.then) and blockTerminates(op.otherwise),
         // A header that always returns never reaches the condition test.
         .loop => |op| blockTerminates(op.header),
+        // A run that returned in its first iteration would have no second one.
+        .repeat => false,
         else => false,
     };
 }
@@ -247,6 +254,7 @@ pub fn lower(allocator: std.mem.Allocator, request: Request, rejection: ?*Reject
         for (slots, body.components) |*slot, child| slot.* = .{ .body = @intCast(child.index()), .inputs = plan.bodies[child.index()].inputCount() };
         lowering.blocks = body.blocks;
         lowering.function = null;
+        const rolled = try roll.unit(arena, allocator, try lowering.lowerBlock(0), .{ .registers = body.registers, .locals = body.locals, .slots = slots });
         out.* = .{
             .name = try arena.dupe(u8, body.name),
             .signals = @intCast(body.signals.len),
@@ -254,7 +262,8 @@ pub fn lower(allocator: std.mem.Allocator, request: Request, rejection: ?*Reject
             .slots = slots,
             .registers = body.registers,
             .locals = body.locals,
-            .code = try lowering.lowerBlock(0),
+            .code = rolled.code,
+            .indexed = rolled.indexed,
         };
     }
     const functions = try arena.alloc(ir.Function, plan.functions.len);
@@ -262,15 +271,17 @@ pub fn lower(allocator: std.mem.Allocator, request: Request, rejection: ?*Reject
         lowering.blocks = function.blocks;
         lowering.function = @intCast(id);
         const code = try lowering.lowerBlock(0);
+        const rolled = try roll.unit(arena, allocator, code, .{ .registers = function.registers, .locals = function.locals, .slots = &.{} });
         out.* = .{
             .name = try arena.dupe(u8, function.name),
             .parameters = function.parameters,
             .results = function.results,
             .registers = function.registers,
             .locals = function.locals,
-            .code = code,
+            .code = rolled.code,
+            .indexed = rolled.indexed,
             .falls_through = !blockTerminates(code),
-            .end_site = try lowering.site(0, function.blocks[0].len, null),
+            .end_site = try lowering.siteId(0, function.blocks[0].len, null),
         };
     }
 

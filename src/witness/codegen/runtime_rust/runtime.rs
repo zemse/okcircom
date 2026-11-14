@@ -62,9 +62,9 @@ pub struct Site {
 
 const ABSENT: u32 = u32::MAX;
 
-/// Decodes `circuit::SITE_WORDS`: six words per site, `u32::MAX` for an absent function or span.
+/// Decodes `circuit::SITES`: six words per site, `u32::MAX` for an absent function or span.
 pub fn site_at(site: u32) -> Site {
-    let words = &circuit::SITE_WORDS[6 * site as usize..][..6];
+    let words: [u32; 6] = std::array::from_fn(|word| circuit::SITES.get(site, word as u32));
     Site {
         function: if words[0] == ABSENT { None } else { Some(words[0]) },
         block: words[1],
@@ -74,6 +74,63 @@ pub fn site_at(site: u32) -> Site {
         } else {
             Some(Span { source: words[3], start: words[4], end: words[5] })
         },
+    }
+}
+
+/// A table of `rows` rows of `width` words in periodic segments, as okcircom packs it: segment `k`
+/// covers rows from `starts[k]` to the next start, and its row `j` (counted from the start) is template
+/// row `j % periods[k]` plus `j / periods[k]` times the segment's step, word by word with wrapping. The
+/// templates and then the step start at `data[offsets[k]]`.
+pub struct Packed {
+    pub width: u32,
+    pub rows: u32,
+    pub starts: &'static [u32],
+    pub periods: &'static [u32],
+    pub offsets: &'static [u32],
+    pub data: &'static [u32],
+}
+
+impl Packed {
+    pub fn get(&self, row: u32, word: u32) -> u32 {
+        let segment = self.starts.partition_point(|&start| start <= row) - 1;
+        self.at(segment, row, word)
+    }
+
+    fn at(&self, segment: usize, row: u32, word: u32) -> u32 {
+        let j = row - self.starts[segment];
+        let period = self.periods[segment];
+        let base = self.offsets[segment] as usize;
+        let template = self.data[base + ((j % period) * self.width + word) as usize];
+        let step = self.data[base + (period * self.width + word) as usize];
+        template.wrapping_add((j / period).wrapping_mul(step))
+    }
+
+    /// The first word of every row, in order.
+    pub fn iter(&self) -> PackedIter<'_> {
+        PackedIter { table: self, segment: 0, row: 0 }
+    }
+}
+
+pub struct PackedIter<'a> {
+    table: &'a Packed,
+    segment: usize,
+    row: u32,
+}
+
+impl Iterator for PackedIter<'_> {
+    type Item = u32;
+
+    fn next(&mut self) -> Option<u32> {
+        let table = self.table;
+        if self.row >= table.rows {
+            return None;
+        }
+        while self.segment + 1 < table.starts.len() && table.starts[self.segment + 1] <= self.row {
+            self.segment += 1;
+        }
+        let value = table.at(self.segment, self.row, 0);
+        self.row += 1;
+        Some(value)
     }
 }
 
@@ -168,7 +225,7 @@ pub fn fail(s: &mut State, reason: Reason, frame: u32, site: u32, spanned: bool,
         function: at.function,
         block: Some(at.block),
         instruction: Some(at.instruction),
-        signal: cell.map(|c| circuit::ORIGINAL[c as usize]),
+        signal: cell.map(|c| circuit::ORIGINAL.get(c, 0)),
     };
     Halt
 }

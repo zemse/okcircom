@@ -6,6 +6,7 @@ const api = @import("api");
 const ir = @import("ir.zig");
 const lower = @import("lower.zig");
 const mont = @import("runtime/field.zig");
+const pack = @import("pack.zig");
 const io_source = @import("witness_io_source");
 
 pub const File = struct { path: []const u8, bytes: []const u8 };
@@ -131,6 +132,21 @@ fn list(w: *Writer, comptime T: type, decl: []const u8, values: []const T) Write
     try w.writeAll("\n};\n");
 }
 
+/// `pub const <decl>: rt.Packed`, `table` packed in rows of `width` words.
+fn packedTable(arena: std.mem.Allocator, w: *Writer, decl: []const u8, width: u32, table: []const u32) Error!void {
+    const value = try pack.pack(arena, width, table);
+    try w.print("pub const {s}: rt.Packed = .{{ .width = {d}, .rows = {d}", .{ decl, value.width, value.rows });
+    for ([_][]const u8{ "starts", "periods", "offsets", "data" }, [_][]const u32{ value.starts, value.periods, value.offsets, value.data }) |field_name, words| {
+        try w.print(", .{s} = &.{{", .{field_name});
+        for (words, 0..) |word, position| {
+            if (position % 16 == 0) try w.writeAll("\n   ");
+            try w.print(" {d},", .{word});
+        }
+        try w.writeAll("\n}");
+    }
+    try w.writeAll(" };\n");
+}
+
 fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) Error![]const u8 {
     var out: Writer.Allocating = .init(arena);
     const w = &out.writer;
@@ -157,11 +173,11 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
     try list(w, u32, "child_starts", starts);
     try list(w, u32, "children", program.children);
     try w.writeAll("/// Storage cell to original signal ID.\n");
-    try list(w, u32, "original", program.original);
+    try packedTable(arena, w, "original", 1, program.original);
     try w.writeAll("/// Original signal ID to storage cell.\n");
-    try list(w, u32, "cell_of", program.cell_of);
+    try packedTable(arena, w, "cell_of", 1, program.cell_of);
     try w.writeAll("/// Final wire to storage cell.\n");
-    try list(w, u32, "wires", program.wires);
+    try packedTable(arena, w, "wires", 1, program.wires);
     try w.writeAll("/// Main inputs in label order.\npub const inputs = [_]rt.Input{\n");
     for (program.inputs) |input| {
         try w.writeAll("    .{ .name = ");
@@ -169,21 +185,8 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
         try w.print(", .label = {d}, .signal = {d}, .cell = {d}, .public = {} }},\n", .{ input.label, input.signal, input.cell, input.public });
     }
     try w.writeAll("};\n");
-    const absent = std.math.maxInt(u32);
-    const words = try arena.alloc(u32, 6 * program.sites.len);
-    for (program.sites, 0..) |site, index| {
-        const span = site.span;
-        words[6 * index ..][0..6].* = .{
-            site.function orelse absent,
-            site.block,
-            site.instruction,
-            if (span) |x| @intCast(x.source.index()) else absent,
-            if (span) |x| x.start else absent,
-            if (span) |x| x.end else absent,
-        };
-    }
     try w.writeAll("/// Fault sites, six words each: function, block, instruction, span source, start and end, with\n/// maxInt(u32) for an absent function or span.\n");
-    try list(w, u32, "site_words", words);
+    try packedTable(arena, w, "sites", 6, try pack.siteWords(arena, program.sites));
     try w.writeAll("\n");
 
     try w.print(
@@ -200,6 +203,19 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
     for (program.bodies, 0..) |body, id| try emitter.body(w, body, @intCast(id));
     for (program.functions, 0..) |function, id| try emitter.function(w, function, @intCast(id));
     try w.print("\n/// Registers and locals of the chunked bodies.\npub const frame_cells = {d};\n", .{emitter.frame_cells});
+    for (emitter.table_list.items, 0..) |values, id| {
+        try w.print("/// Numbers of a rolled loop, one per iteration.\nconst tbl_{d} = [_]u32{{", .{id});
+        for (values, 0..) |value, position| {
+            if (position % 16 == 0) try w.writeAll("\n   ");
+            try w.print(" {d},", .{value});
+        }
+        try w.writeAll("\n};\n");
+    }
+    if (emitter.uses_constants) {
+        try w.writeAll("/// The constant pool in Montgomery form, for constants a rolled loop varies.\nconst constants = [_]rt.Fe{\n");
+        for (program.constants) |value| try w.print("    0x{x},\n", .{mont.toMont(value)});
+        try w.writeAll("};\n");
+    }
     return out.written();
 }
 
@@ -227,23 +243,35 @@ const chunk_statements = 64;
 const Emitter = struct {
     arena: std.mem.Allocator,
     program: ir.Program,
-    /// Per code unit.
+    /// Per code unit: scalar registers and locals used, or with `indexed`, all in the frame `f`.
     registers: []bool = &.{},
     locals: []bool = &.{},
-    uses: struct { s: bool = false, inst: bool = false, base: bool = false, kids: bool = false, out: bool = false } = .{},
+    register_count: u32 = 0,
+    indexed: bool = false,
+    uses: struct { s: bool = false, inst: bool = false, base: bool = false, kids: bool = false, out: bool = false, f: bool = false } = .{},
     in_function: bool = false,
     slots: []const ir.Slot = &.{},
+    /// Variables of the unit's repeats that emitted code reads.
+    used: std.AutoHashMapUnmanaged(u32, void) = .empty,
     /// Emitted body text to the first body with it.
     bodies: std.StringHashMapUnmanaged(u32) = .empty,
     /// Frame cells of the chunked bodies so far.
     frame_cells: u32 = 0,
+    /// Repeat tables by content, numbered in first-use order.
+    tables: std.StringHashMapUnmanaged(u32) = .empty,
+    table_list: std.ArrayList([]const u32) = .empty,
+    /// Some varying constant reads the Montgomery constant table.
+    uses_constants: bool = false,
 
-    fn reset(self: *Emitter, registers: u32, locals: u32) error{OutOfMemory}!void {
+    fn reset(self: *Emitter, registers: u32, locals: u32, indexed: bool) error{OutOfMemory}!void {
         self.registers = try self.arena.alloc(bool, registers);
         self.locals = try self.arena.alloc(bool, locals);
         @memset(self.registers, false);
         @memset(self.locals, false);
+        self.register_count = registers;
+        self.indexed = indexed;
         self.uses = .{};
+        self.used.clearRetainingCapacity();
     }
 
     fn body(self: *Emitter, w: *Writer, code: ir.Body, id: u32) Error!void {
@@ -251,8 +279,8 @@ const Emitter = struct {
         self.slots = code.slots;
         try w.print("\n/// ", .{});
         try comment(w, code.name);
-        if (code.code.len <= chunk_statements) {
-            const text = try self.unit(code.code, code.registers, code.locals, false);
+        if (code.code.len <= chunk_statements and !code.indexed) {
+            const text = try self.unit(code.code, code.registers, code.locals, false, false);
             // Specializations whose code came out identical share one function.
             const entry = try self.bodies.getOrPut(self.arena, text);
             if (entry.found_existing) {
@@ -265,8 +293,9 @@ const Emitter = struct {
             try w.writeAll("}\n");
             return;
         }
-        // A long body runs as chunks over a frame in `State.frames`, which bounds the size of each
-        // function the Zig compiler optimizes. A body never runs nested in itself, so one frame each.
+        // A long or indexed body runs as chunks over a frame in `State.frames`, which bounds the size
+        // of each function the Zig compiler optimizes. A body never runs nested in itself, so one
+        // frame each.
         const cells = code.registers + code.locals;
         const offset = self.frame_cells;
         self.frame_cells += cells;
@@ -274,7 +303,7 @@ const Emitter = struct {
         var start: usize = 0;
         while (start < code.code.len) : (start += chunk_statements) {
             const end = @min(start + chunk_statements, code.code.len);
-            const text = try self.unit(code.code[start..end], code.registers, code.locals, true);
+            const text = try self.unit(code.code[start..end], code.registers, code.locals, true, code.indexed);
             try w.print("\nfn body_{d}_{d}(s: *rt.State, inst: u32, f: *[{d}]rt.Fe) rt.Error!void {{\n", .{ id, chunks, cells });
             try w.writeAll(text);
             try w.writeAll("}\n");
@@ -286,9 +315,9 @@ const Emitter = struct {
     }
 
     /// The text of one body function, or of one chunk reading and writing back its registers and
-    /// locals through the frame `f`.
-    fn unit(self: *Emitter, statements: ir.Block, registers: u32, locals: u32, framed: bool) Error![]const u8 {
-        try self.reset(registers, locals);
+    /// locals through the frame `f` (or, `indexed`, using it directly).
+    fn unit(self: *Emitter, statements: ir.Block, registers: u32, locals: u32, framed: bool, indexed: bool) Error![]const u8 {
+        try self.reset(registers, locals, indexed);
         var code_text: Writer.Allocating = .init(self.arena);
         try self.emitBlock(&code_text.writer, statements, 1);
         var text: Writer.Allocating = .init(self.arena);
@@ -299,6 +328,11 @@ const Emitter = struct {
         if (!self.uses.inst and !self.uses.base and !self.uses.kids) try t.writeAll("    _ = inst;\n");
         if (!framed) {
             try self.declarations(t, 0);
+            try t.writeAll(code_text.written());
+            return text.written();
+        }
+        if (indexed) {
+            if (!self.uses.f) try t.writeAll("    _ = f;\n");
             try t.writeAll(code_text.written());
             return text.written();
         }
@@ -319,7 +353,7 @@ const Emitter = struct {
     }
 
     fn function(self: *Emitter, w: *Writer, code: ir.Function, id: u32) Error!void {
-        try self.reset(code.registers, code.locals);
+        try self.reset(code.registers, code.locals, code.indexed);
         self.in_function = true;
         self.slots = &.{};
         var text: Writer.Allocating = .init(self.arena);
@@ -334,8 +368,14 @@ const Emitter = struct {
         if (!self.uses.s) try w.writeAll("    _ = s;\n");
         if (code.parameters == 0) try w.writeAll("    _ = args;\n");
         if (!self.uses.out) try w.writeAll("    _ = out;\n");
-        for (0..code.parameters) |local| try w.print("    var l{d}: rt.Fe = args[{d}];\n    _ = &l{d};\n", .{ local, local, local });
-        try self.declarations(w, code.parameters);
+        if (code.indexed) {
+            // Registers, then locals, the parameters first among them.
+            try w.print("    var f: [{d}]rt.Fe = undefined;\n    _ = &f;\n", .{code.registers + code.locals});
+            if (code.parameters > 0) try w.print("    f[{d}..][0..{d}].* = args.*;\n", .{ code.registers, code.parameters });
+        } else {
+            for (0..code.parameters) |local| try w.print("    var l{d}: rt.Fe = args[{d}];\n    _ = &l{d};\n", .{ local, local, local });
+            try self.declarations(w, code.parameters);
+        }
         try w.writeAll(text.written());
         try w.writeAll("}\n");
     }
@@ -349,20 +389,61 @@ const Emitter = struct {
         }
     }
 
-    fn r(self: *Emitter, register: u32) u32 {
-        self.registers[register] = true;
-        return register;
+    /// Writes number `n`: its value, or the variable holding it.
+    fn num(self: *Emitter, w: *Writer, n: ir.Number) Error!void {
+        if (n.variable) |variable| {
+            try self.used.put(self.arena, variable, {});
+            try w.print("v{d}", .{variable});
+        } else try w.print("{d}", .{n.first});
     }
 
-    fn l(self: *Emitter, local: u32) u32 {
-        self.locals[local] = true;
-        return local;
+    /// Writes register `n`.
+    fn reg(self: *Emitter, w: *Writer, n: ir.Number) Error!void {
+        if (!self.indexed) {
+            std.debug.assert(n.variable == null);
+            self.registers[n.first] = true;
+            return w.print("r{d}", .{n.first});
+        }
+        self.uses.f = true;
+        try w.writeAll("f[");
+        try self.num(w, n);
+        try w.writeAll("]");
+    }
+
+    /// Writes local `n`.
+    fn loc(self: *Emitter, w: *Writer, n: ir.Number) Error!void {
+        if (!self.indexed) {
+            std.debug.assert(n.variable == null);
+            self.locals[n.first] = true;
+            return w.print("l{d}", .{n.first});
+        }
+        self.uses.f = true;
+        if (n.variable) |variable| {
+            try self.used.put(self.arena, variable, {});
+            try w.print("f[{d} + v{d}]", .{ self.register_count, variable });
+        } else try w.print("f[{d}]", .{self.register_count + n.first});
+    }
+
+    /// The first of `list` when it is consecutive fixed registers, more than one.
+    fn consecutive(numbers: []const ir.Number) ?u32 {
+        if (numbers.len < 2) return null;
+        for (numbers, 0..) |n, position| {
+            if (n.variable != null or n.first != numbers[0].first + position) return null;
+        }
+        return numbers[0].first;
     }
 
     fn frame(self: *Emitter) []const u8 {
         if (self.in_function) return "rt.none";
         self.uses.inst = true;
         return "inst";
+    }
+
+    /// `, frame, site)`, closing a runtime call.
+    fn tail(self: *Emitter, w: *Writer, site: ir.Number) Error!void {
+        try w.print(", {s}, ", .{self.frame()});
+        try self.num(w, site);
+        try w.writeAll(")");
     }
 
     fn indent(w: *Writer, depth: u32) Writer.Error!void {
@@ -375,7 +456,7 @@ const Emitter = struct {
 
     /// Starts a signal access: the index check, then the child's creation check, in a scope of their
     /// own when either applies. Leaves the line of the access itself indented; returns its depth.
-    fn open(self: *Emitter, w: *Writer, at: ir.Address, site: u32, depth: u32) Error!u32 {
+    fn open(self: *Emitter, w: *Writer, at: ir.Address, site: ir.Number, depth: u32) Error!u32 {
         self.uses.s = true;
         if (at.slot == null) self.uses.base = true;
         try indent(w, depth);
@@ -383,12 +464,20 @@ const Emitter = struct {
         try w.writeAll("{\n");
         if (at.index) |index| {
             try indent(w, depth + 1);
-            try w.print("const i = try rt.index(s, r{d}, {d}, {s}, {d});\n", .{ self.r(index), at.extent, self.frame(), site });
+            try w.writeAll("const i = try rt.index(s, ");
+            try self.reg(w, index);
+            try w.writeAll(", ");
+            try self.num(w, at.extent);
+            try self.tail(w, site);
+            try w.writeAll(";\n");
         }
         if (at.slot) |slot| {
             self.uses.kids = true;
             try indent(w, depth + 1);
-            try w.print("const k = try rt.child(s, kids + {d}, {s}, {d});\n", .{ slot, self.frame(), site });
+            try w.writeAll("const k = try rt.child(s, kids + ");
+            try self.num(w, slot);
+            try self.tail(w, site);
+            try w.writeAll(";\n");
         }
         try indent(w, depth + 1);
         return depth + 1;
@@ -400,9 +489,10 @@ const Emitter = struct {
         try w.writeAll("}\n");
     }
 
-    fn cell(w: *Writer, at: ir.Address) Writer.Error!void {
+    fn cell(self: *Emitter, w: *Writer, at: ir.Address) Error!void {
         if (at.slot != null) try w.writeAll("rt.base(k)") else try w.writeAll("base");
-        try w.print(" + {d}", .{at.offset});
+        try w.writeAll(" + ");
+        try self.num(w, at.offset);
         if (at.index != null) try w.writeAll(" + i");
     }
 
@@ -410,28 +500,48 @@ const Emitter = struct {
         switch (statement) {
             .constant => |op| {
                 try indent(w, depth);
-                try w.print("r{d} = 0x{x};\n", .{ self.r(op.result), mont.toMont(self.program.constants[op.constant]) });
+                try self.reg(w, op.result);
+                if (op.constant.variable != null) {
+                    self.uses_constants = true;
+                    try w.writeAll(" = constants[");
+                    try self.num(w, op.constant);
+                    try w.writeAll("];\n");
+                } else try w.print(" = 0x{x};\n", .{mont.toMont(self.program.constants[op.constant.first])});
             },
             .load_local => |op| {
                 try indent(w, depth);
-                try w.print("r{d} = l{d};\n", .{ self.r(op.result), self.l(op.local) });
+                try self.reg(w, op.result);
+                try w.writeAll(" = ");
+                try self.loc(w, op.local);
+                try w.writeAll(";\n");
             },
             .store_local => |op| {
                 try indent(w, depth);
-                try w.print("l{d} = r{d};\n", .{ self.l(op.local), self.r(op.value) });
+                try self.loc(w, op.local);
+                try w.writeAll(" = ");
+                try self.reg(w, op.value);
+                try w.writeAll(";\n");
             },
             .load_signal => |op| {
                 if (op.address.slot != null and op.address.index == null) {
                     self.uses.s = true;
                     self.uses.kids = true;
                     try indent(w, depth);
-                    try w.print("r{d} = try rt.loadChild(s, kids + {d}, {d}, {s}, {d});\n", .{ self.r(op.result), op.address.slot.?, op.address.offset, self.frame(), op.site });
+                    try self.reg(w, op.result);
+                    try w.writeAll(" = try rt.loadChild(s, kids + ");
+                    try self.num(w, op.address.slot.?);
+                    try w.writeAll(", ");
+                    try self.num(w, op.address.offset);
+                    try self.tail(w, op.site);
+                    try w.writeAll(";\n");
                     return;
                 }
                 _ = try self.open(w, op.address, op.site, depth);
-                try w.print("r{d} = try rt.load(s, ", .{self.r(op.result)});
-                try cell(w, op.address);
-                try w.print(", {s}, {d});\n", .{ self.frame(), op.site });
+                try self.reg(w, op.result);
+                try w.writeAll(" = try rt.load(s, ");
+                try self.cell(w, op.address);
+                try self.tail(w, op.site);
+                try w.writeAll(";\n");
                 try close(w, op.address, depth);
             },
             .store_signal => |op| {
@@ -440,8 +550,16 @@ const Emitter = struct {
                     self.uses.kids = true;
                     const slot = op.address.slot.?;
                     try indent(w, depth);
-                    try w.print("{s}try rt.storeChild(s, kids + {d}, {d}, r{d}, .{t}, {s}, {d})", .{ if (op.trigger == .not_last) "_ = " else "if (", slot, op.address.offset, self.r(op.value), op.trigger, self.frame(), op.site });
-                    if (op.trigger == .not_last) try w.writeAll(";\n") else try w.print(") |k| try body_{d}(s, k);\n", .{self.slots[slot].body});
+                    try w.writeAll(if (op.trigger == .not_last) "_ = " else "if (");
+                    try w.writeAll("try rt.storeChild(s, kids + ");
+                    try self.num(w, slot);
+                    try w.writeAll(", ");
+                    try self.num(w, op.address.offset);
+                    try w.writeAll(", ");
+                    try self.reg(w, op.value);
+                    try w.print(", .{t}", .{op.trigger});
+                    try self.tail(w, op.site);
+                    if (op.trigger == .not_last) try w.writeAll(";\n") else try w.print(") |k| try body_{d}(s, k);\n", .{self.slots[slot.first].body});
                     return;
                 }
                 const inner = try self.open(w, op.address, op.site, depth);
@@ -453,23 +571,31 @@ const Emitter = struct {
                         .not_last => "not_last",
                     };
                     try w.writeAll(if (op.trigger == .not_last) "_ = try rt.storeInput(s, k, " else "if (try rt.storeInput(s, k, ");
-                    try cell(w, op.address);
-                    try w.print(", r{d}, .{s}, {s}, {d})", .{ self.r(op.value), trigger, self.frame(), op.site });
+                    try self.cell(w, op.address);
+                    try w.writeAll(", ");
+                    try self.reg(w, op.value);
+                    try w.print(", .{s}", .{trigger});
+                    try self.tail(w, op.site);
                     if (op.trigger == .not_last) {
                         try w.writeAll(";\n");
                     } else {
-                        try w.print(") {{\n", .{});
+                        try w.writeAll(") {\n");
                         try indent(w, inner + 1);
-                        try w.print("try rt.run(s, k, {s}, {d});\n", .{ self.frame(), op.site });
+                        try w.writeAll("try rt.run(s, k");
+                        try self.tail(w, op.site);
+                        try w.writeAll(";\n");
                         try indent(w, inner + 1);
-                        try w.print("try body_{d}(s, k);\n", .{self.slots[slot].body});
+                        try w.print("try body_{d}(s, k);\n", .{self.slots[slot.first].body});
                         try indent(w, inner);
                         try w.writeAll("}\n");
                     }
                 } else {
                     try w.writeAll("try rt.store(s, ");
-                    try cell(w, op.address);
-                    try w.print(", r{d}, {s}, {d});\n", .{ self.r(op.value), self.frame(), op.site });
+                    try self.cell(w, op.address);
+                    try w.writeAll(", ");
+                    try self.reg(w, op.value);
+                    try self.tail(w, op.site);
+                    try w.writeAll(";\n");
                 }
                 try close(w, op.address, depth);
             },
@@ -481,13 +607,13 @@ const Emitter = struct {
                     .bool_not => "boolNot",
                     else => unreachable,
                 };
-                try w.print("r{d} = field.{s}(r{d});\n", .{ self.r(op.result), name, self.r(op.operand) });
+                try self.reg(w, op.result);
+                try w.print(" = field.{s}(", .{name});
+                try self.reg(w, op.operand);
+                try w.writeAll(");\n");
             },
             .binary => |op| {
                 try indent(w, depth);
-                const result = self.r(op.result);
-                const left = self.r(op.left);
-                const right = self.r(op.right);
                 const name: []const u8 = switch (op.opcode) {
                     .add => "add",
                     .sub => "sub",
@@ -511,27 +637,46 @@ const Emitter = struct {
                     .bool_or => "boolOr",
                     .neg, .complement, .bool_not => unreachable,
                 };
-                switch (op.opcode) {
-                    .div, .int_div, .mod => {
-                        self.uses.s = true;
-                        try w.print("r{d} = try rt.arith(s, field.{s}(r{d}, r{d}), {s}, {d});\n", .{ result, name, left, right, self.frame(), op.site });
-                    },
-                    else => try w.print("r{d} = field.{s}(r{d}, r{d});\n", .{ result, name, left, right }),
-                }
+                try self.reg(w, op.result);
+                const checked = switch (op.opcode) {
+                    .div, .int_div, .mod => true,
+                    else => false,
+                };
+                if (checked) {
+                    self.uses.s = true;
+                    try w.writeAll(" = try rt.arith(s, ");
+                } else try w.writeAll(" = ");
+                try w.print("field.{s}(", .{name});
+                try self.reg(w, op.left);
+                try w.writeAll(", ");
+                try self.reg(w, op.right);
+                try w.writeAll(")");
+                if (checked) try self.tail(w, op.site);
+                try w.writeAll(";\n");
             },
             .check_constraint => |op| {
                 self.uses.s = true;
                 try indent(w, depth);
-                try w.print("try rt.constraint(s, r{d}, r{d}, {s}, {d});\n", .{ self.r(op.left), self.r(op.right), self.frame(), op.site });
+                try w.writeAll("try rt.constraint(s, ");
+                try self.reg(w, op.left);
+                try w.writeAll(", ");
+                try self.reg(w, op.right);
+                try self.tail(w, op.site);
+                try w.writeAll(";\n");
             },
             .assert => |op| {
                 self.uses.s = true;
                 try indent(w, depth);
-                try w.print("try rt.assert(s, r{d}, {s}, {d});\n", .{ self.r(op.condition), self.frame(), op.site });
+                try w.writeAll("try rt.assert(s, ");
+                try self.reg(w, op.condition);
+                try self.tail(w, op.site);
+                try w.writeAll(";\n");
             },
             .branch => |op| {
                 try indent(w, depth);
-                try w.print("if (r{d} != 0) {{\n", .{self.r(op.condition)});
+                try w.writeAll("if (");
+                try self.reg(w, op.condition);
+                try w.writeAll(" != 0) {\n");
                 try self.emitBlock(w, op.then, depth + 1);
                 if (op.otherwise.len > 0) {
                     try indent(w, depth);
@@ -547,7 +692,9 @@ const Emitter = struct {
                 try self.emitBlock(w, op.header, depth + 1);
                 if (!lower.blockTerminates(op.header)) {
                     try indent(w, depth + 1);
-                    try w.print("if (r{d} == 0) break;\n", .{self.r(op.condition)});
+                    try w.writeAll("if (");
+                    try self.reg(w, op.condition);
+                    try w.writeAll(" == 0) break;\n");
                     try self.emitBlock(w, op.body, depth + 1);
                 }
                 try indent(w, depth);
@@ -556,13 +703,13 @@ const Emitter = struct {
             .create_component => |op| {
                 self.uses.s = true;
                 self.uses.kids = true;
-                const slot = self.slots[op.slot];
+                const slot = self.slots[op.slot.first];
                 try indent(w, depth);
-                if (slot.inputs > 0) {
-                    try w.print("_ = try rt.createChild(s, kids + {d}, {d}, {s}, {d});\n", .{ op.slot, slot.inputs, self.frame(), op.site });
-                } else {
-                    try w.print("if (try rt.createChild(s, kids + {d}, 0, {s}, {d})) |k| try body_{d}(s, k);\n", .{ op.slot, self.frame(), op.site, slot.body });
-                }
+                try w.writeAll(if (slot.inputs > 0) "_ = try rt.createChild(s, kids + " else "if (try rt.createChild(s, kids + ");
+                try self.num(w, op.slot);
+                try w.print(", {d}", .{slot.inputs});
+                try self.tail(w, op.site);
+                if (slot.inputs > 0) try w.writeAll(";\n") else try w.print(") |k| try body_{d}(s, k);\n", .{slot.body});
             },
             .log => |op| {
                 self.uses.s = true;
@@ -571,7 +718,11 @@ const Emitter = struct {
                 for (op.arguments, 0..) |argument, position| {
                     if (position > 0) try w.writeAll(",");
                     switch (argument) {
-                        .value => |register| try w.print(" .{{ .value = r{d} }}", .{self.r(register)}),
+                        .value => |register| {
+                            try w.writeAll(" .{ .value = ");
+                            try self.reg(w, register);
+                            try w.writeAll(" }");
+                        },
                         .text => |text| {
                             try w.writeAll(" .{ .text = ");
                             try string(w, text);
@@ -579,7 +730,9 @@ const Emitter = struct {
                         },
                     }
                 }
-                try w.print(" }}, {s}, {d});\n", .{ self.frame(), op.site });
+                try w.writeAll(" }");
+                try self.tail(w, op.site);
+                try w.writeAll(";\n");
             },
             .call => |op| {
                 self.uses.s = true;
@@ -588,12 +741,27 @@ const Emitter = struct {
                 try indent(w, depth + 1);
                 try w.print("var out_: [{d}]rt.Fe = undefined;\n", .{op.results.len});
                 try indent(w, depth + 1);
-                try w.print("try func_{d}(s, &.{{", .{op.function});
-                for (op.arguments, 0..) |argument, position| try w.print("{s} r{d}", .{ if (position > 0) "," else "", self.r(argument) });
-                try w.writeAll(" }, &out_);\n");
-                for (op.results, 0..) |result, position| {
+                try w.print("try func_{d}(s, ", .{op.function});
+                if (self.indexed and consecutive(op.arguments) != null) {
+                    self.uses.f = true;
+                    try w.print("f[{d}..][0..{d}]", .{ consecutive(op.arguments).?, op.arguments.len });
+                } else {
+                    try w.writeAll("&.{");
+                    for (op.arguments, 0..) |argument, position| {
+                        try w.writeAll(if (position > 0) ", " else " ");
+                        try self.reg(w, argument);
+                    }
+                    try w.writeAll(" }");
+                }
+                try w.writeAll(", &out_);\n");
+                if (self.indexed and consecutive(op.results) != null) {
+                    self.uses.f = true;
                     try indent(w, depth + 1);
-                    try w.print("r{d} = out_[{d}];\n", .{ self.r(result), position });
+                    try w.print("f[{d}..][0..{d}].* = out_;\n", .{ consecutive(op.results).?, op.results.len });
+                } else for (op.results, 0..) |result, position| {
+                    try indent(w, depth + 1);
+                    try self.reg(w, result);
+                    try w.print(" = out_[{d}];\n", .{position});
                 }
                 try indent(w, depth);
                 try w.writeAll("}\n");
@@ -602,13 +770,73 @@ const Emitter = struct {
                 if (op.values.len > 0) {
                     self.uses.out = true;
                     try indent(w, depth);
-                    try w.writeAll("out.* = .{");
-                    for (op.values, 0..) |value, position| try w.print("{s} r{d}", .{ if (position > 0) "," else "", self.r(value) });
-                    try w.writeAll(" };\n");
+                    if (self.indexed and consecutive(op.values) != null) {
+                        try w.print("out.* = f[{d}..][0..{d}].*;\n", .{ consecutive(op.values).?, op.values.len });
+                    } else {
+                        try w.writeAll("out.* = .{");
+                        for (op.values, 0..) |value, position| {
+                            try w.writeAll(if (position > 0) ", " else " ");
+                            try self.reg(w, value);
+                        }
+                        try w.writeAll(" };\n");
+                    }
                 }
                 try indent(w, depth);
                 try w.writeAll("return;\n");
             },
+            .repeat => |op| try self.repeat(w, op, depth),
         }
+    }
+
+    /// A `for` over the iterations, each first setting the variables its code reads.
+    fn repeat(self: *Emitter, w: *Writer, op: @FieldType(ir.Statement, "repeat"), depth: u32) Error!void {
+        var inner: Writer.Allocating = .init(self.arena);
+        try self.emitBlock(&inner.writer, op.body, depth + 1);
+        var head: Writer.Allocating = .init(self.arena);
+        const h = &head.writer;
+        var counter = false;
+        // A variable's base is fixed or a variable of an enclosing repeat, declared outside this one.
+        for (op.variables) |variable| {
+            if (!self.used.contains(variable.id)) continue;
+            counter = true;
+            try indent(h, depth + 1);
+            try h.print("const v{d}: u32 = ", .{variable.id});
+            if (variable.table) |values| {
+                try h.print("tbl_{d}[", .{try self.table(values)});
+                try self.affine(h, variable, op.id);
+                try h.writeAll("];\n");
+            } else {
+                try h.writeAll("@intCast(");
+                try self.affine(h, variable, op.id);
+                try h.writeAll(");\n");
+            }
+        }
+        try indent(w, depth);
+        if (counter) try w.print("for (0..{d}) |c{d}| {{\n", .{ op.count, op.id }) else try w.print("for (0..{d}) |_| {{\n", .{op.count});
+        try w.writeAll(head.written());
+        try w.writeAll(inner.written());
+        try indent(w, depth);
+        try w.writeAll("}\n");
+    }
+
+    /// `base + stride * counter`, as a usize expression.
+    fn affine(self: *Emitter, w: *Writer, variable: ir.Variable, counter: u32) Error!void {
+        const magnitude = @abs(variable.stride);
+        const zero = variable.base.variable == null and variable.base.first == 0;
+        if (!zero) {
+            try self.num(w, variable.base);
+            try w.writeAll(if (variable.stride < 0) " - " else " + ");
+        }
+        try w.print("c{d}", .{counter});
+        if (magnitude != 1) try w.print(" * {d}", .{magnitude});
+    }
+
+    fn table(self: *Emitter, values: []const u32) error{OutOfMemory}!u32 {
+        const entry = try self.tables.getOrPut(self.arena, std.mem.sliceAsBytes(values));
+        if (!entry.found_existing) {
+            entry.value_ptr.* = @intCast(self.table_list.items.len);
+            try self.table_list.append(self.arena, values);
+        }
+        return entry.value_ptr.*;
     }
 };

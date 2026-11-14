@@ -2,6 +2,8 @@
 //! `api.witness.Plan` with control flow nested into statement trees, signal references resolved to a
 //! per-instance contiguous storage layout, constants pooled and every fault site numbered. Code stays
 //! per body (one template specialization); instances only carry their storage base and children.
+//! Runs of statements that differ only in their numbers (unrolled known loops) are re-rolled into
+//! `repeat` statements whose numbers come per iteration from affine expressions or tables.
 const api = @import("api");
 const ir = api.witness;
 
@@ -17,43 +19,72 @@ pub const Site = struct {
     span: ?api.Span,
 };
 
+/// A number of a statement: a register, local, signal offset, slot, extent, constant or site. It is
+/// fixed, or the value of `variable`, which an enclosing `repeat` sets per iteration.
+pub const Number = struct {
+    /// The value, or in a `repeat`, its value in the first iteration of every enclosing one.
+    first: u32,
+    /// A `Variable.id` of an enclosing `repeat`.
+    variable: ?u32 = null,
+
+    pub fn fixed(value: u32) Number {
+        return .{ .first = value };
+    }
+};
+
+/// A number a `repeat` sets per iteration `i`: `base + stride * i`, or with `table`, `table[base + stride * i]`.
+/// `base` is fixed or a variable of an enclosing `repeat`.
+pub const Variable = struct {
+    /// Unique in its body or function.
+    id: u32,
+    base: Number,
+    stride: i32,
+    table: ?[]const u32 = null,
+};
+
 /// A body-relative signal address: `base(owner) + offset + index`, with `index < extent` checked at
 /// run time. `slot` null addresses the running instance; otherwise the child bound to that slot,
 /// whose body is `Body.slots[slot].body`.
 pub const Address = struct {
-    slot: ?u32,
-    offset: u32,
-    index: ?u32,
-    extent: u32,
+    slot: ?Number,
+    offset: Number,
+    index: ?Number,
+    extent: Number,
 };
 
 pub const LogArgument = union(enum) {
-    value: u32,
+    value: Number,
     text: []const u8,
 };
 
-/// Registers and locals are `u32` positions in the enclosing body's or function's frame.
+/// Registers and locals are positions in the enclosing body's or function's frame. A varying one
+/// (`Number.variable` set) addresses the frame as an array; see `Body.indexed`.
 pub const Statement = union(enum) {
-    constant: struct { result: u32, constant: u32 },
-    load_local: struct { result: u32, local: u32 },
-    store_local: struct { local: u32, value: u32 },
-    load_signal: struct { result: u32, address: Address, site: u32 },
+    constant: struct { result: Number, constant: Number },
+    load_local: struct { result: Number, local: Number },
+    store_local: struct { local: Number, value: Number },
+    load_signal: struct { result: Number, address: Address, site: Number },
     /// A store to a child (`address.slot` set) carries its trigger: decrement the child's input
     /// counter, check it as the reference sanity checks do, and run the child when it reaches zero.
-    store_signal: struct { address: Address, value: u32, trigger: Trigger, site: u32 },
-    unary: struct { result: u32, opcode: Opcode, operand: u32 },
-    binary: struct { result: u32, opcode: Opcode, left: u32, right: u32, site: u32 },
-    check_constraint: struct { left: u32, right: u32, site: u32 },
-    assert: struct { condition: u32, site: u32 },
-    branch: struct { condition: u32, then: Block, otherwise: Block },
+    store_signal: struct { address: Address, value: Number, trigger: Trigger, site: Number },
+    unary: struct { result: Number, opcode: Opcode, operand: Number },
+    binary: struct { result: Number, opcode: Opcode, left: Number, right: Number, site: Number },
+    check_constraint: struct { left: Number, right: Number, site: Number },
+    assert: struct { condition: Number, site: Number },
+    branch: struct { condition: Number, then: Block, otherwise: Block },
     /// Runs `header`, then `body` while `condition` (written by `header`) is nonzero.
-    loop: struct { header: Block, condition: u32, body: Block },
-    /// Binds the slot's child; a child without inputs runs immediately.
-    create_component: struct { slot: u32, site: u32 },
-    log: struct { arguments: []const LogArgument, site: u32 },
+    loop: struct { header: Block, condition: Number, body: Block },
+    /// Binds the slot's child; a child without inputs runs immediately. Children of one varying slot
+    /// share their body and input count.
+    create_component: struct { slot: Number, site: Number },
+    log: struct { arguments: []const LogArgument, site: Number },
     /// Copies `arguments` into the callee's first locals and its returned values into `results`.
-    call: struct { function: u32, arguments: []const u32, results: []const u32, site: u32 },
-    @"return": struct { values: []const u32, site: u32 },
+    call: struct { function: u32, arguments: []const Number, results: []const Number, site: Number },
+    @"return": struct { values: []const Number, site: Number },
+    /// Runs `body` `count` times (at least twice), iteration `i` with every variable set from `i`.
+    /// Registers and locals the body owns are reused by every iteration, which writes them before
+    /// reading them. It is the run of statements it replaced, in the same order.
+    repeat: struct { id: u32, count: u32, variables: []const Variable, body: Block },
 };
 
 /// Statements in order. Statements after one that always returns are dropped: they never run.
@@ -71,6 +102,8 @@ pub const Body = struct {
     registers: u32,
     locals: u32,
     code: Block,
+    /// Some register or local is varying, so the frame is an array: registers first, then locals.
+    indexed: bool,
 };
 
 pub const Function = struct {
@@ -80,6 +113,8 @@ pub const Function = struct {
     registers: u32,
     locals: u32,
     code: Block,
+    /// As `Body.indexed`.
+    indexed: bool,
     /// The code can fall off its end, which faults as `missing_return`.
     falls_through: bool,
     /// Site reported for `missing_return`.

@@ -16,7 +16,7 @@ pub const Rejection = input.Rejection;
 pub const name = circuit.name;
 /// Main inputs, in label order.
 pub const inputs = circuit.inputs;
-pub const wire_count = circuit.wires.len;
+pub const wire_count = circuit.wires.rows;
 
 pub const Error = error{ OutOfMemory, InvalidInput, Fault };
 
@@ -79,14 +79,20 @@ pub fn calculate(allocator: std.mem.Allocator, values: []const FieldElement, opt
         if (fault) |out| out.* = state.fault;
         return error.Fault;
     };
-    if (options.unassigned == .reject) for (circuit.cell_of, 0..) |cell, signal| {
-        if (!assigned[cell]) {
-            if (fault) |out| out.* = .{ .reason = .signal_unassigned, .signal = @intCast(signal) };
-            return error.Fault;
+    if (options.unassigned == .reject) {
+        var cells = circuit.cell_of.iterator();
+        var signal: u32 = 0;
+        while (cells.next()) |cell| : (signal += 1) {
+            if (!assigned[cell]) {
+                if (fault) |out| out.* = .{ .reason = .signal_unassigned, .signal = signal };
+                return error.Fault;
+            }
         }
-    };
-    const out = try allocator.alloc(FieldElement, circuit.wires.len);
-    for (out, circuit.wires) |*value, cell| {
+    }
+    const out = try allocator.alloc(FieldElement, circuit.wires.rows);
+    var wires = circuit.wires.iterator();
+    for (out) |*value| {
+        const cell = wires.next().?;
         var bytes: [32]u8 = undefined;
         std.mem.writeInt(u256, &bytes, field.fromMont(signals[cell]), .little);
         value.* = .{ .little_endian = bytes };
@@ -138,6 +144,6 @@ pub fn wtnsFromJson(allocator: std.mem.Allocator, json: []const u8, options: Opt
 }
 
 test "the circuit compiles and its tables are consistent" {
-    try std.testing.expectEqual(circuit.cells, circuit.cell_of.len);
-    try std.testing.expectEqual(@as(u32, 0), circuit.wires[0]);
+    try std.testing.expectEqual(circuit.cells, circuit.cell_of.rows);
+    try std.testing.expectEqual(@as(u32, 0), circuit.wires.get(0, 0));
 }

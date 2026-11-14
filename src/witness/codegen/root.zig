@@ -63,4 +63,6 @@ pub fn generateRust(allocator: std.mem.Allocator, request: Request, name: []cons
 test "support is enabled and declarations compile" {
     try checkSupport();
     std.testing.refAllDecls(@This());
+    _ = @import("roll.zig");
+    _ = @import("pack.zig");
 }

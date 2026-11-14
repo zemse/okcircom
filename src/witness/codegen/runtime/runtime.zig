@@ -28,9 +28,10 @@ pub const Span = struct { source: u32, start: u32, end: u32 };
 /// A fault position: the plan block and instruction, the function holding it and its span.
 pub const Site = struct { function: ?u32, block: u32, instruction: u32, span: ?Span };
 
-/// Decodes `circuit.site_words`: six words per site, `maxInt(u32)` for an absent function or span.
+/// Decodes `circuit.sites`: six words per site, `maxInt(u32)` for an absent function or span.
 pub fn siteAt(site: u32) Site {
-    const words = circuit.site_words[6 * @as(usize, site) ..][0..6];
+    var words: [6]u32 = undefined;
+    for (&words, 0..) |*word, position| word.* = circuit.sites.get(site, @intCast(position));
     const absent = std.math.maxInt(u32);
     return .{
         .function = if (words[0] == absent) null else words[0],
@@ -39,6 +40,57 @@ pub fn siteAt(site: u32) Site {
         .span = if (words[3] == absent) null else .{ .source = words[3], .start = words[4], .end = words[5] },
     };
 }
+
+/// A table of `rows` rows of `width` words in periodic segments, as okcircom packs it: segment `k`
+/// covers rows from `starts[k]` to the next start, and its row `j` (counted from the start) is template
+/// row `j % periods[k]` plus `j / periods[k]` times the segment's step, word by word with wrapping. The
+/// templates and then the step start at `data[offsets[k]]`.
+pub const Packed = struct {
+    width: u32,
+    rows: u32,
+    starts: []const u32,
+    periods: []const u32,
+    offsets: []const u32,
+    data: []const u32,
+
+    pub fn get(self: *const Packed, row: u32, word: u32) u32 {
+        var low: usize = 0;
+        var high: usize = self.starts.len;
+        while (high - low > 1) {
+            const middle = (low + high) / 2;
+            if (self.starts[middle] <= row) low = middle else high = middle;
+        }
+        return self.at(low, row, word);
+    }
+
+    fn at(self: *const Packed, segment: usize, row: u32, word: u32) u32 {
+        const j = row - self.starts[segment];
+        const period = self.periods[segment];
+        const offset = self.offsets[segment];
+        const template = self.data[offset + (j % period) * self.width + word];
+        const step = self.data[offset + period * self.width + word];
+        return template +% (j / period) *% step;
+    }
+
+    /// The first word of every row, in order.
+    pub fn iterator(self: *const Packed) Iterator {
+        return .{ .table = self };
+    }
+
+    pub const Iterator = struct {
+        table: *const Packed,
+        segment: usize = 0,
+        row: u32 = 0,
+
+        pub fn next(self: *Iterator) ?u32 {
+            const table = self.table;
+            if (self.row >= table.rows) return null;
+            while (self.segment + 1 < table.starts.len and table.starts[self.segment + 1] <= self.row) self.segment += 1;
+            defer self.row += 1;
+            return table.at(self.segment, self.row, 0);
+        }
+    };
+};
 
 /// Where a run stopped. Unset fields do not apply; `signal` is an original signal ID.
 pub const Fault = struct {
@@ -94,7 +146,7 @@ pub noinline fn fail(s: *State, reason: Reason, frame: u32, site: u32, spanned: 
         .function = at.function,
         .block = at.block,
         .instruction = at.instruction,
-        .signal = if (cell) |c| circuit.original[c] else null,
+        .signal = if (cell) |c| circuit.original.get(c, 0) else null,
     };
     return error.Fault;
 }
