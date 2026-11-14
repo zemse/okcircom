@@ -658,36 +658,40 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("batch {s}: seed {d}, {d} units, {d} failed, {s}\n  before: {s}\n  after:  {s}\n", .{ batch_id, seed, units.len, failed, out, uptime_before, uptime_after });
 }
 
-/// Builds the generated witness binaries and the reference wasm for the selected `generated_*` units.
+/// Builds the generated witness binaries and the reference wasm for the selected `generated_*` units: sources,
+/// generated projects and wasm once per case, then only the selected backend, so each backend build can run in a
+/// hold of its own.
 fn prepareCommand(arena: std.mem.Allocator, io: Io, config: Config, root: Dir, circomlib: ?Dir, work: Dir, units: []Unit, reference_path: []const u8) !void {
-    var done: std.StringHashMapUnmanaged(void) = .empty;
     for (units) |*unit| {
         if (unit.mode != .generated_zig and unit.mode != .generated_rust) continue;
-        const name = unit.case_dir;
-        if ((try done.fetchPut(arena, name, {})) != null) continue;
-        const path = try std.fs.path.join(arena, &.{ "prepared", name });
-        work.deleteTree(io, path) catch {};
+        const path = try std.fs.path.join(arena, &.{ "prepared", unit.case_dir });
         try work.createDirPath(io, path);
         var dir = try work.openDir(io, path, .{});
         defer dir.close(io);
         try stage(arena, io, root, circomlib, unit, dir);
-        var argv: std.ArrayList([]const u8) = .empty;
-        try argv.appendSlice(arena, &.{ config.okcircom, unit.entry, "--zig", "--rust", "--O1", "--prime", "bn128" });
-        for (unit.include_dirs) |include| try argv.appendSlice(arena, &.{ "-l", include });
-        try argv.appendSlice(arena, &.{ "-o", "." });
-        try step(arena, io, dir, argv.items);
-        var reference_argv: std.ArrayList([]const u8) = .empty;
-        try reference_argv.appendSlice(arena, &.{ reference_path, unit.entry, "--wasm", "--O1", "--prime", "bn128" });
-        for (unit.include_dirs) |include| try reference_argv.appendSlice(arena, &.{ "-l", include });
-        try reference_argv.appendSlice(arena, &.{ "-o", "." });
-        try step(arena, io, dir, reference_argv.items);
-        var zig_dir = try dir.openDir(io, try std.fmt.allocPrint(arena, "{s}_zig", .{unit.stem}), .{});
-        defer zig_dir.close(io);
-        try step(arena, io, zig_dir, &.{ config.zig, "build", "-Doptimize=ReleaseFast" });
-        var rust_dir = try dir.openDir(io, try std.fmt.allocPrint(arena, "{s}_rust", .{unit.stem}), .{});
-        defer rust_dir.close(io);
-        try step(arena, io, rust_dir, &.{ config.cargo, "build", "--release", "--quiet" });
-        std.debug.print("prepared {s}\n", .{name});
+        const js = try std.fmt.allocPrint(arena, "{s}_js", .{unit.stem});
+        if (dir.access(io, js, .{})) |_| {} else |_| {
+            var argv: std.ArrayList([]const u8) = .empty;
+            try argv.appendSlice(arena, &.{ config.okcircom, unit.entry, "--zig", "--rust", "--O1", "--prime", "bn128" });
+            for (unit.include_dirs) |include| try argv.appendSlice(arena, &.{ "-l", include });
+            try argv.appendSlice(arena, &.{ "-o", "." });
+            try step(arena, io, dir, argv.items);
+            var reference_argv: std.ArrayList([]const u8) = .empty;
+            try reference_argv.appendSlice(arena, &.{ reference_path, unit.entry, "--wasm", "--O1", "--prime", "bn128" });
+            for (unit.include_dirs) |include| try reference_argv.appendSlice(arena, &.{ "-l", include });
+            try reference_argv.appendSlice(arena, &.{ "-o", "." });
+            try step(arena, io, dir, reference_argv.items);
+        }
+        if (unit.mode == .generated_zig) {
+            var zig_dir = try dir.openDir(io, try std.fmt.allocPrint(arena, "{s}_zig", .{unit.stem}), .{});
+            defer zig_dir.close(io);
+            try step(arena, io, zig_dir, &.{ config.zig, "build", "-Doptimize=ReleaseFast" });
+        } else {
+            var rust_dir = try dir.openDir(io, try std.fmt.allocPrint(arena, "{s}_rust", .{unit.stem}), .{});
+            defer rust_dir.close(io);
+            try step(arena, io, rust_dir, &.{ config.cargo, "build", "--release", "--quiet" });
+        }
+        std.debug.print("prepared {s} {t}\n", .{ unit.case.id, unit.mode });
     }
 }
 
