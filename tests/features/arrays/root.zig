@@ -24,6 +24,7 @@ const bases = [_][]const u8{
     "unknown_partial_signals",
     "unknown_switch_arrays",
     "stale_loop_reads",
+    "many_template_calls",
     "reject_array_component_element",
     "reject_array_main_nonhomogeneous",
     "reject_array_nonhomogeneous",
@@ -217,5 +218,33 @@ test "repeated compilations give identical bytes" {
         defer compiled.deinit();
         try testing.expectEqualSlices(u8, case.r1cs, compiled.value.r1cs);
         try testing.expectEqualSlices(u8, case.sym, compiled.value.sym);
+    }
+}
+
+test "many templates calling functions keep the lane's per-template state" {
+    // B50: the state was a map that a call's lookup grew inside the call's frame, freed with the frame when
+    // its result was known; the eighth template then corrupted it.
+    const count = 64;
+    const bytes = comptime bytes: {
+        @setEvalBranchQuota(1_000_000);
+        var text: []const u8 = "pragma circom 2.0.0;\n";
+        var sum: []const u8 = "0";
+        for (0..count) |k| {
+            text = text ++ std.fmt.comptimePrint("function f{d}(x) {{ return x + {d}; }}\n", .{ k, k });
+            text = text ++ std.fmt.comptimePrint("template T{d}() {{ signal input a; signal output c; var v = f{d}(1); c <== a * v; }}\n", .{ k, k });
+            sum = sum ++ std.fmt.comptimePrint(" + c{d}.c", .{k});
+        }
+        text = text ++ "template Main() { signal input x; signal output z;\n";
+        for (0..count) |k| text = text ++ std.fmt.comptimePrint("component c{d} = T{d}(); c{d}.a <== x;\n", .{ k, k, k });
+        break :bytes text ++ "z <== " ++ sum ++ "; }\ncomponent main = Main();\n";
+    };
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = bytes };
+    for ([_]@FieldType(api.CompileOptions, "optimization"){ .O0, .O1 }) |optimization| {
+        var first = try circom.compileSources(testing.allocator, &.{src}, .{ .optimization = optimization }, null, null);
+        defer first.deinit();
+        var second = try circom.compileSources(testing.allocator, &.{src}, .{ .optimization = optimization }, null, null);
+        defer second.deinit();
+        try testing.expectEqualSlices(u8, first.value.r1cs, second.value.r1cs);
+        try testing.expectEqualSlices(u8, first.value.sym, second.value.sym);
     }
 }

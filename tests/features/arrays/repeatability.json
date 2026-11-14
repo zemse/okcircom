@@ -15,6 +15,12 @@
       "runs_per_case": 6,
       "timeout_ms": 60000,
       "note": "B26c unknown index cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 6 -- tests/features/arrays/fixtures/many_template_calls_o0 tests/features/arrays/fixtures/many_template_calls_o1",
+      "runs_per_case": 6,
+      "timeout_ms": 60000,
+      "note": "B50 many template calls case, recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of the session",
@@ -171,6 +177,28 @@
       "r1cs_sha256": "df72e6ca37f6fdc0fc5f9a58ba82adfe0e92e8e7c5d97a6b261a623f625c61fe",
       "sym_sha256": "76f5d5b1a54c1fa0862e93b00bf866e3a12ab4a3522e9372ca6ced0d36929891",
       "stdout_sha256": "752e3b9427824bb812d870e22e7972d39ce4f861beb4ed505f47943a2a051615",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "many_template_calls_o0",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "a6f93ed0c42b15e686740b9aa150c1ff683684a1f5a162d90f6adf7214b1ac69",
+      "sym_sha256": "67403da475960629710e0bbeb2599f9dcf1e078ff60192a8e272919e1a76f9c8",
+      "stdout_sha256": "2e44246254f5785a4a93ef62bd99a3b173eda3b43cdd347a6a4ecd7700fa8ef4",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "many_template_calls_o1",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "998f440db81677ac1cab668815c48819581288492c58bf8f76a3173851629550",
+      "sym_sha256": "8d2b2dac24e21b7eb37540b6ab0d3d5dd340a9467732e9845b658c61be8c1f1a",
+      "stdout_sha256": "4b277ff52ec09abb6f7851ff24d6e57e92a6fa50da65e3adac7ae63a1e036daf",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {

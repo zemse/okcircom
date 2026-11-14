@@ -150,9 +150,10 @@ fn foldFor(ex: *Executor, frame: *Frame) api.Failure!*Fold {
     return fold;
 }
 
-/// Per elaboration: whether each template's loops may fold a store (`loopFolds`), by template index, and
-/// whether a function body logs or asserts (`effects`).
-const Templates = struct { loops: std.AutoHashMapUnmanaged(u32, bool) = .empty, effects: bool = false };
+/// Per elaboration: whether each template's loops may fold a store (`loopFolds`), by template index, null
+/// until a frame of it starts, and whether a function body logs or asserts (`effects`). Sized when created:
+/// a function frame may be the first to reach it, and what it grew there would be freed with the frame.
+const Templates = struct { loops: []?bool, effects: bool = false };
 
 /// Starts the frame's `Fold` before its first statement when a loop of its template stores a form
 /// `storeFolded` may fold into a variable. A read the loop runs before that store then records what it
@@ -162,7 +163,8 @@ const Templates = struct { loops: std.AutoHashMapUnmanaged(u32, bool) = .empty, 
 fn prepare(ex: *Executor, frame: *Frame) api.Failure!void {
     const templates: *Templates = if (ex.lanes.get(.arrays)) |slot| @ptrCast(@alignCast(slot)) else blk: {
         const created = try ex.scratch.create(Templates);
-        created.* = .{};
+        created.* = .{ .loops = try ex.scratch.alloc(?bool, ex.templates.items.len) };
+        @memset(created.loops, null);
         for (ex.program.roots) |root| {
             const node = try ex.get(root);
             if (node.data == .function and try effects(ex, node.data.function.body)) created.effects = true;
@@ -170,18 +172,15 @@ fn prepare(ex: *Executor, frame: *Frame) api.Failure!void {
         ex.lanes.set(.arrays, created);
         break :blk created;
     };
-    const entry = try templates.loops.getOrPut(ex.scratch, frame.template);
-    if (!entry.found_existing) {
-        entry.value_ptr.* = false;
-        if (frame.template < ex.templates.items.len) {
-            var dims: std.AutoHashMapUnmanaged(api.NameId, usize) = .empty;
-            const body = ex.templates.items[frame.template].body;
-            try declaredDims(ex, body, &dims);
-            entry.value_ptr.* = try loopFolds(ex, body, false, &dims);
-        }
-    }
+    const loops = if (frame.template < templates.loops.len) &templates.loops[frame.template] else null;
+    if (loops) |slot| if (slot.* == null) {
+        var dims: std.AutoHashMapUnmanaged(api.NameId, usize) = .empty;
+        const body = ex.templates.items[frame.template].body;
+        try declaredDims(ex, body, &dims);
+        slot.* = try loopFolds(ex, body, false, &dims);
+    };
     const fold = try ex.scratch.create(Fold);
-    fold.* = .{ .active = entry.value_ptr.* or templates.effects };
+    fold.* = .{ .active = (if (loops) |slot| slot.*.? else false) or templates.effects };
     frame.lanes.set(.arrays, fold);
     fold.share(frame);
 }
