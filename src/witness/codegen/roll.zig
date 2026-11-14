@@ -789,17 +789,19 @@ test "registers read after the run vary and make the frame indexed" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
+    // Large enough for varying registers; small units keep scalar frames.
+    const n = varying_statements;
     var code: std.ArrayList(ir.Statement) = .empty;
-    const arguments = try arena.alloc(ir.Number, 8);
-    for (0..8) |k| {
+    const arguments = try arena.alloc(ir.Number, n);
+    for (0..n) |k| {
         const r: u32 = @intCast(k);
         try code.append(arena, .{ .load_signal = .{ .result = .fixed(r), .address = .{ .slot = null, .offset = .fixed(r), .index = null, .extent = .fixed(1) }, .site = .fixed(r) } });
         arguments[k] = .fixed(r);
     }
-    try code.append(arena, .{ .call = .{ .function = 0, .arguments = arguments, .results = &.{}, .site = .fixed(9) } });
-    const rolled = try unit(arena, testing.allocator, code.items, .{ .registers = 8, .locals = 0, .slots = &.{} });
+    try code.append(arena, .{ .call = .{ .function = 0, .arguments = arguments, .results = &.{}, .site = .fixed(n) } });
+    const rolled = try unit(arena, testing.allocator, code.items, .{ .registers = n, .locals = 0, .slots = &.{} });
     try testing.expect(rolled.indexed);
     try testing.expectEqual(@as(usize, 2), rolled.code.len);
-    try testing.expectEqual(@as(u32, 8), rolled.code[0].repeat.count);
+    try testing.expectEqual(@as(u32, n), rolled.code[0].repeat.count);
     try testing.expect(rolled.code[0].repeat.body[0].load_signal.result.variable != null);
 }
