@@ -274,7 +274,42 @@ pub const Sample = struct {
     exit_code: ?i32 = null,
     /// Per-process wall times of a multi-process sample (reference witness: compile, then node).
     parts_ns: []const u64 = &.{},
+    /// Threads okcircom compiled with in this run (`Threads.effective`); null for the reference, whose threads
+    /// are not controlled.
+    threads: ?u32 = null,
 };
+
+/// okcircom's thread setting for a batch. A batch is one series: summaries never pool batches of different
+/// settings, so the default-thread and 1-thread series get separate geometric means.
+pub const Threads = struct {
+    /// `--threads N` asked of the harness; null runs okcircom at its own default (the headline series).
+    requested: ?u32 = null,
+    /// This okcircom lists `--threads` in its `--help`; only then is the flag passed.
+    flag_supported: bool = false,
+    /// Threads okcircom compiles with: the request when the flag is supported, else its default
+    /// (1 for an okcircom without `--threads`).
+    effective: u32 = 1,
+
+    pub fn same(a: Threads, b: Threads) bool {
+        return a.requested == b.requested and a.effective == b.effective and a.flag_supported == b.flag_supported;
+    }
+};
+
+/// Thread setting of an okcircom whose `--help` text is `help`, for a `--threads` request (null: default).
+/// An okcircom without the flag compiles on one thread whatever is requested.
+pub fn threadSetting(help: []const u8, requested: ?u32, logical_cpus: u32) Threads {
+    const supported = std.mem.indexOf(u8, help, "--threads") != null;
+    const effective: u32 = if (!supported) 1 else requested orelse @max(logical_cpus, 1);
+    return .{ .requested = requested, .flag_supported = supported, .effective = effective };
+}
+
+/// Series label: `default (N threads)` or `--threads N (M effective)`.
+pub fn seriesLabel(buffer: []u8, threads: Threads) []const u8 {
+    return (if (threads.requested) |n|
+        std.fmt.bufPrint(buffer, "--threads {d} ({d} effective)", .{ n, threads.effective })
+    else
+        std.fmt.bufPrint(buffer, "default ({d} threads)", .{threads.effective})) catch "?";
+}
 
 pub const Artifact = struct { kind: []const u8, sha256: []const u8, bytes: u64 };
 
@@ -328,7 +363,7 @@ pub const Host = struct {
     memory_bytes: u64,
     os: []const u8,
     vm: []const u8 = "none",
-    /// okcircom compiles on one thread; Circom's O1 starts a thread pool of its own.
+    /// okcircom's effective threads (see `Batch.threads`); the reference's threads are not controlled.
     okcircom_threads: u32 = 1,
     work_dir: []const u8,
     zig: []const u8,
@@ -362,12 +397,14 @@ pub const Batch = struct {
     host: Host,
     reference: Reference,
     okcircom: Build,
+    /// Batches recorded before this field existed ran a single-threaded okcircom at its default.
+    threads: Threads = .{},
     corpus_sha256: []const u8,
     protocol_sha256: []const u8,
     cases: []const CaseRecord,
 };
 
-pub const CompareError = error{ NoBatches, MixedBuilds, MixedReference, MixedCorpus, MixedProtocol, InstrumentedRun, NonconformingBatch, DuplicateCase };
+pub const CompareError = error{ NoBatches, MixedBuilds, MixedReference, MixedCorpus, MixedProtocol, MixedThreads, InstrumentedRun, NonconformingBatch, DuplicateCase };
 
 pub const CompareOptions = struct { informational: bool = false };
 
@@ -382,6 +419,7 @@ pub fn checkComparable(batches: []const Batch, options: CompareOptions) CompareE
         if (!std.mem.eql(u8, batch.reference.sha256, first.reference.sha256)) return error.MixedReference;
         if (!std.mem.eql(u8, batch.corpus_sha256, first.corpus_sha256)) return error.MixedCorpus;
         if (!std.mem.eql(u8, batch.protocol_sha256, first.protocol_sha256)) return error.MixedProtocol;
+        if (!batch.threads.same(first.threads)) return error.MixedThreads;
         if (!options.informational) {
             if (batch.okcircom.instrumented) return error.InstrumentedRun;
             if (!batch.conforming) return error.NonconformingBatch;
@@ -645,6 +683,8 @@ pub const Summary = struct {
     host: Host,
     reference: Reference,
     okcircom: Build,
+    /// The one thread series of every pooled batch.
+    threads: Threads,
     corpus_sha256: []const u8,
     protocol_sha256: []const u8,
     informational: bool,
@@ -692,6 +732,7 @@ pub fn summarize(arena: std.mem.Allocator, batches: []const Batch, corpus: Corpu
         .host = batches[0].host,
         .reference = batches[0].reference,
         .okcircom = batches[0].okcircom,
+        .threads = batches[0].threads,
         .corpus_sha256 = batches[0].corpus_sha256,
         .protocol_sha256 = batches[0].protocol_sha256,
         .informational = options.informational,
@@ -717,6 +758,8 @@ pub fn renderMarkdown(writer: *std.Io.Writer, summary: Summary) !void {
         if (summary.okcircom.git_dirty) ", dirty" else "", summary.reference.sha256[0..12], summary.corpus_sha256[0..12],
         summary.protocol_sha256[0..12],
     });
+    var series: [64]u8 = undefined;
+    try writer.print("Thread series: okcircom {s}, `--threads` flag {s}.\n", .{ seriesLabel(&series, summary.threads), if (summary.threads.flag_supported) "supported" else "not supported (single-threaded okcircom)" });
     try writer.print("Host: {s}, {d} logical CPUs, {d} GiB, {s}, VM {s}, okcircom threads {d}, Zig {s}, node {s}.\n\n", .{
         summary.host.cpu, summary.host.logical_cpus, summary.host.memory_bytes >> 30, summary.host.os, summary.host.vm, summary.host.okcircom_threads,
         summary.host.zig, summary.host.node,

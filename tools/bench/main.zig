@@ -4,7 +4,7 @@
 //!
 //!   zig build bench -Doptimize=ReleaseFast -- run [--only TEXT,...] [--group G,...] [--mode M,...]
 //!       [--reference PATH] [--circomlib PATH] [--node PATH] [--seed N] [--batch-id ID] [--out FILE]
-//!       [--work DIR] [--warmups N] [--rounds N] [--timeout-ms N] [--allow-instrumented]
+//!       [--work DIR] [--warmups N] [--rounds N] [--timeout-ms N] [--threads N] [--allow-instrumented]
 //!   zig build bench -- prepare [selection flags] [--zig PATH] [--cargo PATH]
 //!   zig build bench -- summarize [--informational] --json FILE --markdown FILE BATCH.json...
 //!   zig build bench -- list [selection flags]
@@ -44,6 +44,8 @@ const Config = struct {
     warmups: ?u32 = null,
     rounds: ?u32 = null,
     timeout_ms: ?u64 = null,
+    /// okcircom `--threads N`, passed only if its `--help` lists the flag; null runs its default.
+    threads: ?u32 = null,
     allow_instrumented: bool = false,
     informational: bool = false,
     json: ?[]const u8 = null,
@@ -127,6 +129,8 @@ fn parse(arena: std.mem.Allocator, args: []const []const u8, environ: *std.proce
             config.warmups = try std.fmt.parseUnsigned(u32, value, 10);
         } else if (eql(u8, flag, "--rounds")) {
             config.rounds = try std.fmt.parseUnsigned(u32, value, 10);
+        } else if (eql(u8, flag, "--threads")) {
+            config.threads = try std.fmt.parseUnsigned(u32, value, 10);
         } else if (eql(u8, flag, "--timeout-ms")) {
             config.timeout_ms = try std.fmt.parseUnsigned(u64, value, 10);
         } else if (eql(u8, flag, "--json")) {
@@ -253,7 +257,15 @@ fn artifactPath(arena: std.mem.Allocator, unit: *const Unit, tool: bench.Tool, k
     return std.fmt.allocPrint(arena, "out/{s}.{s}", .{ unit.stem, kind });
 }
 
-const Paths = struct { reference: []const u8, okcircom: []const u8, node: []const u8, prepared: []const u8 };
+const Paths = struct {
+    reference: []const u8,
+    okcircom: []const u8,
+    node: []const u8,
+    prepared: []const u8,
+    /// `--threads` value for okcircom compiles, when the batch requests one and okcircom supports it.
+    threads: ?[]const u8 = null,
+    effective_threads: u32 = 1,
+};
 
 /// The processes of one sample, in order.
 fn commands(arena: std.mem.Allocator, unit: *const Unit, tool: bench.Tool, paths: Paths) ![]const []const []const u8 {
@@ -295,6 +307,7 @@ fn commands(arena: std.mem.Allocator, unit: *const Unit, tool: bench.Tool, paths
     try argv.appendSlice(arena, &.{ optimization, "--prime", "bn128" });
     for (unit.include_dirs) |dir| try argv.appendSlice(arena, &.{ "-l", dir });
     try argv.appendSlice(arena, &.{ "-o", "out" });
+    if (tool == .okcircom) if (paths.threads) |threads| try argv.appendSlice(arena, &.{ "--threads", threads });
     if (unit.mode == .witness and tool == .reference) {
         const node: []const []const u8 = try arena.dupe([]const u8, &.{
             paths.node,
@@ -410,7 +423,7 @@ fn sample(arena: std.mem.Allocator, scratch: std.mem.Allocator, io: Io, watchdog
     dir.deleteTree(io, "out") catch {};
     try dir.createDirPath(io, "out");
     const argvs = try commands(scratch, unit, tool, paths);
-    var result: bench.Sample = .{ .tool = tool, .round = round, .first = first, .wall_ns = 0, .user_ns = 0, .sys_ns = 0, .maxrss = 0, .status = .ok };
+    var result: bench.Sample = .{ .tool = tool, .round = round, .first = first, .wall_ns = 0, .user_ns = 0, .sys_ns = 0, .maxrss = 0, .status = .ok, .threads = if (tool == .okcircom) paths.effective_threads else null };
     var parts: std.ArrayList(u64) = .empty;
     for (argvs) |argv| {
         const measured = try measure(io, watchdog, dir, argv, timeout_ms);
@@ -531,6 +544,11 @@ pub fn main(init: std.process.Init) !void {
     const instrumented = bench.instrumented(config.optimize);
     if (instrumented and !config.allow_instrumented)
         fatal("okcircom was built `{s}`; benchmarks need -Doptimize=ReleaseFast (or --allow-instrumented for an informational batch)", .{config.optimize});
+    const logical_cpus = std.fmt.parseUnsigned(u32, captureOutput(arena, io, &.{ "sysctl", "-n", "hw.ncpu" }), 10) catch 0;
+    const threads = bench.threadSetting(captureOutput(arena, io, &.{ config.okcircom, "--help" }), config.threads, logical_cpus);
+    if (config.threads != null and !threads.flag_supported)
+        std.debug.print("okcircom-bench: this okcircom has no --threads; it runs single-threaded and the batch records --threads {d} with 1 effective\n", .{config.threads.?});
+    const threads_arg: ?[]const u8 = if (threads.flag_supported) if (config.threads) |n| try std.fmt.allocPrint(arena, "{d}", .{n}) else null else null;
 
     var needs_circomlib = false;
     for (units) |unit| needs_circomlib = needs_circomlib or unit.case.circomlib;
@@ -596,7 +614,7 @@ pub fn main(init: std.process.Init) !void {
             for ([_]bench.Tool{ tool, second }) |current| {
                 var scratch: std.heap.ArenaAllocator = .init(init.gpa);
                 defer scratch.deinit();
-                const paths: Paths = .{ .reference = reference_path, .okcircom = config.okcircom, .node = config.node, .prepared = prepared[index] };
+                const paths: Paths = .{ .reference = reference_path, .okcircom = config.okcircom, .node = config.node, .prepared = prepared[index], .threads = threads_arg, .effective_threads = threads.effective };
                 try sample(arena, scratch.allocator(), io, &watchdog, unit, dirs[index][@backingInt(current)], current, round, current == tool, paths, timeout_ms);
                 if (unit.samples.items[unit.samples.items.len - 1].status != .ok) failures += 1;
             }
@@ -626,7 +644,8 @@ pub fn main(init: std.process.Init) !void {
         .rounds = rounds,
         .host = .{
             .cpu = captureOutput(arena, io, &.{ "sysctl", "-n", "machdep.cpu.brand_string" }),
-            .logical_cpus = std.fmt.parseUnsigned(u32, captureOutput(arena, io, &.{ "sysctl", "-n", "hw.ncpu" }), 10) catch 0,
+            .logical_cpus = logical_cpus,
+            .okcircom_threads = threads.effective,
             .memory_bytes = std.fmt.parseUnsigned(u64, captureOutput(arena, io, &.{ "sysctl", "-n", "hw.memsize" }), 10) catch 0,
             .os = try std.fmt.allocPrint(arena, "macOS {s} ({s}), Darwin {s}", .{ captureOutput(arena, io, &.{ "sw_vers", "-productVersion" }), captureOutput(arena, io, &.{ "sw_vers", "-buildVersion" }), captureOutput(arena, io, &.{ "uname", "-r" }) }),
             .work_dir = work_real,
@@ -635,6 +654,7 @@ pub fn main(init: std.process.Init) !void {
         },
         .reference = .{ .path = reference_path, .sha256 = reference_digest, .pinned_sha256 = pinned },
         .okcircom = .{ .path = config.okcircom, .sha256 = okcircom_digest, .optimize = config.optimize, .git_head = git_head, .git_dirty = git_status.len > 0 and !eql(u8, git_status, "unknown"), .instrumented = instrumented },
+        .threads = threads,
         .corpus_sha256 = try arena.dupe(u8, &bench.hexDigest(corpus_bytes)),
         .protocol_sha256 = try arena.dupe(u8, &bench.hexDigest(protocol)),
         .cases = records,
@@ -655,7 +675,8 @@ pub fn main(init: std.process.Init) !void {
         for (summary.reasons[0..@min(3, summary.reasons.len)]) |reason| std.debug.print(" {s};", .{reason});
         std.debug.print("\n", .{});
     }
-    std.debug.print("batch {s}: seed {d}, {d} units, {d} failed, {s}\n  before: {s}\n  after:  {s}\n", .{ batch_id, seed, units.len, failed, out, uptime_before, uptime_after });
+    var series: [64]u8 = undefined;
+    std.debug.print("batch {s}: seed {d}, okcircom {s}, {d} units, {d} failed, {s}\n  before: {s}\n  after:  {s}\n", .{ batch_id, seed, bench.seriesLabel(&series, threads), units.len, failed, out, uptime_before, uptime_after });
 }
 
 /// Builds the generated witness binaries and the reference wasm for the selected `generated_*` units: sources,

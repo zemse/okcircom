@@ -207,6 +207,32 @@ test "instrumented, mixed, nonconforming and overlapping batches are not pooled"
     try testing.expectError(error.NoBatches, bench.checkComparable(&.{}, .{}));
 }
 
+test "thread series are detected, recorded and never pooled" {
+    const plain = bench.threadSetting("usage: okcircom [options] circuit.circom\n  --r1cs\n", 1, 12);
+    try testing.expect(!plain.flag_supported);
+    try testing.expectEqual(@as(u32, 1), plain.effective);
+    const multicore = bench.threadSetting("  --threads N  compile with N threads (default: all cores)\n", null, 12);
+    try testing.expect(multicore.flag_supported);
+    try testing.expectEqual(@as(u32, 12), multicore.effective);
+    try testing.expectEqual(@as(u32, 1), bench.threadSetting("--threads N", 1, 12).effective);
+    var buffer: [64]u8 = undefined;
+    try testing.expectEqualStrings("default (12 threads)", bench.seriesLabel(&buffer, multicore));
+    try testing.expectEqualStrings("--threads 1 (1 effective)", bench.seriesLabel(&buffer, plain));
+
+    const one = [_]bench.CaseRecord{record("x", &.{})};
+    const other = [_]bench.CaseRecord{record("y", &.{})};
+    var single = batch("b", "fast", &other);
+    single.threads = .{ .requested = 1, .flag_supported = true, .effective = 1 };
+    var all = batch("a", "fast", &one);
+    all.threads = multicore;
+    try testing.expectError(error.MixedThreads, bench.checkComparable(&.{ all, single }, .{ .informational = true }));
+    // A batch recorded before the field existed is the default series of a single-threaded okcircom.
+    try testing.expectError(error.MixedThreads, bench.checkComparable(&.{ batch("a", "fast", &one), single }, .{}));
+    var later = batch("b", "fast", &other);
+    later.threads = .{};
+    try bench.checkComparable(&.{ batch("a", "fast", &one), later }, .{});
+}
+
 test "pair order is reproducible from the seed and alternates which tool runs first" {
     var order_a: [16]usize = undefined;
     var order_b: [16]usize = undefined;
