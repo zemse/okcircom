@@ -33,7 +33,7 @@ Read the compatibility contract before treating any optimization as safe. These 
 okcircom circuit.circom --r1cs --sym --wtns input.json --O1 -l lib -o build
 ```
 
-writes `build/circuit.r1cs`, `.sym` and `.wtns` as one set: the constraint artifacts byte-identical to Circom v2.2.3's, the witness byte-identical to its `--wasm` runtime's on the reference goldens. `--zig` and `--rust` also write standalone witness generator projects (`<stem>_zig/`, `<stem>_rust/`). Witness failures, runtime limits, deliberate deviations and the threat model for untrusted circuits and inputs are in [compatibility §8](COMPATIBILITY.md#8-witness-generation-and-untrusted-input).
+writes `build/circuit.r1cs`, `.sym` and `.wtns` as one set: the constraint artifacts byte-identical to Circom v2.2.3's, the witness byte-identical to its `--wasm` runtime's on the reference goldens. Signals behave as in Circom's witness runtime: a signal read before it is assigned reads 0, a second assignment overwrites and a signal never assigned stays 0; `--strict-witness` makes each of these a failure instead. `--zig` and `--rust` also write standalone witness generator projects (`<stem>_zig/`, `<stem>_rust/`), whose binaries take `--strict` for the same policy. Witness failures, runtime limits, deliberate deviations and the threat model for untrusted circuits and inputs are in [compatibility §8](COMPATIBILITY.md#8-witness-generation-and-untrusted-input).
 
 ## Reference pins
 
