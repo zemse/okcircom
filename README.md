@@ -25,6 +25,16 @@ Three findings shape the approach:
 
 Read the compatibility contract before treating any optimization as safe. These documents propose a scope; they do not assert that any fixture already passes.
 
+## Command line
+
+`zig build` installs `zig-out/bin/okcircom`; `okcircom --help` lists the flags.
+
+```sh
+okcircom circuit.circom --r1cs --sym --wtns input.json --O1 -l lib -o build
+```
+
+writes `build/circuit.r1cs`, `.sym` and `.wtns` as one set: the constraint artifacts byte-identical to Circom v2.2.3's, the witness byte-identical to its `--wasm` runtime's on the reference goldens. `--zig` and `--rust` also write standalone witness generator projects (`<stem>_zig/`, `<stem>_rust/`). Witness failures, runtime limits, deliberate deviations and the threat model for untrusted circuits and inputs are in [compatibility §8](COMPATIBILITY.md#8-witness-generation-and-untrusted-input).
+
 ## Reference pins
 
 | Component | Inspected reference | Role |
