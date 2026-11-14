@@ -520,6 +520,9 @@ const Emitter = struct {
             try self.name(&parameters.writer, variable);
             try parameters.writer.print(" = args[{d}];\n", .{local});
         }
+        // A recursive function may pass the state only to itself (clippy's `only_used_in_recursion`);
+        // it must still take it, as every function does.
+        if (callsItself(code.code, id)) try w.writeAll("\n#[allow(clippy::only_used_in_recursion)]");
         try w.print("\nfn func_{d}({s}: &mut State, {s}: &[Fe; {d}], {s}: &mut [Fe; {d}]) -> Step<()> {{\n", .{
             id,
             if (self.uses.s) "s" else "_s",
@@ -539,6 +542,16 @@ const Emitter = struct {
         }
         try w.writeAll(text.written());
         try w.writeAll("}\n");
+    }
+
+    fn callsItself(block: ir.Block, id: u32) bool {
+        for (block) |statement| switch (statement) {
+            .call => |op| if (op.function == id) return true,
+            .branch => |op| if (callsItself(op.then, id) or callsItself(op.otherwise, id)) return true,
+            .loop => |op| if (callsItself(op.header, id) or callsItself(op.body, id)) return true,
+            else => {},
+        };
+        return false;
     }
 
     fn frame(self: *Emitter) []const u8 {
