@@ -1,0 +1,5 @@
+{
+  "case_id": "stale_loop_reads_o1",
+  "mode": "O1",
+  "provenance": "Original circom-zig B26c unknown index fixture source"
+}

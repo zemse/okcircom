@@ -1,0 +1,10 @@
+{
+  "case_id": "unknown_partial_rows_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "251b040b146f431d508ec9c3598407531f2b4beb23b59238590a67e66e55e601",
+  "wtns_sha256": "65453467c3c767ce470636c43ce6a629f5d63bb2d0bc06c88e7c7e0a227c9edb",
+  "wtns_bytes": 748
+}

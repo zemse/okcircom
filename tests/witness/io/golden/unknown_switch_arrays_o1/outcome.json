@@ -1,0 +1,10 @@
+{
+  "case_id": "unknown_switch_arrays_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "1efaa4ffb41000b879f71fd391566ea6088aee8fd17ceaf5f56d18e27330656d",
+  "wtns_sha256": "621f4920ecd331aed0f416f85505d8cce505ca85483e1ea6e7ef2c6678c9f6c9",
+  "wtns_bytes": 556
+}

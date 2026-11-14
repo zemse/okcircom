@@ -1,0 +1,10 @@
+{
+  "case_id": "unknown_partial_signals_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "881a6714566e7b2fae6edfd365c08b53199fe595be0ce65a20ac6a5da23b1c33",
+  "wtns_sha256": "f2cc061751ed6cb724cd1cf39f25f02afc070790782ce80f9a05f83a9c2b3177",
+  "wtns_bytes": 876
+}
