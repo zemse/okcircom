@@ -1,0 +1,157 @@
+# B28 benchmark baseline
+
+Status: harness, frozen corpus and [protocol](../../docs/bench-protocol.md) committed before this baseline; baseline recorded 2026-11-15 on unoptimized main. **The 10x headline gate is not met: the headline geometric mean is 2.38, with 3 failed cases, 2 regressions and 1 case over the memory budget.** Optimization (B29, B30) starts from here.
+
+Files:
+
+- `batches/baseline-*.json`: every raw sample (warmups included) of each batch, with host, pins, okcircom SHA, build mode, git HEAD, seed and `uptime` before and after.
+- `baseline.json`, `baseline.md`: `okcircom-bench summarize` over all batches; `baseline.md` lists every unit with medians, quartiles, ranges, ratios and RSS.
+
+Reproduce: `zig build bench -Doptimize=ReleaseFast -- run --group G --batch-id ID`, then `okcircom-bench summarize --json baseline.json --markdown baseline.md batches/*.json` (see the protocol).
+
+## Record
+
+okcircom `fa9961739dd9…` (`zig build bench -Doptimize=ReleaseFast`, Zig 0.17.1, tree `174e409`, whose `src/` is main `948ae15`), reference `96b5c2212613…` (pinned), node v25.9.0. Apple M2 Max, 12 logical CPUs, 96 GiB, macOS 27.2.1, VM none, okcircom single-threaded, work directory on the APFS data volume. Every batch ran alone in its own compute-lock hold; other sessions' load could not be stopped.
+
+| Batch | Units | Runs | Time (IST) | Load before (1, 5, 15 min) | Load after |
+| --- | --- | --- | --- | --- | --- |
+| `baseline-a`: foundation, mixed, circomlib, `both` | 202 | 5252 | 02:31 to 02:37 | 7.40 7.10 6.58 | 6.70 7.45 7.08 |
+| `baseline-b`: parser, arith, alias, output, startup, all modes | 29 | 754 | 02:41 to 02:48 | 5.34 7.20 7.15 | 11.95 8.19 7.50 |
+| `baseline-c`: circomlib `r1cs`, `sym` | 10 | 260 | 02:48 to 02:50 | 9.88 8.05 7.48 | 6.26 7.51 7.34 |
+| `baseline-d`: witness end to end | 9 | 234 | 02:52 to 02:53 | 7.06 7.51 7.37 | 9.63 8.15 7.62 |
+| `baseline-e`: generated Zig and Rust binaries against node | 10 | 260 | 03:38 to 03:39 | 7.74 8.31 8.61 | 7.39 8.21 8.57 |
+
+Each unit: 2 warmup pairs and 11 measured pairs, order and first tool from the recorded seed. Every successful unit's okcircom artifacts matched the reference's byte for byte in every run, and every fixture's reference artifacts matched its capture. No unit was flagged noisy.
+
+## Headline
+
+| Aggregate | Cases | Successful | Failed | Geomean | Min | Max | Below 1 | Over memory budget | Gate |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| O1 `.r1cs`+`.sym`, frozen corpus (headline) | 110 | 107 | 3 | 2.38 | 0.78 | 60.78 | 2 | 1 | not met |
+| headline cases with reference median >= 100 ms | 30 | 28 | 2 | 3.33 | 0.78 | 60.78 | 2 | 1 | informational |
+| O0 `.r1cs`+`.sym` | 101 | 101 | 0 | 2.33 | 1.21 | 61.15 | 0 | 0 | informational |
+| O1 `.r1cs` only | 14 | 11 | 3 | 2.61 | 0.78 | 6.05 | 2 | 1 | informational |
+| O1 `.sym` only | 14 | 11 | 3 | 2.55 | 0.78 | 6.01 | 2 | 1 | informational |
+| witness end to end | 9 | 9 | 0 | 6.75 | 3.10 | 11.21 | 0 | 0 | informational |
+| generated Zig witness binary against node | 5 | 5 | 0 | 15.58 | 11.11 | 30.56 | 0 | 0 | informational |
+| generated Rust witness binary against node | 5 | 5 | 0 | 15.27 | 10.19 | 33.27 | 0 | 0 | informational |
+
+Failures, regressions and budget breaches in the headline:
+
+- `parser/parser_200`, `parser_2000`, `parser_8000` fail: okcircom dies with SIGBUS (exit status 138) and writes nothing, in every run and every mode; the reference compiles them. Minimal trigger found so far: a main that instantiates 7 or more different templates from the generated libraries (6 work, 8 copies of one template work). A real okcircom bug, outside B28's scope; it counts as a failed case until fixed.
+- `arith/arith_10000` (0.80) and `arith/arith_100000` (0.78) are slower than the reference: known-value field division, which okcircom does by exponentiation (B24a follow-up).
+- `output/output_4000` uses 475 MiB against the reference's 116 MiB (budget 239 MiB); `output_200` is at 28 against 13 (within the 8 MiB slack).
+
+By group (successful cases):
+
+| Group | Cases | Successful | Geomean | Min | Max | Reference total ms | okcircom total ms |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| foundation | 22 | 22 | 1.94 | 1.37 | 60.78 | 382 | 80 |
+| mixed | 6 | 6 | 1.57 | 1.40 | 1.79 | 33 | 21 |
+| circomlib | 73 | 73 | 2.60 | 1.18 | 5.14 | 11540 | 4133 |
+| parser | 3 | 0 | | | | | |
+| arith | 2 | 2 | 0.79 | 0.78 | 0.80 | 1159 | 1475 |
+| alias | 2 | 2 | 3.88 | 3.19 | 4.72 | 1161 | 251 |
+| output | 2 | 2 | 5.84 | 5.48 | 6.21 | 2203 | 357 |
+
+Slowest headline ratios:
+
+| Case | Reference ms | okcircom ms | Ratio | Pair IQR | Reference MiB | okcircom MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| `arith/arith_100000` | 1048.90 | 1338.47 | 0.78 | 0.78 to 0.79 | 7.7 | 3.2 |
+| `arith/arith_10000` | 109.62 | 136.60 | 0.80 | 0.80 to 0.81 | 7.7 | 3.2 |
+| `circomlib/pedersen_old_500_o1` | 784.74 | 667.51 | 1.18 | 1.17 to 1.18 | 59.0 | 46.4 |
+| `foundation/constants_folding_o1` | 4.27 | 3.12 | 1.37 | 1.30 to 1.45 | 7.5 | 3.3 |
+| `foundation/alias_cancellation_o1` | 4.09 | 2.97 | 1.38 | 1.32 to 1.42 | 7.5 | 3.3 |
+| `foundation/io_public_outputs_only_o1` | 4.01 | 2.90 | 1.38 | 1.34 to 1.40 | 7.4 | 3.2 |
+| `foundation/probe_conflicting_constants_o1` | 3.93 | 2.84 | 1.39 | 1.35 to 1.41 | 7.2 | 3.2 |
+| `foundation/cancellation_zero_o1` | 4.29 | 3.08 | 1.39 | 1.31 to 1.45 | 7.5 | 3.3 |
+| `mixed/mixed_folded_signals_o1` | 4.61 | 3.30 | 1.40 | 1.37 to 1.51 | 7.9 | 3.4 |
+| `foundation/io_private_only_o1` | 4.00 | 2.84 | 1.41 | 1.36 to 1.43 | 7.3 | 3.2 |
+
+Headline cases where the reference takes at least 100 ms:
+
+| Case | Reference ms | okcircom ms | Ratio | Reference MiB | okcircom MiB |
+| --- | --- | --- | --- | --- | --- |
+| `output/output_4000` | 2093.3 | 337.0 | 6.21 | 115.7 | 475.4 |
+| `circomlib/sha256_448_o1` | 1897.2 | 628.0 | 3.02 | 665.3 | 848.9 |
+| `circomlib/sha256_2_o1` | 1200.3 | 372.6 | 3.22 | 381.0 | 436.4 |
+| `circomlib/sha256_64_o1` | 1165.4 | 378.1 | 3.08 | 386.2 | 433.1 |
+| `circomlib/sha256_compression_o1` | 1130.3 | 352.9 | 3.20 | 374.8 | 423.3 |
+| `alias/alias_20000` | 1115.2 | 236.1 | 4.72 | 324.0 | 345.2 |
+| `arith/arith_100000` | 1048.9 | 1338.5 | 0.78 | 7.7 | 3.2 |
+| `circomlib/pedersen_old_500_o1` | 784.7 | 667.5 | 1.18 | 59.0 | 46.4 |
+| `circomlib/eddsa_256_o1` | 438.1 | 105.2 | 4.17 | 93.4 | 145.8 |
+| `circomlib/eddsa_o1` | 406.1 | 95.3 | 4.26 | 83.6 | 129.3 |
+| `circomlib/smtprocessor_20_o1` | 354.1 | 108.5 | 3.26 | 164.5 | 133.8 |
+| `circomlib/eddsaposeidon_o1` | 347.9 | 102.6 | 3.39 | 156.4 | 102.4 |
+| `circomlib/smtprocessor_10_o1` | 279.6 | 86.9 | 3.22 | 149.2 | 76.1 |
+| `circomlib/eddsamimcsponge_o1` | 270.9 | 61.9 | 4.38 | 55.0 | 74.4 |
+| `circomlib/poseidon_16_o1` | 268.6 | 86.5 | 3.11 | 194.8 | 123.8 |
+| `circomlib/eddsamimc_o1` | 244.2 | 53.3 | 4.58 | 50.8 | 69.7 |
+| `circomlib/smtverifier_10_o1` | 243.3 | 78.1 | 3.12 | 139.2 | 73.9 |
+| `circomlib/smtprocessor_4_o1` | 236.6 | 76.9 | 3.08 | 141.1 | 75.8 |
+| `circomlib/smtverifier_4_o1` | 221.0 | 72.5 | 3.05 | 135.8 | 70.7 |
+| `foundation/probe_shift_moderate_o1` | 200.6 | 3.3 | 60.78 | 23.8 | 3.3 |
+| `circomlib/poseidon_8_o1` | 161.1 | 64.2 | 2.51 | 137.6 | 68.8 |
+| `circomlib/poseidon_5_o1` | 128.7 | 55.9 | 2.30 | 120.1 | 48.2 |
+| `circomlib/pointbits_o1` | 122.4 | 25.1 | 4.88 | 27.4 | 37.7 |
+| `circomlib/babyjub_pbk_o1` | 112.7 | 25.5 | 4.41 | 27.4 | 35.7 |
+| `arith/arith_10000` | 109.6 | 136.6 | 0.80 | 7.7 | 3.2 |
+| `output/output_200` | 109.4 | 19.9 | 5.48 | 13.3 | 27.7 |
+| `circomlib/poseidon_ex_o1` | 107.4 | 50.9 | 2.11 | 106.7 | 36.1 |
+| `circomlib/poseidon_3_o1` | 105.1 | 51.2 | 2.05 | 105.5 | 37.3 |
+
+Over all successful headline cases okcircom's median peak RSS is 0.58 of the reference's (geometric mean); the largest ratio is `output_4000` (4.11).
+
+## Distance to 10x
+
+The headline needs another factor of 4.2 on the geometric mean, with the parser crash fixed, arithmetic at least on par and `output_4000`'s memory under budget.
+
+The corpus caps what any okcircom can reach. 42 of the 110 headline cases take the reference under 10 ms, so a cold okcircom process spends most of its time starting. Measured floors in `baseline-b`: okcircom `--help` 2.63 ms, okcircom compiling the one-constraint circuit 3.17 ms, reference `--version` 2.34 ms. If every okcircom run took only the `--help` floor, the headline geometric mean would be 10.38; at the trivial-compile floor it would be 8.63. So 10x on this corpus needs okcircom to start and write a small circuit in under about 2.6 ms of process wall time while making every large case far faster than the reference, which no change to compilation alone can do. By reference time band (successful headline cases; ceiling at the 2.63 ms floor):
+
+| Reference median | Cases | Geomean now | Ceiling |
+| --- | --- | --- | --- |
+| under 10 ms | 42 | 1.58 | 1.97 |
+| 10 to 50 ms | 27 | 3.03 | 6.90 |
+| 50 to 200 ms | 18 | 2.69 | 35.58 |
+| 200 to 1000 ms | 13 | 4.06 | 116.74 |
+| 1 s and more | 7 | 3.00 | 505.07 |
+
+This is a property of the preregistered gate, recorded here before any optimization; changing the corpus or the metric needs a user decision.
+
+## Witness and startup
+
+| Case | Mode | Reference ms | okcircom ms | Ratio | Reference MiB | okcircom MiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| `startup/trivial` | startup | 2.34 | 2.63 | 0.89 | 2.5 | 2.4 |
+| `startup/trivial` | both | 4.11 | 3.17 | 1.30 | 7.2 | 3.1 |
+| `witness/comparators_lessthan_o1_ordered` | witness | 45.95 | 4.54 | 10.13 | 49.2 | 4.4 |
+| `witness/mimc_o1_test` | witness | 47.12 | 5.52 | 8.53 | 50.9 | 7.1 |
+| `witness/poseidon_2_o1_test` | witness | 393.07 | 49.54 | 7.93 | 272.4 | 31.6 |
+| `witness/poseidon_16_o1_derived` | witness | 997.08 | 88.91 | 11.21 | 844.1 | 123.9 |
+| `witness/pedersen_o1_derived` | witness | 76.50 | 12.86 | 5.95 | 52.7 | 10.3 |
+| `witness/escalarmulany_o1_b8` | witness | 118.00 | 26.83 | 4.40 | 54.3 | 24.7 |
+| `witness/eddsaposeidon_o1_signed` | witness | 756.33 | 124.33 | 6.08 | 406.5 | 102.7 |
+| `witness/smtverifier_10_o1_inclusion` | witness | 641.15 | 83.32 | 7.69 | 386.7 | 74.5 |
+| `witness/sha256_64_o1_derived` | witness | 1307.48 | 421.55 | 3.10 | 421.6 | 434.3 |
+| `witness/mimc_o1_test` | generated_zig | 28.43 | 2.56 | 11.11 | 51.4 | 2.1 |
+| `witness/mimc_o1_test` | generated_rust | 29.21 | 2.32 | 12.59 | 51.3 | 2.1 |
+| `witness/poseidon_16_o1_derived` | generated_zig | 87.09 | 2.85 | 30.56 | 88.2 | 2.6 |
+| `witness/poseidon_16_o1_derived` | generated_rust | 86.89 | 2.61 | 33.27 | 88.1 | 2.7 |
+| `witness/pedersen_o1_derived` | generated_zig | 32.67 | 2.91 | 11.23 | 53.0 | 2.2 |
+| `witness/pedersen_o1_derived` | generated_rust | 33.06 | 3.03 | 10.91 | 53.0 | 2.2 |
+| `witness/eddsaposeidon_o1_signed` | generated_zig | 80.95 | 5.97 | 13.56 | 75.1 | 4.4 |
+| `witness/eddsaposeidon_o1_signed` | generated_rust | 80.53 | 7.90 | 10.19 | 75.1 | 4.5 |
+| `witness/smtverifier_10_o1_inclusion` | generated_zig | 60.05 | 3.38 | 17.78 | 74.6 | 3.8 |
+| `witness/smtverifier_10_o1_inclusion` | generated_rust | 58.92 | 3.30 | 17.83 | 74.6 | 4.0 |
+
+The startup ratio compares reference `--version` with okcircom `--help` (okcircom has no `--version`). Witness end to end is reference `--wasm` compile plus node against one okcircom `--wtns` process; both write `.r1cs`, `.sym` and `.wtns`, and every okcircom witness matched node's bytes. Generated modes time the `prepare`-built binary against node on the reference's prebuilt wasm (compilation excluded on both sides); `baseline-e` ran from tree `9599a95`, the same okcircom binary.
+
+## Limits
+
+- Background load from other sessions (load average 5.3 to 12.0 during these batches) could not be stopped; pairing, alternation and medians are the control, and every batch's load is recorded. No thermal check was recorded.
+- No CPU pinning on macOS; Circom's O1 may use several threads, okcircom one.
+- Cold process, warm file cache. No cold-file-cache or incremental mode exists yet.
+- Reference RSS for the witness mode is the larger of the compile and node processes.
+- Generated-binary modes time a binary built by `prepare` from this okcircom; a later okcircom needs a fresh `prepare`.

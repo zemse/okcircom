@@ -1,0 +1,3280 @@
+{
+ "schema": "okcircom-bench/1",
+ "batch_id": "baseline-d",
+ "seed": 1794691329364264000,
+ "started_unix": 1794691329,
+ "finished_unix": 1794691397,
+ "uptime_before": "2:52  up 3 days, 14:31, 25 users, load averages: 7.06 7.51 7.37",
+ "uptime_after": "2:53  up 3 days, 14:32, 25 users, load averages: 9.63 8.15 7.62",
+ "conforming": true,
+ "warmups": 2,
+ "rounds": 11,
+ "host": {
+  "cpu": "Apple M2 Max",
+  "logical_cpus": 12,
+  "memory_bytes": 103079215104,
+  "os": "macOS 27.2.1 (26B131), Darwin 27.2.0",
+  "vm": "none",
+  "okcircom_threads": 1,
+  "work_dir": "/Users/sohamzemse/workspace/experimentation/circom-zig/.claude/worktrees/agent-a9f64b7f61093cb72/zig-out/bench/work",
+  "zig": "0.17.1",
+  "node": "v25.9.0"
+ },
+ "reference": {
+  "path": "/Users/sohamzemse/workspace/experimentation/circom-zig/tools/local/circom-v2.2.3/target/release/circom",
+  "sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+  "pinned_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574"
+ },
+ "okcircom": {
+  "path": "/Users/sohamzemse/workspace/experimentation/circom-zig/.claude/worktrees/agent-a9f64b7f61093cb72/.zig-cache/o/d235e221be009316a5017c4724f6c841/okcircom",
+  "sha256": "fa9961739dd91c9c90b7e8e8b0f14e60774a1a81d123174c6f8bc461554abe86",
+  "optimize": "fast",
+  "git_head": "174e4091a6240dda55035fe31b6505c8c1d3595b",
+  "git_dirty": false,
+  "instrumented": false
+ },
+ "corpus_sha256": "34180076ae9d2d228ddc13e4b31924fb6c81b0d9199dd0665cd719193e0faec7",
+ "protocol_sha256": "1759d96c16a59973b930dcdafa63d3e4f02391486f1a46b44eb62b6efe5a6b55",
+ "cases": [
+  {
+   "id": "witness/comparators_lessthan_o1_ordered",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 45435209,
+     "user_ns": 34682000,
+     "sys_ns": 8571000,
+     "maxrss": 51675136,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15540292,
+      29894917
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 4362833,
+     "user_ns": 1838000,
+     "sys_ns": 1829000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 4550250,
+     "user_ns": 1895000,
+     "sys_ns": 1921000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 43482584,
+     "user_ns": 33428000,
+     "sys_ns": 8321000,
+     "maxrss": 51625984,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15048292,
+      28434292
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 45365833,
+     "user_ns": 34761000,
+     "sys_ns": 8623000,
+     "maxrss": 51707904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15690250,
+      29675583
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 4425583,
+     "user_ns": 1865000,
+     "sys_ns": 1847000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": true,
+     "wall_ns": 45952041,
+     "user_ns": 35477000,
+     "sys_ns": 8639000,
+     "maxrss": 51642368,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15616666,
+      30335375
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": false,
+     "wall_ns": 4524375,
+     "user_ns": 1885000,
+     "sys_ns": 1915000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 46023875,
+     "user_ns": 36588000,
+     "sys_ns": 8027000,
+     "maxrss": 51642368,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15267250,
+      30756625
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 4494208,
+     "user_ns": 1798000,
+     "sys_ns": 1868000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 4536417,
+     "user_ns": 1871000,
+     "sys_ns": 1925000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 44497209,
+     "user_ns": 34215000,
+     "sys_ns": 8315000,
+     "maxrss": 51675136,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15450084,
+      29047125
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 4615958,
+     "user_ns": 1891000,
+     "sys_ns": 1949000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 46078208,
+     "user_ns": 35528000,
+     "sys_ns": 8757000,
+     "maxrss": 51625984,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15443833,
+      30634375
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 45238250,
+     "user_ns": 35160000,
+     "sys_ns": 8202000,
+     "maxrss": 51593216,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15236292,
+      30001958
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 4341000,
+     "user_ns": 1835000,
+     "sys_ns": 1826000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 45954500,
+     "user_ns": 35005000,
+     "sys_ns": 9248000,
+     "maxrss": 51609600,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16137375,
+      29817125
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 4581958,
+     "user_ns": 1903000,
+     "sys_ns": 1939000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 45341875,
+     "user_ns": 35238000,
+     "sys_ns": 8033000,
+     "maxrss": 51593216,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15282333,
+      30059542
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 4359916,
+     "user_ns": 1852000,
+     "sys_ns": 1846000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 4994375,
+     "user_ns": 1938000,
+     "sys_ns": 2152000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 44839667,
+     "user_ns": 34315000,
+     "sys_ns": 9052000,
+     "maxrss": 51707904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15692167,
+      29147500
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 48264292,
+     "user_ns": 36713000,
+     "sys_ns": 8590000,
+     "maxrss": 51544064,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15406042,
+      32858250
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 4756625,
+     "user_ns": 1936000,
+     "sys_ns": 2028000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 4848292,
+     "user_ns": 1971000,
+     "sys_ns": 2066000,
+     "maxrss": 4587520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 46280500,
+     "user_ns": 34987000,
+     "sys_ns": 9362000,
+     "maxrss": 51642368,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15904167,
+      30376333
+     ]
+    }
+   ]
+  },
+  {
+   "id": "witness/mimc_o1_test",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 5812875,
+     "user_ns": 3077000,
+     "sys_ns": 1858000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 46062125,
+     "user_ns": 36041000,
+     "sys_ns": 8189000,
+     "maxrss": 53248000,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17112542,
+      28949583
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 49047584,
+     "user_ns": 38250000,
+     "sys_ns": 9146000,
+     "maxrss": 53477376,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18205459,
+      30842125
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 5754625,
+     "user_ns": 3062000,
+     "sys_ns": 1875000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 6066125,
+     "user_ns": 3143000,
+     "sys_ns": 2073000,
+     "maxrss": 7454720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 48267333,
+     "user_ns": 37276000,
+     "sys_ns": 9508000,
+     "maxrss": 53297152,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17902208,
+      30365125
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": true,
+     "wall_ns": 47324084,
+     "user_ns": 36634000,
+     "sys_ns": 8421000,
+     "maxrss": 53362688,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17622125,
+      29701959
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": false,
+     "wall_ns": 5464625,
+     "user_ns": 2957000,
+     "sys_ns": 1757000,
+     "maxrss": 7454720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 5817958,
+     "user_ns": 3115000,
+     "sys_ns": 1921000,
+     "maxrss": 7454720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 46116624,
+     "user_ns": 36106000,
+     "sys_ns": 8477000,
+     "maxrss": 53313536,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17238041,
+      28878583
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 5918584,
+     "user_ns": 3098000,
+     "sys_ns": 1999000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 47107708,
+     "user_ns": 36660000,
+     "sys_ns": 8900000,
+     "maxrss": 53460992,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17625833,
+      29481875
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 46777000,
+     "user_ns": 37017000,
+     "sys_ns": 8207000,
+     "maxrss": 53379072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17021709,
+      29755291
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 5522125,
+     "user_ns": 2990000,
+     "sys_ns": 1776000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 46202541,
+     "user_ns": 36751000,
+     "sys_ns": 8034000,
+     "maxrss": 53313536,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17253791,
+      28948750
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 5411958,
+     "user_ns": 2991000,
+     "sys_ns": 1731000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 47777083,
+     "user_ns": 37820000,
+     "sys_ns": 8231000,
+     "maxrss": 53493760,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17152458,
+      30624625
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 5635292,
+     "user_ns": 3034000,
+     "sys_ns": 1822000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 47987793,
+     "user_ns": 36349000,
+     "sys_ns": 8482000,
+     "maxrss": 53379072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17547084,
+      30440709
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 5515458,
+     "user_ns": 2999000,
+     "sys_ns": 1779000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 47118541,
+     "user_ns": 37216000,
+     "sys_ns": 8306000,
+     "maxrss": 53329920,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17206958,
+      29911583
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 5461167,
+     "user_ns": 2997000,
+     "sys_ns": 1766000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 46942875,
+     "user_ns": 36636000,
+     "sys_ns": 8425000,
+     "maxrss": 53280768,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17340708,
+      29602167
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 5421875,
+     "user_ns": 2961000,
+     "sys_ns": 1810000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 5878750,
+     "user_ns": 3043000,
+     "sys_ns": 1951000,
+     "maxrss": 7438336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 47696333,
+     "user_ns": 37555000,
+     "sys_ns": 8524000,
+     "maxrss": 53329920,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17351166,
+      30345167
+     ]
+    }
+   ]
+  },
+  {
+   "id": "witness/poseidon_2_o1_test",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 49040083,
+     "user_ns": 45286000,
+     "sys_ns": 2922000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 397074166,
+     "user_ns": 360319000,
+     "sys_ns": 34175000,
+     "maxrss": 301989888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      349063875,
+      48010291
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 49826500,
+     "user_ns": 45811000,
+     "sys_ns": 3042000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 393320250,
+     "user_ns": 357571000,
+     "sys_ns": 32850000,
+     "maxrss": 285507584,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      348592250,
+      44728000
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 398668918,
+     "user_ns": 360813000,
+     "sys_ns": 36344000,
+     "maxrss": 318390272,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      350966584,
+      47702334
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 50789792,
+     "user_ns": 46010000,
+     "sys_ns": 3760000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 50212458,
+     "user_ns": 45634000,
+     "sys_ns": 3389000,
+     "maxrss": 33128448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 392238583,
+     "user_ns": 357067000,
+     "sys_ns": 31799000,
+     "maxrss": 284033024,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      347115791,
+      45122792
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 393065917,
+     "user_ns": 358359000,
+     "sys_ns": 31673000,
+     "maxrss": 284786688,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      346990167,
+      46075750
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 49473458,
+     "user_ns": 45501000,
+     "sys_ns": 3052000,
+     "maxrss": 33128448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": true,
+     "wall_ns": 400732208,
+     "user_ns": 361604000,
+     "sys_ns": 35018000,
+     "maxrss": 305954816,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      351392208,
+      49340000
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": false,
+     "wall_ns": 50853375,
+     "user_ns": 46383000,
+     "sys_ns": 3450000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 392708334,
+     "user_ns": 358268000,
+     "sys_ns": 32163000,
+     "maxrss": 282722304,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      347362125,
+      45346209
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 49659084,
+     "user_ns": 45522000,
+     "sys_ns": 3059000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 50694625,
+     "user_ns": 46135000,
+     "sys_ns": 3507000,
+     "maxrss": 33128448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 394022417,
+     "user_ns": 359059000,
+     "sys_ns": 32441000,
+     "maxrss": 286572544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      348266959,
+      45755458
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 49369416,
+     "user_ns": 45509000,
+     "sys_ns": 3021000,
+     "maxrss": 33128448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 392527500,
+     "user_ns": 357713000,
+     "sys_ns": 31874000,
+     "maxrss": 283394048,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      346967875,
+      45559625
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 396207750,
+     "user_ns": 359737000,
+     "sys_ns": 32928000,
+     "maxrss": 289538048,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      350680833,
+      45526917
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 49195625,
+     "user_ns": 45313000,
+     "sys_ns": 2947000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 49076417,
+     "user_ns": 45173000,
+     "sys_ns": 3066000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 390657583,
+     "user_ns": 356347000,
+     "sys_ns": 32091000,
+     "maxrss": 285638656,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      345059542,
+      45598041
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 390110042,
+     "user_ns": 355343000,
+     "sys_ns": 33444000,
+     "maxrss": 285605888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      344662625,
+      45447417
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 49340708,
+     "user_ns": 45204000,
+     "sys_ns": 3067000,
+     "maxrss": 33144832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 49540417,
+     "user_ns": 45455000,
+     "sys_ns": 3109000,
+     "maxrss": 33128448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 393426125,
+     "user_ns": 358800000,
+     "sys_ns": 33296000,
+     "maxrss": 282624000,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      348169917,
+      45256208
+     ]
+    }
+   ]
+  },
+  {
+   "id": "witness/poseidon_16_o1_derived",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 996417125,
+     "user_ns": 924676000,
+     "sys_ns": 72898000,
+     "maxrss": 879738880,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      907842042,
+      88575083
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 88765250,
+     "user_ns": 79328000,
+     "sys_ns": 7402000,
+     "maxrss": 129957888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 1000693000,
+     "user_ns": 927705000,
+     "sys_ns": 74172000,
+     "maxrss": 885424128,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      912033125,
+      88659875
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 88129834,
+     "user_ns": 78917000,
+     "sys_ns": 7221000,
+     "maxrss": 129941504,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 89307208,
+     "user_ns": 79212000,
+     "sys_ns": 8012000,
+     "maxrss": 129925120,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 1004459458,
+     "user_ns": 928411000,
+     "sys_ns": 75803000,
+     "maxrss": 880656384,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      915746667,
+      88712791
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 87555750,
+     "user_ns": 78588000,
+     "sys_ns": 7206000,
+     "maxrss": 129957888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 998887250,
+     "user_ns": 920756000,
+     "sys_ns": 77194000,
+     "maxrss": 903200768,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      905316208,
+      93571042
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 1001894791,
+     "user_ns": 927356000,
+     "sys_ns": 74675000,
+     "maxrss": 877953024,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      913576916,
+      88317875
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 88267166,
+     "user_ns": 79264000,
+     "sys_ns": 7309000,
+     "maxrss": 129941504,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 87846500,
+     "user_ns": 78783000,
+     "sys_ns": 7187000,
+     "maxrss": 129957888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 992447292,
+     "user_ns": 919430000,
+     "sys_ns": 75933000,
+     "maxrss": 885129216,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      900016292,
+      92431000
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 88908083,
+     "user_ns": 79502000,
+     "sys_ns": 8457000,
+     "maxrss": 129957888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 997083959,
+     "user_ns": 924120000,
+     "sys_ns": 76753000,
+     "maxrss": 880771072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      904642000,
+      92441959
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 999881917,
+     "user_ns": 924130000,
+     "sys_ns": 76030000,
+     "maxrss": 887259136,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      908178667,
+      91703250
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 89515292,
+     "user_ns": 80073000,
+     "sys_ns": 7760000,
+     "maxrss": 129941504,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 89603208,
+     "user_ns": 79918000,
+     "sys_ns": 7593000,
+     "maxrss": 129957888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 989739208,
+     "user_ns": 915763000,
+     "sys_ns": 74441000,
+     "maxrss": 897531904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      899516750,
+      90222458
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 89840042,
+     "user_ns": 79797000,
+     "sys_ns": 7834000,
+     "maxrss": 132104192,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 998871542,
+     "user_ns": 925733000,
+     "sys_ns": 73975000,
+     "maxrss": 888848384,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      907444292,
+      91427250
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 87395959,
+     "user_ns": 78826000,
+     "sys_ns": 7014000,
+     "maxrss": 129941504,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 994809500,
+     "user_ns": 919107000,
+     "sys_ns": 77381000,
+     "maxrss": 888455168,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      903197125,
+      91612375
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 993734500,
+     "user_ns": 918948000,
+     "sys_ns": 76500000,
+     "maxrss": 883621888,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      903650917,
+      90083583
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 88579625,
+     "user_ns": 78646000,
+     "sys_ns": 8075000,
+     "maxrss": 129941504,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 89377875,
+     "user_ns": 80123000,
+     "sys_ns": 7329000,
+     "maxrss": 131121152,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 990145041,
+     "user_ns": 920303000,
+     "sys_ns": 72003000,
+     "maxrss": 878542848,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      900548375,
+      89596666
+     ]
+    }
+   ]
+  },
+  {
+   "id": "witness/pedersen_o1_derived",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 74307250,
+     "user_ns": 70279000,
+     "sys_ns": 11410000,
+     "maxrss": 55345152,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41484500,
+      32822750
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 12766125,
+     "user_ns": 9615000,
+     "sys_ns": 2322000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 12855875,
+     "user_ns": 9592000,
+     "sys_ns": 2467000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 74638708,
+     "user_ns": 69097000,
+     "sys_ns": 10895000,
+     "maxrss": 55377920,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41454417,
+      33184291
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 13042084,
+     "user_ns": 9642000,
+     "sys_ns": 2571000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 76888291,
+     "user_ns": 69159000,
+     "sys_ns": 12170000,
+     "maxrss": 55214080,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41495708,
+      35392583
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 12841667,
+     "user_ns": 9640000,
+     "sys_ns": 2471000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 77981208,
+     "user_ns": 70337000,
+     "sys_ns": 12314000,
+     "maxrss": 55476224,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41596250,
+      36384958
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 13140917,
+     "user_ns": 9679000,
+     "sys_ns": 2579000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 74378208,
+     "user_ns": 68342000,
+     "sys_ns": 11306000,
+     "maxrss": 55279616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41710208,
+      32668000
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 12613375,
+     "user_ns": 9564000,
+     "sys_ns": 2367000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 76532292,
+     "user_ns": 70503000,
+     "sys_ns": 12055000,
+     "maxrss": 55361536,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      42177708,
+      34354584
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 76503125,
+     "user_ns": 69666000,
+     "sys_ns": 11760000,
+     "maxrss": 55230464,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      42108875,
+      34394250
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 12775208,
+     "user_ns": 9542000,
+     "sys_ns": 2426000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 13048375,
+     "user_ns": 9666000,
+     "sys_ns": 2555000,
+     "maxrss": 10780672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 74546333,
+     "user_ns": 69660000,
+     "sys_ns": 11180000,
+     "maxrss": 55459840,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41510000,
+      33036333
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 12844041,
+     "user_ns": 9614000,
+     "sys_ns": 2458000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 75794583,
+     "user_ns": 68017000,
+     "sys_ns": 11678000,
+     "maxrss": 55197696,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      42183125,
+      33611458
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 77553999,
+     "user_ns": 70752000,
+     "sys_ns": 12503000,
+     "maxrss": 55345152,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      43001541,
+      34552458
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 13084708,
+     "user_ns": 9705000,
+     "sys_ns": 2540000,
+     "maxrss": 10780672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 75298125,
+     "user_ns": 68949000,
+     "sys_ns": 11490000,
+     "maxrss": 55214080,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41439417,
+      33858708
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 12858417,
+     "user_ns": 9594000,
+     "sys_ns": 2450000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": true,
+     "wall_ns": 12843708,
+     "user_ns": 9605000,
+     "sys_ns": 2495000,
+     "maxrss": 10764288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": false,
+     "wall_ns": 74534750,
+     "user_ns": 69033000,
+     "sys_ns": 11453000,
+     "maxrss": 55214080,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      41312500,
+      33222250
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 77968041,
+     "user_ns": 71615000,
+     "sys_ns": 12747000,
+     "maxrss": 55443456,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      42111416,
+      35856625
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 12888500,
+     "user_ns": 9605000,
+     "sys_ns": 2496000,
+     "maxrss": 10780672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    }
+   ]
+  },
+  {
+   "id": "witness/escalarmulany_o1_b8",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 26303666,
+     "user_ns": 22293000,
+     "sys_ns": 3140000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 118279208,
+     "user_ns": 125517000,
+     "sys_ns": 15612000,
+     "maxrss": 56770560,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      74970875,
+      43308333
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 27492500,
+     "user_ns": 22733000,
+     "sys_ns": 3698000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 120718126,
+     "user_ns": 129621000,
+     "sys_ns": 16404000,
+     "maxrss": 57147392,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      76677584,
+      44040542
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 120718125,
+     "user_ns": 129204000,
+     "sys_ns": 17796000,
+     "maxrss": 57049088,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      77770417,
+      42947708
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 27399875,
+     "user_ns": 22734000,
+     "sys_ns": 3596000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 26233208,
+     "user_ns": 22355000,
+     "sys_ns": 3003000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 116483083,
+     "user_ns": 118637000,
+     "sys_ns": 15572000,
+     "maxrss": 56950784,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      74467333,
+      42015750
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 118217875,
+     "user_ns": 130952000,
+     "sys_ns": 16223000,
+     "maxrss": 56967168,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      75503708,
+      42714167
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 27384375,
+     "user_ns": 23151000,
+     "sys_ns": 3228000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 26398334,
+     "user_ns": 22356000,
+     "sys_ns": 3105000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 117070917,
+     "user_ns": 123976000,
+     "sys_ns": 16159000,
+     "maxrss": 56983552,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      74661250,
+      42409667
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 116858543,
+     "user_ns": 128877000,
+     "sys_ns": 16130000,
+     "maxrss": 56934400,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      75134959,
+      41723584
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 26636542,
+     "user_ns": 22516000,
+     "sys_ns": 3167000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 119590083,
+     "user_ns": 125946000,
+     "sys_ns": 18018000,
+     "maxrss": 57262080,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      76214625,
+      43375458
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 27298167,
+     "user_ns": 22914000,
+     "sys_ns": 3333000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 26831250,
+     "user_ns": 22397000,
+     "sys_ns": 3180000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 121686500,
+     "user_ns": 129372000,
+     "sys_ns": 16857000,
+     "maxrss": 57180160,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      77234542,
+      44451958
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 26278458,
+     "user_ns": 22315000,
+     "sys_ns": 3081000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 114964334,
+     "user_ns": 122605000,
+     "sys_ns": 16368000,
+     "maxrss": 56737792,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      74562209,
+      40402125
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 27363125,
+     "user_ns": 22366000,
+     "sys_ns": 3356000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 120550875,
+     "user_ns": 115954000,
+     "sys_ns": 15325000,
+     "maxrss": 57016320,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      78559416,
+      41991459
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": true,
+     "wall_ns": 26465500,
+     "user_ns": 22457000,
+     "sys_ns": 3110000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": false,
+     "wall_ns": 117481043,
+     "user_ns": 122385000,
+     "sys_ns": 16814000,
+     "maxrss": 56918016,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      75575209,
+      41905834
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 27113166,
+     "user_ns": 22774000,
+     "sys_ns": 3341000,
+     "maxrss": 25935872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 117999708,
+     "user_ns": 126907000,
+     "sys_ns": 15623000,
+     "maxrss": 56950784,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      76121083,
+      41878625
+     ]
+    }
+   ]
+  },
+  {
+   "id": "witness/eddsaposeidon_o1_signed",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 124480292,
+     "user_ns": 115085000,
+     "sys_ns": 7391000,
+     "maxrss": 107020288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 760849918,
+     "user_ns": 736425000,
+     "sys_ns": 69737000,
+     "maxrss": 444350464,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      677983709,
+      82866209
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 123765667,
+     "user_ns": 114052000,
+     "sys_ns": 7421000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 757508333,
+     "user_ns": 728682000,
+     "sys_ns": 63950000,
+     "maxrss": 424820736,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      674015916,
+      83492417
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 757749292,
+     "user_ns": 736940000,
+     "sys_ns": 62813000,
+     "maxrss": 428539904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      674907125,
+      82842167
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 123947625,
+     "user_ns": 114432000,
+     "sys_ns": 7372000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 123733042,
+     "user_ns": 114084000,
+     "sys_ns": 7356000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 753038793,
+     "user_ns": 735555000,
+     "sys_ns": 62069000,
+     "maxrss": 424329216,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      669199584,
+      83839209
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 761663000,
+     "user_ns": 732730000,
+     "sys_ns": 67383000,
+     "maxrss": 444203008,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      677842750,
+      83820250
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 125303541,
+     "user_ns": 115566000,
+     "sys_ns": 7455000,
+     "maxrss": 107692032,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": true,
+     "wall_ns": 754992917,
+     "user_ns": 732065000,
+     "sys_ns": 60739000,
+     "maxrss": 436977664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      674384917,
+      80608000
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": false,
+     "wall_ns": 123689000,
+     "user_ns": 114301000,
+     "sys_ns": 7154000,
+     "maxrss": 107692032,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 125164750,
+     "user_ns": 115386000,
+     "sys_ns": 7579000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 749562584,
+     "user_ns": 728171000,
+     "sys_ns": 63767000,
+     "maxrss": 424378368,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      667226417,
+      82336167
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 756325959,
+     "user_ns": 734773000,
+     "sys_ns": 62920000,
+     "maxrss": 450183168,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      670648625,
+      85677334
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 126254125,
+     "user_ns": 115805000,
+     "sys_ns": 8054000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 122912209,
+     "user_ns": 113552000,
+     "sys_ns": 7184000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 752048167,
+     "user_ns": 724315000,
+     "sys_ns": 58995000,
+     "maxrss": 426229760,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      670377708,
+      81670459
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 124086458,
+     "user_ns": 114267000,
+     "sys_ns": 7534000,
+     "maxrss": 107724800,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 763402542,
+     "user_ns": 737434000,
+     "sys_ns": 67526000,
+     "maxrss": 424853504,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      678652000,
+      84750542
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 124327166,
+     "user_ns": 115153000,
+     "sys_ns": 7128000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 756488833,
+     "user_ns": 738468000,
+     "sys_ns": 63744000,
+     "maxrss": 423346176,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      670379875,
+      86108958
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 758288874,
+     "user_ns": 737062000,
+     "sys_ns": 62310000,
+     "maxrss": 428572672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      673585291,
+      84703583
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 124665459,
+     "user_ns": 114965000,
+     "sys_ns": 7475000,
+     "maxrss": 107708416,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 753223874,
+     "user_ns": 725130000,
+     "sys_ns": 63037000,
+     "maxrss": 425558016,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      668213958,
+      85009916
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 126335917,
+     "user_ns": 116073000,
+     "sys_ns": 7824000,
+     "maxrss": 107692032,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    }
+   ]
+  },
+  {
+   "id": "witness/smtverifier_10_o1_inclusion",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 82715416,
+     "user_ns": 74533000,
+     "sys_ns": 6144000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 637184458,
+     "user_ns": 603640000,
+     "sys_ns": 45635000,
+     "maxrss": 402161664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      575421458,
+      61763000
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 83687125,
+     "user_ns": 75619000,
+     "sys_ns": 6322000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 651966583,
+     "user_ns": 606914000,
+     "sys_ns": 52744000,
+     "maxrss": 443121664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      588492208,
+      63474375
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 84756334,
+     "user_ns": 76219000,
+     "sys_ns": 6585000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 645722249,
+     "user_ns": 611161000,
+     "sys_ns": 49291000,
+     "maxrss": 405520384,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      584140291,
+      61581958
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 82446416,
+     "user_ns": 74464000,
+     "sys_ns": 6577000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 646734458,
+     "user_ns": 607682000,
+     "sys_ns": 50630000,
+     "maxrss": 401047552,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      584187875,
+      62546583
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 637040958,
+     "user_ns": 602020000,
+     "sys_ns": 47466000,
+     "maxrss": 401965056,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      575923875,
+      61117083
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 83411708,
+     "user_ns": 75264000,
+     "sys_ns": 6140000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": true,
+     "wall_ns": 641596124,
+     "user_ns": 603509000,
+     "sys_ns": 47198000,
+     "maxrss": 450445312,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      580199583,
+      61396541
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": false,
+     "wall_ns": 84050042,
+     "user_ns": 76046000,
+     "sys_ns": 6737000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 82579625,
+     "user_ns": 74953000,
+     "sys_ns": 5879000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 637894374,
+     "user_ns": 604298000,
+     "sys_ns": 45450000,
+     "maxrss": 420085760,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      578295541,
+      59598833
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 640025083,
+     "user_ns": 608776000,
+     "sys_ns": 45563000,
+     "maxrss": 402259968,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      580725625,
+      59299458
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 82429041,
+     "user_ns": 75074000,
+     "sys_ns": 5833000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 641145584,
+     "user_ns": 605408000,
+     "sys_ns": 46272000,
+     "maxrss": 414973952,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      578601459,
+      62544125
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 84567166,
+     "user_ns": 75894000,
+     "sys_ns": 6509000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 83324958,
+     "user_ns": 75312000,
+     "sys_ns": 6151000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 641780000,
+     "user_ns": 602492000,
+     "sys_ns": 48477000,
+     "maxrss": 404455424,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      580272791,
+      61507209
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 640621792,
+     "user_ns": 600659000,
+     "sys_ns": 49305000,
+     "maxrss": 418545664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      579912708,
+      60709084
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 82040583,
+     "user_ns": 74397000,
+     "sys_ns": 5777000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 635938458,
+     "user_ns": 599695000,
+     "sys_ns": 45834000,
+     "maxrss": 401457152,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      575693208,
+      60245250
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 82940833,
+     "user_ns": 75148000,
+     "sys_ns": 5872000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 643236126,
+     "user_ns": 601288000,
+     "sys_ns": 51261000,
+     "maxrss": 453394432,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      579155167,
+      64080959
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 84151208,
+     "user_ns": 75605000,
+     "sys_ns": 6596000,
+     "maxrss": 78135296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    }
+   ]
+  },
+  {
+   "id": "witness/sha256_64_o1_derived",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 423359042,
+     "user_ns": 392527000,
+     "sys_ns": 24239000,
+     "maxrss": 456245248,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 1307623708,
+     "user_ns": 1374445000,
+     "sys_ns": 159579000,
+     "maxrss": 465649664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1215237833,
+      92385875
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 1301359250,
+     "user_ns": 1364608000,
+     "sys_ns": 171147000,
+     "maxrss": 450674688,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1210488958,
+      90870292
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 416443500,
+     "user_ns": 386724000,
+     "sys_ns": 23069000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 1302276416,
+     "user_ns": 1369414000,
+     "sys_ns": 165946000,
+     "maxrss": 472530944,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1212417875,
+      89858541
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 421505791,
+     "user_ns": 389450000,
+     "sys_ns": 25118000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 422529708,
+     "user_ns": 389549000,
+     "sys_ns": 26050000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 1311603916,
+     "user_ns": 1378245000,
+     "sys_ns": 169391000,
+     "maxrss": 431718400,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1220660458,
+      90943458
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 419736875,
+     "user_ns": 389499000,
+     "sys_ns": 23051000,
+     "maxrss": 455393280,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 1305458375,
+     "user_ns": 1370571000,
+     "sys_ns": 156869000,
+     "maxrss": 446545920,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1213328958,
+      92129417
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 421731000,
+     "user_ns": 391781000,
+     "sys_ns": 23000000,
+     "maxrss": 455147520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 1307475958,
+     "user_ns": 1371174000,
+     "sys_ns": 152401000,
+     "maxrss": 432701440,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1213006583,
+      94469375
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 1318588167,
+     "user_ns": 1391215000,
+     "sys_ns": 164284000,
+     "maxrss": 442122240,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1224798875,
+      93789292
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 422291459,
+     "user_ns": 391074000,
+     "sys_ns": 24151000,
+     "maxrss": 455426048,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 421552458,
+     "user_ns": 390982000,
+     "sys_ns": 23153000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 1302862583,
+     "user_ns": 1371947000,
+     "sys_ns": 172691000,
+     "maxrss": 456785920,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1211774875,
+      91087708
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 1309485708,
+     "user_ns": 1379361000,
+     "sys_ns": 159816000,
+     "maxrss": 432553984,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1217927667,
+      91558041
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 416842834,
+     "user_ns": 386998000,
+     "sys_ns": 23040000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 1320300208,
+     "user_ns": 1385137000,
+     "sys_ns": 158216000,
+     "maxrss": 450936832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1230118208,
+      90182000
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 416299917,
+     "user_ns": 387021000,
+     "sys_ns": 22740000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 424062625,
+     "user_ns": 392896000,
+     "sys_ns": 24525000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 1303059250,
+     "user_ns": 1376420000,
+     "sys_ns": 164653000,
+     "maxrss": 432603136,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1211691375,
+      91367875
+     ]
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 1314589749,
+     "user_ns": 1377902000,
+     "sys_ns": 144670000,
+     "maxrss": 433733632,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1222803083,
+      91786666
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 422613667,
+     "user_ns": 390496000,
+     "sys_ns": 25447000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 1293120291,
+     "user_ns": 1359012000,
+     "sys_ns": 146385000,
+     "maxrss": 472498176,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1200843625,
+      92276666
+     ]
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 421075750,
+     "user_ns": 391170000,
+     "sys_ns": 23254000,
+     "maxrss": 455376896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": []
+    }
+   ]
+  }
+ ]
+}
