@@ -1,0 +1,1819 @@
+{
+  "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+  "version": "circom compiler 2.2.3",
+  "fixture": {
+    "files": [
+      {
+        "path": "c.circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main {public [a]} = T();\n"
+      },
+      {
+        "path": "main.circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main {public [a]} = T();\n"
+      },
+      {
+        "path": "nopragma.circom",
+        "bytes": "template T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"
+      },
+      {
+        "path": "bad.circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a * a; }\ncomponent main = T();\n"
+      }
+    ],
+    "directories": [
+      "o",
+      "d"
+    ]
+  },
+  "cases": [
+    {
+      "args": [],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31mInput file does not exist: ./circuit.circom\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "-V"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "--version"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "--version=1"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-V",
+        "--foo"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "-h"
+      ],
+      "expect": "help",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\nIDEN3\nCompiler for the circom programming language\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFLAGS:\n        --r1cs                                 Outputs the constraints in r1cs format\n        --sym                                  Outputs witness in sym format\n        --wasm                                 Compiles the circuit to wasm\n        --json                                 Outputs the constraints in json format\n        --wat                                  Compiles the circuit to wat\n    -c, --c                                    Compiles the circuit to C++\n        --O0                                   No simplification is applied\n        --O1                                   Only applies signal to signal and signal to constant simplification. This\n                                               is the default option\n        --O2                                   Full constraint simplification\n        --verbose                              Shows logs during compilation\n        --inspect                              Does an additional check over the constraints produced\n        --use_old_simplification_heuristics    Applies the old version of the heuristics when performing linear\n                                               simplification\n        --simplification_substitution          Outputs the substitution applied in the simplification phase in json\n                                               format\n        --no_asm                               Does not use asm files in witness generation code in C++\n        --no_init                              Removes initializations to 0 of variables (\"var\") in the witness\n                                               generation code\n    -h, --help                                 Prints help information\n    -V, --version                              Prints version information\n\nOPTIONS:\n    -o, --output <output>                    Path to the directory where the output will be written [default: .]\n    -p, --prime <prime>                      To choose the prime number to use to generate the circuit. Receives the\n                                             name of the curve (bn128, bls12377, bls12381, goldilocks, grumpkin, pallas,\n                                             secq256r1, vesta) [default: bn128]\n    -l <link_libraries>...                   Adds directory to library search path\n        --O2round <simplification_rounds>    Maximum number of rounds of the simplification process\n        --sanity_check <sanity_check>        Selects the level of sanity checks to be included in the witness generation\n                                             code generated. It receives the value 0, 1, 2, or 3. [default: 2]\n\nARGS:\n    <input>    Path to a circuit with a main component [default: ./circuit.circom]\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "--help"
+      ],
+      "expect": "help",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\nIDEN3\nCompiler for the circom programming language\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFLAGS:\n        --r1cs                                 Outputs the constraints in r1cs format\n        --sym                                  Outputs witness in sym format\n        --wasm                                 Compiles the circuit to wasm\n        --json                                 Outputs the constraints in json format\n        --wat                                  Compiles the circuit to wat\n    -c, --c                                    Compiles the circuit to C++\n        --O0                                   No simplification is applied\n        --O1                                   Only applies signal to signal and signal to constant simplification. This\n                                               is the default option\n        --O2                                   Full constraint simplification\n        --verbose                              Shows logs during compilation\n        --inspect                              Does an additional check over the constraints produced\n        --use_old_simplification_heuristics    Applies the old version of the heuristics when performing linear\n                                               simplification\n        --simplification_substitution          Outputs the substitution applied in the simplification phase in json\n                                               format\n        --no_asm                               Does not use asm files in witness generation code in C++\n        --no_init                              Removes initializations to 0 of variables (\"var\") in the witness\n                                               generation code\n    -h, --help                                 Prints help information\n    -V, --version                              Prints version information\n\nOPTIONS:\n    -o, --output <output>                    Path to the directory where the output will be written [default: .]\n    -p, --prime <prime>                      To choose the prime number to use to generate the circuit. Receives the\n                                             name of the curve (bn128, bls12377, bls12381, goldilocks, grumpkin, pallas,\n                                             secq256r1, vesta) [default: bn128]\n    -l <link_libraries>...                   Adds directory to library search path\n        --O2round <simplification_rounds>    Maximum number of rounds of the simplification process\n        --sanity_check <sanity_check>        Selects the level of sanity checks to be included in the witness generation\n                                             code generated. It receives the value 0, 1, 2, or 3. [default: 2]\n\nARGS:\n    <input>    Path to a circuit with a main component [default: ./circuit.circom]\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-ch"
+      ],
+      "expect": "help",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\nIDEN3\nCompiler for the circom programming language\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFLAGS:\n        --r1cs                                 Outputs the constraints in r1cs format\n        --sym                                  Outputs witness in sym format\n        --wasm                                 Compiles the circuit to wasm\n        --json                                 Outputs the constraints in json format\n        --wat                                  Compiles the circuit to wat\n    -c, --c                                    Compiles the circuit to C++\n        --O0                                   No simplification is applied\n        --O1                                   Only applies signal to signal and signal to constant simplification. This\n                                               is the default option\n        --O2                                   Full constraint simplification\n        --verbose                              Shows logs during compilation\n        --inspect                              Does an additional check over the constraints produced\n        --use_old_simplification_heuristics    Applies the old version of the heuristics when performing linear\n                                               simplification\n        --simplification_substitution          Outputs the substitution applied in the simplification phase in json\n                                               format\n        --no_asm                               Does not use asm files in witness generation code in C++\n        --no_init                              Removes initializations to 0 of variables (\"var\") in the witness\n                                               generation code\n    -h, --help                                 Prints help information\n    -V, --version                              Prints version information\n\nOPTIONS:\n    -o, --output <output>                    Path to the directory where the output will be written [default: .]\n    -p, --prime <prime>                      To choose the prime number to use to generate the circuit. Receives the\n                                             name of the curve (bn128, bls12377, bls12381, goldilocks, grumpkin, pallas,\n                                             secq256r1, vesta) [default: bn128]\n    -l <link_libraries>...                   Adds directory to library search path\n        --O2round <simplification_rounds>    Maximum number of rounds of the simplification process\n        --sanity_check <sanity_check>        Selects the level of sanity checks to be included in the witness generation\n                                             code generated. It receives the value 0, 1, 2, or 3. [default: 2]\n\nARGS:\n    <input>    Path to a circuit with a main component [default: ./circuit.circom]\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "-hV"
+      ],
+      "expect": "help",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\nIDEN3\nCompiler for the circom programming language\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFLAGS:\n        --r1cs                                 Outputs the constraints in r1cs format\n        --sym                                  Outputs witness in sym format\n        --wasm                                 Compiles the circuit to wasm\n        --json                                 Outputs the constraints in json format\n        --wat                                  Compiles the circuit to wat\n    -c, --c                                    Compiles the circuit to C++\n        --O0                                   No simplification is applied\n        --O1                                   Only applies signal to signal and signal to constant simplification. This\n                                               is the default option\n        --O2                                   Full constraint simplification\n        --verbose                              Shows logs during compilation\n        --inspect                              Does an additional check over the constraints produced\n        --use_old_simplification_heuristics    Applies the old version of the heuristics when performing linear\n                                               simplification\n        --simplification_substitution          Outputs the substitution applied in the simplification phase in json\n                                               format\n        --no_asm                               Does not use asm files in witness generation code in C++\n        --no_init                              Removes initializations to 0 of variables (\"var\") in the witness\n                                               generation code\n    -h, --help                                 Prints help information\n    -V, --version                              Prints version information\n\nOPTIONS:\n    -o, --output <output>                    Path to the directory where the output will be written [default: .]\n    -p, --prime <prime>                      To choose the prime number to use to generate the circuit. Receives the\n                                             name of the curve (bn128, bls12377, bls12381, goldilocks, grumpkin, pallas,\n                                             secq256r1, vesta) [default: bn128]\n    -l <link_libraries>...                   Adds directory to library search path\n        --O2round <simplification_rounds>    Maximum number of rounds of the simplification process\n        --sanity_check <sanity_check>        Selects the level of sanity checks to be included in the witness generation\n                                             code generated. It receives the value 0, 1, 2, or 3. [default: 2]\n\nARGS:\n    <input>    Path to a circuit with a main component [default: ./circuit.circom]\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "-hx"
+      ],
+      "expect": "help",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\nIDEN3\nCompiler for the circom programming language\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFLAGS:\n        --r1cs                                 Outputs the constraints in r1cs format\n        --sym                                  Outputs witness in sym format\n        --wasm                                 Compiles the circuit to wasm\n        --json                                 Outputs the constraints in json format\n        --wat                                  Compiles the circuit to wat\n    -c, --c                                    Compiles the circuit to C++\n        --O0                                   No simplification is applied\n        --O1                                   Only applies signal to signal and signal to constant simplification. This\n                                               is the default option\n        --O2                                   Full constraint simplification\n        --verbose                              Shows logs during compilation\n        --inspect                              Does an additional check over the constraints produced\n        --use_old_simplification_heuristics    Applies the old version of the heuristics when performing linear\n                                               simplification\n        --simplification_substitution          Outputs the substitution applied in the simplification phase in json\n                                               format\n        --no_asm                               Does not use asm files in witness generation code in C++\n        --no_init                              Removes initializations to 0 of variables (\"var\") in the witness\n                                               generation code\n    -h, --help                                 Prints help information\n    -V, --version                              Prints version information\n\nOPTIONS:\n    -o, --output <output>                    Path to the directory where the output will be written [default: .]\n    -p, --prime <prime>                      To choose the prime number to use to generate the circuit. Receives the\n                                             name of the curve (bn128, bls12377, bls12381, goldilocks, grumpkin, pallas,\n                                             secq256r1, vesta) [default: bn128]\n    -l <link_libraries>...                   Adds directory to library search path\n        --O2round <simplification_rounds>    Maximum number of rounds of the simplification process\n        --sanity_check <sanity_check>        Selects the level of sanity checks to be included in the witness generation\n                                             code generated. It receives the value 0, 1, 2, or 3. [default: 2]\n\nARGS:\n    <input>    Path to a circuit with a main component [default: ./circuit.circom]\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "--help",
+        "--foo"
+      ],
+      "expect": "help",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\nIDEN3\nCompiler for the circom programming language\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFLAGS:\n        --r1cs                                 Outputs the constraints in r1cs format\n        --sym                                  Outputs witness in sym format\n        --wasm                                 Compiles the circuit to wasm\n        --json                                 Outputs the constraints in json format\n        --wat                                  Compiles the circuit to wat\n    -c, --c                                    Compiles the circuit to C++\n        --O0                                   No simplification is applied\n        --O1                                   Only applies signal to signal and signal to constant simplification. This\n                                               is the default option\n        --O2                                   Full constraint simplification\n        --verbose                              Shows logs during compilation\n        --inspect                              Does an additional check over the constraints produced\n        --use_old_simplification_heuristics    Applies the old version of the heuristics when performing linear\n                                               simplification\n        --simplification_substitution          Outputs the substitution applied in the simplification phase in json\n                                               format\n        --no_asm                               Does not use asm files in witness generation code in C++\n        --no_init                              Removes initializations to 0 of variables (\"var\") in the witness\n                                               generation code\n    -h, --help                                 Prints help information\n    -V, --version                              Prints version information\n\nOPTIONS:\n    -o, --output <output>                    Path to the directory where the output will be written [default: .]\n    -p, --prime <prime>                      To choose the prime number to use to generate the circuit. Receives the\n                                             name of the curve (bn128, bls12377, bls12381, goldilocks, grumpkin, pallas,\n                                             secq256r1, vesta) [default: bn128]\n    -l <link_libraries>...                   Adds directory to library search path\n        --O2round <simplification_rounds>    Maximum number of rounds of the simplification process\n        --sanity_check <sanity_check>        Selects the level of sanity checks to be included in the witness generation\n                                             code generated. It receives the value 0, 1, 2, or 3. [default: 2]\n\nARGS:\n    <input>    Path to a circuit with a main component [default: ./circuit.circom]\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--help"
+      ],
+      "expect": "help",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "circom compiler 2.2.3\nIDEN3\nCompiler for the circom programming language\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFLAGS:\n        --r1cs                                 Outputs the constraints in r1cs format\n        --sym                                  Outputs witness in sym format\n        --wasm                                 Compiles the circuit to wasm\n        --json                                 Outputs the constraints in json format\n        --wat                                  Compiles the circuit to wat\n    -c, --c                                    Compiles the circuit to C++\n        --O0                                   No simplification is applied\n        --O1                                   Only applies signal to signal and signal to constant simplification. This\n                                               is the default option\n        --O2                                   Full constraint simplification\n        --verbose                              Shows logs during compilation\n        --inspect                              Does an additional check over the constraints produced\n        --use_old_simplification_heuristics    Applies the old version of the heuristics when performing linear\n                                               simplification\n        --simplification_substitution          Outputs the substitution applied in the simplification phase in json\n                                               format\n        --no_asm                               Does not use asm files in witness generation code in C++\n        --no_init                              Removes initializations to 0 of variables (\"var\") in the witness\n                                               generation code\n    -h, --help                                 Prints help information\n    -V, --version                              Prints version information\n\nOPTIONS:\n    -o, --output <output>                    Path to the directory where the output will be written [default: .]\n    -p, --prime <prime>                      To choose the prime number to use to generate the circuit. Receives the\n                                             name of the curve (bn128, bls12377, bls12381, goldilocks, grumpkin, pallas,\n                                             secq256r1, vesta) [default: bn128]\n    -l <link_libraries>...                   Adds directory to library search path\n        --O2round <simplification_rounds>    Maximum number of rounds of the simplification process\n        --sanity_check <sanity_check>        Selects the level of sanity checks to be included in the witness generation\n                                             code generated. It receives the value 0, 1, 2, or 3. [default: 2]\n\nARGS:\n    <input>    Path to a circuit with a main component [default: ./circuit.circom]\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "--foo"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--foo' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--foo",
+        "--help"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--foo' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "-xh"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '-x' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--foo"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--foo' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "-o",
+        "o",
+        "--zzz",
+        "c.circom"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--zzz' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom --output <output>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--wasmm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--wasmm' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32mwasm\u001b[0m?\n\nUSAGE:\n    okcircom --wasm\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wasmm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--wasmm' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32mwasm\u001b[0m?\n\nUSAGE:\n    okcircom --output <output> --wasm\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--symm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--symm' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32msym\u001b[0m?\n\nUSAGE:\n    okcircom --sym\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--O"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--O' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32mO0\u001b[0m?\n\nUSAGE:\n    okcircom --O0\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--O3"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--O3' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--r1"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--r1' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32mr1cs\u001b[0m?\n\nUSAGE:\n    okcircom --r1cs\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--o0"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--o0' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--outptu"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--outptu' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32moutput\u001b[0m?\n\nUSAGE:\n    okcircom --output <output>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--prim"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--prim' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32mprime\u001b[0m?\n\nUSAGE:\n    okcircom --prime <prime>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--sanity"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--sanity' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32msanity_check\u001b[0m?\n\nUSAGE:\n    okcircom --sanity_check <sanity_check>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--link"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--link' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--verbos"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--verbos' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32mverbose\u001b[0m?\n\nUSAGE:\n    okcircom --verbose\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--inspec"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--inspec' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32minspect\u001b[0m?\n\nUSAGE:\n    okcircom --inspect\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--c++"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--c++' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--O2rounds",
+        "3"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--O2rounds' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32mO2round\u001b[0m?\n\nUSAGE:\n    okcircom --O2round <simplification_rounds>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--simplification"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--simplification' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32msimplification_substitution\u001b[0m?\n\nUSAGE:\n    okcircom --simplification_substitution\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--use_old"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--use_old' which wasn't expected, or isn't valid in this context\n\tDid you mean \u001b[32m--\u001b[0m\u001b[32muse_old_simplification_heuristics\u001b[0m?\n\nUSAGE:\n    okcircom --use_old_simplification_heuristics\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "---"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--=x"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "-x"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '-x' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "-1"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '-1' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-cx"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '-x' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom --c\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "-x"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '-x' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom --output <output>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "c.circom"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument 'c.circom' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--",
+        "c.circom"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument 'c.circom' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '--r1cs' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom --output <output>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--",
+        "c.circom",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: Found argument '-o' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    okcircom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "--",
+        "-o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31mInput file does not exist: -o\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--r1cs",
+        "--r1cs",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: The argument '--r1cs' was provided more than once, but cannot be used multiple times\n\nUSAGE:\n    okcircom --output <output> --prime <prime> --r1cs --sanity_check <sanity_check>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--r1cs",
+        "--sym",
+        "-o",
+        "o",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: The argument '--sym' was provided more than once, but cannot be used multiple times\n\nUSAGE:\n    okcircom --output <output> --prime <prime> --r1cs --sym --sanity_check <sanity_check>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: The argument '--output <output>' was provided more than once, but cannot be used multiple times\n\nUSAGE:\n    okcircom --output <output> --prime <prime> --sanity_check <sanity_check>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-l"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: The argument '-l <link_libraries>...' requires a value but none was supplied\n\nUSAGE:\n    okcircom -l <link_libraries>... --output <output> --prime <prime> --sanity_check <sanity_check>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "-l"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: The argument '-l <link_libraries>...' requires a value but none was supplied\n\nUSAGE:\n    okcircom -l <link_libraries>... --output <output> --prime <prime> --r1cs --sanity_check <sanity_check>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-l",
+        "--r1cs",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: The argument '-l <link_libraries>...' requires a value but none was supplied\n\nUSAGE:\n    okcircom -l <link_libraries>... --output <output> --prime <prime> --r1cs --sanity_check <sanity_check>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O2round"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "error: The argument '--O2round <simplification_rounds>' requires a value but none was supplied\n\nUSAGE:\n    okcircom --output <output> --prime <prime> --sanity_check <sanity_check> --O2round <simplification_rounds>\n\nFor more information try --help\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--prime"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m ./c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "nodir"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid output path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        ""
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid output path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--output=",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid output path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o,d",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid output path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o=o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-oo",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--output",
+        "o",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--output=o",
+        "--sym",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "-o",
+        "o",
+        "c.circom",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o/",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "./o",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m ./o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m ./c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--r1cs=1",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "---r1cs",
+        "c.circom",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O0",
+        "--O1",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O2",
+        "--O1",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O0",
+        "--O2round",
+        "abc",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O2round",
+        "abc",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid number of rounds\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O2round",
+        "",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid number of rounds\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O2round",
+        "0",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O2round",
+        "0",
+        "--O2",
+        "-o",
+        "o",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--O2round=+0",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--prime=bn128",
+        "-o",
+        "o",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-pbn128",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-p=bn128",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--prime",
+        "foo",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid prime number\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--prime=",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid prime number\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--prime",
+        "BN128",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid prime number\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--sanity_check",
+        "5",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid sanity check level\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--sanity_check",
+        "",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid sanity check level\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--sanity_check=1",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "--sanity_check",
+        "0",
+        "-o",
+        "o",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-l",
+        "a",
+        "-l",
+        "b",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-l=a",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-la",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-l",
+        "a,b",
+        "-l",
+        "",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        ""
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31mInput file does not exist: \u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "-"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31mInput file does not exist: -\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "d"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31mInput file does not exist: d\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "missing.circom",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31mInput file does not exist: missing.circom\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "missing.circom",
+        "--prime",
+        "foo",
+        "-o",
+        "nodir"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31mInput file does not exist: missing.circom\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "nodir",
+        "--prime",
+        "foo"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid output path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--prime",
+        "foo",
+        "--sanity_check",
+        "9",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid sanity check level\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "--sanity_check",
+        "9",
+        "--O2round",
+        "x",
+        "-o",
+        "o"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[31minvalid number of rounds\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--verbose",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--no_asm",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--parallel",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--irout"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--inputs",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--use_old_simplification_heuristics",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O0",
+        "--use_old_simplification_heuristics",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/nopragma.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/nopragma.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma.r1cs",
+        "o/nopragma.sym"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--O0"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": []
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2"
+      ],
+      "expect": "unsupported",
+      "bucket": "B38",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2round",
+        "3",
+        "--r1cs"
+      ],
+      "expect": "unsupported",
+      "bucket": "B38",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--use_old_simplification_heuristics"
+      ],
+      "expect": "unsupported",
+      "bucket": "B38",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "unsupported",
+      "bucket": "B37",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--simplification_substitution"
+      ],
+      "expect": "unsupported",
+      "bucket": "B37",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--r1cs"
+      ],
+      "expect": "unsupported",
+      "bucket": "B36",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "-p",
+        "vesta"
+      ],
+      "expect": "unsupported",
+      "bucket": "B36",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wasm"
+      ],
+      "expect": "unsupported",
+      "bucket": "B39",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_js/c.wasm",
+        "o/c_js/generate_witness.js",
+        "o/c_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wat"
+      ],
+      "expect": "unsupported",
+      "bucket": "B39",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_js/c.wat",
+        "o/c_js/generate_witness.js",
+        "o/c_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--no_init",
+        "--r1cs"
+      ],
+      "expect": "unsupported",
+      "bucket": "B39",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "-c"
+      ],
+      "expect": "unsupported",
+      "bucket": "B40",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_cpp/Makefile",
+        "o/c_cpp/c.cpp",
+        "o/c_cpp/c.dat",
+        "o/c_cpp/calcwit.cpp",
+        "o/c_cpp/calcwit.hpp",
+        "o/c_cpp/circom.hpp",
+        "o/c_cpp/fr.asm",
+        "o/c_cpp/fr.cpp",
+        "o/c_cpp/fr.hpp",
+        "o/c_cpp/main.cpp"
+      ]
+    },
+    {
+      "args": [
+        "main.circom",
+        "-o",
+        "o",
+        "--c"
+      ],
+      "expect": "unsupported",
+      "bucket": "B40",
+      "exit": 0,
+      "stdout": "\u001b[33mThe name main is reserved in Circom when using de --c flag. The files generated for your circuit will use the name main_c instead of main.\u001b[0m\n\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/main_c_cpp/main_c.cpp and o/main_c_cpp/main_c.dat\n\u001b[32mWritten successfully:\u001b[0m o/main_c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/main_c_cpp/Makefile",
+        "o/main_c_cpp/calcwit.cpp",
+        "o/main_c_cpp/calcwit.hpp",
+        "o/main_c_cpp/circom.hpp",
+        "o/main_c_cpp/fr.asm",
+        "o/main_c_cpp/fr.cpp",
+        "o/main_c_cpp/fr.hpp",
+        "o/main_c_cpp/main.cpp",
+        "o/main_c_cpp/main_c.cpp",
+        "o/main_c_cpp/main_c.dat"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "unsupported",
+      "bucket": "B41",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    }
+  ]
+}
