@@ -160,6 +160,6 @@ test "every committed witness golden is consistent" {
         };
         if (outcome.@"error" == null) accepted += 1 else rejected += 1;
     }
-    try testing.expectEqual(78, accepted);
+    try testing.expectEqual(84, accepted);
     try testing.expectEqual(26, rejected);
 }

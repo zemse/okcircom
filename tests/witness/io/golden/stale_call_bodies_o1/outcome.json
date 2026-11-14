@@ -1,0 +1,10 @@
+{
+  "case_id": "stale_call_bodies_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "2920da84b57e68f7a2e87f826543a91f24acbe5ddddaf81fea8c89874bdb2989",
+  "wtns_sha256": "4a44f66fcd7f8f2f1239ed30a7d49974f305c2197ec7dc751f11cf075c02de22",
+  "wtns_bytes": 460
+}

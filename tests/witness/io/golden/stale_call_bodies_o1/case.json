@@ -1,0 +1,5 @@
+{
+  "case_id": "stale_call_bodies_o1",
+  "mode": "O1",
+  "provenance": "Original circom-zig B26e stale argument call fixture source"
+}

@@ -53,7 +53,7 @@ const divergent = [_]struct { name: []const u8, fault: []const u8 }{
 /// store may set the wire's signal, `name<==` otherwise (an output O1 merged with a signal a child sets by
 /// `<--`), `x[i..j]` for a run. Cases not listed have none.
 const free_wires = [_]struct { case: []const u8, free: []const u8 }{
-    // B19/B26b/B26c fixtures that test computed values: outputs set by `<--` with no or partial constraints,
+    // B19/B26b/B26c/B26e fixtures that test computed values: outputs set by `<--` with no or partial constraints,
     // underconstrained by construction. `mixed_mux_witness` also has the IsZero hint below.
     .{ .case = "mixed_array_forms_o1", .free = "main.first[0..1]<-- main.row[0..2]<-- main.rotated[0..2]<-- main.placed[0..2]<--" },
     .{ .case = "mixed_mux_witness_o1", .free = "main.tri<-- main.QuinSelector_86_1814.eqs[2].IsZero_18_449.inv<--" },
@@ -91,6 +91,12 @@ const free_wires = [_]struct { case: []const u8, free: []const u8 }{
     .{ .case = "runtime_template_if_o1", .free = "main.y<-- main.z<-- main.w<--" },
     .{ .case = "runtime_unknown_index_o0", .free = "main.a<-- main.b<-- main.c<--" },
     .{ .case = "runtime_unknown_index_o1", .free = "main.a<-- main.b<-- main.c<--" },
+    .{ .case = "stale_call_args_o0", .free = "main.a[0..1]<-- main.b[0..1]<-- main.c[0..1]<-- main.d[0..1]<-- main.e[0..1]<-- main.g[0..1]<--" },
+    .{ .case = "stale_call_args_o1", .free = "main.a[0..1]<-- main.b[0..1]<-- main.c[0..1]<-- main.d[0..1]<-- main.e[0..1]<-- main.g[0..1]<--" },
+    .{ .case = "stale_call_bodies_o0", .free = "main.a<-- main.b<-- main.c<-- main.d[0..1]<-- main.e[0..1]<-- main.f[0..1]<-- main.g[0..1]<--" },
+    .{ .case = "stale_call_bodies_o1", .free = "main.a<-- main.b<-- main.c<-- main.d[0..1]<-- main.e[0..1]<-- main.f[0..1]<-- main.g[0..1]<--" },
+    .{ .case = "stale_call_shapes_o0", .free = "main.a[0..3]<-- main.b[0][0..1]<-- main.b[1][0..1]<-- main.c[0..1]<-- main.d[0..1]<-- main.e[0..1]<-- main.g[0..1]<-- main.h[0..1]<--" },
+    .{ .case = "stale_call_shapes_o1", .free = "main.a[0..3]<-- main.b[0][0..1]<-- main.b[1][0..1]<-- main.c[0..1]<-- main.d[0..1]<-- main.e[0..1]<-- main.g[0..1]<-- main.h[0..1]<--" },
     .{ .case = "stale_loop_reads_o0", .free = "main.o[0..3]<--" },
     .{ .case = "stale_loop_reads_o1", .free = "main.o[0..3]<--" },
     .{ .case = "unknown_bus_access_o0", .free = "main.o[0].x<-- main.o[0].y[0..1]<-- main.o[1].x<-- main.o[1].y[0..1]<-- main.w.p[0].x<-- main.w.p[0].y[0..1]<-- main.w.p[1].x<-- main.w.p[1].y[0..1]<-- main.r[0..4]<--" },
@@ -622,13 +628,13 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
         };
     }
     try testing.expectEqual(0, problems);
-    // As tests/witness/io/golden.zig: 77 identical, 17 input rejections, 9 run-time failures, 1 divergence.
-    try testing.expectEqual(77, tally.kinds.get(.identical));
+    // As tests/witness/io/golden.zig: 83 identical, 17 input rejections, 9 run-time failures, 1 divergence.
+    try testing.expectEqual(83, tally.kinds.get(.identical));
     try testing.expectEqual(17, tally.kinds.get(.input_rejection));
     try testing.expectEqual(9, tally.kinds.get(.runtime_rejection));
     try testing.expectEqual(divergent.len, tally.kinds.get(.divergent));
-    // Every accepted golden has a captured reference digest, so all 77 are cross-checked.
-    try testing.expectEqual(77, tally.cross);
+    // Every accepted golden has a captured reference digest, so all 83 are cross-checked.
+    try testing.expectEqual(83, tally.cross);
     std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
 }
 

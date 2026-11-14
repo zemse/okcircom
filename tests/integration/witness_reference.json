@@ -472,6 +472,36 @@
       "r1cs_bytes": 144
     },
     {
+      "case_id": "stale_call_args_o0",
+      "r1cs_sha256": "852a6c0f1d87f7fd272b7783c605d7fcaa80e70cfc2f4f55174c8b3413eedcf4",
+      "r1cs_bytes": 224
+    },
+    {
+      "case_id": "stale_call_args_o1",
+      "r1cs_sha256": "bf607d2b6aca8fc29a76029a1f2a2c19397ab5fb5b365b018eaf559b7c895405",
+      "r1cs_bytes": 216
+    },
+    {
+      "case_id": "stale_call_bodies_o0",
+      "r1cs_sha256": "12e5d9f0816d381d06149298304adb6dd7bbc07bc4316d8e46a2c925457d042e",
+      "r1cs_bytes": 224
+    },
+    {
+      "case_id": "stale_call_bodies_o1",
+      "r1cs_sha256": "2ae0b94b58b295a9ec01c647e325f92ade134931edfaa2788f67e8accca10250",
+      "r1cs_bytes": 208
+    },
+    {
+      "case_id": "stale_call_shapes_o0",
+      "r1cs_sha256": "92fcc66bf1140fe3f93d669c5ab3a246ee6e7627f965763f5326771f5ca705a2",
+      "r1cs_bytes": 824
+    },
+    {
+      "case_id": "stale_call_shapes_o1",
+      "r1cs_sha256": "781a471a3c03631c8a1da8a6f320114f1c5d793f5e03f530b05e30fdaa097803",
+      "r1cs_bytes": 456
+    },
+    {
       "case_id": "stale_loop_reads_o0",
       "r1cs_sha256": "d91662089ec72e465245ae653d6bd93c8753c9715bc32e001b5702eed3b172ce",
       "r1cs_bytes": 436
