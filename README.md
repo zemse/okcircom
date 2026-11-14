@@ -27,7 +27,7 @@ Read the compatibility contract before treating any optimization as safe. These 
 
 ## Command line
 
-`zig build` installs `zig-out/bin/okcircom`; `okcircom --help` lists the flags.
+`zig build` installs `zig-out/bin/okcircom`, which takes `circom`'s command line: the same flags, defaults, help, errors and console output, and an explicit failure naming the owning backlog bucket for Circom features not implemented yet ([compatibility §9](COMPATIBILITY.md#9-drop-in-command-line) has the per-flag table). `okcircom --help` lists Circom's flags and the okcircom extensions.
 
 ```sh
 okcircom circuit.circom --r1cs --sym --wtns input.json --O1 -l lib -o build

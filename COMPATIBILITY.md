@@ -10,7 +10,7 @@ First deliverable: a standalone Zig command-line compiler for explicitly support
 
 Final constraint-compatibility milestone: all valid ordinary-R1CS language constructs of the pinned release for the selected field, including templates, functions, includes, arrays, compile-time control flow, anonymous components, tuples, tags, buses and witness-only statements. Feature inventory must be checked against the pinned grammar and language tests. Custom gates and additional fields are separate explicit extension gates, not silently ignored. Witness-only statements still affect analysis and program execution even before a witness backend exists.
 
-Deferred: `--O2`, incremental/persistent caching, alternate fields, custom-gate R1CS extensions, diagnostic text identity, generated C++/WASM source or binary identity, and drop-in support for every CLI flag. A full compiler replacement also needs witness generation; constraint export alone is not that replacement.
+Deferred: `--O2`, incremental/persistent caching, alternate fields, custom-gate R1CS extensions, diagnostic text identity and generated C++/WASM source or binary identity. A full compiler replacement also needs witness generation; constraint export alone is not that replacement. By user decision (2026-11-15, M8) okcircom is to become a drop-in `circom`: every invocation gives byte-identical artifacts, the same stdout and stderr and the same exit code; [§9](#9-drop-in-command-line) records where that stands.
 
 ## 2. What exact means
 
@@ -96,6 +96,7 @@ Use independent small arithmetic oracles and R1CS decoding, reference differenti
 | M5 | Witness backend | Matching witness vectors/artifacts and cross-satisfaction tests; no claim of C++/WASM byte identity |
 | M6 | Measured optimization | All compatibility gates stay green; reproducible paired benchmark report including failures and memory |
 | M7 | Extensions and drop-in coverage | Additional fields, custom gates and CLI surfaces separately specified and tested |
+| M8 | Drop-in command line (B35 to B42) | Every Circom flag and option byte-identical, console included ([§9](#9-drop-in-command-line)) |
 
 Instrumentation starts in M0, not M6. Optimize a proven hotspot as soon as its corresponding gate is stable. Keep M1 through M4 self-contained and do not imply that M2 is a completed rewrite.
 
@@ -122,3 +123,36 @@ Treat 10× as an unverified target. Report per-case ratios and a stated aggregat
 - Gates: every B25/B26b/B26e witness golden and a circomlib sample through the CLI (`tests/integration/witness.zig`), the interpreter over all circomlib goldens (`zig build circomlib-witness`). Cross-satisfaction checks okcircom's and the reference's witnesses against both compilers' `.r1cs` (equal digests) and records, per case, wires that can move alone without violating a row. Generated C++/WASM identity stays out of scope.
 
 Threat model. Compiling and running the witness of an untrusted circuit on untrusted input is designed to fail cleanly rather than corrupt memory or run without bound in the interpreter: ReleaseSafe keeps Zig's safety checks, indexes are bounds-checked, the limits above stop the witness run, sources are capped at 2^30 bytes and 65536 files, and each compile-time loop at 2^24 iterations. It is not a sandbox. Nested compile-time loops, elaboration memory and the 2^31-byte witness storage can still exhaust CPU time or memory, so run untrusted work under OS limits (ulimit, container, VM). A ReleaseFast build drops the safety checks. `include` and `-l` read any file the process can, as in the reference. `log` prints computed values, including private ones, to stdout, and `.wtns` holds every private input. Generated `--zig`/`--rust` projects have no step, depth or memory limits and are code you then build and run. A satisfied witness says nothing about soundness: okcircom does not detect underconstrained circuits; the cross-satisfaction gate only documents the free wires it finds.
+
+## 9. Drop-in command line
+
+`okcircom <args>` parses `<args>` as pinned `circom` does: clap 2.34 as `circom/src/input_user.rs` configures it, then Circom's own input checks in its order (input is a file, output is a directory, simplification level, sanity check level, prime). Same flags, value forms (`-o dir`, `-odir`, `-o=dir`, `--output=dir`), repeatable `-l`, `--` separator, a trailing option without a value taking its default, the default input `./circuit.circom` and output `.`, and the same error texts and exit status 1 (clap's spelling suggestions included, coloured on a terminal as clap does). Circom's console lines are reproduced byte for byte, including the ANSI colours it prints whether or not the stream is a terminal: `template instances`, P1004 warnings, the `--r1cs` summary (constraints, inputs, outputs, wires, labels), `Written successfully:` with the path as `PathBuf::push` forms it, `Everything went okay`, and on failure Circom's red check message or okcircom's diagnostic followed by `previous errors were found`. A requested Circom feature okcircom does not implement fails before anything is written, naming its bucket.
+
+- `-V`/`--version` prints Circom's `circom compiler 2.2.3`, so version probes keep working. `-h`/`--help` prints Circom's help with the invoked program name in the usage line, as clap does, then an `OKCIRCOM EXTENSIONS` section.
+- Extensions, outside Circom: `--wtns <input.json>`, `--strict-witness`, `--zig`, `--rust` ([§8](#8-witness-generation-and-untrusted-input)). Their `Written successfully:` lines and the witness `log` output come after Circom's own lines; they take no part in Circom's spelling suggestions.
+- Rejected programs exit 1 with Circom's empty stdout and last stderr line; the diagnostic above it is okcircom's, not Circom's `codespan` report (B41). Where clap's validator meets two faults at once it walks a hash map, so the reference names either at random; okcircom names the first in definition order.
+- Gates: `tests/corpus/cli/goldens.json`, 125 invocations captured from the pinned binary invoked as `okcircom` (`tools/reference/cli_capture.zig`), checked through the executable; the stdout and stderr of every foundation, mixed and adversarial capture (`tests/integration/console.zig`); and of every circomlib case (`zig build circomlib`, which fails on a console difference outside its listed gaps).
+
+| Circom argument | okcircom |
+| --- | --- |
+| `[input]` (default `./circuit.circom`), `-o`/`--output` (default `.`), `-l` (repeatable), `--` | Supported |
+| `--r1cs`, `--sym` | Supported: byte-identical files and console lines |
+| `--O0`, `--O1` (default), `--O2round 0` (Circom's O1) | Supported, with Circom's precedence O0, O1, O2round, O2 |
+| `--O2`, `--O2round N` (N > 0) | B38 |
+| `--use_old_simplification_heuristics` | Supported at O0/O1, where the reference ignores it; with O2, B38 |
+| `-p`/`--prime bn128` (default) | Supported; an unknown name gives Circom's `invalid prime number` |
+| `-p`/`--prime` bls12377, bls12381, goldilocks, grumpkin, pallas, secq256r1, vesta | B36 |
+| `--json`, `--simplification_substitution` | B37 |
+| `--wasm`, `--wat` | B39 |
+| `--sanity_check 0..3` (default 2) | Supported: Circom's value check; the level only changes `--c`/`--wasm` output (B39, B40) |
+| `--no_init` | B39 (it changes how `var` declarations parse, so constraints can change) |
+| `-c`/`--c` | B40 (Circom's reserved-name notice for `main`, `fr`, `calcwit` is printed) |
+| `--no_asm` | Supported: it only changes `--c` output (B40) |
+| `--verbose` | Supported on programs without `log`; with a `log` statement, B41 (compile-time log output) |
+| `--inspect` | B41 (unconstrained-signal warnings) |
+| `-h`/`--help`, `-V`/`--version` | Supported, see above |
+| Hidden `--irout`, `--inputs`, `--parallel` | Supported: the first two only matter with `--c`/`--wasm`, the reference never reads the third |
+| Custom templates (`pragma custom_templates`) | B42 |
+
+Console gaps, B41: Circom's `codespan` error reports (text, labels, notes, call traces, multi-file paths, as for `multiple_main`, P1006 and P1015) and every warning other than P1004: run-time warnings during constraint generation (mismatched array dimensions, `Consider using <== instead of <--`) and the `--inspect` signal analysis. In accepted captures only circomlib `poseidon_old_2`/`poseidon_old_5` (O0 and O1) print one, a mismatched-dimensions warning naming the capture's absolute staging path; the circomlib gate lists them as console gaps.
+
