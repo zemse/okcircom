@@ -243,7 +243,7 @@ const field_driver =
     \\            "add" => Ok(field::add(x, y)),
     \\            "sub" => Ok(field::sub(x, y)),
     \\            "mul" => Ok(field::mul(x, y)),
-    \\            "div" => field::div(x, y),
+    \\            "div" => Ok(field::div(x, y)),
     \\            "pow" => Ok(field::power(x, y)),
     \\            "neg" => Ok(field::neg(x)),
     \\            "int_div" => field::int_div(x, y),
@@ -322,7 +322,8 @@ test "the Rust field agrees with the interpreter on every opcode" {
     for (std.meta.tags(Opcode)) |opcode| {
         for (values) |a| for (values) |b| {
             try vectors.writer.print("{t} {x} {x}\n", .{ opcode, a, b });
-            try expected.append(arena, reference(opcode, a, b));
+            // The interpreter gives zero for field `/` by zero at run time.
+            try expected.append(arena, reference(opcode, a, b) orelse if (opcode == .div) 0 else null);
         };
     }
     try tmp.dir.writeFile(io, .{ .sub_path = "field/vectors", .data = vectors.written() });

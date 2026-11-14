@@ -201,6 +201,8 @@ const chunk_statements = 64;
 /// A condition register tested nonzero (`positive`) or zero.
 const Condition = struct { register: u32, positive: bool };
 
+const Branch = @FieldType(ir.Statement, "branch");
+
 const Uses = struct { s: bool = false, inst: bool = false, base: bool = false, kids: bool = false, out: bool = false, args: bool = false };
 
 const Emitter = struct {
@@ -283,70 +285,128 @@ const Emitter = struct {
         self.uses = .{};
     }
 
-    fn read(self: *Emitter, variable: u32) void {
+    /// Marks `variable` read by emitted code; true when it was not yet.
+    fn read(self: *Emitter, variable: u32) bool {
+        if (self.reads[variable]) return false;
         self.reads[variable] = true;
+        return true;
     }
 
     fn write(self: *Emitter, variable: u32) void {
         self.writes[variable] = true;
     }
 
-    /// Records which registers and locals `block` reads and writes.
-    fn scan(self: *Emitter, block: ir.Block) void {
+    /// `\` and `%` fault on a zero divisor, so they run even when their result is unused.
+    fn checked(opcode: ir.Opcode) bool {
+        return opcode == .int_div or opcode == .mod;
+    }
+
+    /// Whether `statement` emits code: a pure statement does only when something reads its result
+    /// (rustc reports variables assigned but never read), a branch only when an arm emits code.
+    fn emits(self: *Emitter, statement: ir.Statement) bool {
+        return switch (statement) {
+            .constant => |op| self.reads[op.result],
+            .load_local => |op| self.reads[op.result],
+            .store_local => |op| self.reads[self.registers + op.local],
+            .unary => |op| self.reads[op.result],
+            .binary => |op| self.reads[op.result] or checked(op.opcode),
+            .branch => |op| self.effective(op.then) or self.effective(op.otherwise),
+            else => true,
+        };
+    }
+
+    fn effective(self: *Emitter, block: ir.Block) bool {
+        for (block) |statement| if (self.emits(statement)) return true;
+        return false;
+    }
+
+    /// The branch that is the only statement of `block` emitting code, if any.
+    fn sole(self: *Emitter, block: ir.Block) ?Branch {
+        var found: ?Branch = null;
+        for (block) |statement| if (self.emits(statement)) {
+            if (found != null or statement != .branch) return null;
+            found = statement.branch;
+        };
+        return found;
+    }
+
+    /// Records which registers and locals the unit's emitted code reads and writes: the least
+    /// fixpoint of reads by code that runs for its effects and by pure code whose result is read.
+    /// With `framed`, everything written is read by the write-back to the frame.
+    fn scan(self: *Emitter, block: ir.Block, framed: bool) void {
+        while (true) {
+            var changed = self.scanPass(block);
+            if (framed) for (self.reads, self.writes) |*r, wr| {
+                if (wr and !r.*) {
+                    r.* = true;
+                    changed = true;
+                }
+            };
+            if (!changed) return;
+        }
+    }
+
+    fn scanPass(self: *Emitter, block: ir.Block) bool {
         const l = self.registers;
+        var changed = false;
         for (block) |statement| switch (statement) {
             .constant => |op| self.write(op.result),
             .load_local => |op| {
-                self.read(l + op.local);
                 self.write(op.result);
+                if (self.reads[op.result]) changed = self.read(l + op.local) or changed;
             },
             .store_local => |op| {
-                self.read(op.value);
                 self.write(l + op.local);
+                if (self.reads[l + op.local]) changed = self.read(op.value) or changed;
             },
             .load_signal => |op| {
-                if (op.address.index) |index| self.read(index);
+                if (op.address.index) |index| changed = self.read(index) or changed;
                 self.write(op.result);
             },
             .store_signal => |op| {
-                if (op.address.index) |index| self.read(index);
-                self.read(op.value);
+                if (op.address.index) |index| changed = self.read(index) or changed;
+                changed = self.read(op.value) or changed;
             },
             .unary => |op| {
-                self.read(op.operand);
                 self.write(op.result);
+                if (self.reads[op.result]) changed = self.read(op.operand) or changed;
             },
             .binary => |op| {
-                self.read(op.left);
-                self.read(op.right);
                 self.write(op.result);
+                if (self.reads[op.result] or checked(op.opcode)) {
+                    changed = self.read(op.left) or changed;
+                    changed = self.read(op.right) or changed;
+                }
             },
             .check_constraint => |op| {
-                self.read(op.left);
-                self.read(op.right);
+                changed = self.read(op.left) or changed;
+                changed = self.read(op.right) or changed;
             },
-            .assert => |op| self.read(op.condition),
+            .assert => |op| changed = self.read(op.condition) or changed,
             .branch => |op| {
-                self.read(op.condition);
-                self.scan(op.then);
-                self.scan(op.otherwise);
+                changed = self.scanPass(op.then) or changed;
+                changed = self.scanPass(op.otherwise) or changed;
+                if (self.emits(statement)) changed = self.read(op.condition) or changed;
             },
             .loop => |op| {
-                self.scan(op.header);
-                self.read(op.condition);
-                self.scan(op.body);
+                changed = self.scanPass(op.header) or changed;
+                changed = self.read(op.condition) or changed;
+                changed = self.scanPass(op.body) or changed;
             },
             .create_component => {},
             .log => |op| for (op.arguments) |argument| switch (argument) {
-                .value => |register| self.read(register),
+                .value => |register| changed = self.read(register) or changed,
                 .text => {},
             },
             .call => |op| {
-                for (op.arguments) |argument| self.read(argument);
+                for (op.arguments) |argument| changed = self.read(argument) or changed;
                 for (op.results) |result| self.write(result);
             },
-            .@"return" => |op| if (self.in_function) for (op.values) |value| self.read(value),
+            .@"return" => |op| if (self.in_function) for (op.values) |value| {
+                changed = self.read(value) or changed;
+            },
         };
+        return changed;
     }
 
     /// The name of variable `variable`: `rN` for registers, `lN` for locals.
@@ -404,11 +464,7 @@ const Emitter = struct {
     /// locals through the frame `f`.
     fn unit(self: *Emitter, statements: ir.Block, registers: u32, locals: u32, framed: bool) Error![]const u8 {
         try self.reset(registers, locals);
-        self.scan(statements);
-        // A chunk writes back what it wrote, which reads it.
-        if (framed) for (self.reads, self.writes) |*r, wr| {
-            r.* = r.* or wr;
-        };
+        self.scan(statements, framed);
         var code_text: Writer.Allocating = .init(self.arena);
         const tail = lower.blockTerminates(statements);
         try self.emitBlock(&code_text.writer, statements, 1, tail and !framed);
@@ -445,7 +501,7 @@ const Emitter = struct {
         self.in_function = true;
         self.function_results = code.results;
         self.slots = &.{};
-        self.scan(code.code);
+        self.scan(code.code, false);
         var text: Writer.Allocating = .init(self.arena);
         try self.emitBlock(&text.writer, code.code, 1, !code.falls_through);
         if (code.falls_through) {
@@ -664,8 +720,9 @@ const Emitter = struct {
                 try w.writeAll(");\n");
             },
             .binary => |op| {
-                const checked = op.opcode == .div or op.opcode == .int_div or op.opcode == .mod;
-                if (!self.reads[op.result] and !checked) return;
+                // Field `/` by zero gives zero; `\` and `%` by zero fault.
+                const is_checked = checked(op.opcode);
+                if (!self.emits(statement)) return;
                 self.uses_field = true;
                 const operation: []const u8 = switch (op.opcode) {
                     .add => "add",
@@ -692,7 +749,7 @@ const Emitter = struct {
                 };
                 try indent(w, depth);
                 try self.assign(w, op.result);
-                if (checked) {
+                if (is_checked) {
                     self.uses.s = true;
                     try w.writeAll("rt::arith(s, ");
                 }
@@ -701,7 +758,7 @@ const Emitter = struct {
                 try w.writeAll(", ");
                 try self.reg(w, op.right);
                 try w.writeAll(")");
-                if (checked) try w.print(", {s}, {d})?", .{ self.frame(), op.site });
+                if (is_checked) try w.print(", {s}, {d})?", .{ self.frame(), op.site });
                 try w.writeAll(";\n");
             },
             .check_constraint => |op| {
@@ -862,46 +919,42 @@ const Emitter = struct {
         while (true) {
             if (decided(known_false.items, current.condition)) |truth| {
                 const block = if (truth) current.then else current.otherwise;
-                if (block.len == 1 and block[0] == .branch) {
-                    current = .{ .condition = block[0].branch.condition, .then = block[0].branch.then, .otherwise = block[0].branch.otherwise };
+                if (self.sole(block)) |inner| {
+                    current = .{ .condition = inner.condition, .then = inner.then, .otherwise = inner.otherwise };
                     continue;
                 }
-                if (block.len > 0) final = try self.blockText(block, depth + 1, tail);
+                if (self.effective(block)) final = try self.blockText(block, depth + 1, tail);
                 break;
             }
             var first: Condition = .{ .register = current.condition, .positive = true };
             var arm_then = current.then;
             var arm_otherwise = current.otherwise;
-            if (arm_then.len == 0) {
-                if (arm_otherwise.len == 0) break;
+            if (!self.effective(arm_then)) {
+                if (!self.effective(arm_otherwise)) break;
                 arm_then = arm_otherwise;
                 arm_otherwise = &.{};
                 first.positive = false;
-            }
+            } else if (!self.effective(arm_otherwise)) arm_otherwise = &.{};
             var conditions: std.ArrayList(Condition) = .empty;
             try conditions.append(self.arena, first);
             if (arm_otherwise.len == 0 and !tail) {
-                while (arm_then.len == 1 and arm_then[0] == .branch) {
-                    const inner = arm_then[0].branch;
+                while (self.sole(arm_then)) |inner| {
                     if (decided(conditions.items, inner.condition)) |truth| {
                         arm_then = if (truth) inner.then else inner.otherwise;
                         continue;
                     }
-                    if (inner.then.len > 0 and inner.otherwise.len > 0) break;
-                    if (inner.then.len == 0 and inner.otherwise.len == 0) {
-                        arm_then = &.{};
-                        break;
-                    }
-                    try conditions.append(self.arena, .{ .register = inner.condition, .positive = inner.then.len > 0 });
-                    arm_then = if (inner.then.len > 0) inner.then else inner.otherwise;
+                    const then_emits = self.effective(inner.then);
+                    const otherwise_emits = self.effective(inner.otherwise);
+                    if (then_emits and otherwise_emits) break;
+                    try conditions.append(self.arena, .{ .register = inner.condition, .positive = then_emits });
+                    arm_then = if (then_emits) inner.then else inner.otherwise;
                 }
-                if (arm_then.len == 0) break;
+                if (!self.effective(arm_then)) break;
             }
             try arms.append(self.arena, .{ .conditions = conditions.items, .text = try self.blockText(arm_then, depth + 1, tail) });
             if (arm_otherwise.len == 0) break;
-            if (arm_otherwise.len == 1 and arm_otherwise[0] == .branch) {
+            if (self.sole(arm_otherwise)) |inner| {
                 if (conditions.items.len == 1) try known_false.append(self.arena, .{ .register = first.register, .positive = !first.positive });
-                const inner = arm_otherwise[0].branch;
                 current = .{ .condition = inner.condition, .then = inner.then, .otherwise = inner.otherwise };
                 continue;
             }

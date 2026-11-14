@@ -202,8 +202,12 @@ pub fn inverse(a: Fe) -> Result<Fe, DivisionByZero> {
     Ok(mul(if u == ONE_RAW { x1 } else { x2 }, R3))
 }
 
-pub fn div(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
-    Ok(mul(a, inverse(b)?))
+/// Field `/`: zero for a zero divisor, as the reference's `Fr_div` gives it at run time.
+pub fn div(a: Fe, b: Fe) -> Fe {
+    match inverse(b) {
+        Ok(inverse) => mul(a, inverse),
+        Err(DivisionByZero) => ZERO,
+    }
 }
 
 /// `**` with a Montgomery exponent.
@@ -463,7 +467,8 @@ mod tests {
         assert_eq!(from_mont(mul(to_mont(top), to_mont(top))), [1, 0, 0, 0]);
         assert_eq!(power(ZERO, ZERO), ONE);
         assert_eq!(inverse(to_mont(top)), Ok(to_mont(top)));
-        assert_eq!(div(ONE, ZERO), Err(DivisionByZero));
+        assert_eq!(inverse(ZERO), Err(DivisionByZero));
+        assert_eq!(div(ONE, ZERO), ZERO);
         assert_eq!(decimal(&top), "21888242871839275222246405745257275088548364400416034343698204186575808495616");
         assert_eq!(decimal(&ZERO), "0");
     }

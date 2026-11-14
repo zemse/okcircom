@@ -334,7 +334,8 @@ pub fn missing_return(s: &mut State, site: u32) -> Halt {
     Halt
 }
 
-/// The reference's `log`: arguments separated by one space, values in decimal, then a newline.
+/// The reference's `log` as its witness_calculator.js prints it: values in decimal, text through
+/// `log_text`, an item preceded by one space when the line so far is not empty, then a newline.
 pub fn log(s: &mut State, arguments: &[LogArgument], frame: u32, site: u32) -> Step<()> {
     let Some(out) = s.log.as_mut() else {
         return Ok(());
@@ -346,14 +347,136 @@ pub fn log(s: &mut State, arguments: &[LogArgument], frame: u32, site: u32) -> S
 }
 
 fn write(out: &mut dyn Write, arguments: &[LogArgument]) -> std::io::Result<()> {
-    for (position, argument) in arguments.iter().enumerate() {
-        if position > 0 {
-            out.write_all(b" ")?;
-        }
+    let mut line = Line { out, empty: true };
+    for argument in arguments {
         match argument {
-            LogArgument::Value(value) => out.write_all(field::decimal(&field::from_mont(*value)).as_bytes())?,
-            LogArgument::Text(bytes) => out.write_all(bytes)?,
+            LogArgument::Value(value) => line.item(field::decimal(&field::from_mont(*value)).as_bytes())?,
+            LogArgument::Text(bytes) => log_text(&mut line, bytes)?,
         }
     }
-    out.write_all(b"\n")
+    line.out.write_all(b"\n")
+}
+
+/// One `log` line being written. `empty` is whether the reference's buffered line is still "".
+struct Line<'a> {
+    out: &'a mut dyn Write,
+    empty: bool,
+}
+
+impl Line<'_> {
+    /// Appends one item of decoded bytes, each byte printed as the UTF-8 of the code point it is in
+    /// the JS string (`String.fromCharCode` per byte). An item that is exactly a newline ends the line.
+    fn item(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        if bytes == b"\n" {
+            self.out.write_all(b"\n")?;
+            self.empty = true;
+            return Ok(());
+        }
+        if !self.empty {
+            self.out.write_all(b" ")?;
+        }
+        for &byte in bytes {
+            if byte < 0x80 {
+                self.out.write_all(&[byte])?;
+            } else {
+                self.out.write_all(&[0xc0 | (byte >> 6), 0x80 | (byte & 0x3f)])?;
+            }
+        }
+        self.empty = self.empty && bytes.is_empty();
+        Ok(())
+    }
+}
+
+/// A `log` string as the reference emits it: the source text split into items of 230 bytes (none
+/// when empty), each embedded in a WAT data string, so `\t \n \r \" \' \\`, `\hh` and `\u{h}`
+/// escapes apply, and read back up to its first zero byte.
+fn log_text(line: &mut Line, source: &[u8]) -> std::io::Result<()> {
+    for chunk in source.chunks(230) {
+        let mut decoded: Vec<u8> = Vec::with_capacity(chunk.len());
+        let mut at = 0;
+        'decode: while at < chunk.len() {
+            let mut byte = chunk[at];
+            at += 1;
+            if byte == b'\\' && at < chunk.len() {
+                let escape = chunk[at];
+                at += 1;
+                match escape {
+                    b't' => byte = b'\t',
+                    b'n' => byte = b'\n',
+                    b'r' => byte = b'\r',
+                    b'"' | b'\'' | b'\\' => byte = escape,
+                    b'u' => match unicode_escape(chunk, &mut at) {
+                        Some(code) => {
+                            let mut utf8 = [0; 4];
+                            let encoded: &[u8] = match char::from_u32(code) {
+                                Some(c) => c.encode_utf8(&mut utf8).as_bytes(),
+                                None => &[],
+                            };
+                            for &unit in encoded {
+                                if unit == 0 {
+                                    break 'decode;
+                                }
+                                decoded.push(unit);
+                            }
+                            continue;
+                        }
+                        None => at -= 1,
+                    },
+                    _ => {
+                        if at < chunk.len() && escape.is_ascii_hexdigit() && chunk[at].is_ascii_hexdigit() {
+                            byte = (hex(escape) << 4) | hex(chunk[at]);
+                            at += 1;
+                        } else {
+                            at -= 1;
+                        }
+                    }
+                }
+            }
+            if byte == 0 {
+                break;
+            }
+            decoded.push(byte);
+        }
+        line.item(&decoded)?;
+    }
+    Ok(())
+}
+
+fn hex(digit: u8) -> u8 {
+    (digit as char).to_digit(16).unwrap_or(0) as u8
+}
+
+/// Parses `{h...}` after `\u` at `at`, advancing past it; `None` when malformed. The digits are read
+/// as Zig's `std.fmt.parseInt(u21, text, 16)` reads them: an optional sign, `_` between digits.
+fn unicode_escape(chunk: &[u8], at: &mut usize) -> Option<u32> {
+    if chunk.get(*at) != Some(&b'{') {
+        return None;
+    }
+    let close = *at + chunk[*at..].iter().position(|&c| c == b'}')?;
+    let mut text = &chunk[*at + 1..close];
+    let mut negative = false;
+    if let Some((&sign, rest)) = text.split_first() {
+        if sign == b'+' || sign == b'-' {
+            negative = sign == b'-';
+            text = rest;
+        }
+    }
+    if text.is_empty() || text[0] == b'_' || text[text.len() - 1] == b'_' {
+        return None;
+    }
+    let mut code: u32 = 0;
+    for &c in text {
+        if c == b'_' {
+            continue;
+        }
+        code = code * 16 + (c as char).to_digit(16)?;
+        if code >= 1 << 21 {
+            return None;
+        }
+    }
+    if negative && code != 0 {
+        return None;
+    }
+    *at = close + 1;
+    Some(code)
 }

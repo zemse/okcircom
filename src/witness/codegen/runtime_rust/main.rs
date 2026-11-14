@@ -1,6 +1,7 @@
 //! Generated witness calculator: `<name> <input.json> <witness.wtns> [--repeat N]`. The `.wtns` file is
 //! written only when the whole run succeeds. `--repeat N` first runs the calculation N more times and
-//! prints the median and minimum in-process time (JSON to `.wtns` bytes) to stderr.
+//! prints the median and minimum in-process time (JSON to `.wtns` bytes) to stderr. `log` output goes
+//! to stdout, as the reference witness runtime prints it.
 //!
 //! Exit status and stderr:
 //!   0  success, nothing printed
@@ -29,14 +30,15 @@ fn error_name(error: &std::io::Error) -> String {
 }
 
 fn main() -> ExitCode {
-    let stderr = std::io::stderr();
-    let mut err = BufWriter::new(stderr.lock());
-    let status = calculate(&mut err, std::env::args_os().collect());
+    let mut out = BufWriter::new(std::io::stdout().lock());
+    let mut err = BufWriter::new(std::io::stderr().lock());
+    let status = calculate(&mut out, &mut err, std::env::args_os().collect());
+    let _ = out.flush();
     let _ = err.flush();
     ExitCode::from(status)
 }
 
-fn calculate(err: &mut BufWriter<std::io::StderrLock>, args: Vec<OsString>) -> u8 {
+fn calculate(out: &mut dyn Write, err: &mut dyn Write, args: Vec<OsString>) -> u8 {
     let repeat = if args.len() == 5 && args[3] == "--repeat" {
         witness::input::parse_unsigned(args[4].as_encoded_bytes()).unwrap_or(0) as usize
     } else {
@@ -73,7 +75,7 @@ fn calculate(err: &mut BufWriter<std::io::StderrLock>, args: Vec<OsString>) -> u
             );
         }
     }
-    let result = witness::wtns_from_json(&json, Options { log: Some(&mut *err), ..Options::default() });
+    let result = witness::wtns_from_json(&json, Options { log: Some(out), ..Options::default() });
     let bytes = match result {
         Ok(bytes) => bytes,
         Err(Error::Input(rejection)) => {
