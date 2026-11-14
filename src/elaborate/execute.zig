@@ -453,6 +453,21 @@ pub const Handler = struct {
     finish: ?*const fn (?*anyopaque, *Executor, *Frame) api.Failure!void = null,
 };
 
+/// Known values of a frame whose witness value may differ (the arrays lane's stale cells after a folded
+/// store), offered by the lane that keeps them to the others.
+pub const Stale = struct {
+    context: *anyopaque,
+    /// Whether `register` holds the witness value of such a known value.
+    holds: *const fn (*anyopaque, ir.Register) bool,
+    /// Records an execution of expression `id` computing `values`; `writes` are the current block's
+    /// instructions writing them from stale values, one per value, which become constants when every
+    /// execution of `id` computed the same values.
+    record: *const fn (*anyopaque, *Executor, *Frame, api.NodeId, []const Expression, []const Write) api.Failure!void,
+
+    /// An instruction of the current block, by position, and the register it writes.
+    pub const Write = struct { index: usize, register: ir.Register };
+};
+
 /// Handlers by lane, offered in lane order; the first to accept wins.
 pub const Extensions = std.EnumArray(api.features.Lane, Handler);
 
@@ -485,6 +500,8 @@ pub const Frame = struct {
     returned: ?Value = null,
     /// Per-frame state of each feature lane, null until its handler sets it; allocate it from `Executor.scratch`.
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
+    /// Set by the lane that keeps stale values once the frame has them.
+    stale: ?Stale = null,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;

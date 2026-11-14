@@ -47,29 +47,66 @@ const Fold = struct {
     registers: std.AutoHashMapUnmanaged(ir.Register, void) = .empty,
     sites: std.AutoArrayHashMapUnmanaged(api.NodeId, Site) = .empty,
 
-    /// One expression: its value while every execution computed the same known one, and the instructions
-    /// computing it from stale cells.
-    const Site = struct { value: ?u256, pending: std.ArrayList(Pending) = .empty };
-    /// An instruction, by block and position, and the register it writes.
-    const Pending = struct { block: usize, index: usize, result: ir.Register };
+    /// One expression: its values while every execution computed the same known ones, and the instructions
+    /// computing them from stale cells.
+    const Site = struct { values: ?[]const u256, pending: std.ArrayList(Pending) = .empty };
+    /// An instruction, by block and position, the register it writes and the value it stands for.
+    const Pending = struct { block: usize, index: usize, result: ir.Register, cell: usize };
 
-    /// Records an execution of expression `id` computing `value`; `stale` is the register of the instruction
-    /// just emitted for a known value from stale cells. The reference never runs an arm of an inline switch
-    /// with an unknown condition, so that code is left as it is.
-    fn record(self: *Fold, ex: *Executor, frame: *Frame, id: api.NodeId, value: Expression, stale: ?ir.Register) api.Failure!void {
-        if (stale) |register| try self.registers.put(ex.scratch, register, {});
+    /// Records an execution of expression `id` computing `values`; `writes` are the instructions just emitted
+    /// for them from stale cells. The reference never runs an arm of an inline switch with an unknown
+    /// condition, so that code is left as it is.
+    fn record(self: *Fold, ex: *Executor, frame: *Frame, id: api.NodeId, values: []const Expression, writes: []const execute.Stale.Write) api.Failure!void {
+        for (writes) |write| try self.registers.put(ex.scratch, write.register, {});
         if (frame.speculative != 0) return;
         const entry = try self.sites.getOrPut(ex.scratch, id);
-        const number: ?u256 = if (value == .number) value.number else null;
         if (!entry.found_existing) {
-            entry.value_ptr.* = .{ .value = number };
-        } else if (entry.value_ptr.value != null and entry.value_ptr.value != number) {
-            entry.value_ptr.value = null;
+            entry.value_ptr.* = .{ .values = try numbers256(ex, values) };
+        } else if (entry.value_ptr.values) |earlier| {
+            if (!same(earlier, values)) entry.value_ptr.values = null;
         }
-        const register = stale orelse return;
-        if (entry.value_ptr.value == null) return;
-        const block = frame.emitter.current;
-        try entry.value_ptr.pending.append(ex.scratch, .{ .block = block, .index = frame.emitter.blocks.items[block].items.len - 1, .result = register });
+        if (entry.value_ptr.values == null) return;
+        for (writes, 0..) |write, cell| {
+            try entry.value_ptr.pending.append(ex.scratch, .{ .block = frame.emitter.current, .index = write.index, .result = write.register, .cell = cell });
+        }
+    }
+
+    /// Records a scalar execution; `stale` is the register of the instruction just emitted for a known value
+    /// from stale cells.
+    fn recordOne(self: *Fold, ex: *Executor, frame: *Frame, id: api.NodeId, value: Expression, stale: ?ir.Register) api.Failure!void {
+        const register = stale orelse return self.record(ex, frame, id, &.{value}, &.{});
+        const index = frame.emitter.blocks.items[frame.emitter.current].items.len - 1;
+        return self.record(ex, frame, id, &.{value}, &.{.{ .index = index, .register = register }});
+    }
+
+    fn numbers256(ex: *Executor, values: []const Expression) api.Failure!?[]const u256 {
+        const out = try ex.scratch.alloc(u256, values.len);
+        for (out, values) |*slot, value| slot.* = if (value == .number) value.number else return null;
+        return out;
+    }
+
+    fn same(earlier: []const u256, values: []const Expression) bool {
+        if (earlier.len != values.len) return false;
+        for (earlier, values) |number, value| if (value != .number or value.number != number) return false;
+        return true;
+    }
+
+    fn holds(context: *anyopaque, register: ir.Register) bool {
+        const self: *Fold = @ptrCast(@alignCast(context));
+        return self.registers.contains(register);
+    }
+
+    /// Another lane's record; values it writes from stale cells make the frame keep stale cells from there on.
+    fn recordHook(context: *anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId, values: []const Expression, writes: []const execute.Stale.Write) api.Failure!void {
+        const self: *Fold = @ptrCast(@alignCast(context));
+        if (writes.len > 0) self.active = true;
+        return self.record(ex, frame, id, values, writes);
+    }
+
+    /// Offers the frame's stale values to the other lanes (`Frame.stale`), from the frame's start so they
+    /// record every execution.
+    fn share(self: *Fold, frame: *Frame) void {
+        frame.stale = .{ .context = self, .holds = holds, .record = recordHook };
     }
 };
 
@@ -88,6 +125,7 @@ fn foldFor(ex: *Executor, frame: *Frame) api.Failure!*Fold {
     const fold = try ex.scratch.create(Fold);
     fold.* = .{ .active = true };
     frame.lanes.set(.arrays, fold);
+    fold.share(frame);
     return fold;
 }
 
@@ -117,6 +155,7 @@ fn prepare(ex: *Executor, frame: *Frame) api.Failure!void {
     const fold = try ex.scratch.create(Fold);
     fold.* = .{ .active = entry.value_ptr.* };
     frame.lanes.set(.arrays, fold);
+    fold.share(frame);
 }
 
 /// Statements a scan of a body descends into.
@@ -269,7 +308,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
                 try frame.emitter.emit(ex.scratch, .{ .unary = .{ .result = out, .opcode = ir.Opcode.fromOperator(unary.op), .operand = operand.register } });
                 break :blk out;
             };
-            try fold.record(ex, frame, id, result, if (stale) register else null);
+            try fold.recordOne(ex, frame, id, result, if (stale) register else null);
             return try ex.scalar(result, register);
         },
         .binary => |operation| {
@@ -285,7 +324,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
                 try frame.emitter.emit(ex.scratch, .{ .binary = .{ .result = out, .opcode = ir.Opcode.fromOperator(operation.op), .left = left.register, .right = right.register, .span = item.span } });
                 break :blk out;
             };
-            try fold.record(ex, frame, id, result, if (stale) register else null);
+            try fold.recordOne(ex, frame, id, result, if (stale) register else null);
             return try ex.scalar(result, register);
         },
         else => return null,
@@ -297,7 +336,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
 pub fn finish(_: ?*anyopaque, _: *Executor, frame: *Frame) api.Failure!void {
     const fold = foldOf(frame) orelse return;
     for (fold.sites.values()) |site| {
-        const value = site.value orelse continue;
+        const values = site.values orelse continue;
         for (site.pending.items) |pending| {
             if (pending.block >= frame.emitter.blocks.items.len) continue;
             const list = frame.emitter.blocks.items[pending.block].items;
@@ -306,11 +345,12 @@ pub fn finish(_: ?*anyopaque, _: *Executor, frame: *Frame) api.Failure!void {
                 .load_local => |op| op.result,
                 .unary => |op| op.result,
                 .binary => |op| op.result,
+                .call => |op| if (op.results.len == 1) op.results[0] else continue,
                 else => continue,
             };
             // A lane may have cut the block since.
             if (result != pending.result) continue;
-            list[pending.index] = .{ .constant = .{ .result = result, .value = fieldElement(value) } };
+            list[pending.index] = .{ .constant = .{ .result = result, .value = fieldElement(values[pending.cell]) } };
         }
     }
 }
@@ -1063,12 +1103,12 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
             const at = (try numbers(ex, items)) orelse {
                 if (items.len < variable.dims.len) {
                     const rows = try oneCell(ex, frame, try selectRows(ex, frame, .{ .local = variable.first_local }, variable.dims, items, span));
-                    if (fold) |state| try state.record(ex, frame, id, .non_quadratic, null);
+                    if (fold) |state| try state.recordOne(ex, frame, id, .non_quadratic, null);
                     return rows.value;
                 }
                 const flat = try flatIndex(ex, frame, variable.dims, items, span);
                 const out = try selectLocal(ex, frame, flat, variable.first_local, variable.cells.len, span);
-                if (fold) |state| try state.record(ex, frame, id, .non_quadratic, null);
+                if (fold) |state| try state.recordOne(ex, frame, id, .non_quadratic, null);
                 return try ex.scalar(.non_quadratic, out);
             };
             const offset, const rest = execute.locate(variable.dims, at) orelse return ex.fail(.out_of_bounds, span);
@@ -1085,7 +1125,7 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
                 // Only a scalar read may be replaced by its value.
                 if (fold) |state| {
                     if (rest.len == 0) {
-                        try state.record(ex, frame, id, value, if (stale) cell.register else null);
+                        try state.recordOne(ex, frame, id, value, if (stale) cell.register else null);
                     } else if (stale) try state.registers.put(ex.scratch, cell.register, {});
                 }
             }

@@ -5,7 +5,9 @@
 //! Known loops unroll into the enclosing witness code. A loop whose condition is unknown runs its body
 //! twice in unknown mode, as the reference does; the second pass, with every variable the body writes now
 //! unknown, becomes a witness `loop`. A function call runs the body symbolically in its own frame; when
-//! a result is not a known number the frame's code becomes a `witness.Function` reached by `call`.
+//! a result is not a known number the frame's code becomes a `witness.Function` reached by `call`. A known
+//! result over stale cells (`Frame.stale`, the arrays lane's) is also called at run time, and the arrays
+//! lane turns the call back into the constant when every execution computed the same scalar.
 //!
 //! The reference stops a function at its first `return`, even one under an unknown condition. Witness
 //! code still needs the rest of the body, so execution continues past such a return without changing
@@ -312,11 +314,39 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
         var current = active;
         while (current) |other| : (current = other.previous) {
             if (other.function != function) continue;
-            if (!other.generalized) return try invoke(executor, frame, function, arguments, item.span, true);
+            if (!other.generalized) return (try invoke(executor, frame, function, arguments, item.span, .generalized, true)).value;
             return try recursive(executor, frame, other, arguments, item.span);
         }
     }
-    return try invoke(executor, frame, function, arguments, item.span, false);
+    const stale = frame.stale orelse return (try invoke(executor, frame, function, arguments, item.span, .values, true)).value;
+    var reads = false;
+    for (arguments) |argument| for (argument.cells) |cell| {
+        reads = reads or (cell.value == .number and stale.holds(stale.context, cell.register));
+    };
+    if (!reads) {
+        const result = try invoke(executor, frame, function, arguments, item.span, .values, true);
+        try stale.record(stale.context, executor, frame, id, try observed(executor, result.value), result.writes);
+        return result.value;
+    }
+    // An argument read from stale cells: the reference runs the call at run time unless every execution
+    // computed the same scalar. Constraint generation takes the known result, the witness a call of code
+    // with those arguments unknown.
+    const known = try invoke(executor, frame, function, arguments, item.span, .values, false);
+    const runtime = try invoke(executor, frame, function, arguments, item.span, .runtime, true);
+    if (runtime.value.cells.len != known.value.cells.len) return executor.unsupported(item.span, "returns of different sizes in one function are not supported");
+    const cells = try executor.scratch.alloc(execute.Cell, known.value.cells.len);
+    for (cells, known.value.cells, runtime.value.cells) |*cell, value, witness| cell.* = .{ .value = value.value, .register = witness.register };
+    const result: Value = .{ .dims = known.value.dims, .cells = cells };
+    try stale.record(stale.context, executor, frame, id, try observed(executor, result), runtime.writes);
+    return result;
+}
+
+/// What a call's execution computed, for `Stale.record`. The reference replaces a call by its value only
+/// when that is a scalar; an array-valued call always runs.
+fn observed(executor: *Executor, value: Value) api.Failure![]const algebra.Expression {
+    const out = try executor.transient().alloc(algebra.Expression, value.cells.len);
+    for (out, value.cells) |*slot, cell| slot.* = if (value.dims.len == 0) cell.value else .non_quadratic;
+    return out;
 }
 
 /// Whether code emitted for `frame` now only feeds the witness: no reference execution reaches it.
@@ -364,9 +394,23 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, arguments: []co
     return .{ .dims = target.dims, .cells = cells };
 }
 
-/// `execute_function_call`: a fresh known frame without condition states over the argument values;
-/// `generalized` replaces every argument with an unknown value of the same shape.
-fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, arguments: []const Value, span: api.Span, generalized: bool) api.Failure!Value {
+/// The arguments a function body runs with.
+const Mode = enum {
+    /// As they are.
+    values,
+    /// Every argument unknown, of the same shape.
+    generalized,
+    /// The cells the caller holds stale (`Frame.stale`) unknown: the reference runs such a call at run
+    /// time, with the run-time values.
+    runtime,
+};
+
+/// A call's value, and the `call` writing its cells when they may be known values of stale cells.
+const Called = struct { value: Value, writes: []const execute.Stale.Write = &.{} };
+
+/// `execute_function_call`: a fresh known frame without condition states over the argument values in
+/// `mode`. Without `emit` only the result's values are wanted, and no `call` is emitted.
+fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, arguments: []const Value, span: api.Span, mode: Mode, emit: bool) api.Failure!Called {
     const scratch = executor.scratch;
     const root = try executor.get(function_id);
     const function = root.data.function;
@@ -389,12 +433,16 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     for (function.parameters, arguments) |parameter, argument| {
         const variable = try local.create(execute.Variable);
         const cells = try local.alloc(algebra.Expression, argument.cells.len);
-        for (cells, argument.cells) |*cell, source| cell.* = if (generalized) .non_quadratic else source.value;
+        for (cells, argument.cells) |*cell, source| cell.* = switch (mode) {
+            .values => source.value,
+            .generalized => .non_quadratic,
+            .runtime => if (source.value == .number and caller.stale.?.holds(caller.stale.?.context, source.register)) .non_quadratic else source.value,
+        };
         variable.* = .{ .dims = argument.dims, .cells = cells, .first_local = try frame.emitter.local(cells.len) };
         try frame.symbols.append(local, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
         parameters += cells.len;
     }
-    var call: Call = .{ .frame = &frame, .previous = active, .function = function_id, .parameters = parameters, .generalized = generalized };
+    var call: Call = .{ .frame = &frame, .previous = active, .function = function_id, .parameters = parameters, .generalized = mode == .generalized };
     active = &call;
     defer active = call.previous;
     const body_node = try executor.get(function.body);
@@ -408,14 +456,20 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     const result = call.settled orelse frame.returned orelse return executor.malformed(span);
     var known = true;
     for (result.cells) |cell| known = known and cell.value == .number;
-    if (known and call.reserved == null) {
+    // A known result computed from the body's own stale cells (`r = m[i]` with `i` unknown) is run at run
+    // time too, unless every execution of the call computed the same value.
+    var stale = mode == .runtime;
+    if (known and emit and !stale) if (frame.stale) |inner| {
+        for (result.cells) |cell| stale = stale or inner.holds(inner.context, cell.register);
+    };
+    if (known and call.reserved == null and !stale) {
         // Copied out of the frame before it is freed, then given the caller's constants.
         const cells = try executor.transient().alloc(execute.Cell, result.cells.len);
         for (cells, result.cells) |*cell, source| cell.value = source.value;
         const dims = try executor.transient().dupe(usize, result.dims);
         if (frames) |stack| if (executor.functions.items.len == functions and std.meta.eql(executor.lanes.values, lanes.values)) stack.restore(mark);
         for (cells) |*cell| cell.register = try executor.constant(caller, cell.value.number);
-        return .{ .dims = dims, .cells = cells };
+        return .{ .value = .{ .dims = dims, .cells = cells } };
     }
     const cells = try scratch.alloc(execute.Cell, result.cells.len);
     if (call.results != result.cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
@@ -429,6 +483,12 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
         .locals = frame.emitter.locals,
         .blocks = blocks,
     };
+    if (!emit) {
+        // A recursive call may refer to the reserved function already.
+        if (call.reserved) |index| executor.functions.items[index.index()] = code;
+        for (cells, result.cells) |*cell, source| cell.* = .{ .value = source.value, .register = source.register };
+        return .{ .value = .{ .dims = result.dims, .cells = cells } };
+    }
     const index = call.reserved orelse try ir.FunctionId.fromIndex(executor.functions.items.len);
     if (call.reserved == null) try executor.functions.append(scratch, code) else executor.functions.items[index.index()] = code;
     const results = try scratch.alloc(ir.Register, cells.len);
@@ -437,5 +497,8 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
         cell.* = .{ .value = source.value, .register = register.* };
     }
     try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = try argumentRegisters(executor, arguments, parameters), .results = results, .span = span } });
-    return .{ .dims = result.dims, .cells = cells };
+    const writes = try scratch.alloc(execute.Stale.Write, if (stale) results.len else 0);
+    const position = caller.emitter.blocks.items[caller.emitter.current].items.len - 1;
+    for (writes, results[0..writes.len]) |*write, register| write.* = .{ .index = position, .register = register };
+    return .{ .value = .{ .dims = result.dims, .cells = cells }, .writes = writes };
 }

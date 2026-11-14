@@ -336,6 +336,73 @@ test "witness-only recursion reaches one generalized function" {
     try testing.expect(recursive);
 }
 
+/// The `call` instructions of the main template's body.
+fn mainCalls(elaborated: api.Elaborated) usize {
+    const witness = elaborated.witness;
+    return count(witness.bodies[witness.instances[witness.main.index()].body.index()].blocks, .call);
+}
+
+test "a call reading stale cells runs at run time unless every execution computed one value" {
+    // `r = m[i]` leaves `r[1]` stale: known as 6 while the witness holds `m[i][1]`.
+    var varying = try plan(
+        \\function double(x) { return x * 2; }
+        \\template T() { signal input i; signal output o[2]; var m[2][2] = [[1, 2], [3, 4]]; var r[2] = [5, 6];
+        \\    for (var k = 0; k < 2; k++) { r = m[i]; o[k] <-- double(r[1]); r[1] = k; } }
+        \\component main = T();
+    );
+    defer varying.deinit();
+    try testing.expectEqual(@as(usize, 2), mainCalls(varying.value));
+    var same = try plan(
+        \\function double(x) { return x * 2; }
+        \\template T() { signal input i; signal output o[2]; var m[2][2] = [[1, 2], [3, 4]]; var r[2] = [5, 6];
+        \\    for (var k = 0; k < 2; k++) { r = m[i]; o[k] <-- double(r[1]); } }
+        \\component main = T();
+    );
+    defer same.deinit();
+    try testing.expectEqual(@as(usize, 0), mainCalls(same.value));
+    // Known arguments call nothing at run time.
+    var known = try plan(
+        \\function double(x) { return x * 2; }
+        \\template T() { signal input i; signal output o[2]; for (var k = 0; k < 2; k++) { o[k] <-- double(k + 3); } }
+        \\component main = T();
+    );
+    defer known.deinit();
+    try testing.expectEqual(@as(usize, 0), mainCalls(known.value));
+}
+
+test "a call whose known value comes from stale cells of its body runs at run time" {
+    // One execution computing 6 keeps that constant; an array-valued call always runs.
+    var scalar = try plan(
+        \\function f(m, i) { var r[2] = [5, 6]; r = m[i]; return r[1]; }
+        \\template T() { signal input i; signal output o; var m[2][2] = [[1, 2], [3, 4]]; o <-- f(m, i); }
+        \\component main = T();
+    );
+    defer scalar.deinit();
+    try testing.expectEqual(@as(usize, 0), mainCalls(scalar.value));
+    var array = try plan(
+        \\function f(m, i) { var r[2] = [5, 6]; r = m[i]; var p[2]; p[0] = r[1]; p[1] = r[1] * 2; return p; }
+        \\template T() { signal input i; signal output o[2]; var m[2][2] = [[1, 2], [3, 4]]; o <-- f(m, i); }
+        \\component main = T();
+    );
+    defer array.deinit();
+    try testing.expectEqual(@as(usize, 1), mainCalls(array.value));
+    // Inside a function body every call over stale cells runs.
+    var body = try plan(
+        \\function double(x) { return x * 2; }
+        \\function f(m, i) { var r[2] = [5, 6]; var acc = 0;
+        \\    for (var k = 0; k < 2; k++) { r = m[i]; acc = acc * 100 + double(r[1]); } return acc + i; }
+        \\template T() { signal input i; signal output o; var m[2][2] = [[1, 2], [3, 4]]; o <-- f(m, i); }
+        \\component main = T();
+    );
+    defer body.deinit();
+    try testing.expectEqual(@as(usize, 1), mainCalls(body.value));
+    var inner: usize = 0;
+    for (body.value.witness.functions) |function| {
+        if (std.mem.eql(u8, function.name, "f")) inner += count(function.blocks, .call);
+    }
+    try testing.expectEqual(@as(usize, 2), inner);
+}
+
 test "nonterminating loops and recursion fail on their bounds" {
     var report: circom.Report = .{};
     const previous = lane.setIterationLimit(1000);
