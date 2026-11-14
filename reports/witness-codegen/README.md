@@ -27,7 +27,7 @@ binary and library compute the same `.wtns` bytes as okcircom's interpreter (B23
 
 ```
 main_zig/build.zig, build.zig.zon     zig build (ReleaseFast unless -Doptimize says otherwise)
-main_zig/src/main.zig                 main <input.json> <witness.wtns> [--repeat N]
+main_zig/src/main.zig                 main <input.json> <witness.wtns> [--strict] [--repeat N]
 main_zig/src/root.zig                 module `witness`: witness(), calculate(), fromJson(), wtnsFromJson()
 main_zig/src/circuit.zig              generated tables and body functions
 main_zig/src/runtime.zig, field.zig   checked steps and Montgomery arithmetic
@@ -109,7 +109,7 @@ with its own `[workspace]` (no dependencies, no Cargo.lock written by okcircom):
 
 ```
 main_rust/Cargo.toml          package witness-<name>, lib `witness`, bin `<name>`, release opt-level 3
-main_rust/src/main.rs         main <input.json> <witness.wtns> [--repeat N]
+main_rust/src/main.rs         main <input.json> <witness.wtns> [--strict] [--repeat N]
 main_rust/src/lib.rs          witness(), calculate(), from_json(), wtns_from_json(), FieldElement, Options
 main_rust/src/circuit.rs      generated tables and body functions
 main_rust/src/runtime.rs      checked steps, faults, log format
