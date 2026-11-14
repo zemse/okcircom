@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[T2O461-A][0m[1m: Typing error found[0m
+   [0m[34m┌─[0m "sources/main.circom":10:5
+   [0m[34m│[0m
+[0m[34m10[0m [0m[34m│[0m     [0m[31mc[i].p.x <-- a[0m;
+   [0m[34m│[0m     [0m[31m^^^^^^^^^^^^^^[0m [0m[31mAssigments to signals within an unknown access to an array of components are not allowed[0m
+
+[31mprevious errors were found[0m

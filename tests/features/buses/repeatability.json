@@ -21,6 +21,12 @@
       "runs_per_case": 3,
       "timeout_ms": 60000,
       "note": "B21c tagged bus cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 6 -- <the B26c fixtures>",
+      "runs_per_case": 6,
+      "timeout_ms": 60000,
+      "note": "B26c unknown index cases, recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of the session",
@@ -950,6 +956,28 @@
       "stderr_sha256": "bcdfbe0deb6d45cbd83e477a830afa45bdde12898a0811f577895073ec7b4d13"
     },
     {
+      "case_id": "reject_bus_unknown_component_input_o0",
+      "runs": 6,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "5a688002aad52fe8923c726796d841c1cba9487a8469fc57d316238d64c452b4"
+    },
+    {
+      "case_id": "reject_bus_unknown_component_input_o1",
+      "runs": 6,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "5a688002aad52fe8923c726796d841c1cba9487a8469fc57d316238d64c452b4"
+    },
+    {
       "case_id": "reject_bus_unknown_field_o0",
       "runs": 6,
       "classification": "rejected",
@@ -970,6 +998,28 @@
       "sym_sha256": null,
       "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr_sha256": "7539e566a1d11048e99dee45628633739df90a940bec4b8e41ab973b62a66089"
+    },
+    {
+      "case_id": "reject_bus_unknown_index_constraint_o0",
+      "runs": 6,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "bff169eb624cf029fe7d9c8eb2d892752809c920a1ee001feed56a30a6e67bd9"
+    },
+    {
+      "case_id": "reject_bus_unknown_index_constraint_o1",
+      "runs": 6,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "bff169eb624cf029fe7d9c8eb2d892752809c920a1ee001feed56a30a6e67bd9"
     },
     {
       "case_id": "reject_bus_unknown_parameter_o0",
@@ -1014,6 +1064,28 @@
       "sym_sha256": null,
       "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr_sha256": "f0b2dfe0e6ab86b136627d27c6b143766fdcdc03ad219e0da610f547d2079d21"
+    },
+    {
+      "case_id": "unknown_bus_access_o0",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "8a03f1c357a54358d0b476b86d3cd5d4eafa189f3559f4fae7f1708657eeb181",
+      "sym_sha256": "669b03ab0c4bb14ad8720d10217145d3be74c27dbee9be4cf26163c11364c3bd",
+      "stdout_sha256": "7bac2822b15735b7e4bcecc5ba8f0922f6d59d4e1078c2a0cd774838db8ddd15",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "unknown_bus_access_o1",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "6c713be99e0092c67a7cfe9fe0936dd0200e240ca7b066fb8f50fe4c1bf3a2d5",
+      "sym_sha256": "039ee658be2e2692ef43602630e3dddf83896aafe8bdac3328f7c72e83872e4f",
+      "stdout_sha256": "89486f6f1dc4416e181e07bca20c282a935255308c2ab8595f0654f59f08a4a5",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   ]
 }

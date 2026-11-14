@@ -396,17 +396,240 @@ fn known(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api.Span
     return ex.requireKnown(try ex.indexes(frame, nodes, span), span);
 }
 
+/// The known indexes of segment `position`: evaluated now, or taken from `items` when the chain's indexes
+/// were evaluated before (all known).
+fn segmentAt(ex: *Executor, frame: *Frame, segments: []const Segment, items: ?[]const []const Index, position: usize, span: api.Span) api.Failure![]const usize {
+    const all = items orelse return known(ex, frame, segments[position].indexes, span);
+    const result = try ex.scratch.alloc(usize, all[position].len);
+    for (all[position], result) |item, *slot| slot.* = item.value orelse return ex.malformed(span);
+    return result;
+}
+
 /// The component cell a chain's root indexes designate.
 fn ownerOf(ex: *Executor, frame: *Frame, component: *Component, segment: Segment, span: api.Span) api.Failure!Owner {
-    const at = try known(ex, frame, segment.indexes, span);
+    return ownerAt(ex, component, try known(ex, frame, segment.indexes, span), span);
+}
+
+/// The component cell at known indexes `at`.
+fn ownerAt(ex: *Executor, component: *Component, at: []const usize, span: api.Span) api.Failure!Owner {
     const cell = try ex.componentCell(component, at, span);
     const offset, _ = execute.locate(component.dims, at).?;
     return .{ .cell = cell, .component = component, .offset = offset };
 }
 
+/// An evaluated index: its number when known, and its witness register.
+const Index = struct { value: ?usize, register: ir.Register };
+
+/// The indexes of every segment of a chain, evaluated in order, when one of them is not a literal number;
+/// null otherwise, leaving `resolve` to evaluate them. `treat_accessing_bus` calls a chain with an index
+/// unknown at constraint generation `undefined`.
+fn evaluated(ex: *Executor, frame: *Frame, segments: []const Segment, span: api.Span) api.Failure!?[]const []const Index {
+    const literal = blk: {
+        for (segments) |segment| for (segment.indexes) |node| if ((try ex.get(node)).data != .number) break :blk false;
+        break :blk true;
+    };
+    if (literal) return null;
+    const result = try ex.scratch.alloc([]const Index, segments.len);
+    for (segments, result) |segment, *slot| {
+        const items = try ex.scratch.alloc(Index, segment.indexes.len);
+        for (segment.indexes, items) |node, *item| {
+            const cell = try ex.single(try ex.eval(frame, node), span);
+            item.* = .{ .value = null, .register = cell.register };
+            if (cell.value == .number) item.value = std.math.cast(usize, cell.value.number) orelse return ex.fail(.out_of_bounds, span);
+        }
+        slot.* = items;
+    }
+    return result;
+}
+
+fn moves(items: ?[]const []const Index) bool {
+    for (items orelse return false) |segment| for (segment) |item| if (item.value == null) return true;
+    return false;
+}
+
+/// A chain through a bus with an unknown index: `place` from its static part, the run-time cell offset
+/// past `place.first`, and the end `limit` of the owner's cells the offset may select among.
+const Moving = struct { place: Place, offset: ir.Register, limit: usize };
+
+fn binary(ex: *Executor, frame: *Frame, opcode: ir.Opcode, left: ir.Register, right: ir.Register, span: api.Span) api.Failure!ir.Register {
+    const out = try frame.emitter.register();
+    try frame.emitter.emit(ex.scratch, .{ .binary = .{ .result = out, .opcode = opcode, .left = left, .right = right, .span = span } });
+    return out;
+}
+
+/// Adds to `offset` the run-time cell number `items` select in an array of `dims` elements of `size` cells,
+/// asserting that each unknown index is in range.
+fn moveBy(ex: *Executor, frame: *Frame, offset: ir.Register, dims: []const usize, items: []const Index, size: usize, span: api.Span) api.Failure!ir.Register {
+    if (items.len > dims.len) return ex.malformed(span);
+    var total = offset;
+    for (items, 0..) |item, position| {
+        if (item.value == null or item.value.? >= dims[position]) {
+            const in_range = try binary(ex, frame, .lt, item.register, try ex.constant(frame, dims[position]), span);
+            try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = in_range, .span = span } });
+        }
+        var stride: usize = size;
+        for (dims[position + 1 ..]) |rest| stride = std.math.mul(usize, stride, rest) catch return ex.fail(.capacity, span);
+        const term = if (stride == 1) item.register else try binary(ex, frame, .mul, item.register, try ex.constant(frame, stride), span);
+        total = try binary(ex, frame, .add, total, term, span);
+    }
+    return total;
+}
+
+/// The walk of `resolve` from the bus at `place` (array lengths `place.dims` left, unindexed) down
+/// `segments`, whose evaluated indexes are `items`: known indexes move `place.first`, unknown ones the
+/// run-time `offset`.
+fn walk(ex: *Executor, frame: *Frame, state: *State, start: Place, segments: []const Segment, items: []const []const Index, offset: ir.Register, span: api.Span) api.Failure!struct { Place, ir.Register } {
+    var place = start;
+    var moved = offset;
+    for (segments, items, 0..) |segment, at, position| {
+        if (position > 0) {
+            if (place.dims.len != 0) return ex.malformed(span);
+            const instance = state.instances.items[place.instance orelse return ex.malformed(span)];
+            const field = instance.field(segment.name) orelse return ex.malformed(span);
+            place.first += field.offset;
+            place.dims = field.dims;
+            place.instance = field.bus;
+        }
+        if (at.len > place.dims.len) return ex.fail(.out_of_bounds, span);
+        const size = if (place.instance) |index| state.instances.items[index].size else 1;
+        moved = try moveBy(ex, frame, moved, place.dims, at, size, span);
+        place.dims = place.dims[at.len..];
+    }
+    return .{ place, moved };
+}
+
+/// Opens a block run when `condition` holds; returns the block to restore.
+fn open(ex: *Executor, frame: *Frame, condition: ir.Register) api.Failure!usize {
+    const parent = frame.emitter.current;
+    const block = try frame.emitter.block(ex.scratch);
+    try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition, .then = block } });
+    frame.emitter.current = block.index();
+    return parent;
+}
+
+/// Runs `body` for each cell offset `moving` may select, under a branch taken when it does.
+fn eachOffset(ex: *Executor, frame: *Frame, moving: Moving, cells: usize, span: api.Span, context: anytype, comptime body: fn (@TypeOf(context), usize) api.Failure!void) api.Failure!void {
+    var shift: usize = 0;
+    while (moving.place.first + shift + cells <= moving.limit) : (shift += 1) {
+        const parent = try open(ex, frame, try binary(ex, frame, .eq, moving.offset, try ex.constant(frame, shift), span));
+        try body(context, moving.place.first + shift);
+        frame.emitter.current = parent;
+    }
+}
+
+/// A read through a bus with an unknown index: one `NonQuadratic` cell without any check
+/// (`execute_bus` and `execute_component` with an `undefined` access). The witness reads the cells the
+/// run-time indexes select: the first, or with `whole` every cell of the addressed bus elements of an own
+/// bus, as the value of a store the reference leaves to the witness.
+fn readMoving(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, items: []const []const Index, whole: bool, span: api.Span) api.Failure!Value {
+    const Load = struct {
+        ex: *Executor,
+        frame: *Frame,
+        owner: ir.SignalRef,
+        local: u32,
+        cells: usize,
+        span: api.Span,
+        fn run(self: @This(), first: usize) api.Failure!void {
+            for (0..self.cells) |position| {
+                var signal = self.owner;
+                signal.offset += @intCast(first + position);
+                const out = try self.frame.emitter.register();
+                try self.frame.emitter.emit(self.ex.scratch, .{ .load_signal = .{ .result = out, .signal = signal, .span = self.span } });
+                try self.frame.emitter.emit(self.ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(self.local + @as(u32, @intCast(position))), .value = out } });
+            }
+        }
+    };
+    var cells: usize = 1;
+    var dims: []const usize = &.{};
+    var local: u32 = 0;
+    const symbol = frame.find(segments[0].name) orelse return ex.malformed(span);
+    switch (symbol.data) {
+        .signal => |index| {
+            const signal = frame.signals.items[index];
+            const wire = state.wire(signal.dims) orelse return ex.malformed(span);
+            const root: Place = .{ .owner = .{ .own = index }, .kind = signal.kind, .first = 0, .dims = wire.dims, .instance = wire.instance };
+            const place, const offset = try walk(ex, frame, state, root, segments, items, try ex.constant(frame, 0), span);
+            if (whole) {
+                cells = try place.cells(ex, state, span);
+                dims = try place.valueDims(ex, state);
+            }
+            local = try zeroLocals(ex, frame, cells);
+            const moving: Moving = .{ .place = place, .offset = offset, .limit = signal.states.len };
+            try eachOffset(ex, frame, moving, cells, span, Load{ .ex = ex, .frame = frame, .owner = .{ .offset = signal.first_key }, .local = local, .cells = cells, .span = span }, Load.run);
+        },
+        .component => |component| {
+            if (segments.len < 2 or whole) return ex.unsupported(span, "whole component buses read through unknown indexes are not supported");
+            local = try zeroLocals(ex, frame, 1);
+            const outer = try moveBy(ex, frame, try ex.constant(frame, 0), component.dims, items[0], 1, span);
+            if (items[0].len != component.dims.len) return ex.malformed(span);
+            for (component.cells, 0..) |*cell, position| {
+                const child = ex.nodes.items[cell.node orelse continue];
+                const declared = child.find(segments[1].name) orelse return ex.malformed(span);
+                if (declared.kind == .intermediate) return ex.malformed(span);
+                const wire = state.wire(declared.dims) orelse return ex.malformed(span);
+                const parent = try open(ex, frame, try binary(ex, frame, .eq, outer, try ex.constant(frame, position), span));
+                const root: Place = .{ .owner = .{ .component = .{ .cell = cell, .component = component, .offset = position } }, .kind = declared.kind, .first = declared.first, .dims = wire.dims, .instance = wire.instance };
+                const place, const offset = try walk(ex, frame, state, root, segments[1..], items[1..], try ex.constant(frame, 0), span);
+                const limit = declared.first + try count(ex, wire.dims, span) * state.instances.items[wire.instance].size;
+                const moving: Moving = .{ .place = place, .offset = offset, .limit = limit };
+                try eachOffset(ex, frame, moving, 1, span, Load{ .ex = ex, .frame = frame, .owner = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = 0 }, .local = local, .cells = 1, .span = span }, Load.run);
+                frame.emitter.current = parent;
+            }
+        },
+        .variable => return ex.malformed(span),
+    }
+    const out = try ex.scratch.alloc(Cell, cells);
+    for (out, 0..) |*cell, position| {
+        const register = try frame.emitter.register();
+        try frame.emitter.emit(ex.scratch, .{ .load_local = .{ .result = register, .local = @fromBackingInt(local + @as(u32, @intCast(position))) } });
+        cell.* = .{ .value = .non_quadratic, .register = register };
+    }
+    if (!whole) return ex.scalar(.non_quadratic, out[0].register);
+    return .{ .dims = dims, .cells = out };
+}
+
+/// Body locals set to zero, so that values selected under unknown branches are always defined.
+fn zeroLocals(ex: *Executor, frame: *Frame, cells: usize) api.Failure!u32 {
+    const first = try frame.emitter.local(cells);
+    const zero = try ex.constant(frame, 0);
+    for (0..cells) |cell| try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(cell))), .value = zero } });
+    return first;
+}
+
+/// `perform_assign` into an own bus through an unknown index: constraint generation changes nothing
+/// (`undefined` access), and the witness stores the value where the run-time indexes select.
+fn assignMoving(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, items: []const []const Index, value: Value, origin: ir.Origin, span: api.Span) api.Failure!void {
+    const symbol = frame.find(segments[0].name) orelse return ex.malformed(span);
+    if (symbol.data != .signal) return ex.malformed(span);
+    // Type checking rejects constraints through unknown indexes (T20462).
+    if (origin == .constrained) return ex.fail(.non_quadratic, span);
+    const index = symbol.data.signal;
+    const signal = frame.signals.items[index];
+    const wire = state.wire(signal.dims) orelse return ex.malformed(span);
+    const root: Place = .{ .owner = .{ .own = index }, .kind = signal.kind, .first = 0, .dims = wire.dims, .instance = wire.instance };
+    const place, const offset = try walk(ex, frame, state, root, segments, items, try ex.constant(frame, 0), span);
+    const cells = @min(try place.cells(ex, state, span), value.cells.len);
+    const moving: Moving = .{ .place = place, .offset = offset, .limit = signal.states.len };
+    const Store = struct {
+        ex: *Executor,
+        frame: *Frame,
+        key: u32,
+        value: Value,
+        cells: usize,
+        origin: ir.Origin,
+        span: api.Span,
+        fn run(self: @This(), first: usize) api.Failure!void {
+            for (self.value.cells[0..self.cells], 0..) |cell, position| {
+                try self.frame.emitter.emit(self.ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = self.key + @as(u32, @intCast(first + position)) }, .value = cell.register, .origin = self.origin, .span = self.span } });
+            }
+        }
+    };
+    try eachOffset(ex, frame, moving, cells, span, Store{ .ex = ex, .frame = frame, .key = signal.first_key, .value = value, .cells = cells, .origin = origin, .span = span }, Store.run);
+}
+
 /// `treat_accessing_bus` and the walk of `get_field`/`assign_value_to_field` down a chain rooted at a bus.
 /// A component still waiting for tagged inputs cannot be read (`check_initialized_inputs`).
-fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, span: api.Span) api.Failure!Place {
+fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, items: ?[]const []const Index, span: api.Span) api.Failure!Place {
     const symbol = frame.find(segments[0].name) orelse return ex.malformed(span);
     var place: Place = undefined;
     var position: usize = 1;
@@ -414,19 +637,19 @@ fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
         .signal => |index| {
             const signal = frame.signals.items[index];
             const wire = state.wire(signal.dims) orelse return ex.malformed(span);
-            const at = try known(ex, frame, segments[0].indexes, span);
+            const at = try segmentAt(ex, frame, segments, items, 0, span);
             const offset, const rest = execute.locate(wire.dims, at) orelse return ex.fail(.out_of_bounds, span);
             place = .{ .owner = .{ .own = index }, .kind = signal.kind, .first = offset * state.instances.items[wire.instance].size, .dims = rest, .instance = wire.instance };
         },
         .component => |component| {
             if (segments.len < 2) return ex.malformed(span);
-            const owner = try ownerOf(ex, frame, component, segments[0], span);
+            const owner = try ownerAt(ex, component, try segmentAt(ex, frame, segments, items, 0, span), span);
             if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
             const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
             const declared = child.find(segments[1].name) orelse return ex.malformed(span);
             if (declared.kind == .intermediate) return ex.malformed(span);
             const wire = state.wire(declared.dims) orelse return ex.malformed(span);
-            const after = try known(ex, frame, segments[1].indexes, span);
+            const after = try segmentAt(ex, frame, segments, items, 1, span);
             const offset, const rest = execute.locate(wire.dims, after) orelse return ex.fail(.out_of_bounds, span);
             place = .{ .owner = .{ .component = owner }, .kind = declared.kind, .first = declared.first + offset * state.instances.items[wire.instance].size, .dims = rest, .instance = wire.instance };
             position = 2;
@@ -435,10 +658,10 @@ fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
     }
     while (position < segments.len) : (position += 1) {
         const segment = segments[position];
+        const at = try segmentAt(ex, frame, segments, items, position, span);
         if (place.dims.len != 0) return ex.malformed(span);
         const instance = state.instances.items[place.instance orelse return ex.malformed(span)];
         const field = instance.field(segment.name) orelse return ex.malformed(span);
-        const at = try known(ex, frame, segment.indexes, span);
         const offset, const rest = execute.locate(field.dims, at) orelse return ex.fail(.out_of_bounds, span);
         place.first += field.offset + offset * field.element;
         place.dims = rest;
@@ -532,6 +755,9 @@ fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
         },
         .component => |component| {
             if (segments.len < 3) return null;
+            // Only a tag evaluates the component's indexes here, which must then be known.
+            const probe = rootWire(ex, frame, state, .{ .name = segments[0].name, .member = segments[1].name }) orelse return null;
+            if (try tagAccess(ex, state, segments, 2, probe.instance) == null) return null;
             const owner = try ownerOf(ex, frame, component, segments[0], span);
             if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
             const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
@@ -616,7 +842,9 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
     const state = try stateOf(ex);
     const segments = try claimed(ex, frame, state, id) orelse return null;
     if (item.data == .member) if (try readTag(ex, frame, state, segments, item.span)) |value| return try ex.scalar(.{ .number = value }, try ex.constant(frame, value));
-    return try read(ex, frame, state, try resolve(ex, frame, state, segments, item.span), item.span);
+    const items = try evaluated(ex, frame, segments, item.span);
+    if (moves(items)) return try readMoving(ex, frame, state, segments, items.?, false, item.span);
+    return try read(ex, frame, state, try resolve(ex, frame, state, segments, items, item.span), item.span);
 }
 
 /// Whether `id` is a chain designating whole bus elements, decided without evaluating it.
@@ -638,10 +866,22 @@ fn busValued(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Fa
 /// A bus value: the addressed cells of a chain and their bus.
 const BusValue = struct { place: Place, value: Value };
 
+/// The value of a bus store through an unknown index, which the reference does not check: a bus access,
+/// read whole even through unknown indexes.
+fn movingBus(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!Value {
+    const item = try ex.get(id);
+    const segments = try claimed(ex, frame, state, id) orelse return ex.unsupported(item.span, "bus values other than bus accesses are not supported");
+    const items = try evaluated(ex, frame, segments, item.span);
+    if (moves(items)) return readMoving(ex, frame, state, segments, items.?, true, item.span);
+    return read(ex, frame, state, try resolve(ex, frame, state, segments, items, item.span), item.span);
+}
+
 fn busValue(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!BusValue {
     const item = try ex.get(id);
     const segments = try claimed(ex, frame, state, id) orelse return ex.unsupported(item.span, "bus values other than bus accesses are not supported");
-    const place = try resolve(ex, frame, state, segments, item.span);
+    const items = try evaluated(ex, frame, segments, item.span);
+    if (moves(items)) return ex.unsupported(item.span, "whole buses read through unknown indexes are not supported");
+    const place = try resolve(ex, frame, state, segments, items, item.span);
     if (place.instance == null) return ex.malformed(item.span);
     return .{ .place = place, .value = try read(ex, frame, state, place, item.span) };
 }
@@ -714,7 +954,15 @@ fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment
         const owner = try ownerOf(ex, frame, symbol.data.component, segments[0], span);
         if (try tags_lane.waitingCell(ex, frame, owner.component, owner.offset)) |pending| return deferInput(ex, frame, state, pending, owner, segments, value_node, origin, span);
     }
-    const place = try resolve(ex, frame, state, segments, span);
+    // Type checking rejects component signal stores through unknown indexes (T2O461-A).
+    const items = if (symbol.data == .signal) try evaluated(ex, frame, segments, span) else null;
+    if (moves(items)) {
+        var bus: ?u32 = (state.wire(frame.signals.items[symbol.data.signal].dims) orelse return ex.malformed(span)).instance;
+        for (segments[1..]) |segment| bus = ((state.instances.items[bus orelse return ex.malformed(span)]).field(segment.name) orelse return ex.malformed(span)).bus;
+        const value = if (bus != null) try movingBus(ex, frame, state, value_node) else try ex.eval(frame, value_node);
+        return assignMoving(ex, frame, state, segments, items.?, value, origin, span);
+    }
+    const place = try resolve(ex, frame, state, segments, items, span);
     const condition = try ex.currentState(frame, span);
     var value: Value = undefined;
     var value_place: ?Place = null;
