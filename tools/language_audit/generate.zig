@@ -57,6 +57,10 @@ const Generator = struct {
     next: u32 = 0,
     mutation: Mutation = .none,
     has_function: bool = false,
+    /// Draws for the template family alone, so a seed without one gives the bytes it gave before.
+    family_random: std.Random,
+    /// Extra templates `K{d}` that each call `kf`, instantiated once each at the end of the main body.
+    family: u8 = 0,
 
     fn chance(self: *Generator, percent: u8) bool {
         return self.random.uintLessThan(u8, 100) < percent;
@@ -442,6 +446,15 @@ const Generator = struct {
         try w.writeAll("template H(p) {\n    signal input x;\n    signal input y;\n    signal output z;\n    z <== (x + p) * y;\n}\n\n");
         try w.writeAll("template G(m) {\n    signal input x[m];\n    signal output y;\n    signal acc[m + 1];\n    acc[0] <== m;\n");
         try w.writeAll("    for (var i = 0; i < m; i++) { acc[i + 1] <== acc[i] * x[i] + i; }\n    y <== acc[m];\n}\n\n");
+        // Many templates whose bodies call a function: per-template elaboration state then grows while a
+        // call's frame is live (B50 crashed from the eighth template).
+        if (self.family_random.uintLessThan(u8, 100) < 20) self.family = self.family_random.intRangeAtMost(u8, 6, 10);
+        if (self.family > 0) {
+            try w.print("function kf(x) {{\n    var r = x;\n    for (var i = 0; i < {d}; i++) {{ r = r * 2 + i; }}\n    return r;\n}}\n\n", .{self.family_random.uintAtMost(u8, 3)});
+        }
+        for (0..self.family) |k| {
+            try w.print("template K{d}(p) {{\n    signal input x;\n    signal output y;\n    var c = kf(p + {d});\n    y <== x * c + {d};\n}}\n\n", .{ k, k, k });
+        }
         const inputs = self.random.intRangeAtMost(u8, 1, 3);
         try w.writeAll("template Main(n) {\n");
         for (0..inputs) |index| {
@@ -454,6 +467,10 @@ const Generator = struct {
         for (0..statements) |index| {
             if (index == mutate_at) try self.mutate();
             try self.statement();
+        }
+        for (0..self.family) |k| {
+            const input = self.signals.items[self.family_random.uintLessThan(usize, self.signals.items.len)];
+            try w.print("    component kc{d} = K{d}({d});\n    kc{d}.x <== {s};\n", .{ k, k, self.family_random.uintAtMost(u8, 9), k, input });
         }
         try w.writeAll("    out <== ");
         try self.quadratic();
@@ -476,11 +493,12 @@ const Generator = struct {
 /// Generates the program for `seed`. The caller owns `source`.
 pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error{OutOfMemory}!Program {
     var prng: std.Random.DefaultPrng = .init(seed);
+    var family_prng: std.Random.DefaultPrng = .init(seed ^ 0x9e3779b97f4a7c15);
     var arena_state: std.heap.ArenaAllocator = .init(allocator);
     defer arena_state.deinit();
     var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
-    var generator: Generator = .{ .random = prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
+    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
         const mutations = std.enums.values(Mutation);
         generator.mutation = mutations[1 + generator.random.uintLessThan(usize, mutations.len - 1)];
@@ -520,6 +538,19 @@ test "generation is deterministic per seed and varies across seeds" {
         previous = try allocator.dupe(u8, first.source);
     }
     try std.testing.expectEqual(@as(usize, 64), distinct);
+}
+
+test "some seeds instantiate a family of templates that call a function" {
+    const allocator = std.testing.allocator;
+    var with: usize = 0;
+    for (0..200) |seed| {
+        const program = try generate(allocator, seed, .{});
+        defer allocator.free(program.source);
+        if (std.mem.indexOf(u8, program.source, "template K5(p)") == null) continue;
+        with += 1;
+        try std.testing.expect(std.mem.indexOf(u8, program.source, "component kc5 = K5(") != null);
+    }
+    try std.testing.expect(with > 10 and with < 100);
 }
 
 test "every mutation is reachable and none appears with invalid_percent zero" {
