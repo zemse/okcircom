@@ -180,6 +180,24 @@ pub fn build(b: *std.Build) void {
     run_codegen_rust.addArg(b.root.joinString(b.graph.arena, ".") catch @panic("OOM"));
     run_codegen_rust.addPassthruArgs();
     b.step("codegen-rust", "Build and lint every generated Rust witness generator and compare its witnesses with the interpreter's").dependOn(&run_codegen_rust.step);
+    // B33a: both backends over the B26a circomlib witness goldens; needs the circomlib clone.
+    const codegen_circomlib = b.addExecutable(.{ .name = "codegen-circomlib", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/witness/codegen/circomlib.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{ .{ .name = "api", .module = api }, .{ .name = "manifest", .module = manifest }, .{ .name = "circom", .module = core } },
+    }) });
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "witness_codegen")) codegen_circomlib.root_module.addImport("lane", mod);
+        if (std.mem.eql(u8, lane.name, "witness_io") or std.mem.eql(u8, lane.name, "witness_runtime")) codegen_circomlib.root_module.addImport(lane.name, mod);
+    }
+    const run_codegen_circomlib = b.addRunArtifact(codegen_circomlib);
+    run_codegen_circomlib.addArg(b.graph.zig_exe);
+    run_codegen_circomlib.addArg(cargo);
+    run_codegen_circomlib.addDirectoryArg(b.path("tests/corpus/real"));
+    run_codegen_circomlib.addArg(b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM"));
+    run_codegen_circomlib.addPassthruArgs();
+    b.step("codegen-circomlib", "Build the generated Zig and Rust witness generators of the circomlib wrappers and compare them with the interpreter and the reference (needs the tools/local/circomlib clone)").dependOn(&run_codegen_circomlib.step);
     const codegen_bench = b.addExecutable(.{ .name = "codegen-bench", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/witness/codegen/bench.zig"),
         .target = target,
