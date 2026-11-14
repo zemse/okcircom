@@ -2,8 +2,9 @@
 //! capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig
 //! project generated twice (byte-identical), checked against `okcircom --zig` for single-file cases,
 //! built with the same zig, and run. Every run must match the interpreter (B23 with B25 io) exactly:
-//! the same `.wtns` bytes, the same input rejection line, or the same fault. Goldens use their input
-//! JSON and must also match the reference witness; captures use the B23 sweep's four input sets.
+//! the same `.wtns` bytes, the same input rejection line, or the same fault, and the same `log` output on
+//! stdout. Goldens use their input JSON and must also match the reference witness; captures use the B23
+//! sweep's four input sets.
 //!
 //!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR]
 //!
@@ -81,6 +82,8 @@ const Case = struct {
     project: []const u8 = "",
     inputs: []const []const u8 = &.{},
     expected: []const harness.Outcome = &.{},
+    /// The interpreter's `log` output per input, which the binary must print to stdout.
+    logs: []const []const u8 = &.{},
     /// The reference witness for a golden that accepts.
     reference: ?[]const u8 = null,
     problem: ?[]const u8 = null,
@@ -269,8 +272,10 @@ pub fn main(init: std.process.Init) !void {
             case.inputs = inputs;
         }
         const outcomes = try arena.alloc(harness.Outcome, case.inputs.len);
-        for (outcomes, case.inputs) |*outcome, json| outcome.* = try harness.expected(arena, case.prepared, json);
+        const logs = try arena.alloc([]const u8, case.inputs.len);
+        for (outcomes, logs, case.inputs) |*outcome, *log, json| outcome.* = try harness.expected(arena, case.prepared, json, log);
         case.expected = outcomes;
+        case.logs = logs;
         case.project = try harness.write(io, arena, work, case.prepared.project);
     }
 
@@ -291,11 +296,16 @@ pub fn main(init: std.process.Init) !void {
 
     // Run serially and compare.
     for (cases.items) |case| {
-        if (case.problem == null and !case.skipped) for (case.inputs, case.expected, 0..) |json, want, set| {
-            const got = try harness.run(io, arena, case.project, "main", json);
+        if (case.problem == null and !case.skipped) for (case.inputs, case.expected, case.logs, 0..) |json, want, want_log, set| {
+            var log: []const u8 = undefined;
+            const got = try harness.run(io, arena, case.project, "main", json, &log);
             totals.runs += 1;
             if (!want.eql(got)) {
                 case.problem = try std.fmt.allocPrint(arena, "input {d}: interpreter {s}, generated {s}", .{ set, try want.describe(arena), try got.describe(arena) });
+                break;
+            }
+            if (!std.mem.eql(u8, want_log, log)) {
+                case.problem = try std.fmt.allocPrint(arena, "input {d}: interpreter logs '{s}', generated '{s}'", .{ set, want_log, log });
                 break;
             }
             switch (got) {

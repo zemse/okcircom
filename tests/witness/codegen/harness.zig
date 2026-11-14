@@ -58,10 +58,15 @@ pub fn prepare(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode
     return .{ .plan = request.plan, .signals = request.signals, .wire_signals = request.wire_signals, .project = first.value, .nondeterministic = !same };
 }
 
-/// The interpreter's outcome for `json`, rendered as the generated binary reports it.
-pub fn expected(arena: std.mem.Allocator, prepared: Prepared, json: []const u8) !Outcome {
+/// The interpreter's outcome for `json`, rendered as the generated binary reports it; `log` receives
+/// its `log` output.
+pub fn expected(arena: std.mem.Allocator, prepared: Prepared, json: []const u8, log: ?*[]const u8) !Outcome {
     var failed: witness_io.Failed = undefined;
-    const generated = witness_io.generate(arena, prepared.plan, prepared.signals, prepared.wire_signals, json, .{}, &failed) catch |err| switch (err) {
+    var logged: Io.Writer.Allocating = .init(arena);
+    defer if (log) |out| {
+        out.* = logged.written();
+    };
+    const generated = witness_io.generate(arena, prepared.plan, prepared.signals, prepared.wire_signals, json, .{ .log = &logged.writer }, &failed) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => return switch (failed) {
             .input => |rejection| .{ .failed = .{ .status = 1, .line = try std.fmt.allocPrint(arena, "{f}", .{rejection}) } },
@@ -129,30 +134,34 @@ pub fn finishBuild(io: Io, child: *std.process.Child) !bool {
     };
 }
 
-/// Runs the project's binary on `json` (written beside it as `input.json`) and reads its outcome.
-pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, exe: []const u8, json: []const u8) !Outcome {
+/// Runs the project's binary on `json` (written beside it as `input.json`) and reads its outcome;
+/// `log` receives its stdout.
+pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, exe: []const u8, json: []const u8, log: ?*[]const u8) !Outcome {
     var dir = try Dir.cwd().openDir(io, project, .{});
     defer dir.close(io);
     try dir.writeFile(io, .{ .sub_path = "input.json", .data = json });
     dir.deleteFile(io, "witness.wtns") catch {};
     const stderr_file = try dir.createFile(io, "stderr", .{});
+    const stdout_file = try dir.createFile(io, "stdout", .{});
     const binary = try std.fs.path.join(arena, &.{ project, "zig-out", "bin", exe });
     var child = try std.process.spawn(io, .{
         .argv = &.{ binary, "input.json", "witness.wtns" },
         .cwd = .{ .path = project },
         .stdin = .ignore,
-        .stdout = .ignore,
+        .stdout = .{ .file = stdout_file },
         .stderr = .{ .file = stderr_file },
     });
     const term = try child.wait(io);
     stderr_file.close(io);
+    stdout_file.close(io);
+    if (log) |out| out.* = try dir.readFileAlloc(io, "stdout", arena, .limited(1 << 24));
     const status: u8 = switch (term) {
         .exited => |code| code,
         else => 255,
     };
     if (status == 0) return .{ .wtns = try dir.readFileAlloc(io, "witness.wtns", arena, .limited(1 << 30)) };
     const text = try dir.readFileAlloc(io, "stderr", arena, .limited(1 << 20));
-    // The last line: earlier lines are `log` output.
+    // The last line.
     const trimmed = std.mem.trimEnd(u8, text, "\n");
     const line = if (std.mem.lastIndexOfScalar(u8, trimmed, '\n')) |at| trimmed[at + 1 ..] else trimmed;
     return .{ .failed = .{ .status = status, .line = line } };

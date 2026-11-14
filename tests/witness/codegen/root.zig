@@ -199,8 +199,8 @@ test "generated projects build and match the interpreter" {
     };
     var kinds: [3]usize = @splat(0);
     for (cases) |json| {
-        const want = try harness.expected(arena, prepared, json);
-        const got = try harness.run(io, arena, project, "sample", json);
+        const want = try harness.expected(arena, prepared, json, null);
+        const got = try harness.run(io, arena, project, "sample", json, null);
         if (!want.eql(got)) {
             std.debug.print("{s}: interpreter {s}, generated {s}\n", .{ json, try want.describe(arena), try got.describe(arena) });
             return error.TestUnexpectedResult;
