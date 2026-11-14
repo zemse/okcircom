@@ -15,11 +15,11 @@ const witness = @import("witness");
 
 pub fn main(init: std.process.Init) u8 {
     var err_buffer: [4096]u8 = undefined;
-    var stderr = std.Io.File.stderr().writer(init.io, &err_buffer);
+    var stderr = std.Io.File.stderr().writerStreaming(init.io, &err_buffer);
     const err = &stderr.interface;
     defer err.flush() catch {};
     var out_buffer: [4096]u8 = undefined;
-    var stdout = std.Io.File.stdout().writer(init.io, &out_buffer);
+    var stdout = std.Io.File.stdout().writerStreaming(init.io, &out_buffer);
     defer stdout.interface.flush() catch {};
     const args = init.minimal.args.toSlice(init.arena.allocator()) catch return 5;
     const repeat: usize = if (args.len == 5 and std.mem.eql(u8, args[3], "--repeat")) std.fmt.parseUnsigned(usize, args[4], 10) catch 0 else 0;
