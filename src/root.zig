@@ -38,6 +38,7 @@ pub const registered_features: Features = .{
 };
 
 const cli = driver.cli;
+const console = driver.console;
 
 /// Source resolution limits for `compileFiles`.
 pub const default_max_bytes: u64 = 1 << 30;
@@ -73,6 +74,12 @@ pub const Compiled = struct {
     wire_signals: []const api.SignalId,
     r1cs: []const u8,
     sym: []const u8,
+    /// Template specializations elaborated (the reference's DAG nodes), as its `template instances` line.
+    template_instances: usize = 0,
+    /// Paths of the sources without `pragma circom`, in load order: the reference warns P1004 for each.
+    unversioned: []const []const u8 = &.{},
+    /// The program has a `log` statement, which the reference prints at compile time under `--verbose`.
+    logs: bool = false,
 };
 
 const Tracker = struct {
@@ -241,8 +248,10 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
 
     var program = try parse(allocator, &tracker, sources);
     defer program.deinit();
+    const unversioned, const logs = try consoleFacts(arena, program.value);
 
     var elaborated = try elaborateProgram(allocator, &tracker, program.value, features);
+    const template_instances = elaborated.value.witness.bodies.len;
     const circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options) catch |err| {
         elaborated.deinit();
         return err;
@@ -256,9 +265,28 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     tracker.end(.output);
-    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value };
+    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .logs = logs };
     if (keep) |out| out.* = elaborated;
     return owned;
+}
+
+/// What the console needs from the parsed program: the sources without a version pragma (root `pragma`
+/// nodes are only `pragma circom`), copied into `arena`, and whether any `log` statement exists.
+fn consoleFacts(arena: std.mem.Allocator, program: api.Program) error{OutOfMemory}!struct { []const []const u8, bool } {
+    const versioned = try arena.alloc(bool, program.sources.len);
+    @memset(versioned, false);
+    for (program.roots) |root| {
+        const node = program.nodes[root.index()];
+        if (node.data == .pragma and node.span.source.index() < versioned.len) versioned[node.span.source.index()] = true;
+    }
+    var unversioned: std.ArrayList([]const u8) = .empty;
+    for (program.sources, versioned) |src, found| {
+        if (!found) try unversioned.append(arena, try arena.dupe(u8, src.path));
+    }
+    const logs = for (program.nodes) |node| {
+        if (node.data == .log_statement) break true;
+    } else false;
+    return .{ unversioned.items, logs };
 }
 
 /// The pipeline up to elaboration with `features`, for tests that inspect the raw circuit or the witness
@@ -357,122 +385,202 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
     }
 }
 
-/// Exit status for rejected or unsupported compilations and failed publication.
+/// Exit status of every failure, as Circom's `previous errors were found` and clap's errors use.
 pub const exit_failure: u8 = 1;
-/// Exit status for malformed arguments.
-pub const exit_usage: u8 = 2;
 
-/// Runs `okcircom` with `args` (without the program name) against the working directory, writing progress to
-/// `out` and errors to `err`. Returns the process exit status. Artifacts are published only after the whole
-/// compilation succeeded, and then as one staged set. With `--wtns`, the witness runs on the same compilation
-/// (its `log` output goes to `out`) and joins that set; a prior `<stem>.wtns` is removed before anything runs,
-/// so no failure leaves a stale witness, while prior `.r1cs` and `.sym` stay as they were.
+/// How `okcircom` was invoked, for the parts of its console that depend on it.
+pub const Console = struct {
+    /// clap's program name in usage lines: the base name of `argv[0]`.
+    program: []const u8 = "okcircom",
+    /// clap colours its own errors when stderr is a terminal and `TERM` is not `dumb`.
+    color: bool = false,
+};
+
+/// `runConsole` as the program `okcircom` with uncoloured clap errors.
 pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) u8 {
+    return runConsole(allocator, io, .{}, args, out, err);
+}
+
+/// Runs `okcircom` with `args` (without the program name) against the working directory as `circom` runs:
+/// the same argument parsing, input checks, stdout and stderr lines and exit status for what okcircom
+/// implements, and an explicit failure naming the owning backlog bucket for any requested Circom feature it
+/// does not. Artifacts are published only after the whole compilation succeeded, and then as one staged set.
+/// With `--wtns`, the witness runs on the same compilation (its `log` output goes to `out` after the
+/// `template instances` line) and joins that set; a prior `<stem>.wtns` is removed before anything runs, so no failure leaves a stale witness, while
+/// prior `.r1cs` and `.sym` stay as they were.
+pub fn runConsole(allocator: std.mem.Allocator, io: std.Io, invocation: Console, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) u8 {
     defer out.flush() catch {};
     defer err.flush() catch {};
-    var failure: cli.Failure = .{};
-    const parsed = cli.parse(allocator, args, &failure) catch |e| {
-        if (e == error.OutOfMemory) {
-            complain(err, "OutOfMemory", "out of memory", "");
-            return exit_failure;
-        }
-        complain(err, @errorName(e), failure.message, failure.argument);
-        err.writeAll(cli.usage) catch {};
-        return if (e == error.Usage) exit_usage else exit_failure;
+    var arena_state = std.heap.ArenaAllocator.init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    return invoke(allocator, arena, io, invocation, args, out, err) catch {
+        complain(err, "OutOfMemory", "out of memory", "");
+        return failedRun(err);
     };
-    const command = switch (parsed) {
+}
+
+fn failedRun(err: *std.Io.Writer) u8 {
+    console.failed(err) catch {};
+    return exit_failure;
+}
+
+/// `std.fs::metadata(path).is_file()` and `.is_dir()`, following symbolic links.
+const Probe = struct {
+    io: std.Io,
+
+    fn kind(self: Probe, path: []const u8) ?std.Io.File.Kind {
+        const stat = std.Io.Dir.cwd().statFile(self.io, path, .{}) catch return null;
+        return stat.kind;
+    }
+
+    pub fn isFile(self: Probe, path: []const u8) bool {
+        return self.kind(path) == .file;
+    }
+
+    pub fn isDir(self: Probe, path: []const u8) bool {
+        return path.len > 0 and self.kind(path) == .directory;
+    }
+};
+
+fn invoke(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, invocation: Console, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
+    const parsed = try cli.parse(arena, args);
+    const matches = switch (parsed) {
         .help => {
-            out.writeAll(cli.usage) catch {};
+            cli.writeHelp(out, invocation.program) catch {};
             return 0;
         },
-        .compile => |command| command,
+        .version => {
+            out.writeAll(cli.version) catch {};
+            return 0;
+        },
+        .usage_error => |failure| {
+            cli.writeError(err, invocation.program, invocation.color, failure) catch {};
+            return exit_failure;
+        },
+        .matches => |*matches| matches,
     };
-    defer allocator.free(command.include_dirs);
-    if (command.wtns != null) removeStaleWitness(allocator, io, command) catch |e| {
-        complain(err, @errorName(e), "cannot remove the previous witness in", command.output_dir);
-        return exit_failure;
+    var reserved: ?[]const u8 = null;
+    const settled = try cli.settle(arena, matches, Probe{ .io = io }, &reserved);
+    if (reserved) |stem| console.reserved(out, stem) catch {};
+    const request_command = switch (settled) {
+        .invalid => |why| {
+            console.problem(err, why.message(), if (why == .input) matches.input.? else null) catch {};
+            return failedRun(err);
+        },
+        .command => |found| found,
+    };
+    if (cli.missing(request_command)) |gap| {
+        err.print("okcircom: error[UnsupportedFeature]: {s} is not implemented yet (owner {s})\n", .{ gap.flag, gap.bucket }) catch {};
+        return failedRun(err);
+    }
+    return compileCommand(allocator, arena, io, request_command, out, err);
+}
+
+fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, cmd: cli.Command, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
+    if (cmd.wtns != null) removeStaleWitness(allocator, io, cmd) catch |e| {
+        complain(err, @errorName(e), "cannot remove the previous witness in", cmd.output_dir);
+        return failedRun(err);
     };
     var report: Report = .{};
     const request: Request = .{
-        .entry = command.entry,
-        .include_dirs = command.include_dirs,
-        .options = .{ .optimization = command.optimization },
+        .entry = cmd.entry,
+        .include_dirs = cmd.include_dirs,
+        .options = .{ .optimization = cmd.optimization().? },
     };
-    for ([_]struct { bool, Backend, []const u8 }{ .{ command.zig, .zig, "cannot write the Zig project into" }, .{ command.rust, .rust, "cannot write the Rust project into" } }) |entry| {
-        if (!entry[0]) continue;
-        var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(err, command, &report, e);
-        defer project.deinit();
-        writeProject(io, command.output_dir, project.value) catch |e| {
-            complain(err, @errorName(e), entry[2], command.output_dir);
-            return exit_failure;
-        };
-        out.print("Written successfully: {s}/{s}/\n", .{ command.output_dir, project.value.directory }) catch {};
+    var json: []const u8 = "";
+    if (cmd.wtns) |path| json = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(default_max_bytes)) catch |e| {
+        complain(err, @errorName(e), "cannot read the witness input", path);
+        return failedRun(err);
+    };
+    var witnessed: ?Witnessed = null;
+    defer if (witnessed) |*built| built.deinit();
+    var plain: ?api.Owned(Compiled) = null;
+    defer if (plain) |*owner| owner.deinit();
+    if (cmd.wtns != null) {
+        witnessed = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(err, cmd, &report, e);
+    } else {
+        plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(err, cmd, &report, e);
     }
-    if (!command.r1cs and !command.sym and command.wtns == null) return 0;
-    if (command.wtns) |path| {
-        const json = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(default_max_bytes)) catch |e| {
-            complain(err, @errorName(e), "cannot read the witness input", path);
-            return exit_failure;
-        };
-        defer allocator.free(json);
-        var built = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(err, command, &report, e);
-        defer built.deinit();
+    const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
+    if (cmd.verbose and compiled.logs) {
+        err.writeAll("okcircom: error[UnsupportedFeature]: --verbose on a program with log statements is not implemented yet (owner B41)\n") catch {};
+        return failedRun(err);
+    }
+    for (compiled.unversioned) |path| console.missingVersion(err, path) catch {};
+    console.templateInstances(out, compiled.template_instances) catch {};
+
+    var witness_bytes: ?[]const u8 = null;
+    if (witnessed) |built| {
         const elaborated = built.elaborated.value;
-        var failed: witness_io.Failed = .{ .runtime = .{ .reason = .invalid_plan } };
-        var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, built.compiled.value.wire_signals, json, .{ .strict = command.strict_witness, .log = out }, &failed) catch |e| {
+        var fault: witness_io.Failed = .{ .runtime = .{ .reason = .invalid_plan } };
+        var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, compiled.wire_signals, json, .{ .strict = cmd.strict_witness, .log = out }, &fault) catch |e| {
             out.flush() catch {};
-            return witnessFailure(err, path, built.sources.value, failed, e);
+            return witnessFailure(err, cmd.wtns.?, built.sources.value, fault, e);
         };
         defer witness.deinit();
-        emit(allocator, io, command, built.compiled.value, witness.value) catch |e| {
-            complain(err, @errorName(e), "cannot publish artifacts into", command.output_dir);
-            return exit_failure;
-        };
-    } else {
-        var compiled = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(err, command, &report, e);
-        defer compiled.deinit();
-        emit(allocator, io, command, compiled.value, null) catch |e| {
-            complain(err, @errorName(e), "cannot publish artifacts into", command.output_dir);
-            return exit_failure;
-        };
+        witness_bytes = try arena.dupe(u8, witness.value);
     }
-    const names = [_]struct { bool, []const u8 }{ .{ command.r1cs, ".r1cs" }, .{ command.sym, ".sym" }, .{ command.wtns != null, ".wtns" } };
-    for (names) |entry| {
+    var projects: [2]?[]const u8 = .{ null, null };
+    for ([_]struct { bool, Backend, []const u8 }{ .{ cmd.zig, .zig, "cannot write the Zig project into" }, .{ cmd.rust, .rust, "cannot write the Rust project into" } }, &projects) |entry, *name| {
         if (!entry[0]) continue;
-        out.print("Written successfully: {s}/{s}{s}\n", .{ command.output_dir, std.fs.path.stem(command.entry), entry[1] }) catch {};
+        var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(err, cmd, &report, e);
+        defer project.deinit();
+        writeProject(io, cmd.output_dir, project.value) catch |e| {
+            complain(err, @errorName(e), entry[2], cmd.output_dir);
+            return failedRun(err);
+        };
+        name.* = try arena.dupe(u8, project.value.directory);
     }
+    if (cmd.r1cs or cmd.sym or witness_bytes != null) emit(allocator, io, cmd, compiled, witness_bytes) catch |e| {
+        if (e == error.OutOfMemory) return error.OutOfMemory;
+        console.problem(err, "Could not write the output in the given path", null) catch {};
+        return failedRun(err);
+    };
+    if (cmd.r1cs) {
+        console.Summary.of(compiled.circuit).write(out) catch {};
+        console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".r1cs"))) catch {};
+    }
+    if (cmd.sym) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".sym"))) catch {};
+    // Extensions, after Circom's own lines.
+    if (witness_bytes != null) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".wtns"))) catch {};
+    for (projects) |project| {
+        const directory = project orelse continue;
+        console.written(out, try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ directory, "/" }))) catch {};
+    }
+    console.okay(out) catch {};
     return 0;
 }
 
-fn reportFailure(err: *std.Io.Writer, command: cli.Command, report: *const Report, e: api.Failure) u8 {
+fn reportFailure(err: *std.Io.Writer, cmd: cli.Command, report: *const Report, e: api.Failure) u8 {
     const location = report.location();
     err.print("okcircom: error[{t}/{s}]: {s}{s}{s}\n", .{ report.stage, report.code, if (report.message.len > 0) report.message else @errorName(e), if (location.len > 0) " at " else "", location }) catch {};
-    if (location.len == 0) err.print("  --> {s}\n", .{command.entry}) catch {};
-    return exit_failure;
+    if (location.len == 0) err.print("  --> {s}\n", .{cmd.entry}) catch {};
+    return failedRun(err);
 }
 
 /// Prints a failed witness run: the reference runtime's error line when it has one (`witness_calculator.js`
 /// as node prints it), then okcircom's classification. Computed values never appear.
-fn witnessFailure(err: *std.Io.Writer, input_path: []const u8, sources: []const api.Source, failed: witness_io.Failed, e: api.Failure) u8 {
+fn witnessFailure(err: *std.Io.Writer, input_path: []const u8, sources: []const api.Source, fault: witness_io.Failed, e: api.Failure) u8 {
     if (e == error.OutOfMemory) {
         complain(err, "OutOfMemory", "out of memory", "");
-        return exit_failure;
+        return failedRun(err);
     }
-    switch (failed) {
+    switch (fault) {
         .input => |rejection| err.print("{f}\nokcircom: error[input/{t}]: the input JSON is rejected\n  --> {s}\n", .{ rejection, rejection.reason, input_path }) catch {},
-        .runtime => |fault| {
-            const reference: []const u8 = switch (fault.reason) {
+        .runtime => |runtime| {
+            const reference: []const u8 = switch (runtime.reason) {
                 .assert_failed, .constraint_failed => "Error: Error: Assert Failed.\n",
                 .division_by_zero => "Error: RuntimeError: divide by zero\n",
                 else => "",
             };
             var buffer: [512]u8 = undefined;
-            const location = if (fault.span) |span| locate(&buffer, sources, span) else "";
-            err.print("{s}okcircom: error[witness/{t}]: {s}{s}{s}\n", .{ reference, fault.reason, faultMessage(fault.reason), if (location.len > 0) " at " else "", location }) catch {};
+            const location = if (runtime.span) |span| locate(&buffer, sources, span) else "";
+            err.print("{s}okcircom: error[witness/{t}]: {s}{s}{s}\n", .{ reference, runtime.reason, faultMessage(runtime.reason), if (location.len > 0) " at " else "", location }) catch {};
             if (location.len == 0 and sources.len > 0) err.print("  --> {s}\n", .{sources[0].path}) catch {};
         },
     }
-    return exit_failure;
+    return failedRun(err);
 }
 
 fn faultMessage(reason: witness_runtime.Reason) []const u8 {

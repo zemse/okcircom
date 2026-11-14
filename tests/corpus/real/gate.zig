@@ -1,5 +1,6 @@
 //! B24 circomlib gate: compiles every committed circomlib wrapper (`circomlib/fixtures/`) with okcircom against the
-//! pinned circomlib clone and compares the `.r1cs` and `.sym` SHA-256 with the reference capture.
+//! pinned circomlib clone and compares the `.r1cs` and `.sym` SHA-256 with the reference capture. B35: the
+//! stdout and stderr bytes must match too, except for the cases in `console_gaps`.
 //!
 //!   zig build circomlib -Doptimize=ReleaseSafe [-- --circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N]
 //!
@@ -69,6 +70,16 @@ fn matches(record: manifest.File, bytes: []const u8) bool {
 
 const Result = enum { exact, differs, rejected, crashed, timeout };
 
+/// Cases whose console output okcircom does not reproduce yet, and why. One that matches fails until removed.
+const console_gaps = [_]struct { []const u8, []const u8 }{
+    // The reference warns on `var C[t*(nRoundsF + nRoundsP)] = POSEIDON_C(t)` and prints the capture's
+    // absolute staging path in it.
+    .{ "poseidon_old_2_o0", "B41: T3001 mismatched-dimensions warning" },
+    .{ "poseidon_old_2_o1", "B41: T3001 mismatched-dimensions warning" },
+    .{ "poseidon_old_5_o0", "B41: T3001 mismatched-dimensions warning" },
+    .{ "poseidon_old_5_o1", "B41: T3001 mismatched-dimensions warning" },
+};
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
@@ -134,7 +145,7 @@ pub fn main(init: std.process.Init) !void {
     var work = try out.openDir(io, "work", .{});
     defer work.close(io);
 
-    var totals = struct { cases: u32 = 0, exact: u32 = 0, recorded: u32 = 0, failures: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, exact: u32 = 0, recorded: u32 = 0, failures: u32 = 0, console: u32 = 0, console_gaps: u32 = 0 }{};
     var wall_ms: i64 = 0;
     for (names.items) |name| {
         var case_arena: std.heap.ArenaAllocator = .init(gpa);
@@ -198,7 +209,18 @@ pub fn main(init: std.process.Init) !void {
             if (std.mem.eql(u8, entry.case, name)) break entry;
         } else null;
         totals.cases += 1;
-        const failed = if (recorded != null) result == .exact else result != .exact;
+        const capture = golden.capture.?;
+        const console_same = for ([_]struct { []const u8, manifest.File }{ .{ "stdout", capture.stdout }, .{ "stderr", capture.stderr } }) |stream| {
+            const bytes = stage.readFileAlloc(io, stream[0], scratch, .limited(1 << 24)) catch break false;
+            if (!matches(stream[1], bytes)) break false;
+        } else true;
+        const gap = for (console_gaps) |entry| {
+            if (std.mem.eql(u8, entry[0], name)) break entry[1];
+        } else null;
+        const console_failed = result == .exact and (if (gap != null) console_same else !console_same);
+        if (result == .exact and console_same) totals.console += 1;
+        if (gap != null and !console_same) totals.console_gaps += 1;
+        const failed = console_failed or if (recorded != null) result == .exact else result != .exact;
         if (failed) {
             totals.failures += 1;
         } else if (recorded != null) {
@@ -207,14 +229,15 @@ pub fn main(init: std.process.Init) !void {
             totals.exact += 1;
         }
         const note = if (recorded) |entry| (if (result == .exact) "; recorded defect now matches, update circomlib.json" else entry.owner) else "";
-        std.debug.print("{s} {t} {d}ms{s}{s}\n", .{ name, result, elapsed, if (failed) " FAIL" else "", note });
-        if (failed and result != .exact) {
+        const console_note = if (!console_failed) "" else if (gap != null) "; console now matches, remove it from console_gaps" else "; console differs";
+        std.debug.print("{s} {t} {d}ms{s}{s}{s}{s}\n", .{ name, result, elapsed, if (failed) " FAIL" else "", note, console_note, if (gap != null and !console_same) "; console gap" else "" });
+        if (failed and (result != .exact or console_failed)) {
             const stderr = stage.readFileAlloc(io, "stderr", scratch, .limited(4096)) catch "";
             std.debug.print("  {s}/work/{s}: {s}\n", .{ config.out, name, stderr });
         } else {
             work.deleteTree(io, name) catch {};
         }
     }
-    std.debug.print("circomlib {s} ({s}): cases={d} exact={d} recorded={d} failures={d} okcircom_ms={d}\n", .{ pin.tag, pin.commit[0..12], totals.cases, totals.exact, totals.recorded, totals.failures, wall_ms });
+    std.debug.print("circomlib {s} ({s}): cases={d} exact={d} recorded={d} failures={d} console={d} console_gaps={d} okcircom_ms={d}\n", .{ pin.tag, pin.commit[0..12], totals.cases, totals.exact, totals.recorded, totals.failures, totals.console, totals.console_gaps, wall_ms });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }

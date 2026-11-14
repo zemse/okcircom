@@ -1,0 +1,176 @@
+//! B35 console parity through the built executable. `tests/corpus/cli/goldens.json` holds the pinned
+//! reference's exit code, stdout, stderr and created files for each case of `cases.json` (captured by
+//! `tools/reference/cli_capture.zig`, invoked as `okcircom`); every capture of the foundation, mixed and
+//! adversarial corpora holds its own. Exact cases must match byte for byte; `help` is the reference help
+//! followed by the okcircom extensions; `unsupported` fails naming the owning bucket and writes nothing.
+//! Reference rejections must give the same exit code and stdout and end stderr with the reference's last
+//! line: diagnostic bodies are B41 and are counted, not compared.
+const std = @import("std");
+const core = @import("circom");
+const manifest = @import("manifest");
+const build_options = @import("build_options");
+
+const testing = std.testing;
+const Dir = std.Io.Dir;
+
+const trailer = "\x1b[31mprevious errors were found\x1b[0m\n";
+
+const File = struct { path: []const u8, bytes: []const u8 };
+const Fixture = struct { files: []const File, directories: []const []const u8 };
+const Captured = struct {
+    args: []const []const u8,
+    expect: enum { exact, help, rejected, unsupported },
+    bucket: []const u8,
+    exit: u8,
+    stdout: []const u8,
+    stderr: []const u8,
+    files: []const []const u8,
+};
+const Goldens = struct { binary_sha256: []const u8, version: []const u8, fixture: Fixture, cases: []const Captured };
+
+fn executable(arena: std.mem.Allocator) ![]const u8 {
+    return Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
+}
+
+/// The files under `dir` that `fixture` did not create, sorted.
+fn created(arena: std.mem.Allocator, dir: Dir, fixture: Fixture) ![]const []const u8 {
+    var list: std.ArrayList([]const u8) = .empty;
+    var walker = try dir.walk(arena);
+    defer walker.deinit();
+    while (try walker.next(testing.io)) |entry| {
+        if (entry.kind == .directory) continue;
+        const known = for (fixture.files) |file| {
+            if (std.mem.eql(u8, file.path, entry.path)) break true;
+        } else false;
+        if (!known) try list.append(arena, try arena.dupe(u8, entry.path));
+    }
+    std.mem.sort([]const u8, list.items, {}, struct {
+        fn less(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.lessThan(u8, a, b);
+        }
+    }.less);
+    return list.items;
+}
+
+fn equalLists(left: []const []const u8, right: []const []const u8) bool {
+    if (left.len != right.len) return false;
+    for (left, right) |a, b| if (!std.mem.eql(u8, a, b)) return false;
+    return true;
+}
+
+test "the command line matches the reference's goldens through the executable" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/cli/goldens.json"), .{});
+    try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
+    const exe = try executable(arena);
+    var mismatches: usize = 0;
+    for (goldens.cases) |case| {
+        var tmp = testing.tmpDir(.{ .iterate = true });
+        defer tmp.cleanup();
+        for (goldens.fixture.files) |file| try tmp.dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
+        for (goldens.fixture.directories) |path| try tmp.dir.createDirPath(testing.io, path);
+        const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, case.args });
+        const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+        const exit: u8 = switch (result.term) {
+            .exited => |code| code,
+            else => 255,
+        };
+        const files = try created(arena, tmp.dir, goldens.fixture);
+        const matched = switch (case.expect) {
+            .exact => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and equalLists(files, case.files),
+            .help => exit == case.exit and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout, core.driver.cli.extensions_help })) and result.stderr.len == 0,
+            .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
+            .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
+        };
+        if (!matched) {
+            mismatches += 1;
+            std.debug.print("{t} {any}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ case.expect, case.args, exit, case.exit, result.stdout, case.stdout, result.stderr, case.stderr });
+        }
+    }
+    try testing.expectEqual(@as(usize, 0), mismatches);
+}
+
+test "the in-process run prints the reference's lines" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var out: std.Io.Writer.Allocating = .init(arena);
+    var err: std.Io.Writer.Allocating = .init(arena);
+    try testing.expectEqual(@as(u8, 0), core.runConsole(testing.allocator, testing.io, .{ .program = "circom" }, &.{"--version"}, &out.writer, &err.writer));
+    try testing.expectEqualStrings("circom compiler 2.2.3\n", out.written());
+    out.clearRetainingCapacity();
+    try testing.expectEqual(core.exit_failure, core.runConsole(testing.allocator, testing.io, .{ .program = "circom", .color = true }, &.{"--zzz"}, &out.writer, &err.writer));
+    try testing.expectEqualStrings("", out.written());
+    try testing.expectEqualStrings("\x1b[1;31merror:\x1b[0m Found argument '\x1b[33m--zzz\x1b[0m' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    circom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try \x1b[32m--help\x1b[0m\n", err.written());
+}
+
+const corpora = [_][]const u8{ "tests/corpus/foundation/captures", "tests/corpus/mixed/captures", "tests/corpus/adversarial/captures" };
+
+test "every corpus capture prints the reference's console output where the outcome matches" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const exe = try executable(arena);
+    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, bodies: u32 = 0, outcome: u32 = 0, failures: u32 = 0 }{};
+    for (corpora) |corpus| {
+        var captures = try Dir.cwd().openDir(testing.io, corpus, .{ .iterate = true });
+        defer captures.close(testing.io);
+        var names: std.ArrayList([]const u8) = .empty;
+        var iterator = captures.iterate();
+        while (try iterator.next(testing.io)) |entry| {
+            if (entry.kind == .directory) try names.append(arena, try arena.dupe(u8, entry.name));
+        }
+        std.mem.sort([]const u8, names.items, {}, struct {
+            fn less(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.lessThan(u8, a, b);
+            }
+        }.less);
+        for (names.items) |name| {
+            var capture = try captures.openDir(testing.io, name, .{});
+            defer capture.close(testing.io);
+            const parsed = try manifest.parse(arena, try capture.readFileAlloc(testing.io, "manifest.json", arena, .limited(1 << 22)));
+            const plan = parsed.value;
+            const recorded = plan.capture orelse continue;
+            var tmp = testing.tmpDir(.{});
+            defer tmp.cleanup();
+            for (plan.sources) |src| {
+                if (std.fs.path.dirname(src.file.path)) |parent| try tmp.dir.createDirPath(testing.io, parent);
+                try tmp.dir.writeFile(testing.io, .{ .sub_path = src.file.path, .data = try capture.readFileAlloc(testing.io, src.file.path, arena, .limited(1 << 24)) });
+            }
+            try tmp.dir.createDirPath(testing.io, "out");
+            const stdout = try capture.readFileAlloc(testing.io, recorded.stdout.path, arena, .limited(1 << 24));
+            const stderr = try capture.readFileAlloc(testing.io, recorded.stderr.path, arena, .limited(1 << 24));
+            const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, plan.argv[1..] });
+            const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+            const exit: ?i32 = switch (result.term) {
+                .exited => |code| code,
+                else => null,
+            };
+            if (exit == null or recorded.exit_code == null or exit.? != recorded.exit_code.?) {
+                // An outcome difference is an artifact defect, recorded and gated by its corpus test.
+                totals.outcome += 1;
+                continue;
+            }
+            if (recorded.classification == .accepted) {
+                totals.accepted += 1;
+                if (!std.mem.eql(u8, result.stdout, stdout) or !std.mem.eql(u8, result.stderr, stderr)) {
+                    totals.failures += 1;
+                    std.debug.print("{s}/{s}: console differs\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ corpus, name, result.stdout, stdout, result.stderr, stderr });
+                }
+            } else {
+                totals.rejected += 1;
+                if (!std.mem.eql(u8, result.stdout, stdout) or !std.mem.endsWith(u8, result.stderr, trailer) or !std.mem.endsWith(u8, stderr, trailer)) {
+                    totals.failures += 1;
+                    std.debug.print("{s}/{s}: rejection console differs\nstdout:\n{s}\nstderr:\n{s}\n", .{ corpus, name, result.stdout, result.stderr });
+                } else if (!std.mem.eql(u8, result.stderr, stderr)) {
+                    totals.bodies += 1;
+                }
+            }
+        }
+    }
+    std.debug.print("console: accepted={d} exact, rejected={d} with the reference's stdout and last line ({d} diagnostic bodies differ, B41), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.bodies, totals.outcome, totals.failures });
+    try testing.expectEqual(@as(u32, 0), totals.failures);
+    try testing.expect(totals.accepted > 0 and totals.rejected > 0);
+}

@@ -153,3 +153,7 @@ test "standalone fragment adapters allocate temporary lists and sinks retain cop
     try std.testing.expectEqual(@as(usize, 4), pool.count);
     try std.testing.expectEqual(@as(u32, 0), context.depth);
 }
+
+test {
+    _ = @import("console.zig");
+}

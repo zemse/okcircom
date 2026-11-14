@@ -311,7 +311,7 @@ test "unsupported flags and a missing output directory fail closed" {
         .{ &.{ "sources/main.circom", "--r1cs", "--O2", "-o", "out" }, core.exit_failure },
         .{ &.{ "sources/main.circom", "--r1cs", "--wasm", "-o", "out" }, core.exit_failure },
         .{ &.{ "sources/main.circom", "--r1cs", "--prime", "goldilocks", "-o", "out" }, core.exit_failure },
-        .{ &.{ "sources/main.circom", "-o", "out" }, core.exit_usage },
+        .{ &.{ "sources/main.circom", "--r1cs", "--zzz", "-o", "out" }, core.exit_failure },
         .{ &.{ "sources/main.circom", "--r1cs", "--sym", "-o", "missing" }, core.exit_failure },
     };
     for (invocations) |invocation| {

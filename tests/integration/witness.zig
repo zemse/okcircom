@@ -162,6 +162,20 @@ fn children(arena: std.mem.Allocator, dir: Dir, sub_path: []const u8, kind: Io.F
     return names.items;
 }
 
+/// The CLI's stdout after its `template instances` line, which must come first.
+fn afterInstances(stdout: []const u8) ![]const u8 {
+    try testing.expect(std.mem.startsWith(u8, stdout, "\x1b[32mtemplate instances\x1b[0m: "));
+    return stdout[(std.mem.indexOfScalar(u8, stdout, '\n') orelse return error.TestUnexpectedResult) + 1 ..];
+}
+
+/// `Written successfully:` lines for `paths`, then `Everything went okay`, as the CLI ends a successful run.
+fn writtenLines(arena: std.mem.Allocator, paths: []const []const u8) ![]const u8 {
+    var text: Io.Writer.Allocating = .init(arena);
+    for (paths) |path| try core.driver.console.written(&text.writer, path);
+    try core.driver.console.okay(&text.writer);
+    return text.written();
+}
+
 fn read(arena: std.mem.Allocator, dir: Dir, path: []const u8) ![]const u8 {
     return dir.readFileAlloc(testing.io, path, arena, .limited(1 << 28));
 }
@@ -540,7 +554,7 @@ fn check(gpa: std.mem.Allocator, arena: std.mem.Allocator, exe: []const u8, case
             tally.kinds.getPtr(.runtime_rejection).* += 1;
         }
         // `log` output before the failure is still printed, as the reference prints it.
-        try testing.expectEqualStrings(case.stdout, result.stdout);
+        try testing.expectEqualStrings(case.stdout, try afterInstances(result.stdout));
         try testing.expectEqualStrings("", try listing(arena, tmp.dir, "out"));
         return;
     }
@@ -549,7 +563,9 @@ fn check(gpa: std.mem.Allocator, arena: std.mem.Allocator, exe: []const u8, case
         return error.TestUnexpectedResult;
     }
     try testing.expectEqualStrings("", result.stderr);
-    try testing.expectEqualStrings(try std.mem.concat(arena, u8, &.{ case.stdout, "Written successfully: out/main.r1cs\nWritten successfully: out/main.sym\nWritten successfully: out/main.wtns\n" }), result.stdout);
+    const after = try afterInstances(result.stdout);
+    try testing.expect(std.mem.startsWith(u8, after, case.stdout));
+    try testing.expect(std.mem.endsWith(u8, after, try writtenLines(arena, &.{ "out/main.r1cs", "out/main.sym", "out/main.wtns" })));
     try testing.expectEqualStrings("main.r1cs main.sym main.wtns", try listing(arena, tmp.dir, "out"));
     const r1cs_bytes = try read(arena, tmp.dir, "out/main.r1cs");
     const sym = try read(arena, tmp.dir, "out/main.sym");
@@ -741,7 +757,7 @@ test "a successful --wtns run replaces a stale witness and publishes only what w
     const case = try stageStale(arena, root, tmp.dir, "arith_basic_o1");
     const result = try invoke(arena, exe, tmp.dir, case, &.{});
     try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, result.term);
-    try testing.expectEqualStrings("Written successfully: out/main.wtns\n", result.stdout);
+    try testing.expectEqualStrings(try writtenLines(arena, &.{"out/main.wtns"}), try afterInstances(result.stdout));
     try testing.expectEqualStrings("main.r1cs main.wtns", try listing(arena, tmp.dir, "out"));
     try testing.expectEqualStrings("prior r1cs", try read(arena, tmp.dir, "out/main.r1cs"));
     try testing.expectEqualSlices(u8, case.wtns.?, try read(arena, tmp.dir, "out/main.wtns"));
@@ -773,7 +789,7 @@ test "the in-process run writes log output to its stdout writer before the writt
     var err: Io.Writer.Allocating = .init(arena);
     try testing.expectEqual(@as(u8, 0), core.run(testing.allocator, testing.io, args, &out.writer, &err.writer));
     try testing.expectEqualStrings("", err.written());
-    try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "{s}Written successfully: {s}out/main.wtns\n", .{ case.stdout, prefix }), out.written());
+    try testing.expectEqualStrings(try std.mem.concat(arena, u8, &.{ case.stdout, try writtenLines(arena, &.{try std.mem.concat(arena, u8, &.{ prefix, "out/main.wtns" })}) }), try afterInstances(out.written()));
     try testing.expectEqualSlices(u8, case.wtns.?, try read(arena, tmp.dir, "out/main.wtns"));
 }
 
@@ -789,6 +805,6 @@ test "appended stdout and stderr keep their earlier content" {
     const result = try std.process.run(arena, testing.io, .{ .argv = &.{ "/bin/sh", "-c", script, exe }, .cwd = .{ .dir = tmp.dir } });
     try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, result.term);
     const log = try read(arena, tmp.dir, "log.txt");
-    try testing.expect(std.mem.startsWith(u8, log, "earlier\nusage: okcircom "));
-    try testing.expect(std.mem.endsWith(u8, log, "  --> missing.circom\n"));
+    try testing.expect(std.mem.startsWith(u8, log, "earlier\ncircom compiler 2.2.3\nIDEN3\n"));
+    try testing.expect(std.mem.endsWith(u8, log, "\x1b[31mInput file does not exist: missing.circom\x1b[0m\n\x1b[31mprevious errors were found\x1b[0m\n"));
 }
