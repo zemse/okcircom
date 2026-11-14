@@ -25,11 +25,20 @@ Modes: `both` (`--r1cs --sym`) for every compile case; `r1cs` and `sym` alone fo
 ## Environment
 
 - Host: Apple M2 Max, 12 logical CPUs (8 performance, 4 efficiency), 96 GiB, macOS 27.2.1 (26B131), Darwin 27.2.0, on AC power. VM: none (reference on the host by user decision). No CPU pinning (macOS has none). Each batch records CPU, CPU count, memory, OS, Zig and node versions.
-- Reference: pinned Circom v2.2.3 `tools/local/circom-v2.2.3/target/release/circom`, SHA-256 `96b5c221…3574` from `tools/reference/oracle.json`; the harness refuses a missing or different binary. Circom's O1 starts its own thread pool; its threads are not limited.
-- okcircom: `zig build bench -Doptimize=ReleaseFast` (Zig 0.17.1, native target), single-threaded. The batch records the binary's SHA-256, build mode, git HEAD and whether the tree was dirty. Any other build mode is instrumented: the harness refuses it unless `--allow-instrumented`, and acceptance summaries refuse instrumented or overridden batches, so instrumented counts never mix with normal timings.
+- Reference: pinned Circom v2.2.3 `tools/local/circom-v2.2.3/target/release/circom`, SHA-256 `96b5c221…3574` from `tools/reference/oracle.json`; the harness refuses a missing or different binary. Its compile path is effectively single-threaded (B04 saw only a small O1 RSS and system-time overhead consistent with an idle per-CPU pool); the harness does not limit its threads.
+- okcircom: `zig build bench -Doptimize=ReleaseFast` (Zig 0.17.1, native target), single-threaded today (see Threads). The batch records the binary's SHA-256, build mode, git HEAD and whether the tree was dirty. Any other build mode is instrumented: the harness refuses it unless `--allow-instrumented`, and acceptance summaries refuse instrumented or overridden batches, so instrumented counts never mix with normal timings.
 - Witness runtime: node v25.9.0 on PATH (the B25 pin, `tools/witness_reference/reference.json`). Generated binaries: `prepare` builds them with the same Zig (ReleaseFast) and cargo `--release`, outside timing.
 - Storage: work and output directories under `zig-out/bench/work` of the measured tree, on the internal APFS data volume. Memory budget of the host: no case may need more than 8 GiB; the reference's largest case needs well under that.
 - Load: the Mac is shared. Every timed batch runs alone inside one compute-lock hold (`maclock.sh run okcircom-B28`) of at most about 15 minutes; no build, test or other benchmark of this project runs in the same hold. Uncontrolled background load (load average 6 to 12 from other sessions) remains, so each batch records `uptime` before and after, and pairing (below) is what controls for it.
+
+## Threads (USER DECISION, M9)
+
+Added 2026-11-15 after the baseline, by user decision: okcircom will become multicore (`--threads N`, default all cores; this host has 12, 8 performance and 4 efficiency). Today okcircom has no `--threads` flag and compiles on one thread. This edit changes the protocol digest, so later batches are summarized on their own, not pooled with the baseline batches.
+
+- A batch is one thread series. `run` without `--threads` is the **default series** (okcircom's own default); `run --threads 1` is the **1-thread series**. The harness passes `--threads N` only if okcircom's `--help` lists it; otherwise the batch records the request with 1 effective thread.
+- Every batch records the series (requested, flag supported, effective threads) and every okcircom sample its effective thread count. `summarize` refuses to pool batches of different series, so each series gets its own summary and geometric mean; they are never mixed.
+- The headline gate below is measured end-to-end wall time in the default series. The 1-thread series is recorded and reported beside it once okcircom has `--threads`, never substituted for it.
+- Until then both series are the same single-threaded binary. Batches recorded before this section existed (the B28 baseline) have no thread record and count as the default series with 1 effective thread, which is what they ran.
 
 ## Method
 
@@ -55,7 +64,7 @@ Modes: `both` (`--r1cs --sym`) for every compile case; `r1cs` and `sym` alone fo
 
 ## Acceptance (USER DECISION 2026-11-15)
 
-The headline gate passes when, in one summary of conforming ReleaseFast batches of the same okcircom binary:
+The headline gate passes when, in one summary of conforming ReleaseFast batches of the same okcircom binary in the default thread series (end-to-end wall time, okcircom at its default thread count), with the 1-thread series reported beside it:
 
 1. the headline geometric mean is at least **10.0**;
 2. zero headline cases failed (any exactness failure, crash, timeout or bad sample fails the gate);
@@ -69,6 +78,7 @@ Regression budget for B30 and B31, against the committed B28 baseline okcircom m
 
 ```sh
 zig build bench -Doptimize=ReleaseFast -Dcircomlib=PATH -- run --reference PATH --group circomlib --batch-id ID
+zig build bench -Doptimize=ReleaseFast -Dcircomlib=PATH -- run --reference PATH --group circomlib --threads 1 --batch-id ID-t1
 zig build bench -Doptimize=ReleaseFast -- prepare --mode generated_zig,generated_rust --reference PATH --circomlib PATH
 okcircom-bench summarize --json reports/bench/baseline.json --markdown reports/bench/baseline.md BATCH.json...
 ```

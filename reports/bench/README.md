@@ -11,7 +11,7 @@ Reproduce: `zig build bench -Doptimize=ReleaseFast -- run --group G --batch-id I
 
 ## Record
 
-okcircom `fa9961739dd9…` (`zig build bench -Doptimize=ReleaseFast`, Zig 0.17.1, tree `174e409`, whose `src/` is main `948ae15`), reference `96b5c2212613…` (pinned), node v25.9.0. Apple M2 Max, 12 logical CPUs, 96 GiB, macOS 27.2.1, VM none, okcircom single-threaded, work directory on the APFS data volume. Every batch ran alone in its own compute-lock hold; other sessions' load could not be stopped.
+okcircom `fa9961739dd9…` (`zig build bench -Doptimize=ReleaseFast`, Zig 0.17.1, tree `174e409`, whose `src/` is main `948ae15`; `174e409` and `9599a95` are this lane's pre-rebase commits, recorded in the batch files), reference `96b5c2212613…` (pinned), node v25.9.0. Apple M2 Max, 12 logical CPUs, 96 GiB, macOS 27.2.1, VM none, okcircom single-threaded, work directory on the APFS data volume. Every batch ran alone in its own compute-lock hold; other sessions' load could not be stopped. Thread series: default, 1 effective thread (okcircom has no `--threads` yet), so this baseline is also the 1-thread series; the batches predate the thread record and parse as that series (protocol, Threads).
 
 | Batch | Units | Runs | Time (IST) | Load before (1, 5, 15 min) | Load after |
 | --- | --- | --- | --- | --- | --- |

@@ -71,6 +71,11 @@
   "git_dirty": false,
   "instrumented": false
  },
+ "threads": {
+  "requested": null,
+  "flag_supported": false,
+  "effective": 1
+ },
  "corpus_sha256": "34180076ae9d2d228ddc13e4b31924fb6c81b0d9199dd0665cd719193e0faec7",
  "protocol_sha256": "1759d96c16a59973b930dcdafa63d3e4f02391486f1a46b44eb62b6efe5a6b55",
  "informational": false,

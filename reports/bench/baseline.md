@@ -1,6 +1,7 @@
 # okcircom benchmark summary
 
 okcircom `fa9961739dd9` (fast, git `174e4091a624`), reference `96b5c2212613`, corpus `34180076ae9d`, protocol `1759d96c16a5`.
+Thread series: okcircom default (1 threads), `--threads` flag not supported (single-threaded okcircom).
 Host: Apple M2 Max, 12 logical CPUs, 96 GiB, macOS 27.2.1 (26B131), Darwin 27.2.0, VM none, okcircom threads 1, Zig 0.17.1, node v25.9.0.
 
 | Batch | Seed | Cases | Load before | Load after |
