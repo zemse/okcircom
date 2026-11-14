@@ -211,6 +211,29 @@ pub fn build(b: *std.Build) void {
     run_codegen_bench.addPassthruArgs();
     b.step("codegen-bench", "Time the witness interpreter on one circuit and input (see reports/witness-codegen)").dependOn(&run_codegen_bench.step);
 
+    // B28 benchmark runner: times the pinned reference against this okcircom, so it stays out of `test`.
+    const bench_options = b.addOptions();
+    bench_options.addOptionPath("okcircom", exe.getEmittedBin());
+    bench_options.addOption([]const u8, "optimize", @tagName(optimize));
+    bench_options.addOption([]const u8, "root", b.root.joinString(b.graph.arena, ".") catch @panic("OOM"));
+    bench_options.addOption([]const u8, "circomlib", circomlib_clone);
+    bench_options.addOption([]const u8, "zig", b.graph.zig_exe);
+    const bench = b.addExecutable(.{ .name = "okcircom-bench", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/bench/main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "manifest", .module = manifest }},
+    }) });
+    bench.root_module.addOptions("bench_options", bench_options);
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "bench") or std.mem.eql(u8, lane.name, "reference")) bench.root_module.addImport(lane.name, mod);
+    }
+    const run_bench = b.addRunArtifact(bench);
+    run_bench.addPassthruArgs();
+    const bench_step = b.step("bench", "Time the pinned reference against okcircom (docs/bench-protocol.md; build with -Doptimize=ReleaseFast)");
+    bench_step.dependOn(&b.addInstallArtifact(bench, .{}).step);
+    bench_step.dependOn(&run_bench.step);
+
     const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
 }
