@@ -46,12 +46,16 @@ const Fold = struct {
     /// Registers holding the witness value of a known value computed from stale cells.
     registers: std.AutoHashMapUnmanaged(ir.Register, void) = .empty,
     sites: std.AutoArrayHashMapUnmanaged(api.NodeId, Site) = .empty,
+    /// Calls the reference keeps for their `log` or `assert` (`Stale.keep`).
+    kept: std.ArrayList(Kept) = .empty,
 
     /// One expression: its values while every execution computed the same known ones, and the instructions
     /// computing them from stale cells.
     const Site = struct { values: ?[]const u256, pending: std.ArrayList(Pending) = .empty };
     /// An instruction, by block and position, the register it writes and the value it stands for.
     const Pending = struct { block: usize, index: usize, result: ir.Register, cell: usize };
+    /// A kept call by expression, block and position, its one result register and known value.
+    const Kept = struct { id: api.NodeId, block: usize, index: usize, result: ir.Register, value: u256 };
 
     /// Records an execution of expression `id` computing `values`; `writes` are the instructions just emitted
     /// for them from stale cells. The reference never runs an arm of an inline switch with an unknown
@@ -103,10 +107,27 @@ const Fold = struct {
         return self.record(ex, frame, id, values, writes);
     }
 
+    fn used(context: *anyopaque) bool {
+        const self: *Fold = @ptrCast(@alignCast(context));
+        return self.registers.count() > 0;
+    }
+
+    /// A call kept for its effects: never replaced itself, its result counts as stale so the expressions over
+    /// it record what they computed, and `finish` drops it under one of them that always computed one value.
+    fn keepHook(context: *anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId, values: []const Expression, writes: []const execute.Stale.Write) api.Failure!void {
+        const self: *Fold = @ptrCast(@alignCast(context));
+        self.active = true;
+        const unknown = try ex.transient().alloc(Expression, values.len);
+        @memset(unknown, .non_quadratic);
+        try self.record(ex, frame, id, unknown, writes);
+        if (frame.speculative != 0 or writes.len != 1 or values.len != 1 or values[0] != .number) return;
+        try self.kept.append(ex.scratch, .{ .id = id, .block = frame.emitter.current, .index = writes[0].index, .result = writes[0].register, .value = values[0].number });
+    }
+
     /// Offers the frame's stale values to the other lanes (`Frame.stale`), from the frame's start so they
     /// record every execution.
     fn share(self: *Fold, frame: *Frame) void {
-        frame.stale = .{ .context = self, .holds = holds, .record = recordHook };
+        frame.stale = .{ .context = self, .holds = holds, .record = recordHook, .used = used, .keep = keepHook };
     }
 };
 
@@ -129,16 +150,23 @@ fn foldFor(ex: *Executor, frame: *Frame) api.Failure!*Fold {
     return fold;
 }
 
-/// Per elaboration: whether each template's loops may fold a store (`loopFolds`), by template index.
-const Templates = struct { loops: std.AutoHashMapUnmanaged(u32, bool) = .empty };
+/// Per elaboration: whether each template's loops may fold a store (`loopFolds`), by template index, and
+/// whether a function body logs or asserts (`effects`).
+const Templates = struct { loops: std.AutoHashMapUnmanaged(u32, bool) = .empty, effects: bool = false };
 
 /// Starts the frame's `Fold` before its first statement when a loop of its template stores a form
 /// `storeFolded` may fold into a variable. A read the loop runs before that store then records what it
-/// computed before the cells went stale, as the reference's code generation counts every execution.
+/// computed before the cells went stale, as the reference's code generation counts every execution. Where a
+/// function logs or asserts, every frame starts it: a call kept for its `log` (`Stale.keep`) may be the
+/// first operand of an expression that must record what it computed.
 fn prepare(ex: *Executor, frame: *Frame) api.Failure!void {
     const templates: *Templates = if (ex.lanes.get(.arrays)) |slot| @ptrCast(@alignCast(slot)) else blk: {
         const created = try ex.scratch.create(Templates);
         created.* = .{};
+        for (ex.program.roots) |root| {
+            const node = try ex.get(root);
+            if (node.data == .function and try effects(ex, node.data.function.body)) created.effects = true;
+        }
         ex.lanes.set(.arrays, created);
         break :blk created;
     };
@@ -153,9 +181,22 @@ fn prepare(ex: *Executor, frame: *Frame) api.Failure!void {
         }
     }
     const fold = try ex.scratch.create(Fold);
-    fold.* = .{ .active = entry.value_ptr.* };
+    fold.* = .{ .active = entry.value_ptr.* or templates.effects };
     frame.lanes.set(.arrays, fold);
     fold.share(frame);
+}
+
+/// Whether statement `id` holds a `log` or an `assert`.
+fn effects(ex: *Executor, id: api.NodeId) api.Failure!bool {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .log_statement, .assert_statement => return true,
+        .if_statement => |choice| return try effects(ex, choice.yes) or (if (choice.no) |no| try effects(ex, no) else false),
+        .while_statement => |loop| return effects(ex, loop.body),
+        .for_statement => |loop| return effects(ex, loop.body),
+        else => for (children(item)) |child| if (try effects(ex, child)) return true,
+    }
+    return false;
 }
 
 /// Statements a scan of a body descends into.
@@ -272,6 +313,9 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
 }
 
 pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
+    // A body whose first statements another lane takes (a function's `return g(x)`) shares its stale values
+    // from its first expression.
+    if (frame.lanes.get(.arrays) == null) try prepare(ex, frame);
     const item = try ex.get(id);
     switch (item.data) {
         .array_literal => |elements| {
@@ -333,8 +377,23 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
 
 /// Replaces the code of every `Fold` expression that computed one known value each time it ran with that
 /// constant, as the reference's code generation does.
-pub fn finish(_: ?*anyopaque, _: *Executor, frame: *Frame) api.Failure!void {
+pub fn finish(_: ?*anyopaque, ex: *Executor, frame: *Frame) api.Failure!void {
     const fold = foldOf(frame) orelse return;
+    // A kept call inside an expression replaced by its value is gone with it.
+    if (fold.kept.items.len > 0) {
+        var inside: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty;
+        for (fold.sites.keys(), fold.sites.values()) |id, site| {
+            if (site.values != null) try enclosed(ex, id, &inside);
+        }
+        for (fold.kept.items) |kept| {
+            if (!inside.contains(kept.id) or kept.block >= frame.emitter.blocks.items.len) continue;
+            const list = frame.emitter.blocks.items[kept.block].items;
+            if (kept.index >= list.len or list[kept.index] != .call) continue;
+            const call = list[kept.index].call;
+            if (call.results.len != 1 or call.results[0] != kept.result) continue;
+            list[kept.index] = .{ .constant = .{ .result = kept.result, .value = fieldElement(kept.value) } };
+        }
+    }
     for (fold.sites.values()) |site| {
         const values = site.values orelse continue;
         for (site.pending.items) |pending| {
@@ -351,6 +410,49 @@ pub fn finish(_: ?*anyopaque, _: *Executor, frame: *Frame) api.Failure!void {
             // A lane may have cut the block since.
             if (result != pending.result) continue;
             list[pending.index] = .{ .constant = .{ .result = result, .value = fieldElement(values[pending.cell]) } };
+        }
+    }
+}
+
+/// Adds the expressions strictly inside expression `id` to `out`.
+fn enclosed(ex: *Executor, id: api.NodeId, out: *std.AutoHashMapUnmanaged(api.NodeId, void)) api.Failure!void {
+    var pending: std.ArrayList(api.NodeId) = .empty;
+    try pending.append(ex.scratch, id);
+    var buffer: [3]api.NodeId = undefined;
+    while (pending.pop()) |current| {
+        const item = try ex.get(current);
+        const inner: []const api.NodeId = switch (item.data) {
+            .unary => |unary| blk: {
+                buffer[0] = unary.operand;
+                break :blk buffer[0..1];
+            },
+            .binary => |operation| blk: {
+                buffer[0..2].* = .{ operation.left, operation.right };
+                break :blk buffer[0..2];
+            },
+            .conditional => |choice| blk: {
+                buffer = .{ choice.condition, choice.yes, choice.no };
+                break :blk buffer[0..3];
+            },
+            .index => |index| blk: {
+                buffer[0..2].* = .{ index.base, index.index };
+                break :blk buffer[0..2];
+            },
+            .member => |access| blk: {
+                buffer[0] = access.base;
+                break :blk buffer[0..1];
+            },
+            .parallel => |operand| blk: {
+                buffer[0] = operand;
+                break :blk buffer[0..1];
+            },
+            .call => |call| call.arguments,
+            .array_literal, .tuple => |elements| elements,
+            else => &.{},
+        };
+        for (inner) |child| {
+            const entry = try out.getOrPut(ex.scratch, child);
+            if (!entry.found_existing) try pending.append(ex.scratch, child);
         }
     }
 }
@@ -546,7 +648,9 @@ fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span
         const witness = row.witness orelse continue;
         for (witness.cells, cells[index * width ..][0..witness.cells.len]) |source, *cell| {
             cell.register = source.register;
-            if (cell.value == .number) try fold.registers.put(ex.scratch, source.register, {});
+            if (cell.value == .number) {
+                if (frame.runtime) cell.value = .non_quadratic else try fold.registers.put(ex.scratch, source.register, {});
+            }
         }
     }
     return .{ .value = value, .rows = rows, .folded = true, .aligned = true };
@@ -885,7 +989,8 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             variable.cells[offset] = .non_quadratic;
             const fold = try foldFor(ex, frame);
             for (offset + 1..offset + try count(ex, rest, span)) |cell| {
-                if (variable.cells[cell] == .number) try fold.locals.put(ex.scratch, variable.first_local + @as(u32, @intCast(cell)), {});
+                if (variable.cells[cell] != .number) continue;
+                if (frame.runtime) variable.cells[cell] = .non_quadratic else try fold.locals.put(ex.scratch, variable.first_local + @as(u32, @intCast(cell)), {});
             }
         },
         .signal => |store| {
@@ -932,6 +1037,7 @@ fn storeRows(ex: *Executor, frame: *Frame, target: Target, at: []const usize, li
             if (target == .variable) {
                 const variable = target.variable;
                 const local = variable.first_local + @as(u32, @intCast(target_cell));
+                if (variable.cells[target_cell] == .number and frame.runtime) variable.cells[target_cell] = .non_quadratic;
                 if (variable.cells[target_cell] == .number) try fold.locals.put(ex.scratch, local, {}) else _ = fold.locals.remove(local);
             }
         }

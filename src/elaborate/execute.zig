@@ -463,6 +463,12 @@ pub const Stale = struct {
     /// instructions writing them from stale values, one per value, which become constants when every
     /// execution of `id` computed the same values.
     record: *const fn (*anyopaque, *Executor, *Frame, api.NodeId, []const Expression, []const Write) api.Failure!void,
+    /// Whether the frame has computed a known value from such cells.
+    used: *const fn (*anyopaque) bool,
+    /// Records an execution of call `id` the reference keeps although it computed the known `values` (its body
+    /// ran a `log` or an `assert` over an unknown value); `writes` are the `call`'s results. The call stays
+    /// unless an expression enclosing `id` computed one value every time.
+    keep: *const fn (*anyopaque, *Executor, *Frame, api.NodeId, []const Expression, []const Write) api.Failure!void,
 
     /// An instruction of the current block, by position, and the register it writes.
     pub const Write = struct { index: usize, register: ir.Register };
@@ -502,6 +508,9 @@ pub const Frame = struct {
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
     /// Set by the lane that keeps stale values once the frame has them.
     stale: ?Stale = null,
+    /// A function body run only for its witness code: lanes leave unknown the cells whose witness value may
+    /// differ from their known one (`Stale`), so the code branches on the run-time values.
+    runtime: bool = false,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;

@@ -403,6 +403,69 @@ test "a call whose known value comes from stale cells of its body runs at run ti
     try testing.expectEqual(@as(usize, 2), inner);
 }
 
+/// The `branch` instructions of the witness functions named `name`.
+fn functionBranches(elaborated: api.Elaborated, name: []const u8) usize {
+    var total: usize = 0;
+    for (elaborated.witness.functions) |function| {
+        if (std.mem.eql(u8, function.name, name)) total += count(function.blocks, .branch);
+    }
+    return total;
+}
+
+test "a function branching on its own stale cells branches at run time" {
+    // `r[1]` is known as 6 at constraint generation; the witness function branches on `m[i][1]`.
+    var varying = try plan(
+        \\function g(m, i, k) { var r[2] = [5, 6]; r = m[i]; if (r[1] == 6) { return 10 + k; } else { return 20 + k; } }
+        \\template T() { signal input i; signal output o[2]; var m[2][2] = [[1, 2], [3, 4]];
+        \\    for (var k = 0; k < 2; k++) { o[k] <-- g(m, i, k); } }
+        \\component main = T();
+    );
+    defer varying.deinit();
+    try testing.expectEqual(@as(usize, 2), mainCalls(varying.value));
+    try testing.expect(functionBranches(varying.value, "g") > 0);
+    // One execution computing 10 keeps that constant, as the reference does.
+    var once = try plan(
+        \\function g(m, i, k) { var r[2] = [5, 6]; r = m[i]; if (r[1] == 6) { return 10 + k; } else { return 20 + k; } }
+        \\template T() { signal input i; signal output o; var m[2][2] = [[1, 2], [3, 4]]; o <-- g(m, i, 0); }
+        \\component main = T();
+    );
+    defer once.deinit();
+    try testing.expectEqual(@as(usize, 0), mainCalls(once.value));
+}
+
+test "a call whose body logs stays in the witness unless an enclosing expression folds" {
+    var kept = try plan(
+        \\function d(x) { log(x); return x; }
+        \\template T() { signal input i; signal output o[2]; o[0] <-- d(3) + i; o[1] <-- d(4); }
+        \\component main = T();
+    );
+    defer kept.deinit();
+    try testing.expectEqual(@as(usize, 2), mainCalls(kept.value));
+    // `d(5) * 2` is replaced by 10; a call that folds drops the logs of the calls it makes.
+    var folded = try plan(
+        \\function d(x) { log(x); return x; }
+        \\function q(x) { return d(x) + 1; }
+        \\template T() { signal input i; signal output o[2]; o[0] <-- d(5) * 2; o[1] <-- q(6) + i; }
+        \\component main = T();
+    );
+    defer folded.deinit();
+    try testing.expectEqual(@as(usize, 0), mainCalls(folded.value));
+    // In a function run at run time every logging call runs.
+    var runtime = try plan(
+        \\function d(x) { log(x); return x; }
+        \\function r(x) { return x + d(12); }
+        \\template T() { signal input i; signal output o; o <-- r(i); }
+        \\component main = T();
+    );
+    defer runtime.deinit();
+    try testing.expectEqual(@as(usize, 1), mainCalls(runtime.value));
+    var nested: usize = 0;
+    for (runtime.value.witness.functions) |function| {
+        if (std.mem.eql(u8, function.name, "r")) nested += count(function.blocks, .call);
+    }
+    try testing.expectEqual(@as(usize, 1), nested);
+}
+
 test "nonterminating loops and recursion fail on their bounds" {
     var report: circom.Report = .{};
     const previous = lane.setIterationLimit(1000);
