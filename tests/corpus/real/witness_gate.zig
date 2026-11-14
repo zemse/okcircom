@@ -27,14 +27,7 @@ const Config = struct {
 
 /// Goldens whose okcircom outcome is known to differ from the reference's, with the exact problem and a
 /// diagnosis. Fixing one makes the gate fail until its entry is removed.
-const divergences = [_]Divergence{
-    .{ .case = "montgomery_o0.identity", .problem = division_by_zero, .diagnosis = montgomery_identity },
-    .{ .case = "montgomery_o1.identity", .problem = division_by_zero, .diagnosis = montgomery_identity },
-};
-
-const division_by_zero = "faults with division_by_zero, the reference with 'Error: Error: Assert Failed.'";
-/// Reproducer: `signal input a; signal b; b <-- 1 / a; b * a === 1;` with a = 0 (B26b).
-const montgomery_identity = "Edwards2Montgomery's `out[0] <-- (1 + in[1]) / (1 - in[1])` at y = 1: the reference's field `/` by zero gives 0 and the `===` then fails, okcircom's runtime faults on the division";
+const divergences = [_]Divergence{};
 
 const Divergence = struct { case: []const u8, problem: []const u8, diagnosis: []const u8 };
 
