@@ -67,6 +67,10 @@ pub fn build(b: *std.Build) void {
     all.addImport("manifest", manifest);
     const build_options = b.addOptions();
     build_options.addOptionPath("okcircom", exe.getEmittedBin());
+    // B27 samples circomlib witnesses through the CLI when the clone exists; the test skips otherwise.
+    const circomlib_clone = b.option([]const u8, "circomlib", "circomlib clone for the B27 CLI witness sample (default tools/local/circomlib)") orelse
+        b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM");
+    build_options.addOption([]const u8, "circomlib", circomlib_clone);
     all.addOptions("build_options", build_options);
     inline for (lanes.entries, 0..) |lane, index| {
         const mod = modules[index];

@@ -59,5 +59,6 @@ test {
     _ = @import("integration/pipeline.zig");
     _ = @import("integration/features.zig");
     _ = @import("integration/mixed.zig");
+    _ = @import("integration/witness.zig");
     _ = @import("features/arrays/witness.zig");
 }
