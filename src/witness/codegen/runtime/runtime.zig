@@ -199,19 +199,101 @@ pub fn missingReturn(s: *State, site: u32) Error {
     return error.Fault;
 }
 
-/// The reference's `log`: arguments separated by one space, values in decimal, then a newline.
+/// The reference's `log` as its witness_calculator.js prints it: values in decimal, text through
+/// `logText`, an item preceded by one space when the line so far is not empty, then a newline.
 pub fn log(s: *State, arguments: []const LogArgument, frame: u32, site: u32) Error!void {
     const out = s.log orelse return;
     write(out, arguments) catch return fail(s, .log_failed, frame, site, false, null);
 }
 
 fn write(out: *std.Io.Writer, arguments: []const LogArgument) std.Io.Writer.Error!void {
-    for (arguments, 0..) |argument, position| {
-        if (position > 0) try out.writeByte(' ');
-        switch (argument) {
-            .value => |value| try out.print("{d}", .{field.fromMont(value)}),
-            .text => |bytes| try out.writeAll(bytes),
-        }
-    }
+    var line: Line = .{ .out = out };
+    for (arguments) |argument| switch (argument) {
+        .value => |value| {
+            var digits: [80]u8 = undefined;
+            try line.item(std.fmt.bufPrint(&digits, "{d}", .{field.fromMont(value)}) catch unreachable);
+        },
+        .text => |bytes| try logText(&line, bytes),
+    };
     try out.writeByte('\n');
+}
+
+/// One `log` line being written. `empty` is whether the reference's buffered line is still "".
+const Line = struct {
+    out: *std.Io.Writer,
+    empty: bool = true,
+
+    /// Appends one item of decoded bytes, each byte printed as the UTF-8 of the code point it is in
+    /// the JS string (`String.fromCharCode` per byte). An item that is exactly a newline ends the line.
+    fn item(self: *Line, bytes: []const u8) std.Io.Writer.Error!void {
+        if (std.mem.eql(u8, bytes, "\n")) {
+            try self.out.writeByte('\n');
+            self.empty = true;
+            return;
+        }
+        if (!self.empty) try self.out.writeByte(' ');
+        for (bytes) |byte| {
+            if (byte < 0x80) try self.out.writeByte(byte) else try self.out.writeAll(&.{ 0xc0 | (byte >> 6), 0x80 | (byte & 0x3f) });
+        }
+        self.empty = self.empty and bytes.len == 0;
+    }
+};
+
+/// A `log` string as the reference emits it: the source text split into items of 230 bytes (none
+/// when empty), each embedded in a WAT data string, so `\t \n \r \" \' \\`, `\hh` and `\u{h}`
+/// escapes apply, and read back up to its first zero byte.
+fn logText(line: *Line, source: []const u8) std.Io.Writer.Error!void {
+    var rest = source;
+    while (rest.len > 0) {
+        const chunk = rest[0..@min(rest.len, 230)];
+        rest = rest[chunk.len..];
+        var decoded: [230]u8 = undefined;
+        var len: usize = 0;
+        var at: usize = 0;
+        decode: while (at < chunk.len) {
+            var byte = chunk[at];
+            at += 1;
+            if (byte == '\\' and at < chunk.len) {
+                const escape = chunk[at];
+                at += 1;
+                switch (escape) {
+                    't' => byte = '\t',
+                    'n' => byte = '\n',
+                    'r' => byte = '\r',
+                    '"', '\'', '\\' => byte = escape,
+                    'u' => if (unicodeEscape(chunk, &at)) |code| {
+                        var utf8: [4]u8 = undefined;
+                        const size = std.unicode.utf8Encode(code, &utf8) catch 0;
+                        for (utf8[0..size]) |unit| {
+                            if (unit == 0) break :decode;
+                            decoded[len] = unit;
+                            len += 1;
+                        }
+                        continue;
+                    } else {
+                        at -= 1;
+                    },
+                    else => if (at < chunk.len and std.ascii.isHex(escape) and std.ascii.isHex(chunk[at])) {
+                        byte = std.fmt.parseInt(u8, chunk[at - 1 .. at + 1], 16) catch unreachable;
+                        at += 1;
+                    } else {
+                        at -= 1;
+                    },
+                }
+            }
+            if (byte == 0) break :decode;
+            decoded[len] = byte;
+            len += 1;
+        }
+        try line.item(decoded[0..len]);
+    }
+}
+
+/// Parses `{h...}` after `\u` at `at.*`, advancing past it; null when malformed.
+fn unicodeEscape(chunk: []const u8, at: *usize) ?u21 {
+    if (at.* >= chunk.len or chunk[at.*] != '{') return null;
+    const close = std.mem.indexOfScalarPos(u8, chunk, at.*, '}') orelse return null;
+    const code = std.fmt.parseInt(u21, chunk[at.* + 1 .. close], 16) catch return null;
+    at.* = close + 1;
+    return code;
 }

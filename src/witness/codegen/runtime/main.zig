@@ -2,8 +2,8 @@
 //! written only when the whole run succeeds. `--repeat N` first runs the calculation N more times and
 //! prints the median and minimum in-process time (JSON to `.wtns` bytes) to stderr.
 //!
-//! Exit status and stderr:
-//!   0  success, nothing printed
+//! `log` output goes to stdout, as the reference's witness_calculator.js prints it. Exit status and stderr:
+//!   0  success, nothing on stderr
 //!   1  the input protocol rejected the JSON: the reference runtime's error line, for example
 //!      `Error: Too many values for input signal a`
 //!   2  the run faulted: `fault: reason=R instance=I function=F block=B instruction=N signal=S span=SRC:START-END`
@@ -18,6 +18,9 @@ pub fn main(init: std.process.Init) u8 {
     var stderr = std.Io.File.stderr().writer(init.io, &err_buffer);
     const err = &stderr.interface;
     defer err.flush() catch {};
+    var out_buffer: [4096]u8 = undefined;
+    var stdout = std.Io.File.stdout().writer(init.io, &out_buffer);
+    defer stdout.interface.flush() catch {};
     const args = init.minimal.args.toSlice(init.arena.allocator()) catch return 5;
     const repeat: usize = if (args.len == 5 and std.mem.eql(u8, args[3], "--repeat")) std.fmt.parseUnsigned(usize, args[4], 10) catch 0 else 0;
     if (args.len != 3 and repeat == 0) {
@@ -45,7 +48,7 @@ pub fn main(init: std.process.Init) u8 {
         }
     }
     var failed: witness.Failed = undefined;
-    const bytes = witness.wtnsFromJson(gpa, json, .{ .log = err }, &failed) catch |e| switch (e) {
+    const bytes = witness.wtnsFromJson(gpa, json, .{ .log = &stdout.interface }, &failed) catch |e| switch (e) {
         error.OutOfMemory => {
             err.writeAll("error: out of memory\n") catch {};
             return 5;

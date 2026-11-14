@@ -130,7 +130,9 @@ pub fn inverse(a: Fe) Error!Fe {
     return mul(if (u == 1) x1 else x2, r3);
 }
 
+/// The reference runtime (`Fr_div`) yields zero for a zero divisor; only `\` and `%` fault.
 pub fn div(a: Fe, b: Fe) Error!Fe {
+    if (b == 0) return 0;
     return mul(a, try inverse(b));
 }
 
