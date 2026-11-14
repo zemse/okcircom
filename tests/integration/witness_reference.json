@@ -407,6 +407,61 @@
       "r1cs_bytes": 344
     },
     {
+      "case_id": "runtime_policy_bus_loop_reassign_o1",
+      "r1cs_sha256": "969da0aaed9a680ca38e91a5254901ee7fa71155866c4c2aad889abc3e732ab1",
+      "r1cs_bytes": 168
+    },
+    {
+      "case_id": "runtime_policy_bus_read_unassigned_o1",
+      "r1cs_sha256": "19160fa73eea643fe038e78de1496aac5a0dbc68910b50e8529ed9c4643dba47",
+      "r1cs_bytes": 128
+    },
+    {
+      "case_id": "runtime_policy_bus_reassign_o0",
+      "r1cs_sha256": "e06553da42a4ae7bce3744bda3443dcf8231b3f49684311ab5e8a95ffb21f1db",
+      "r1cs_bytes": 184
+    },
+    {
+      "case_id": "runtime_policy_bus_reassign_o1",
+      "r1cs_sha256": "969da0aaed9a680ca38e91a5254901ee7fa71155866c4c2aad889abc3e732ab1",
+      "r1cs_bytes": 168
+    },
+    {
+      "case_id": "runtime_policy_child_never_runs_o0",
+      "r1cs_sha256": "4266e5fb58b68821d28b2c33bc0aa4b7eb14f8476acdff10164eb2153f9a2ce7",
+      "r1cs_bytes": 184
+    },
+    {
+      "case_id": "runtime_policy_child_never_runs_o1",
+      "r1cs_sha256": "680487f888cfa00fa7bc7de33a1b87d79536ddde3248e036eebaa28f08f5dccc",
+      "r1cs_bytes": 136
+    },
+    {
+      "case_id": "runtime_policy_read_unassigned_o0",
+      "r1cs_sha256": "4062b3dbd29df4f588f3f5ba78cb4e0bd316433a3b05cb872caf7d5044aa6ae5",
+      "r1cs_bytes": 300
+    },
+    {
+      "case_id": "runtime_policy_read_unassigned_o1",
+      "r1cs_sha256": "4062b3dbd29df4f588f3f5ba78cb4e0bd316433a3b05cb872caf7d5044aa6ae5",
+      "r1cs_bytes": 300
+    },
+    {
+      "case_id": "runtime_policy_unassigned_branch_o1",
+      "r1cs_sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+      "r1cs_bytes": 128
+    },
+    {
+      "case_id": "runtime_policy_unassigned_row_o0",
+      "r1cs_sha256": "b74e7fd3367d201b5a8075e2a46547db294d6234784e2d62e61a558770c113dc",
+      "r1cs_bytes": 168
+    },
+    {
+      "case_id": "runtime_policy_unassigned_row_o1",
+      "r1cs_sha256": "e38b32135b636b0dcdbba59fff62be300247b74d900deb05462c0addea152bb7",
+      "r1cs_bytes": 152
+    },
+    {
       "case_id": "runtime_recursion_o0",
       "r1cs_sha256": "7a78bf6468d4e4b8064d58f792fc4df52500b2f5623dc8784b71cac8857a25db",
       "r1cs_bytes": 260

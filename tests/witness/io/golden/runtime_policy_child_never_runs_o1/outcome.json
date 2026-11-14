@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_policy_child_never_runs_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "89ce3ceb22017a14f8e55b4fd5703aaed0d3bb30e7d53fd420026bd7b8ddef32",
+  "wtns_sha256": "e4b172068218f08d9de5f69ca91d77b918524c5f3d82b3b7c840e1c9ce7b69a6",
+  "wtns_bytes": 172
+}

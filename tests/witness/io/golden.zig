@@ -3,6 +3,8 @@
 //! `generate`, and the outcome must match the reference's: the same `.wtns` bytes when accepted, the
 //! same error line when the input protocol rejects, `Assert Failed` for a run-time check and `divide by zero`
 //! for `\` or `%` by zero. `log` output must equal the reference's stdout (`stdout.txt`, absent when empty).
+//! Each case also runs under `strict`: the cases in `strict_faults` must fault with their reason, every
+//! other case must have the same outcome as under the default policy.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -64,6 +66,52 @@ const divergences = [_]struct { name: []const u8, problem: []const u8 }{
     .{ .name = "runtime_unknown_index_range_o1", .problem = "the reference accepts; okcircom fails with InvalidCircuit" },
 };
 
+const Reason = @FieldType(@FieldType(lane.Failed, "runtime"), "reason");
+
+/// Accepted cases whose reference witness relies on the default (Circom) policy for signals: a read
+/// before any store gives zero, a second store overwrites, a signal never assigned stays zero. Under
+/// `strict` each fails with the listed reason.
+const strict_faults = [_]struct { name: []const u8, reason: Reason }{
+    .{ .name = "runtime_policy_bus_loop_reassign_o1", .reason = .signal_reassigned },
+    .{ .name = "runtime_policy_bus_read_unassigned_o1", .reason = .uninitialized_signal },
+    .{ .name = "runtime_policy_bus_reassign_o0", .reason = .signal_reassigned },
+    .{ .name = "runtime_policy_bus_reassign_o1", .reason = .signal_reassigned },
+    .{ .name = "runtime_policy_child_never_runs_o0", .reason = .uninitialized_signal },
+    .{ .name = "runtime_policy_child_never_runs_o1", .reason = .uninitialized_signal },
+    .{ .name = "runtime_policy_read_unassigned_o0", .reason = .uninitialized_signal },
+    .{ .name = "runtime_policy_read_unassigned_o1", .reason = .uninitialized_signal },
+    .{ .name = "runtime_policy_unassigned_branch_o1", .reason = .signal_unassigned },
+    .{ .name = "runtime_policy_unassigned_row_o0", .reason = .signal_unassigned },
+    .{ .name = "runtime_policy_unassigned_row_o1", .reason = .signal_unassigned },
+};
+
+/// How the `strict` run of case `name` departs from its listing in `strict_faults`, or from the default
+/// run's outcome when unlisted; null when it does not.
+fn strictProblem(arena: std.mem.Allocator, name: []const u8, default: api.Failure![]const u8, default_failed: lane.Failed, strict: api.Failure![]const u8, strict_failed: lane.Failed) !?[]const u8 {
+    for (strict_faults) |entry| if (std.mem.eql(u8, entry.name, name)) {
+        _ = strict catch {
+            if (strict_failed == .runtime and strict_failed.runtime.reason == entry.reason) return null;
+            return "under strict fails other than listed";
+        };
+        return try std.fmt.allocPrint(arena, "under strict accepts; listed as failing with {t}", .{entry.reason});
+    };
+    const bytes = default catch {
+        _ = strict catch {
+            const same = switch (default_failed) {
+                .input => |rejection| strict_failed == .input and strict_failed.input.reason == rejection.reason,
+                .runtime => |fault| strict_failed == .runtime and strict_failed.runtime.reason == fault.reason,
+            };
+            return if (same) null else "under strict fails differently";
+        };
+        return "accepts only under strict";
+    };
+    const strict_bytes = strict catch {
+        if (strict_failed == .runtime) return try std.fmt.allocPrint(arena, "under strict fails with {t} and is not listed", .{strict_failed.runtime.reason});
+        return "under strict rejects its input";
+    };
+    return if (std.mem.eql(u8, bytes, strict_bytes)) null else "under strict the witness differs";
+}
+
 fn read(arena: std.mem.Allocator, root: Io.Dir, parts: []const []const u8) ![]const u8 {
     return root.readFileAlloc(testing.io, try std.fs.path.join(arena, parts), arena, .limited(1 << 24));
 }
@@ -102,6 +150,21 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) 
     var logged: std.Io.Writer.Allocating = .init(arena);
     var failed: lane.Failed = undefined;
     const result = lane.generate(gpa, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, json, .{ .log = &logged.writer }, &failed);
+    var strict_failed: lane.Failed = undefined;
+    const strict = lane.generate(gpa, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, json, .{ .strict = true }, &strict_failed);
+    defer if (strict) |owned| {
+        var bytes = owned;
+        bytes.deinit();
+    } else |_| {};
+    const default_bytes: api.Failure![]const u8 = if (result) |owned| owned.value else |err| err;
+    const strict_bytes: api.Failure![]const u8 = if (strict) |owned| owned.value else |err| err;
+    if (try strictProblem(arena, name, default_bytes, failed, strict_bytes, strict_failed)) |problem| {
+        if (result) |owned| {
+            var bytes = owned;
+            bytes.deinit();
+        } else |_| {}
+        return .{ .problem = problem };
+    }
     if (!std.mem.eql(u8, logged.written(), stdout)) {
         if (result) |owned| {
             var bytes = owned;
@@ -170,7 +233,16 @@ test "okcircom reproduces every reference witness golden" {
     defer root.close(testing.io);
     var counts: std.EnumArray(Kind, usize) = .initFill(0);
     var problems: usize = 0;
-    for (try sortedChildren(arena, root, golden_root, .directory)) |name| {
+    const names = try sortedChildren(arena, root, golden_root, .directory);
+    for (strict_faults) |entry| {
+        for (names) |name| {
+            if (std.mem.eql(u8, name, entry.name)) break;
+        } else {
+            std.debug.print("witness golden {s}: listed under strict_faults but missing\n", .{entry.name});
+            problems += 1;
+        }
+    }
+    for (names) |name| {
         switch (try check(arena, root, name)) {
             .matched => |kind| counts.getPtr(kind).* += 1,
             .problem => |problem| for (divergences) |known| {
@@ -185,9 +257,9 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     try testing.expectEqual(0, problems);
-    // 110 goldens: 83 byte-identical witnesses, 17 input rejections matching the reference's error
+    // 121 goldens: 94 byte-identical witnesses, 17 input rejections matching the reference's error
     // line, 9 run-time check failures or divisions by zero and the listed divergences.
-    try testing.expectEqual(83, counts.get(.identical));
+    try testing.expectEqual(94, counts.get(.identical));
     try testing.expectEqual(17, counts.get(.input_rejection));
     try testing.expectEqual(9, counts.get(.runtime_rejection));
     try testing.expectEqual(divergences.len, counts.get(.divergent));

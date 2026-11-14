@@ -1,0 +1,5 @@
+{
+  "case_id": "runtime_policy_read_unassigned_o0",
+  "mode": "O0",
+  "provenance": "Original circom-zig B26e runtime policy fixture source"
+}

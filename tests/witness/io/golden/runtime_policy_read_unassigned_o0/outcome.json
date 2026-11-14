@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_policy_read_unassigned_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "a8d478116ec7a5e5fecc1a1a34e4a25e076242f29691be0e412002314783ae4e",
+  "wtns_sha256": "4bc8b1c7c7ec408aa64169382858f90baa739d79e1df1a5c3ac975dd1ff6067c",
+  "wtns_bytes": 204
+}

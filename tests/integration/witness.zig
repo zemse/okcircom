@@ -80,6 +80,16 @@ const free_wires = [_]struct { case: []const u8, free: []const u8 }{
     .{ .case = "runtime_operators_negative_o1", .free = "main.o[0..27]<--" },
     .{ .case = "runtime_operators_negative_shift_o1", .free = "main.o[0..27]<--" },
     .{ .case = "runtime_operators_small_o1", .free = "main.o[0..27]<--" },
+    // B26e signal policy: no rows, only `<--` stores, some never run; `o[0].x` is never stored at all.
+    .{ .case = "runtime_policy_bus_loop_reassign_o1", .free = "main.o[0].x<== main.o[0].y[0..1]<-- main.o[1].x<-- main.o[1].y[0..1]<--" },
+    .{ .case = "runtime_policy_bus_read_unassigned_o1", .free = "main.o<--" },
+    .{ .case = "runtime_policy_bus_reassign_o0", .free = "main.o[0].x<-- main.o[0].y[0..1]<-- main.o[1].x<-- main.o[1].y[0..1]<--" },
+    .{ .case = "runtime_policy_bus_reassign_o1", .free = "main.o[0].x<-- main.o[0].y[0..1]<-- main.o[1].x<-- main.o[1].y[0..1]<--" },
+    .{ .case = "runtime_policy_child_never_runs_o0", .free = "main.o<-- main.p<-- main.c.o<-- main.c.a<-- main.c.b<-- main.c.d.o<-- main.c.d.a<--" },
+    .{ .case = "runtime_policy_child_never_runs_o1", .free = "main.o<-- main.p<--" },
+    .{ .case = "runtime_policy_unassigned_branch_o1", .free = "main.o<--" },
+    .{ .case = "runtime_policy_unassigned_row_o0", .free = "main.r[0][0..1]<-- main.r[1][0..1]<--" },
+    .{ .case = "runtime_policy_unassigned_row_o1", .free = "main.r[0][0..1]<-- main.r[1][0..1]<--" },
     .{ .case = "runtime_recursion_o0", .free = "main.f<-- main.g<-- main.h<--" },
     .{ .case = "runtime_recursion_o1", .free = "main.f<-- main.g<-- main.h<--" },
     .{ .case = "runtime_return_in_loop_o0", .free = "main.a<-- main.b<-- main.c<-- main.d<--" },
@@ -628,13 +638,13 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
         };
     }
     try testing.expectEqual(0, problems);
-    // As tests/witness/io/golden.zig: 83 identical, 17 input rejections, 9 run-time failures, 1 divergence.
-    try testing.expectEqual(83, tally.kinds.get(.identical));
+    // As tests/witness/io/golden.zig: 94 identical, 17 input rejections, 9 run-time failures, 1 divergence.
+    try testing.expectEqual(94, tally.kinds.get(.identical));
     try testing.expectEqual(17, tally.kinds.get(.input_rejection));
     try testing.expectEqual(9, tally.kinds.get(.runtime_rejection));
     try testing.expectEqual(divergent.len, tally.kinds.get(.divergent));
-    // Every accepted golden has a captured reference digest, so all 83 are cross-checked.
-    try testing.expectEqual(83, tally.cross);
+    // Every accepted golden has a captured reference digest, so all 94 are cross-checked.
+    try testing.expectEqual(94, tally.cross);
     std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
 }
 
@@ -684,21 +694,27 @@ test "a failed --wtns run leaves no witness and the prior artifacts as they were
     var root = try repositoryRoot(arena);
     defer root.close(testing.io);
     const exe = try executable(arena);
-    // An input rejection, an assert failure, a `\` by zero, a missing input file and a compile error.
-    const failures = [_]struct { name: []const u8, input: []const u8 = "input.json", source: ?[]const u8 = null, stderr: []const u8 }{
+    // An input rejection, an assert failure, a `\` by zero, a missing input file, a compile error, and
+    // under `--strict-witness` a signal never assigned and a read before any store, which the reference
+    // and the default run leave zero.
+    const failures = [_]struct { name: []const u8, input: []const u8 = "input.json", source: ?[]const u8 = null, strict: bool = false, stderr: []const u8 }{
         .{ .name = "io_too_many_o1", .stderr = "okcircom: error[input/too_many_values]: the input JSON is rejected\n  --> input.json\n" },
         .{ .name = "checks_assert_o1", .stderr = "okcircom: error[witness/assert_failed]: assert failed at sources/main.circom:" },
         .{ .name = "runtime_int_div_zero_o1", .stderr = "Error: RuntimeError: divide by zero\nokcircom: error[witness/division_by_zero]:" },
         .{ .name = "arith_basic_o1", .input = "missing.json", .stderr = "okcircom: error[FileNotFound]: cannot read the witness input: missing.json\n" },
         .{ .name = "arith_basic_o1", .source = "template T() { signal input a; a === ; } component main = T();", .stderr = "okcircom: error[parse/" },
+        .{ .name = "runtime_policy_unassigned_row_o1", .strict = true, .stderr = "okcircom: error[witness/signal_unassigned]: a signal is never assigned\n  --> sources/main.circom\n" },
+        .{ .name = "runtime_policy_child_never_runs_o1", .strict = true, .stderr = "okcircom: error[witness/uninitialized_signal]: a signal is read before it is assigned at sources/main.circom:" },
     };
     for (failures) |failure| {
         var tmp = testing.tmpDir(.{ .iterate = true });
         defer tmp.cleanup();
         const case = try stageStale(arena, root, tmp.dir, failure.name);
         if (failure.source) |bytes| try tmp.dir.writeFile(testing.io, .{ .sub_path = "sources/main.circom", .data = bytes });
-        const argv: []const []const u8 = &.{ exe, "sources/main.circom", "--r1cs", "--sym", "--wtns", failure.input, if (case.optimization == .O0) "--O0" else "--O1", "-o", "out" };
-        const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+        var argv: std.ArrayList([]const u8) = .empty;
+        try argv.appendSlice(arena, &.{ exe, "sources/main.circom", "--r1cs", "--sym", "--wtns", failure.input, if (case.optimization == .O0) "--O0" else "--O1", "-o", "out" });
+        if (failure.strict) try argv.append(arena, "--strict-witness");
+        const result = try std.process.run(arena, testing.io, .{ .argv = argv.items, .cwd = .{ .dir = tmp.dir } });
         try testing.expectEqual(std.process.Child.Term{ .exited = core.exit_failure }, result.term);
         if (std.mem.indexOf(u8, result.stderr, failure.stderr) == null) {
             std.debug.print("{s}: stderr '{s}' lacks '{s}'\n", .{ failure.name, result.stderr, failure.stderr });

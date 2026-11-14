@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_policy_bus_reassign_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "5005f95f2eb9efb65845d1f36774117727153ba6470859358ef863c2bc1cc6a7",
+  "wtns_sha256": "c48e6dddec3df932589a8b080692b41140e1009ddf8bf8e6033b99e9f39b8ff5",
+  "wtns_bytes": 300
+}
