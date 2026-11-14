@@ -5,6 +5,7 @@
 //! Every run must match the interpreter (B23 with B25 io) exactly: the same `.wtns` bytes, the same
 //! input rejection line, or the same fault, and the same `log` output on stdout. Goldens use their
 //! input JSON and must also match the reference witness; captures use the B23 sweep's four input sets.
+//! Every input also runs with `--strict` against the interpreter under `strict` (`strict_runs`).
 //!
 //!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N]
 //!   zig build codegen-rust [-- ...] [--max-source BYTES]
@@ -121,6 +122,8 @@ const Case = struct {
     project: []const u8 = "",
     inputs: []const []const u8 = &.{},
     expected: []const harness.Outcome = &.{},
+    /// The interpreter's outcome per input under `strict`.
+    strict: []const harness.Outcome = &.{},
     /// The interpreter's `log` output per input, which the binary must print to stdout.
     logs: []const []const u8 = &.{},
     /// The reference witness for a golden that accepts.
@@ -288,7 +291,7 @@ pub fn main(init: std.process.Init) !void {
     try Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ config.out, "work" }));
     // Absolute, since builds and runs change their working directory.
     const work_root = try Dir.cwd().realPathFileAlloc(io, try std.fs.path.join(arena, &.{ config.out, "work" }), arena);
-    var totals: struct { cases: usize = 0, cli: usize = 0, built: usize = 0, runs: usize = 0, identical: usize = 0, input: usize = 0, fault: usize = 0, golden: usize = 0, recorded: usize = 0, uncompiled: usize = 0, oversized: usize = 0, failures: usize = 0 } = .{};
+    var totals: struct { cases: usize = 0, cli: usize = 0, built: usize = 0, runs: usize = 0, strict_runs: usize = 0, identical: usize = 0, input: usize = 0, fault: usize = 0, golden: usize = 0, recorded: usize = 0, uncompiled: usize = 0, oversized: usize = 0, failures: usize = 0 } = .{};
 
     // Generate, check determinism and the CLI, and compute the interpreter's outcomes.
     for (cases.items) |case| {
@@ -342,8 +345,13 @@ pub fn main(init: std.process.Init) !void {
         }
         const outcomes = try arena.alloc(harness.Outcome, case.inputs.len);
         const logs = try arena.alloc([]const u8, case.inputs.len);
-        for (outcomes, logs, case.inputs) |*outcome, *log, json| outcome.* = try harness.expected(arena, case.prepared, json, log);
+        const strict = try arena.alloc(harness.Outcome, case.inputs.len);
+        for (outcomes, strict, logs, case.inputs) |*outcome, *strict_outcome, *log, json| {
+            outcome.* = try harness.expected(arena, case.prepared, json, false, log);
+            strict_outcome.* = try harness.expected(arena, case.prepared, json, true, null);
+        }
         case.expected = outcomes;
+        case.strict = strict;
         case.logs = logs;
         case.project = try harness.write(io, arena, work, case.prepared.project);
     }
@@ -366,9 +374,15 @@ pub fn main(init: std.process.Init) !void {
     // Run serially and compare.
     const binary = try harness.binary(arena, config.backend, config.optimize, "main");
     for (cases.items) |case| {
-        if (case.problem == null and !case.skipped and !case.oversized) for (case.inputs, case.expected, case.logs, 0..) |json, want, want_log, set| {
+        if (case.problem == null and !case.skipped and !case.oversized) for (case.inputs, case.expected, case.strict, case.logs, 0..) |json, want, want_strict, want_log, set| {
+            const strict = try harness.run(io, arena, case.project, binary, json, true, null);
+            totals.strict_runs += 1;
+            if (!want_strict.eql(strict)) {
+                case.problem = try std.fmt.allocPrint(arena, "input {d} --strict: interpreter {s}, generated {s}", .{ set, try want_strict.describe(arena), try strict.describe(arena) });
+                break;
+            }
             var log: []const u8 = undefined;
-            const got = try harness.run(io, arena, case.project, binary, json, &log);
+            const got = try harness.run(io, arena, case.project, binary, json, false, &log);
             totals.runs += 1;
             if (!want.eql(got)) {
                 case.problem = try std.fmt.allocPrint(arena, "input {d}: interpreter {s}, generated {s}", .{ set, try want.describe(arena), try got.describe(arena) });
@@ -406,8 +420,8 @@ pub fn main(init: std.process.Init) !void {
             Dir.cwd().deleteTree(io, try std.fs.path.join(arena, &.{ work_root, case.name })) catch {};
         }
     }
-    std.debug.print("codegen-{t} ({s}, shard {d}/{d}): cases={d} cli_checked={d} built={d} runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} oversized={d} failures={d}\n", .{
-        config.backend, config.optimize, config.shard, config.shards, totals.cases, totals.cli, totals.built, totals.runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.oversized, totals.failures,
+    std.debug.print("codegen-{t} ({s}, shard {d}/{d}): cases={d} cli_checked={d} built={d} runs={d} strict_runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} oversized={d} failures={d}\n", .{
+        config.backend, config.optimize, config.shard, config.shards, totals.cases, totals.cli, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.oversized, totals.failures,
     });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }

@@ -40,18 +40,12 @@ pub enum Error {
     Fault(Fault),
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Unassigned {
-    /// A signal no statement assigned is rejected as `signal_unassigned`.
-    #[default]
-    Reject,
-    /// Such a signal is left zero.
-    Zero,
-}
-
 #[derive(Default)]
 pub struct Options<'a> {
-    pub unassigned: Unassigned,
+    /// Off, signals behave as in the reference's `--wasm` runtime: a read before any store gives zero, a
+    /// second store overwrites and a signal never assigned stays zero. On, they fail as
+    /// `uninitialized_signal`, `signal_reassigned` and `signal_unassigned`.
+    pub strict: bool,
     /// `===` checks; `None` keeps the plan's policy.
     pub constraint_checks: Option<bool>,
     /// Receives `log` output; `None` discards it.
@@ -86,6 +80,7 @@ fn run(values: &[field::Fe], options: Options) -> Result<Vec<FieldElement>, Erro
         remaining: vec![0; instances],
         frames: circuit::FRAME_CELLS.iter().map(|&cells| vec![field::ZERO; cells as usize]).collect(),
         constraint_checks: options.constraint_checks.unwrap_or(circuit::CONSTRAINT_CHECKS),
+        strict: options.strict,
         log: options.log,
         fault: Fault::new(Reason::UninitializedSignal),
     };
@@ -98,7 +93,7 @@ fn run(values: &[field::Fe], options: Options) -> Result<Vec<FieldElement>, Erro
     if circuit::run(&mut state).is_err() {
         return Err(Error::Fault(state.fault));
     }
-    if options.unassigned == Unassigned::Reject {
+    if options.strict {
         for (signal, cell) in circuit::CELL_OF.iter().enumerate() {
             if !state.assigned[cell as usize] {
                 return Err(Error::Fault(Fault { signal: Some(signal as u32), ..Fault::new(Reason::SignalUnassigned) }));

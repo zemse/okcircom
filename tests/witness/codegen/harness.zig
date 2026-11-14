@@ -65,15 +65,15 @@ pub fn prepare(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode
     return .{ .plan = request.plan, .signals = request.signals, .wire_signals = request.wire_signals, .project = first.value, .nondeterministic = !same };
 }
 
-/// The interpreter's outcome for `json`, rendered as the generated binary reports it; `log` receives
-/// its `log` output.
-pub fn expected(arena: std.mem.Allocator, prepared: Prepared, json: []const u8, log: ?*[]const u8) !Outcome {
+/// The interpreter's outcome for `json` under the default policy or `strict`, rendered as the generated
+/// binary reports it; `log` receives its `log` output.
+pub fn expected(arena: std.mem.Allocator, prepared: Prepared, json: []const u8, strict: bool, log: ?*[]const u8) !Outcome {
     var failed: witness_io.Failed = undefined;
     var logged: Io.Writer.Allocating = .init(arena);
     defer if (log) |out| {
         out.* = logged.written();
     };
-    const generated = witness_io.generate(arena, prepared.plan, prepared.signals, prepared.wire_signals, json, .{ .log = &logged.writer }, &failed) catch |err| switch (err) {
+    const generated = witness_io.generate(arena, prepared.plan, prepared.signals, prepared.wire_signals, json, .{ .strict = strict, .log = &logged.writer }, &failed) catch |err| switch (err) {
         error.OutOfMemory => return err,
         else => return switch (failed) {
             .input => |rejection| .{ .failed = .{ .status = 1, .line = try std.fmt.allocPrint(arena, "{f}", .{rejection}) } },
@@ -156,9 +156,9 @@ pub fn binary(arena: std.mem.Allocator, backend: Backend, optimize: []const u8, 
     };
 }
 
-/// Runs the project's binary (`relative` to it) on `json`, written beside it as `input.json`, and
-/// reads its outcome; `log` receives its stdout.
-pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, relative: []const u8, json: []const u8, log: ?*[]const u8) !Outcome {
+/// Runs the project's binary (`relative` to it) on `json`, written beside it as `input.json`, with
+/// `--strict` when `strict` is set, and reads its outcome; `log` receives its stdout.
+pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, relative: []const u8, json: []const u8, strict: bool, log: ?*[]const u8) !Outcome {
     var dir = try Dir.cwd().openDir(io, project, .{});
     defer dir.close(io);
     try dir.writeFile(io, .{ .sub_path = "input.json", .data = json });
@@ -167,7 +167,7 @@ pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, relative: []co
     const stdout_file = try dir.createFile(io, "stdout", .{});
     const path = try std.fs.path.join(arena, &.{ project, relative });
     var child = try std.process.spawn(io, .{
-        .argv = &.{ path, "input.json", "witness.wtns" },
+        .argv = if (strict) &.{ path, "input.json", "witness.wtns", "--strict" } else &.{ path, "input.json", "witness.wtns" },
         .cwd = .{ .path = project },
         .stdin = .ignore,
         .stdout = .{ .file = stdout_file },

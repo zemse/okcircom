@@ -1,6 +1,8 @@
-//! Generated witness calculator: `<name> <input.json> <witness.wtns> [--repeat N]`. The `.wtns` file is
-//! written only when the whole run succeeds. `--repeat N` first runs the calculation N more times and
-//! prints the median and minimum in-process time (JSON to `.wtns` bytes) to stderr.
+//! Generated witness calculator: `<name> <input.json> <witness.wtns> [--strict] [--repeat N]`. The `.wtns`
+//! file is written only when the whole run succeeds. `--strict` faults a signal read before it is
+//! assigned, assigned twice or never assigned, which the reference reads as zero, overwrites or leaves
+//! zero. `--repeat N` first runs the calculation N more times and prints the median and minimum
+//! in-process time (JSON to `.wtns` bytes) to stderr.
 //!
 //! `log` output goes to stdout, as the reference's witness_calculator.js prints it. Exit status and stderr:
 //!   0  success, nothing on stderr
@@ -22,9 +24,21 @@ pub fn main(init: std.process.Init) u8 {
     var stdout = std.Io.File.stdout().writerStreaming(init.io, &out_buffer);
     defer stdout.interface.flush() catch {};
     const args = init.minimal.args.toSlice(init.arena.allocator()) catch return 5;
-    const repeat: usize = if (args.len == 5 and std.mem.eql(u8, args[3], "--repeat")) std.fmt.parseUnsigned(usize, args[4], 10) catch 0 else 0;
-    if (args.len != 3 and repeat == 0) {
-        err.print("usage: {s} <input.json> <witness.wtns> [--repeat N]\n", .{witness.name}) catch {};
+    var strict = false;
+    var repeat: usize = 0;
+    var usage = args.len < 3;
+    var at: usize = 3;
+    while (!usage and at < args.len) : (at += 1) {
+        if (std.mem.eql(u8, args[at], "--strict") and !strict) {
+            strict = true;
+        } else if (std.mem.eql(u8, args[at], "--repeat") and repeat == 0 and at + 1 < args.len) {
+            at += 1;
+            repeat = std.fmt.parseUnsigned(usize, args[at], 10) catch 0;
+            usage = repeat == 0;
+        } else usage = true;
+    }
+    if (usage) {
+        err.print("usage: {s} <input.json> <witness.wtns> [--strict] [--repeat N]\n", .{witness.name}) catch {};
         return 3;
     }
     const gpa = init.gpa;
@@ -39,7 +53,7 @@ pub fn main(init: std.process.Init) u8 {
         defer gpa.free(times);
         for (times) |*time| {
             const start = std.Io.Timestamp.now(init.io, .awake);
-            const bytes = witness.wtnsFromJson(gpa, json, .{}, null) catch break;
+            const bytes = witness.wtnsFromJson(gpa, json, .{ .strict = strict }, null) catch break;
             time.* = @intCast(start.durationTo(std.Io.Timestamp.now(init.io, .awake)).toNanoseconds());
             gpa.free(bytes);
         } else {
@@ -48,7 +62,7 @@ pub fn main(init: std.process.Init) u8 {
         }
     }
     var failed: witness.Failed = undefined;
-    const bytes = witness.wtnsFromJson(gpa, json, .{ .log = &stdout.interface }, &failed) catch |e| switch (e) {
+    const bytes = witness.wtnsFromJson(gpa, json, .{ .strict = strict, .log = &stdout.interface }, &failed) catch |e| switch (e) {
         error.OutOfMemory => {
             err.writeAll("error: out of memory\n") catch {};
             return 5;

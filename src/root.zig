@@ -419,7 +419,7 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, o
         defer built.deinit();
         const elaborated = built.elaborated.value;
         var failed: witness_io.Failed = .{ .runtime = .{ .reason = .invalid_plan } };
-        var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, built.compiled.value.wire_signals, json, .{ .log = out }, &failed) catch |e| {
+        var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, built.compiled.value.wire_signals, json, .{ .strict = command.strict_witness, .log = out }, &failed) catch |e| {
             out.flush() catch {};
             return witnessFailure(err, path, built.sources.value, failed, e);
         };

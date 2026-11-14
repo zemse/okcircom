@@ -1,7 +1,9 @@
-//! Generated witness calculator: `<name> <input.json> <witness.wtns> [--repeat N]`. The `.wtns` file is
-//! written only when the whole run succeeds. `--repeat N` first runs the calculation N more times and
-//! prints the median and minimum in-process time (JSON to `.wtns` bytes) to stderr. `log` output goes
-//! to stdout, as the reference witness runtime prints it.
+//! Generated witness calculator: `<name> <input.json> <witness.wtns> [--strict] [--repeat N]`. The `.wtns`
+//! file is written only when the whole run succeeds. `--strict` faults a signal read before it is
+//! assigned, assigned twice or never assigned, which the reference reads as zero, overwrites or leaves
+//! zero. `--repeat N` first runs the calculation N more times and prints the median and minimum
+//! in-process time (JSON to `.wtns` bytes) to stderr. `log` output goes to stdout, as the reference
+//! witness runtime prints it.
 //!
 //! Exit status and stderr:
 //!   0  success, nothing printed
@@ -39,13 +41,24 @@ fn main() -> ExitCode {
 }
 
 fn calculate(out: &mut dyn Write, err: &mut dyn Write, args: Vec<OsString>) -> u8 {
-    let repeat = if args.len() == 5 && args[3] == "--repeat" {
-        witness::input::parse_unsigned(args[4].as_encoded_bytes()).unwrap_or(0) as usize
-    } else {
-        0
-    };
-    if args.len() != 3 && repeat == 0 {
-        let _ = writeln!(err, "usage: {} <input.json> <witness.wtns> [--repeat N]", witness::NAME);
+    let mut strict = false;
+    let mut repeat = 0;
+    let mut usage = args.len() < 3;
+    let mut at = 3;
+    while !usage && at < args.len() {
+        if args[at] == "--strict" && !strict {
+            strict = true;
+        } else if args[at] == "--repeat" && repeat == 0 && at + 1 < args.len() {
+            at += 1;
+            repeat = witness::input::parse_unsigned(args[at].as_encoded_bytes()).unwrap_or(0) as usize;
+            usage = repeat == 0;
+        } else {
+            usage = true;
+        }
+        at += 1;
+    }
+    if usage {
+        let _ = writeln!(err, "usage: {} <input.json> <witness.wtns> [--strict] [--repeat N]", witness::NAME);
         return 3;
     }
     let json = match std::fs::read(&args[1]) {
@@ -59,7 +72,7 @@ fn calculate(out: &mut dyn Write, err: &mut dyn Write, args: Vec<OsString>) -> u
         let mut times = Vec::with_capacity(repeat);
         for _ in 0..repeat {
             let start = Instant::now();
-            if witness::wtns_from_json(&json, Options::default()).is_err() {
+            if witness::wtns_from_json(&json, Options { strict, ..Options::default() }).is_err() {
                 break;
             }
             times.push(start.elapsed().as_nanos() as u64);
@@ -75,7 +88,7 @@ fn calculate(out: &mut dyn Write, err: &mut dyn Write, args: Vec<OsString>) -> u
             );
         }
     }
-    let result = witness::wtns_from_json(&json, Options { log: Some(out), ..Options::default() });
+    let result = witness::wtns_from_json(&json, Options { strict, log: Some(out), ..Options::default() });
     let bytes = match result {
         Ok(bytes) => bytes,
         Err(Error::Input(rejection)) => {

@@ -200,10 +200,16 @@ test "generated projects build and match the interpreter" {
     };
     var kinds: [3]usize = @splat(0);
     for (cases) |json| {
-        const want = try harness.expected(arena, prepared, json, null);
-        const got = try harness.run(io, arena, project, try harness.binary(arena, .zig, "Debug", "sample"), json, null);
+        const want = try harness.expected(arena, prepared, json, false, null);
+        const got = try harness.run(io, arena, project, try harness.binary(arena, .zig, "Debug", "sample"), json, false, null);
         if (!want.eql(got)) {
             std.debug.print("{s}: interpreter {s}, generated {s}\n", .{ json, try want.describe(arena), try got.describe(arena) });
+            return error.TestUnexpectedResult;
+        }
+        // The sample assigns every signal once, so `--strict` changes nothing.
+        const strict = try harness.run(io, arena, project, try harness.binary(arena, .zig, "Debug", "sample"), json, true, null);
+        if (!want.eql(strict)) {
+            std.debug.print("{s}: interpreter {s}, generated --strict {s}\n", .{ json, try want.describe(arena), try strict.describe(arena) });
             return error.TestUnexpectedResult;
         }
         kinds[
@@ -432,8 +438,8 @@ test "generated Rust projects build, pass clippy and match the interpreter" {
     for (cases) |json| {
         var want_log: []const u8 = undefined;
         var got_log: []const u8 = undefined;
-        const want = try harness.expected(arena, prepared, json, &want_log);
-        const got = try harness.run(io, arena, project, exe, json, &got_log);
+        const want = try harness.expected(arena, prepared, json, false, &want_log);
+        const got = try harness.run(io, arena, project, exe, json, false, &got_log);
         if (!want.eql(got) or !std.mem.eql(u8, want_log, got_log)) {
             std.debug.print("{s}: interpreter {s}, generated {s}\n", .{ json, try want.describe(arena), try got.describe(arena) });
             return error.TestUnexpectedResult;

@@ -256,7 +256,7 @@ pub const Machine = struct {
             },
             .load_signal => |op| {
                 const target = try self.resolve(op.signal, op.span);
-                if (!self.assigned[target.signal.index()]) return self.fail(.uninitialized_signal, op.span, target.signal);
+                if (self.options.strict and !self.assigned[target.signal.index()]) return self.fail(.uninitialized_signal, op.span, target.signal);
                 try self.write(op.result, self.signals[target.signal.index()]);
             },
             .store_signal => |op| try self.storeSignal(op.signal, try self.read(op.value), op.trigger, op.span),
@@ -316,7 +316,7 @@ pub const Machine = struct {
     fn storeSignal(self: *Machine, ref: ir.SignalRef, value: api.FieldElement, trigger: ir.Trigger, span: api.Span) Failure!void {
         const target = try self.resolve(ref, span);
         const id = target.signal.index();
-        if (self.assigned[id]) return self.fail(.signal_reassigned, span, target.signal);
+        if (self.options.strict and self.assigned[id]) return self.fail(.signal_reassigned, span, target.signal);
         self.signals[id] = value;
         self.assigned[id] = true;
         const child = target.child orelse return;

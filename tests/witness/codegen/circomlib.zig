@@ -3,7 +3,8 @@
 //! `zig build circomlib-witness` stages it, its project generated twice (byte-identical), built (the Rust one
 //! also linted) and run on every input set of the fixture. Every run must match the interpreter exactly (the
 //! same `.wtns` bytes, input rejection line or fault, and `log` output) and the reference capture: the same
-//! witness bytes or digest where it accepts, a rejection where it rejects.
+//! witness bytes or digest where it accepts, a rejection where it rejects. Every input set also runs with
+//! `--strict` against the interpreter under `strict` (`strict_runs`).
 //!
 //!   zig build codegen-circomlib [-- --backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N]
 //!                                  [--circomlib PATH] [--out DIR]
@@ -147,6 +148,8 @@ const Job = struct {
     source: usize = 0,
     prepared: harness.Prepared = undefined,
     expected: []const harness.Outcome = &.{},
+    /// The interpreter's outcome per input set under `strict`.
+    strict: []const harness.Outcome = &.{},
     logs: []const []const u8 = &.{},
     child: ?std.process.Child = null,
     started: Io.Timestamp = undefined,
@@ -209,7 +212,7 @@ pub fn main(init: std.process.Init) !void {
 
     try cwd.createDirPath(io, config.out);
     const work_root = try cwd.realPathFileAlloc(io, config.out, arena);
-    var totals: struct { cases: usize = 0, built: usize = 0, runs: usize = 0, identical: usize = 0, rejected: usize = 0, failures: usize = 0 } = .{};
+    var totals: struct { cases: usize = 0, built: usize = 0, runs: usize = 0, strict_runs: usize = 0, identical: usize = 0, rejected: usize = 0, failures: usize = 0 } = .{};
 
     // Up to `jobs` fixture and backend pairs at a time, each batch in its own arena.
     var pending: std.ArrayList(Job) = .empty;
@@ -251,8 +254,13 @@ pub fn main(init: std.process.Init) !void {
             }
             const outcomes = try batch_arena.alloc(harness.Outcome, job.fixture.sets.len);
             const logs = try batch_arena.alloc([]const u8, job.fixture.sets.len);
-            for (outcomes, logs, job.fixture.sets) |*outcome, *log, set| outcome.* = try harness.expected(batch_arena, job.prepared, set.json, log);
+            const strict = try batch_arena.alloc(harness.Outcome, job.fixture.sets.len);
+            for (outcomes, strict, logs, job.fixture.sets) |*outcome, *strict_outcome, *log, set| {
+                outcome.* = try harness.expected(batch_arena, job.prepared, set.json, false, log);
+                strict_outcome.* = try harness.expected(batch_arena, job.prepared, set.json, true, null);
+            }
             job.expected = outcomes;
+            job.strict = strict;
             job.logs = logs;
             job.project = try harness.write(io, batch_arena, work, job.prepared.project);
             job.started = Io.Timestamp.now(io, .awake);
@@ -269,9 +277,15 @@ pub fn main(init: std.process.Init) !void {
         for (batch) |*job| {
             if (job.problem == null) {
                 const binary = try harness.binary(batch_arena, job.backend, optimize(job.backend), "main");
-                for (job.fixture.sets, job.expected, job.logs) |set, want, want_log| {
+                for (job.fixture.sets, job.expected, job.strict, job.logs) |set, want, want_strict, want_log| {
+                    const strict = try harness.run(io, batch_arena, job.project, binary, set.json, true, null);
+                    totals.strict_runs += 1;
+                    if (!want_strict.eql(strict)) {
+                        job.problem = try std.fmt.allocPrint(arena, "{s} --strict: interpreter {s}, generated {s}", .{ set.name, try want_strict.describe(batch_arena), try strict.describe(batch_arena) });
+                        break;
+                    }
                     var log: []const u8 = undefined;
-                    const got = try harness.run(io, batch_arena, job.project, binary, set.json, &log);
+                    const got = try harness.run(io, batch_arena, job.project, binary, set.json, false, &log);
                     totals.runs += 1;
                     if (!want.eql(got)) {
                         job.problem = try std.fmt.allocPrint(arena, "{s}: interpreter {s}, generated {s}", .{ set.name, try want.describe(batch_arena), try got.describe(batch_arena) });
@@ -297,8 +311,8 @@ pub fn main(init: std.process.Init) !void {
             }
         }
     }
-    std.debug.print("codegen-circomlib (shard {d}/{d}): cases={d} built={d} runs={d} identical={d} rejected={d} failures={d}\n", .{
-        config.shard, config.shards, totals.cases, totals.built, totals.runs, totals.identical, totals.rejected, totals.failures,
+    std.debug.print("codegen-circomlib (shard {d}/{d}): cases={d} built={d} runs={d} strict_runs={d} identical={d} rejected={d} failures={d}\n", .{
+        config.shard, config.shards, totals.cases, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.rejected, totals.failures,
     });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }

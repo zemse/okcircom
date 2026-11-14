@@ -343,10 +343,16 @@ test "component faults name the store" {
         try testing.expectEqual(s(6), fault.signal.?);
     }
     {
-        // Reading an output of a component that never ran.
-        const code = [_]Instruction{ create, load(0, own(1)), feed(0, 1, 0, .not_last), load(2, sub(0, 0)) };
-        const fault = try expectFault(twoLevel(&.{&code}), &inputs, .{}, error.InvalidCircuit, .uninitialized_signal);
+        // Reading an output of a component that never ran: zero, as the reference reads it, or a fault
+        // under `strict`.
+        const code = [_]Instruction{ create, load(0, own(1)), feed(0, 1, 0, .not_last), load(2, sub(0, 0)), store(own(0), 2) };
+        const fault = try expectFault(twoLevel(&.{&code}), &inputs, .{ .strict = true }, error.InvalidCircuit, .uninitialized_signal);
         try testing.expectEqual(s(4), fault.signal.?);
+        var owned = try lane.execute(gpa, twoLevel(&.{&code}), &inputs);
+        defer owned.deinit();
+        try testing.expectEqual(0, residue(owned.value[1]));
+        try testing.expectEqual(5, residue(owned.value[5]));
+        try testing.expectEqual(0, residue(owned.value[4]));
     }
     {
         const code = [_]Instruction{ create, create };
@@ -355,8 +361,11 @@ test "component faults name the store" {
     {
         // Everything ran but main's output was never stored.
         const code = [_]Instruction{ create, load(0, own(1)), feed(0, 1, 0, .not_last), feed(0, 2, 0, .last) };
-        const fault = try expectFault(twoLevel(&.{&code}), &inputs, .{}, error.InvalidCircuit, .signal_unassigned);
+        const fault = try expectFault(twoLevel(&.{&code}), &inputs, .{ .strict = true }, error.InvalidCircuit, .signal_unassigned);
         try testing.expectEqual(s(1), fault.signal.?);
+        var owned = try lane.execute(gpa, twoLevel(&.{&code}), &inputs);
+        defer owned.deinit();
+        try testing.expectEqual(0, residue(owned.value[1]));
     }
 }
 
@@ -453,11 +462,11 @@ test "indexes are checked against their extent" {
     try testing.expectError(error.InvalidCircuit, indexed(3, .{}, &fault));
     try testing.expectEqual(lane.Reason.index_out_of_range, fault.reason);
     try testing.expectEqual(at(8), fault.span.?);
-    // One iteration leaves the second cell unassigned.
-    try testing.expectError(error.InvalidCircuit, indexed(1, .{}, &fault));
+    // One iteration leaves the second cell unassigned: zero, or a fault under `strict`.
+    try testing.expectError(error.InvalidCircuit, indexed(1, .{ .strict = true }, &fault));
     try testing.expectEqual(lane.Reason.signal_unassigned, fault.reason);
     try testing.expectEqual(s(3), fault.signal.?);
-    var zeroed = try indexed(1, .{ .unassigned = .zero }, null);
+    var zeroed = try indexed(1, .{}, null);
     defer zeroed.deinit();
     try testing.expectEqual(0, residue(zeroed.value[3]));
     try testing.expectEqual(1, residue(zeroed.value[2]));
@@ -564,18 +573,27 @@ test "inputs are explicit, complete and canonical" {
     _ = try expectFault(plan, &.{input(9, 1)}, .{}, error.InvalidCircuit, .input_out_of_range);
     _ = try expectFault(plan, &.{input(2, p)}, .{}, error.InvalidCircuit, .input_noncanonical);
     // The intermediate is never stored.
-    const fault = try expectFault(plan, &.{input(2, 1)}, .{}, error.InvalidCircuit, .signal_unassigned);
+    const fault = try expectFault(plan, &.{input(2, 1)}, .{ .strict = true }, error.InvalidCircuit, .signal_unassigned);
     try testing.expectEqual(s(3), fault.signal.?);
 }
 
-test "reads before assignment and repeated stores fail" {
+test "reads before assignment and repeated stores read zero and overwrite, or fail under strict" {
     var single: Single = .{};
-    const early = [_]Instruction{ load(0, own(1)), store(own(1), 0) };
-    _ = try expectFault(single.plan(&.{ .output, .intermediate }, &.{&early}, 1, 0), &.{}, .{}, error.InvalidCircuit, .uninitialized_signal);
+    const early = [_]Instruction{ load(0, own(1)), store(own(0), 0), constant(1, 4), store(own(1), 1) };
+    const early_plan = single.plan(&.{ .output, .intermediate }, &.{&early}, 2, 0);
+    _ = try expectFault(early_plan, &.{}, .{ .strict = true }, error.InvalidCircuit, .uninitialized_signal);
+    var read = try lane.execute(gpa, early_plan, &.{});
+    defer read.deinit();
+    try testing.expectEqual(0, residue(read.value[1]));
+    try testing.expectEqual(4, residue(read.value[2]));
     var twice: Single = .{};
-    const repeated = [_]Instruction{ constant(0, 1), store(own(0), 0), store(own(0), 0) };
-    const fault = try expectFault(twice.plan(&.{.output}, &.{&repeated}, 1, 0), &.{}, .{}, error.InvalidCircuit, .signal_reassigned);
+    const repeated = [_]Instruction{ constant(0, 1), store(own(0), 0), constant(1, 7), store(own(0), 1) };
+    const twice_plan = twice.plan(&.{.output}, &.{&repeated}, 2, 0);
+    const fault = try expectFault(twice_plan, &.{}, .{ .strict = true }, error.InvalidCircuit, .signal_reassigned);
     try testing.expectEqual(s(1), fault.signal.?);
+    var last = try lane.execute(gpa, twice_plan, &.{});
+    defer last.deinit();
+    try testing.expectEqual(7, residue(last.value[1]));
 }
 
 test "invalid plans are rejected before running" {

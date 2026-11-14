@@ -21,8 +21,10 @@ pub const wire_count = circuit.wires.rows;
 pub const Error = error{ OutOfMemory, InvalidInput, Fault };
 
 pub const Options = struct {
-    /// A signal no statement assigned: rejected as `signal_unassigned`, or left zero.
-    unassigned: enum { reject, zero } = .reject,
+    /// Off, signals behave as in the reference's `--wasm` runtime: a read before any store gives zero, a
+    /// second store overwrites and a signal never assigned stays zero. On, they fail as
+    /// `uninitialized_signal`, `signal_reassigned` and `signal_unassigned`.
+    strict: bool = false,
     /// `===` checks; null keeps the plan's policy.
     constraint_checks: ?bool = null,
     /// Receives `log` output; null discards it.
@@ -73,13 +75,14 @@ pub fn calculate(allocator: std.mem.Allocator, values: []const FieldElement, opt
         .remaining = remaining,
         .frames = frames,
         .constraint_checks = options.constraint_checks orelse circuit.constraint_checks,
+        .strict = options.strict,
         .log = options.log,
     };
     circuit.run(&state) catch {
         if (fault) |out| out.* = state.fault;
         return error.Fault;
     };
-    if (options.unassigned == .reject) {
+    if (options.strict) {
         var cells = circuit.cell_of.iterator();
         var signal: u32 = 0;
         while (cells.next()) |cell| : (signal += 1) {

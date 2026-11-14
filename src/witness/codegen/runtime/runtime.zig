@@ -132,6 +132,9 @@ pub const State = struct {
     /// Registers and locals of the chunked bodies.
     frames: []Fe,
     constraint_checks: bool,
+    /// Faults a read before any store, a second store and (in `calculate`) a signal never assigned,
+    /// where the reference reads zero, overwrites and leaves zero.
+    strict: bool,
     log: ?*std.Io.Writer,
     fault: Fault = .{ .reason = .uninitialized_signal },
 };
@@ -167,12 +170,12 @@ pub fn base(instance: u32) u32 {
 }
 
 pub fn load(s: *State, cell: u32, frame: u32, site: u32) Error!Fe {
-    if (!s.assigned[cell]) return fail(s, .uninitialized_signal, frame, site, true, cell);
+    if (s.strict and !s.assigned[cell]) return fail(s, .uninitialized_signal, frame, site, true, cell);
     return s.signals[cell];
 }
 
 pub fn store(s: *State, cell: u32, value: Fe, frame: u32, site: u32) Error!void {
-    if (s.assigned[cell]) return fail(s, .signal_reassigned, frame, site, true, cell);
+    if (s.strict and s.assigned[cell]) return fail(s, .signal_reassigned, frame, site, true, cell);
     s.signals[cell] = value;
     s.assigned[cell] = true;
 }

@@ -2,6 +2,8 @@
 //! `tests/features/*/captures`) is compiled and elaborated, its witness plan runs on simple deterministic
 //! inputs, and every row of the produced `.r1cs` must hold over the witness extracted through the final
 //! wire map. The check needs no reference runtime; the `.r1cs` is decoded here, independently of the writer.
+//! Plans run under `strict`, so a signal read before it is assigned, assigned twice or never assigned is
+//! a fault rather than the reference's zero or overwrite; only `unassigned` cases run the default policy.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -21,7 +23,8 @@ const Special = union(enum) {
     /// Its own `===` rows hold on no input: every set fails a `===`, no small input satisfies it, and with
     /// checks skipped the run completes and violates a row.
     unsatisfiable,
-    /// Never assigns some signal; extracted as zero, the witness satisfies every row.
+    /// Never assigns some signal; run under the default policy, which leaves it zero, the witness
+    /// satisfies every row.
     unassigned,
     /// Fails on every input set with this fault.
     fault: lane.Reason,
@@ -300,7 +303,7 @@ fn sweepCase(gpa: std.mem.Allocator, arena: std.mem.Allocator, root: Io.Dir, dir
         try sets.append(scratch, values);
     }
     const unassigned = expected != null and expected.? == .unassigned;
-    const options: lane.Options = .{ .unassigned = if (unassigned) .zero else .reject };
+    const options: lane.Options = .{ .strict = !unassigned };
     var first: ?Failed = null;
     var all_constraints = true;
     for (sets.items, 0..) |values, set| switch (try runCase(gpa, case, values, options)) {
@@ -334,7 +337,7 @@ fn sweepCase(gpa: std.mem.Allocator, arena: std.mem.Allocator, root: Io.Dir, dir
                         value.* = grid[rest % grid.len];
                         rest /= grid.len;
                     }
-                    switch (try runCase(gpa, case, values[0..inputs], .{ .limits = grid_limits })) {
+                    switch (try runCase(gpa, case, values[0..inputs], .{ .limits = grid_limits, .strict = true })) {
                         .checked => return .{ .problem = "listed as unsatisfiable but a grid input satisfies it" },
                         .failed => {},
                     }
@@ -342,7 +345,7 @@ fn sweepCase(gpa: std.mem.Allocator, arena: std.mem.Allocator, root: Io.Dir, dir
             }
             var skipped = case;
             skipped.plan.policy.constraint_checks = .skip;
-            switch (try runCase(gpa, skipped, sets.items[0], .{})) {
+            switch (try runCase(gpa, skipped, sets.items[0], .{ .strict = true })) {
                 .failed => |other| return .{ .problem = try describe(arena, "fails with checks skipped", other) },
                 .checked => |violated| if (violated == null) return .{ .problem = "a === failed but the witness satisfies every row" },
             }

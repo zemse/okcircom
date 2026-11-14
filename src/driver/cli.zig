@@ -3,7 +3,7 @@ const std = @import("std");
 const api = @import("api");
 
 pub const usage =
-    \\usage: okcircom <entry.circom> [-l <dir>]... [--r1cs] [--sym] [--zig] [--rust] [--wtns <input.json>] [--O0 | --O1] [--prime bn128] [-o <dir>]
+    \\usage: okcircom <entry.circom> [-l <dir>]... [--r1cs] [--sym] [--zig] [--rust] [--wtns <input.json> [--strict-witness]] [--O0 | --O1] [--prime bn128] [-o <dir>]
     \\
     \\  -l <dir>             add an include search directory, searched in order
     \\  --r1cs               write <stem>.r1cs
@@ -12,6 +12,8 @@ pub const usage =
     \\  --rust               write the Rust (cargo) witness generator project <stem>_rust/
     \\  --wtns <input.json>  compute the witness for the input JSON and write <stem>.wtns; an existing
     \\                       <stem>.wtns is removed first, so a failed run leaves none
+    \\  --strict-witness     with --wtns, fail on a signal read before it is assigned, assigned twice
+    \\                       or never assigned, which Circom reads as 0, overwrites or leaves 0
     \\  --O0 | --O1          simplification level (default --O1)
     \\  -p, --prime bn128    field (only bn128)
     \\  -o, --output <dir>   existing output directory (default .)
@@ -31,6 +33,8 @@ pub const Command = struct {
     rust: bool,
     /// The `--wtns` input JSON path.
     wtns: ?[]const u8,
+    /// `--strict-witness`: the witness run faults where Circom reads zero, overwrites or leaves zero.
+    strict_witness: bool,
     output_dir: []const u8,
 };
 
@@ -54,6 +58,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
     var sym = false;
     var zig = false;
     var rust = false;
+    var strict_witness = false;
     var index: usize = 0;
     while (index < args.len) : (index += 1) {
         const arg = args[index];
@@ -72,6 +77,8 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
         } else if (eql(arg, "--wtns")) {
             if (wtns != null) return fail(failure, error.Usage, "more than one witness input");
             wtns = try value(args, &index, failure);
+        } else if (eql(arg, "--strict-witness")) {
+            strict_witness = true;
         } else if (eql(arg, "--O0") or eql(arg, "--O1")) {
             if (optimization != null) return fail(failure, error.Usage, "more than one simplification level");
             optimization = if (eql(arg, "--O0")) .O0 else .O1;
@@ -98,6 +105,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
     failure.argument = "";
     if (entry == null) return fail(failure, error.Usage, "missing input file");
     if (!r1cs and !sym and !zig and !rust and wtns == null) return fail(failure, error.Usage, "no artifact requested; pass --r1cs, --sym, --zig, --rust and/or --wtns");
+    if (strict_witness and wtns == null) return fail(failure, error.Usage, "--strict-witness needs --wtns");
     return .{ .compile = .{
         .entry = entry.?,
         .include_dirs = try includes.toOwnedSlice(allocator),
@@ -107,6 +115,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
         .zig = zig,
         .rust = rust,
         .wtns = wtns,
+        .strict_witness = strict_witness,
         .output_dir = output_dir orelse ".",
     } };
 }
@@ -164,7 +173,10 @@ test "defaults are O1 into the working directory" {
     try std.testing.expect(witness.r1cs and !witness.sym and rust.wtns == null);
     const only = (try parse(std.testing.allocator, &.{ "--wtns", "in.json", "c.circom" }, &failure)).compile;
     defer std.testing.allocator.free(only.include_dirs);
-    try std.testing.expect(only.wtns != null and !only.r1cs and !only.sym and !only.zig and !only.rust);
+    try std.testing.expect(only.wtns != null and !only.r1cs and !only.sym and !only.zig and !only.rust and !only.strict_witness);
+    const strict = (try parse(std.testing.allocator, &.{ "c.circom", "--strict-witness", "--wtns", "in.json" }, &failure)).compile;
+    defer std.testing.allocator.free(strict.include_dirs);
+    try std.testing.expect(strict.strict_witness and strict.wtns != null);
     try std.testing.expectEqual(Parsed.help, try parse(std.testing.allocator, &.{ "-l", "x", "--help" }, &failure));
 }
 
@@ -191,6 +203,7 @@ test "unsupported flags and malformed arguments fail closed" {
         &.{ "a.circom", "--r1cs", "-o", "x", "-o", "y" },
         &.{ "a.circom", "--wtns" },
         &.{ "a.circom", "--wtns", "a.json", "--wtns", "b.json" },
+        &.{ "a.circom", "--r1cs", "--strict-witness" },
     };
     for (malformed) |args| {
         var failure: Failure = .{};

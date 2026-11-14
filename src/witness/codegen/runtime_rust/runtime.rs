@@ -209,6 +209,9 @@ pub struct State<'a> {
     /// Registers and locals of each chunked body.
     pub frames: Vec<Vec<Fe>>,
     pub constraint_checks: bool,
+    /// Faults a read before any store, a second store and (in `run`) a signal never assigned, where the
+    /// reference reads zero, overwrites and leaves zero.
+    pub strict: bool,
     pub log: Option<&'a mut dyn Write>,
     pub fault: Fault,
 }
@@ -260,7 +263,7 @@ pub fn kids(instance: u32) -> u32 {
 
 #[inline]
 pub fn load(s: &mut State, cell: u32, frame: u32, site: u32) -> Step<Fe> {
-    if !s.assigned[cell as usize] {
+    if s.strict && !s.assigned[cell as usize] {
         return Err(fail(s, Reason::UninitializedSignal, frame, site, true, Some(cell)));
     }
     Ok(s.signals[cell as usize])
@@ -268,7 +271,7 @@ pub fn load(s: &mut State, cell: u32, frame: u32, site: u32) -> Step<Fe> {
 
 #[inline]
 pub fn store(s: &mut State, cell: u32, value: Fe, frame: u32, site: u32) -> Step<()> {
-    if s.assigned[cell as usize] {
+    if s.strict && s.assigned[cell as usize] {
         return Err(fail(s, Reason::SignalReassigned, frame, site, true, Some(cell)));
     }
     s.signals[cell as usize] = value;
