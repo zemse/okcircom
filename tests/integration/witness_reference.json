@@ -82,6 +82,21 @@
       "r1cs_bytes": 440
     },
     {
+      "case_id": "folded_call_assert_o1",
+      "r1cs_sha256": "2f2b65ff633a1afd8135ff3b66d7355aa632719b56de9d7332757b2f5622ef09",
+      "r1cs_bytes": 136
+    },
+    {
+      "case_id": "folded_call_logs_o0",
+      "r1cs_sha256": "7caf1117349900110585ffcfb3e6cc9d2fc5cbe3d1dea353ff6c7869b6dc07d7",
+      "r1cs_bytes": 288
+    },
+    {
+      "case_id": "folded_call_logs_o1",
+      "r1cs_sha256": "7763f8d403dbd7605659a874c913d4e3f678f5a9d53a63838492ce8a7885032c",
+      "r1cs_bytes": 280
+    },
+    {
       "case_id": "io_bad_string_o1",
       "r1cs_sha256": "c7de8b7094adbb946ceb50b1af9ff01af3000977df36c982a038e61c880dd8f7",
       "r1cs_bytes": 632
@@ -545,6 +560,16 @@
       "case_id": "stale_call_bodies_o1",
       "r1cs_sha256": "2ae0b94b58b295a9ec01c647e325f92ade134931edfaa2788f67e8accca10250",
       "r1cs_bytes": 208
+    },
+    {
+      "case_id": "stale_call_branches_o0",
+      "r1cs_sha256": "efcfabd1137d4f2b9c8496ee534667f33e581689a483b39f5a07e9a23c4923b8",
+      "r1cs_bytes": 232
+    },
+    {
+      "case_id": "stale_call_branches_o1",
+      "r1cs_sha256": "44505d072a87681cc472e89dcd46be51e1eb016365e06600c9f0389cf649ec73",
+      "r1cs_bytes": 224
     },
     {
       "case_id": "stale_call_shapes_o0",

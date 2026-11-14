@@ -257,10 +257,10 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     try testing.expectEqual(0, problems);
-    // 121 goldens: 94 byte-identical witnesses, 17 input rejections matching the reference's error
-    // line, 9 run-time check failures or divisions by zero and the listed divergences.
-    try testing.expectEqual(94, counts.get(.identical));
+    // 126 goldens: 98 byte-identical witnesses, 17 input rejections matching the reference's error
+    // line, 10 run-time check failures or divisions by zero and the listed divergences.
+    try testing.expectEqual(98, counts.get(.identical));
     try testing.expectEqual(17, counts.get(.input_rejection));
-    try testing.expectEqual(9, counts.get(.runtime_rejection));
+    try testing.expectEqual(10, counts.get(.runtime_rejection));
     try testing.expectEqual(divergences.len, counts.get(.divergent));
 }

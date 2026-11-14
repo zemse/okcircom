@@ -1,0 +1,5 @@
+{
+  "case_id": "folded_call_assert_o1",
+  "mode": "O1",
+  "provenance": "Original circom-zig B26f folded and stale call fixture source"
+}

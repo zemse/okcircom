@@ -1,0 +1,10 @@
+{
+  "case_id": "folded_call_logs_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "0efebb332109fac143891cbbe9dd6ab2a6bd19e89762e2bad0f37bd7a3c6144f",
+  "wtns_sha256": "860cfcdcf67f020e8c1f9c033ab05c8ccf3d92cc7e1e8b19b728157081fe23d1",
+  "wtns_bytes": 780
+}

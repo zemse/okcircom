@@ -1,0 +1,10 @@
+{
+  "case_id": "stale_call_branches_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "50218714f849957a1d7bc1e287ec364127f75a4d0c8b335e316de541118b722b",
+  "wtns_sha256": "0f5decf22301bae21844d9c6a0b851bfaaba0d9c593b4ff384636758ca7af73d",
+  "wtns_bytes": 556
+}
