@@ -3,7 +3,7 @@ const builtin = @import("builtin");
 const lanes = @import("src/api/lanes.zig");
 
 /// Lanes the `circom` pipeline module imports: the core stages, then the feature lanes it dispatches to.
-const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses", "witness_codegen" };
+const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses", "witness_codegen", "witness_runtime", "witness_io" };
 
 pub fn build(b: *std.Build) void {
     comptime {

@@ -1,5 +1,6 @@
 //! B14: the vertical pipeline (source, parse, semantic, elaborate, O1, numbering, output) and the `okcircom`
-//! command that publishes its artifacts. B15: explicit dispatch into the registered feature lanes.
+//! command that publishes its artifacts. B15: explicit dispatch into the registered feature lanes. B27: `--wtns`
+//! runs the witness on the same compilation and publishes `.wtns` with the artifacts.
 const std = @import("std");
 pub const api = @import("api");
 pub const driver = @import("driver");
@@ -17,6 +18,8 @@ const sugar = @import("sugar");
 const tags = @import("tags");
 const buses = @import("buses");
 const witness_codegen = @import("witness_codegen");
+const witness_runtime = @import("witness_runtime");
+const witness_io = @import("witness_io");
 
 const Lane = api.features.Lane;
 
@@ -97,17 +100,21 @@ const Tracker = struct {
         const out = self.report orelse return err;
         out.* = .{ .stage = stage, .code = if (code.len > 0) code else @errorName(err), .message = if (diagnostic) |d| d.message else "" };
         const span = (diagnostic orelse return err).span orelse return err;
-        if (span.source.index() >= self.sources.len) return err;
-        const src = self.sources[span.source.index()];
-        if (span.start > src.bytes.len) return err;
-        const before = src.bytes[0..span.start];
-        const line = std.mem.count(u8, before, "\n") + 1;
-        const column = span.start - (if (std.mem.lastIndexOfScalar(u8, before, '\n')) |at| at + 1 else 0) + 1;
-        const text = std.fmt.bufPrint(&out.location_buffer, "{s}:{d}:{d}", .{ src.path, line, column }) catch return err;
-        out.location_len = text.len;
+        out.location_len = locate(&out.location_buffer, self.sources, span).len;
         return err;
     }
 };
+
+/// `span` as `path:line:column` in `buffer`; empty when it lies outside `sources` or does not fit.
+fn locate(buffer: []u8, sources: []const api.Source, span: api.Span) []const u8 {
+    if (span.source.index() >= sources.len) return "";
+    const src = sources[span.source.index()];
+    if (span.start > src.bytes.len) return "";
+    const before = src.bytes[0..span.start];
+    const line = std.mem.count(u8, before, "\n") + 1;
+    const column = span.start - (if (std.mem.lastIndexOfScalar(u8, before, '\n')) |at| at + 1 else 0) + 1;
+    return std.fmt.bufPrint(buffer, "{s}:{d}:{d}", .{ src.path, line, column }) catch "";
+}
 
 /// Resolves, compiles and elaborates the entry as `compileFiles` does, then generates the Zig witness
 /// generator project for its witness plan, named after the entry's file stem. Nothing is written. A plan
@@ -125,20 +132,8 @@ const Backend = enum { zig, rust };
 
 fn generateWitness(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report, rejection: ?*witness_codegen.Rejection, backend: Backend) api.Failure!api.Owned(witness_codegen.Project) {
     var tracker: Tracker = try .init(request.options, request.clock, report);
-    tracker.begin(.source);
-    var sources = source.resolve(allocator, io, .{
-        .entry = request.entry,
-        .include_dirs = request.include_dirs,
-        .max_bytes = request.max_bytes,
-        .max_files = request.max_files,
-    }) catch |err| return tracker.fail(.source, err, "", .{ .kind = .io, .span = null, .message = switch (err) {
-        error.InvalidSource => "included file not found",
-        error.Io => "cannot read the input file",
-        error.CapacityExceeded => "source limits exceeded",
-        else => "",
-    } });
+    var sources = try resolveSources(allocator, io, request, report);
     defer sources.deinit();
-    tracker.end(.source);
     var compiled = try compileSources(allocator, sources.value, request.options, request.clock, report);
     defer compiled.deinit();
     tracker.sources = sources.value;
@@ -178,9 +173,38 @@ pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.
 
 /// Resolves the entry and its includes from the filesystem, then runs `compileSources`.
 pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned(Compiled) {
+    var sources = try resolveSources(allocator, io, request, report);
+    defer sources.deinit();
+    return compileSources(allocator, sources.value, request.options, request.clock, report);
+}
+
+/// A compilation that keeps what running its witness needs: the sources (for fault locations) and the
+/// elaborated circuit with its witness plan, alongside the artifacts.
+pub const Witnessed = struct {
+    sources: api.Owned([]const api.Source),
+    compiled: api.Owned(Compiled),
+    elaborated: api.Owned(api.Elaborated),
+
+    pub fn deinit(self: *Witnessed) void {
+        self.elaborated.deinit();
+        self.compiled.deinit();
+        self.sources.deinit();
+    }
+};
+
+/// `compileFiles` that keeps the sources and the elaboration, elaborating once; the artifacts are the same.
+pub fn compileWitnessFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!Witnessed {
+    var sources = try resolveSources(allocator, io, request, report);
+    errdefer sources.deinit();
+    var elaborated: api.Owned(api.Elaborated) = undefined;
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated);
+    return .{ .sources = sources, .compiled = compiled, .elaborated = elaborated };
+}
+
+fn resolveSources(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned([]const api.Source) {
     const tracker: Tracker = try .init(request.options, request.clock, report);
     tracker.begin(.source);
-    var sources = source.resolve(allocator, io, .{
+    const sources = source.resolve(allocator, io, .{
         .entry = request.entry,
         .include_dirs = request.include_dirs,
         .max_bytes = request.max_bytes,
@@ -191,9 +215,8 @@ pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, 
         error.CapacityExceeded => "source limits exceeded",
         else => "",
     } });
-    defer sources.deinit();
     tracker.end(.source);
-    return compileSources(allocator, sources.value, request.options, request.clock, report);
+    return sources;
 }
 
 /// Lexes, parses, checks, elaborates, simplifies (under `--O1`), numbers and serializes `sources`, whose IDs
@@ -205,6 +228,11 @@ pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source,
 /// `compileSources` dispatching to `features` instead of the registered handlers: the test adapter that
 /// lets a feature lane run its handlers through the whole pipeline.
 pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features) api.Failure!api.Owned(Compiled) {
+    return compileKeeping(allocator, sources, options, clock, report, features, null);
+}
+
+/// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from.
+fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated)) api.Failure!api.Owned(Compiled) {
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
     const arena = owned.arena.allocator();
@@ -214,7 +242,14 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
     var program = try parse(allocator, &tracker, sources);
     defer program.deinit();
 
-    const circuit = try lower(arena, allocator, &tracker, program.value, options, features);
+    var elaborated = try elaborateProgram(allocator, &tracker, program.value, features);
+    const circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options) catch |err| {
+        elaborated.deinit();
+        return err;
+    };
+    // Without `keep`, the elaboration is freed before serialization.
+    if (keep == null) elaborated.deinit();
+    errdefer if (keep != null) elaborated.deinit();
 
     tracker.begin(.output);
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
@@ -222,6 +257,7 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
     const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     tracker.end(.output);
     owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value };
+    if (keep) |out| out.* = elaborated;
     return owned;
 }
 
@@ -328,7 +364,9 @@ pub const exit_usage: u8 = 2;
 
 /// Runs `okcircom` with `args` (without the program name) against the working directory, writing progress to
 /// `out` and errors to `err`. Returns the process exit status. Artifacts are published only after the whole
-/// compilation succeeded, and then as one staged set.
+/// compilation succeeded, and then as one staged set. With `--wtns`, the witness runs on the same compilation
+/// (its `log` output goes to `out`) and joins that set; a prior `<stem>.wtns` is removed before anything runs,
+/// so no failure leaves a stale witness, while prior `.r1cs` and `.sym` stay as they were.
 pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) u8 {
     defer out.flush() catch {};
     defer err.flush() catch {};
@@ -350,6 +388,10 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, o
         .compile => |command| command,
     };
     defer allocator.free(command.include_dirs);
+    if (command.wtns != null) removeStaleWitness(allocator, io, command) catch |e| {
+        complain(err, @errorName(e), "cannot remove the previous witness in", command.output_dir);
+        return exit_failure;
+    };
     var report: Report = .{};
     const request: Request = .{
         .entry = command.entry,
@@ -366,14 +408,35 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, o
         };
         out.print("Written successfully: {s}/{s}/\n", .{ command.output_dir, project.value.directory }) catch {};
     }
-    if ((command.zig or command.rust) and !command.r1cs and !command.sym) return 0;
-    var compiled = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(err, command, &report, e);
-    defer compiled.deinit();
-    emit(allocator, io, command, compiled.value) catch |e| {
-        complain(err, @errorName(e), "cannot publish artifacts into", command.output_dir);
-        return exit_failure;
-    };
-    const names = [_]struct { bool, []const u8 }{ .{ command.r1cs, ".r1cs" }, .{ command.sym, ".sym" } };
+    if (!command.r1cs and !command.sym and command.wtns == null) return 0;
+    if (command.wtns) |path| {
+        const json = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(default_max_bytes)) catch |e| {
+            complain(err, @errorName(e), "cannot read the witness input", path);
+            return exit_failure;
+        };
+        defer allocator.free(json);
+        var built = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(err, command, &report, e);
+        defer built.deinit();
+        const elaborated = built.elaborated.value;
+        var failed: witness_io.Failed = .{ .runtime = .{ .reason = .invalid_plan } };
+        var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, built.compiled.value.wire_signals, json, .{ .log = out }, &failed) catch |e| {
+            out.flush() catch {};
+            return witnessFailure(err, path, built.sources.value, failed, e);
+        };
+        defer witness.deinit();
+        emit(allocator, io, command, built.compiled.value, witness.value) catch |e| {
+            complain(err, @errorName(e), "cannot publish artifacts into", command.output_dir);
+            return exit_failure;
+        };
+    } else {
+        var compiled = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(err, command, &report, e);
+        defer compiled.deinit();
+        emit(allocator, io, command, compiled.value, null) catch |e| {
+            complain(err, @errorName(e), "cannot publish artifacts into", command.output_dir);
+            return exit_failure;
+        };
+    }
+    const names = [_]struct { bool, []const u8 }{ .{ command.r1cs, ".r1cs" }, .{ command.sym, ".sym" }, .{ command.wtns != null, ".wtns" } };
     for (names) |entry| {
         if (!entry[0]) continue;
         out.print("Written successfully: {s}/{s}{s}\n", .{ command.output_dir, std.fs.path.stem(command.entry), entry[1] }) catch {};
@@ -386,6 +449,73 @@ fn reportFailure(err: *std.Io.Writer, command: cli.Command, report: *const Repor
     err.print("okcircom: error[{t}/{s}]: {s}{s}{s}\n", .{ report.stage, report.code, if (report.message.len > 0) report.message else @errorName(e), if (location.len > 0) " at " else "", location }) catch {};
     if (location.len == 0) err.print("  --> {s}\n", .{command.entry}) catch {};
     return exit_failure;
+}
+
+/// Prints a failed witness run: the reference runtime's error line when it has one (`witness_calculator.js`
+/// as node prints it), then okcircom's classification. Computed values never appear.
+fn witnessFailure(err: *std.Io.Writer, input_path: []const u8, sources: []const api.Source, failed: witness_io.Failed, e: api.Failure) u8 {
+    if (e == error.OutOfMemory) {
+        complain(err, "OutOfMemory", "out of memory", "");
+        return exit_failure;
+    }
+    switch (failed) {
+        .input => |rejection| err.print("{f}\nokcircom: error[input/{t}]: the input JSON is rejected\n  --> {s}\n", .{ rejection, rejection.reason, input_path }) catch {},
+        .runtime => |fault| {
+            const reference: []const u8 = switch (fault.reason) {
+                .assert_failed, .constraint_failed => "Error: Error: Assert Failed.\n",
+                .division_by_zero => "Error: RuntimeError: divide by zero\n",
+                else => "",
+            };
+            var buffer: [512]u8 = undefined;
+            const location = if (fault.span) |span| locate(&buffer, sources, span) else "";
+            err.print("{s}okcircom: error[witness/{t}]: {s}{s}{s}\n", .{ reference, fault.reason, faultMessage(fault.reason), if (location.len > 0) " at " else "", location }) catch {};
+            if (location.len == 0 and sources.len > 0) err.print("  --> {s}\n", .{sources[0].path}) catch {};
+        },
+    }
+    return exit_failure;
+}
+
+fn faultMessage(reason: witness_runtime.Reason) []const u8 {
+    return switch (reason) {
+        .invalid_plan => "the witness plan is invalid",
+        .input_out_of_range, .input_not_main_input, .input_duplicate, .input_missing, .input_noncanonical => "the inputs do not match the witness plan",
+        .uninitialized_signal => "a signal is read before it is assigned",
+        .uninitialized_register, .uninitialized_local => "a variable is read before it is assigned",
+        .signal_reassigned => "a signal is assigned twice",
+        .signal_unassigned => "a signal is never assigned",
+        .index_out_of_range => "a run-time index is out of range",
+        .component_not_created => "a component is used before it is created",
+        .component_recreated => "a component is created twice",
+        .component_rerun => "a component runs twice",
+        .input_counter => "a component input store fails the reference's sanity check",
+        .assert_failed => "assert failed",
+        .constraint_failed => "a === check failed",
+        .division_by_zero => "integer division or remainder by zero",
+        .missing_return => "a function ends without return",
+        .step_limit => "the run exceeds 2^32 steps",
+        .depth_limit => "the run exceeds 65536 nested frames",
+        .memory_limit => "the run exceeds 2^31 bytes of storage",
+        .log_failed => "cannot write log output",
+    };
+}
+
+/// The no-stale-witness policy: an existing `<stem>.wtns` file or symlink in the output directory is removed
+/// before the run, so a failure at any later point leaves none. A missing output directory is left to fail
+/// later; a directory at that name makes the publication refuse.
+fn removeStaleWitness(allocator: std.mem.Allocator, io: std.Io, command: cli.Command) !void {
+    var dir = std.Io.Dir.cwd().openDir(io, command.output_dir, .{}) catch |e| switch (e) {
+        error.FileNotFound, error.NotDir => return,
+        else => return e,
+    };
+    defer dir.close(io);
+    const name = try cli.artifactName(allocator, command.entry, ".wtns");
+    defer allocator.free(name);
+    const stat = dir.statFile(io, name, .{ .follow_symlinks = false }) catch |e| switch (e) {
+        error.FileNotFound => return,
+        else => return e,
+    };
+    if (stat.kind == .directory) return;
+    try dir.deleteFile(io, name);
 }
 
 /// Writes the project's files under `<output_dir>/<directory>/`, replacing files of the same name.
@@ -405,17 +535,19 @@ fn complain(err: *std.Io.Writer, name: []const u8, message: []const u8, argument
     err.print("okcircom: error[{s}]: {s}{s}{s}\n", .{ name, message, if (argument.len > 0) ": " else "", argument }) catch {};
 }
 
-/// Publishes the requested artifacts into the existing output directory as one staged set.
-fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled: Compiled) api.Failure!void {
+/// Publishes the requested artifacts, and the witness when `--wtns` ran, into the existing output directory as
+/// one staged set.
+fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled: Compiled, wtns: ?[]const u8) api.Failure!void {
     var dir = std.Io.Dir.cwd().openDir(io, command.output_dir, .{}) catch return error.Io;
     defer dir.close(io);
-    var names: [2][]u8 = .{ &.{}, &.{} };
+    var names: [3][]u8 = .{ &.{}, &.{}, &.{} };
     defer for (names) |name| allocator.free(name);
-    var artifacts: [2]driver.Artifact = undefined;
+    var artifacts: [3]driver.Artifact = undefined;
     var count: usize = 0;
     const requested = [_]struct { bool, api.ArtifactKind, []const u8, []const u8 }{
         .{ command.r1cs, .r1cs, ".r1cs", compiled.r1cs },
         .{ command.sym, .sym, ".sym", compiled.sym },
+        .{ wtns != null, .wtns, ".wtns", wtns orelse "" },
     };
     for (requested) |entry| {
         const wanted, const kind, const extension, const bytes = entry;

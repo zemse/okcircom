@@ -3,13 +3,15 @@ const std = @import("std");
 const api = @import("api");
 
 pub const usage =
-    \\usage: okcircom <entry.circom> [-l <dir>]... [--r1cs] [--sym] [--zig] [--rust] [--O0 | --O1] [--prime bn128] [-o <dir>]
+    \\usage: okcircom <entry.circom> [-l <dir>]... [--r1cs] [--sym] [--zig] [--rust] [--wtns <input.json>] [--O0 | --O1] [--prime bn128] [-o <dir>]
     \\
     \\  -l <dir>             add an include search directory, searched in order
     \\  --r1cs               write <stem>.r1cs
     \\  --sym                write <stem>.sym
     \\  --zig                write the Zig witness generator project <stem>_zig/
     \\  --rust               write the Rust (cargo) witness generator project <stem>_rust/
+    \\  --wtns <input.json>  compute the witness for the input JSON and write <stem>.wtns; an existing
+    \\                       <stem>.wtns is removed first, so a failed run leaves none
     \\  --O0 | --O1          simplification level (default --O1)
     \\  -p, --prime bn128    field (only bn128)
     \\  -o, --output <dir>   existing output directory (default .)
@@ -27,6 +29,8 @@ pub const Command = struct {
     sym: bool,
     zig: bool,
     rust: bool,
+    /// The `--wtns` input JSON path.
+    wtns: ?[]const u8,
     output_dir: []const u8,
 };
 
@@ -45,6 +49,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
     var entry: ?[]const u8 = null;
     var optimization: ?Optimization = null;
     var output_dir: ?[]const u8 = null;
+    var wtns: ?[]const u8 = null;
     var r1cs = false;
     var sym = false;
     var zig = false;
@@ -64,6 +69,9 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
             zig = true;
         } else if (eql(arg, "--rust")) {
             rust = true;
+        } else if (eql(arg, "--wtns")) {
+            if (wtns != null) return fail(failure, error.Usage, "more than one witness input");
+            wtns = try value(args, &index, failure);
         } else if (eql(arg, "--O0") or eql(arg, "--O1")) {
             if (optimization != null) return fail(failure, error.Usage, "more than one simplification level");
             optimization = if (eql(arg, "--O0")) .O0 else .O1;
@@ -89,7 +97,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
     }
     failure.argument = "";
     if (entry == null) return fail(failure, error.Usage, "missing input file");
-    if (!r1cs and !sym and !zig and !rust) return fail(failure, error.Usage, "no artifact requested; pass --r1cs, --sym, --zig and/or --rust");
+    if (!r1cs and !sym and !zig and !rust and wtns == null) return fail(failure, error.Usage, "no artifact requested; pass --r1cs, --sym, --zig, --rust and/or --wtns");
     return .{ .compile = .{
         .entry = entry.?,
         .include_dirs = try includes.toOwnedSlice(allocator),
@@ -98,6 +106,7 @@ pub fn parse(allocator: std.mem.Allocator, args: []const []const u8, failure: *F
         .sym = sym,
         .zig = zig,
         .rust = rust,
+        .wtns = wtns,
         .output_dir = output_dir orelse ".",
     } };
 }
@@ -149,6 +158,13 @@ test "defaults are O1 into the working directory" {
     const rust = (try parse(std.testing.allocator, &.{ "c.circom", "--rust" }, &failure)).compile;
     defer std.testing.allocator.free(rust.include_dirs);
     try std.testing.expect(rust.rust and !rust.zig and !rust.r1cs and !rust.sym);
+    const witness = (try parse(std.testing.allocator, &.{ "c.circom", "--wtns", "in.json", "--r1cs" }, &failure)).compile;
+    defer std.testing.allocator.free(witness.include_dirs);
+    try std.testing.expectEqualStrings("in.json", witness.wtns.?);
+    try std.testing.expect(witness.r1cs and !witness.sym and rust.wtns == null);
+    const only = (try parse(std.testing.allocator, &.{ "--wtns", "in.json", "c.circom" }, &failure)).compile;
+    defer std.testing.allocator.free(only.include_dirs);
+    try std.testing.expect(only.wtns != null and !only.r1cs and !only.sym and !only.zig and !only.rust);
     try std.testing.expectEqual(Parsed.help, try parse(std.testing.allocator, &.{ "-l", "x", "--help" }, &failure));
 }
 
@@ -173,6 +189,8 @@ test "unsupported flags and malformed arguments fail closed" {
         &.{ "a.circom", "--r1cs", "-l" },
         &.{ "a.circom", "--r1cs", "--O0", "--O1" },
         &.{ "a.circom", "--r1cs", "-o", "x", "-o", "y" },
+        &.{ "a.circom", "--wtns" },
+        &.{ "a.circom", "--wtns", "a.json", "--wtns", "b.json" },
     };
     for (malformed) |args| {
         var failure: Failure = .{};
