@@ -21,10 +21,6 @@ const Output = struct { path: []const u8, sha256: []const u8, byte_length: u64, 
 const gaps = [_]struct { []const u8, enum { outcome, stderr }, []const u8 }{
     .{ "adversarial/custom_templates_o0", .outcome, "B42: custom templates" },
     .{ "adversarial/custom_templates_o1", .outcome, "B42: custom templates" },
-    .{ "arrays/array_main_args_o0", .stderr, "B41: T3001 run-time warning" },
-    .{ "arrays/array_main_args_o1", .stderr, "B41: T3001 run-time warning" },
-    .{ "arrays/array_weak_stores_o0", .stderr, "B41: T3001 run-time warning" },
-    .{ "arrays/array_weak_stores_o1", .stderr, "B41: T3001 run-time warning" },
 };
 const Case = struct {
     id: []const u8,

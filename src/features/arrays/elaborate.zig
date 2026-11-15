@@ -604,6 +604,16 @@ fn weakWarning(ex: *Executor, frame: *Frame, dims: []const usize, access: []cons
             try std.fmt.allocPrint(arena, "Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: {d}, given {d}", .{ original, length })
         else
             try std.fmt.allocPrint(arena, "Typing warning: Mismatched dimensions, assigning to an array an expression of greater length, the remaining positions of the expression are not assigned to the array.\n  Expected length: {d}, given {d}", .{ original, length });
+        // Main's inline-array arguments, which `lowering.zig` moves into its template's copy, are evaluated
+        // before circom enters the template, so their call trace is empty.
+        const outside = ex.trace_len == 1 and for (ex.program.roots) |root| {
+            const main = ex.program.nodes[root.index()];
+            if (main.data == .main and main.span.source == span.source and main.span.start <= span.start and span.end <= main.span.end) break true;
+        } else false;
+        if (outside) ex.trace_len -= 1;
+        defer if (outside) {
+            ex.trace_len += 1;
+        };
         return ex.warn("T3001", message, span);
     }
 }
@@ -636,10 +646,12 @@ fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span
     var copies: std.ArrayList(Copy) = .empty;
     for (rows, 0..) |row, index| {
         copies.clearRetainingCapacity();
-        _ = insertPlan(ex.scratch, dims, &.{index}, row.value.dims, 0, &copies) catch |err| switch (err) {
+        const fit = insertPlan(ex.scratch, dims, &.{index}, row.value.dims, 0, &copies) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.OutOfBounds => return ex.malformed(span),
         };
+        // A row shorter than the largest is padded, which circom warns of at the inline array.
+        if (fit == .weak) try weakWarning(ex, frame, dims, &.{index}, row.value.dims, span);
         for (copies.items) |copy| {
             cells[copy.target] = row.value.cells[copy.source];
             filled[copy.target] = true;
