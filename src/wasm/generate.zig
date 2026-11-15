@@ -47,6 +47,8 @@ pub const Generator = struct {
     program: ?api.Program = null,
     /// `assert` arguments, to tell an `assert` over an unknown value.
     asserted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    /// Per observed template frame: its own body's first statement and the parameter values read there.
+    states: std.AutoHashMapUnmanaged(*Frame, State) = .empty,
     /// Template-frame calls under evaluation, innermost last.
     calls: std.ArrayList(Call) = .empty,
 
@@ -54,6 +56,8 @@ pub const Generator = struct {
     /// a function it calls, runs a `log` or an `assert` over an unknown value. `body` is the frame of the
     /// first statement run while the call is innermost: arguments' calls are closed by then.
     const Call = struct { body: ?*Frame = null, dirty: bool = false };
+
+    const State = struct { first: ?api.NodeId = null, source: ?elaborate.execute.Template = null, parameters: ?[]const translate.Parameter = null };
 
     pub fn observer(self: *Generator) elaborate.execute.Observer {
         return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
@@ -80,11 +84,15 @@ pub const Generator = struct {
 
     fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
-        if (self.program == null and customTemplates(executor.program)) self.fail("custom templates");
         self.program = executor.program;
         const analysis = try self.arena.create(translate.Analysis);
         analysis.* = .{};
         try self.frames.put(self.arena, frame, analysis);
+        // The first statement of the template's own body (a `T$main` copy declares its array parameters first).
+        const source = originalOf(executor, executor.templates.items[frame.template]);
+        const body = executor.program.nodes[source.body.index()];
+        const first: ?api.NodeId = if (body.data == .block and body.data.block.len > 0) body.data.block[0] else null;
+        try self.states.put(self.arena, frame, .{ .first = first, .source = source });
     }
 
     fn statement(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
@@ -99,6 +107,12 @@ pub const Generator = struct {
         };
         const analysis = self.frames.get(frame) orelse return;
         try analysis.reached.put(self.arena, id, {});
+        if (self.states.getPtr(frame)) |state| if (state.parameters == null and state.first != null and state.first.? == id) {
+            state.parameters = self.parameterValues(frame, state.source.?) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.Unsupported => null,
+            };
+        };
     }
 
     /// `Analysis::computed`: a single known number joins the values seen, anything else is top.
@@ -150,7 +164,40 @@ pub const Generator = struct {
         };
     }
 
+    /// The instance's parameter values (`header`): the frame's variables named as the parameters, shapes
+    /// included (array arguments). A body may assign a parameter, so they are read before its first statement.
+    fn parameterValues(self: *Generator, frame: *Frame, source: elaborate.execute.Template) translate.Error![]const translate.Parameter {
+        const a = self.arena;
+        const program = self.program orelse return error.Unsupported;
+        var parameters: std.ArrayList(translate.Parameter) = .empty;
+        for (source.parameters) |parameter| {
+            const name = program.names[parameter.index()];
+            const symbol = for (frame.symbols.items) |symbol| {
+                if (std.mem.eql(u8, program.names[symbol.name.index()], name)) break symbol;
+            } else {
+                self.fail("malformed template frame");
+                return error.Unsupported;
+            };
+            if (symbol.data != .variable) {
+                self.fail("malformed template frame");
+                return error.Unsupported;
+            }
+            const variable = symbol.data.variable;
+            const values = try a.alloc(u256, variable.cells.len);
+            for (values, variable.cells) |*v, cell| {
+                if (cell != .number) {
+                    self.fail("an unknown template argument");
+                    return error.Unsupported;
+                }
+                v.* = cell.number;
+            }
+            try parameters.append(a, .{ .name = try a.dupe(u8, name), .dims = try a.dupe(usize, variable.dims), .values = values });
+        }
+        return parameters.items;
+    }
+
     fn add(self: *Generator, executor: *Executor, frame: *Frame, index: u32, analysis: *translate.Analysis) translate.Error!void {
+        const frame_state = self.states.get(frame) orelse State{};
         const a = self.arena;
         const node = executor.nodes.items[index];
         const definition = executor.templates.items[frame.template];
@@ -285,29 +332,7 @@ pub const Generator = struct {
         slot.* = placeholder;
 
         var parameters: std.ArrayList(translate.Parameter) = .empty;
-        // The parameters are the frame's first variables, shapes included (array arguments).
-        for (source.parameters) |parameter| {
-            const symbol = for (frame.symbols.items) |symbol| {
-                if (std.mem.eql(u8, executor.nameText(symbol.name), executor.nameText(parameter))) break symbol;
-            } else {
-                self.fail("malformed template frame");
-                return error.Unsupported;
-            };
-            if (symbol.data != .variable) {
-                self.fail("malformed template frame");
-                return error.Unsupported;
-            }
-            const variable = symbol.data.variable;
-            const values = try a.alloc(u256, variable.cells.len);
-            for (values, variable.cells) |*v, cell| {
-                if (cell != .number) {
-                    self.fail("an unknown template argument");
-                    return error.Unsupported;
-                }
-                v.* = cell.number;
-            }
-            try parameters.append(a, .{ .name = try a.dupe(u8, executor.nameText(parameter)), .dims = try a.dupe(usize, variable.dims), .values = values });
-        }
+        try parameters.appendSlice(a, frame_state.parameters orelse try self.parameterValues(frame, source));
         std.mem.sort(translate.Parameter, parameters.items, {}, struct {
             fn less(_: void, l: translate.Parameter, r: translate.Parameter) bool {
                 return std.mem.lessThan(u8, l.name, r.name);
@@ -467,20 +492,6 @@ pub const Generator = struct {
 };
 
 const field_modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
-
-/// Whether the program declares `pragma custom_templates`: circom's code for custom templates is outside v1.
-fn customTemplates(program: api.Program) bool {
-    for (program.roots) |root| {
-        const n = program.nodes[root.index()];
-        if (n.data != .pragma) continue;
-        const source = for (program.sources) |s| {
-            if (s.id == n.data.pragma.source) break s;
-        } else continue;
-        const text = n.data.pragma.bytes(source) catch continue;
-        if (std.mem.indexOf(u8, text, "custom_templates") != null) return true;
-    }
-    return false;
-}
 
 /// The template a frame's definition was copied from (`T` for the arrays lane's `T$main`), else itself.
 fn originalOf(executor: *Executor, definition: elaborate.execute.Template) elaborate.execute.Template {

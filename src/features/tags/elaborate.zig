@@ -458,11 +458,9 @@ fn foreign(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
 /// Runs one statement of a body this lane runs: here when it involves tags, otherwise through the other
 /// handlers and the core.
 fn run(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.Failure!void {
-    if (try handle(lane, ex, tags, id)) {
-        // `Analysis::reached` for a statement the core's walk never sees (B39).
-        if (ex.observer()) |o| try o.statement(o.context, tags.frame, id);
-        return;
-    }
+    // `Analysis::reached` for a statement the core's walk may never see (B39).
+    if (ex.observer()) |o| try o.statement(o.context, tags.frame, id);
+    if (try handle(lane, ex, tags, id)) return;
     try dispatch(lane, ex, tags, id);
 }
 
