@@ -679,6 +679,32 @@ test "an eliminated signal met again merges both rows into one over protected si
     try testing.expectEqualSlices(api.SignalId, &.{ @fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2) }, full.witness);
 }
 
+test "a substitution keeps the zero coefficients composing the earlier ones leaves, by row order" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // s6 = 3 and s5 + s6 = 3 make s5 = 0, so (s5 + 1) * s2 = s4 - s3 and s5 * s1 = s4 both turn linear in
+    // one round. Taking s4 from the first of them leaves s4 = s3 + s2, composed with s3 = -s2 into a zero
+    // s2 term, as `raw_substitution` keeps it; taking it from the second leaves s4 = 0.
+    const constant = api.Constraint{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(6, 1), term(0, field.neg(3)) }) };
+    const zero = api.Constraint{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(5, 1), term(6, 1), term(0, field.neg(3)) }) };
+    const sum = api.Constraint{ .a = lc(&.{ term(5, 1), term(0, 1) }), .b = lc(&.{term(2, 1)}), .c = lc(&.{ term(4, 1), term(3, field.neg(1)) }) };
+    const product = api.Constraint{ .a = lc(&.{term(5, 1)}), .b = lc(&.{term(1, 1)}), .c = lc(&.{term(4, 1)}) };
+    for ([_][4]api.Constraint{ .{ constant, zero, sum, product }, .{ constant, zero, product, sum } }, [_]bool{ true, false }) |rows, kept| {
+        const full = try run(arena, try testCircuit(arena, 7, 2, 0, &rows), .{});
+        try testing.expectEqual(@as(usize, 4), full.log.len);
+        try testing.expectEqual(@as(usize, 3), full.log[2].signal.index());
+        try testing.expectEqual(field.neg(1), coefficientOf(full.log[2].value, 2).?);
+        try testing.expectEqual(@as(usize, 4), full.log[3].signal.index());
+        try testing.expectEqual(@as(u256, 0), coefficientOf(full.log[3].value, 0).?);
+        if (kept) {
+            try testing.expectEqual(@as(u256, 0), coefficientOf(full.log[3].value, 2).?);
+        } else {
+            try testing.expect(coefficientOf(full.log[3].value, 2) == null);
+        }
+    }
+}
+
 /// No right-hand side mentions an eliminated signal, and substituting them all into every linear row
 /// leaves only protected signals.
 fn checkElimination(arena: std.mem.Allocator, circuit: api.RawCircuit, full: Full, protected_count: usize) !void {
