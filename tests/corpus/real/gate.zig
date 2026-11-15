@@ -6,7 +6,7 @@
 //! (`--O2`, `--O2 --use_old_simplification_heuristics`, `--O2round 1` and `--O2round 2`, each with `--json`
 //! and `--simplification_substitution`), compared as `compareJson` does; `o2_exact` counts those that match.
 //!
-//!   zig build circomlib -Doptimize=ReleaseSafe [-- --circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N]
+//!   zig build circomlib -Doptimize=ReleaseSafe [-- --circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N] [--prime NAME]
 //!
 //! The build passes okcircom, this directory and `<build root>/tools/local/circomlib`; `--circomlib` or
 //! CIRCOMLIB replaces the clone path. Each case is staged as the reference saw it: the wrapper, then every
@@ -14,6 +14,11 @@
 //! clone or a file that differs from the pin stops the gate before anything runs. `recorded` in
 //! `circomlib.json` lists cases expected to differ; one that matches fails until the record is updated.
 //! Outputs: OUT/work/<case> per case, kept only for cases that differ.
+//!
+//! B36: `--prime NAME` (other than bn128) runs every wrapper with `--prime NAME` against
+//! `circomlib/primes/NAME.json`, the reference outcomes at that prime by digest (`tools/reference/primes.py`).
+//! A case the reference rejects there must be rejected (exit 1); `recorded` and the BN128 `json.json`
+//! and `o2.json` runs do not apply.
 const std = @import("std");
 const manifest = @import("manifest");
 const reference = @import("reference");
@@ -28,6 +33,29 @@ const Config = struct {
     only: []const u8 = "",
     out: []const u8 = "zig-out/circomlib",
     timeout_ms: u64 = 120_000,
+    prime: []const u8 = "bn128",
+};
+
+/// A reference outcome at another prime, as `tools/reference/primes.py` records it.
+const PrimeEntry = struct {
+    case: []const u8,
+    classification: manifest.Classification,
+    exit_code: ?i32,
+    signal: ?u32,
+    r1cs_sha256: ?[]const u8,
+    sym_sha256: ?[]const u8,
+    stdout_sha256: []const u8,
+    stderr_sha256: ?[]const u8,
+};
+
+const PrimeRecord = struct {
+    record_version: u32,
+    prime: []const u8,
+    oracle_binary_sha256: []const u8,
+    timeout_ms: u64,
+    repetitions: u32,
+    capture: []const u8,
+    suites: std.json.ArrayHashMap([]const PrimeEntry),
 };
 
 const Pin = struct {
@@ -37,7 +65,7 @@ const Pin = struct {
 };
 
 fn usage() noreturn {
-    std.debug.print("usage: circomlib OKCIRCOM CORPUS CIRCOMLIB [--circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N]\n", .{});
+    std.debug.print("usage: circomlib OKCIRCOM CORPUS CIRCOMLIB [--circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N] [--prime NAME]\n", .{});
     std.process.exit(2);
 }
 
@@ -57,6 +85,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.out = value;
         } else if (std.mem.eql(u8, flag, "--timeout-ms")) {
             config.timeout_ms = try std.fmt.parseUnsigned(u64, value, 10);
+        } else if (std.mem.eql(u8, flag, "--prime")) {
+            config.prime = value;
         } else usage();
     }
     return config;
@@ -164,6 +194,13 @@ pub fn main(init: std.process.Init) !void {
     const pin = try std.json.parseFromSliceLeaky(Pin, arena, try corpus.readFileAlloc(io, "circomlib.json", arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
     const json_goldens = try std.json.parseFromSliceLeaky(JsonGoldens, arena, try corpus.readFileAlloc(io, "json.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
     const o2_goldens = try std.json.parseFromSliceLeaky(JsonGoldens, arena, try corpus.readFileAlloc(io, "o2.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
+    const other_prime = !std.mem.eql(u8, config.prime, "bn128");
+    const prime_entries: []const PrimeEntry = if (other_prime) entries: {
+        const path = try std.fmt.allocPrint(arena, "circomlib/primes/{s}.json", .{config.prime});
+        const record = try std.json.parseFromSliceLeaky(PrimeRecord, arena, try corpus.readFileAlloc(io, path, arena, .limited(1 << 24)), .{});
+        if (!std.mem.eql(u8, record.prime, config.prime) or record.suites.map.count() != 1) return error.InvalidManifest;
+        break :entries record.suites.map.values()[0];
+    } else &.{};
 
     var names: std.ArrayList([]const u8) = .empty;
     {
@@ -214,6 +251,9 @@ pub fn main(init: std.process.Init) !void {
         const scratch = case_arena.allocator();
         const plan = (try manifest.parse(scratch, try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/fixtures/{s}/manifest.json", .{name}), scratch, .limited(1 << 22)))).value;
         const golden = (try manifest.parse(scratch, try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/captures/{s}/manifest.json", .{name}), scratch, .limited(1 << 22)))).value;
+        const prime_entry: ?PrimeEntry = if (other_prime) for (prime_entries) |entry| {
+            if (std.mem.eql(u8, entry.case, name)) break entry;
+        } else return error.InvalidManifest else null;
         const invocation = try reference.checkInvocation(plan);
 
         work.deleteTree(io, name) catch {};
@@ -233,6 +273,9 @@ pub fn main(init: std.process.Init) !void {
 
         const argv = try scratch.dupe([]const u8, plan.argv);
         argv[0] = config.okcircom;
+        for (argv[1 .. argv.len - 1], 1..) |arg, index| {
+            if (std.mem.eql(u8, arg, "--prime")) argv[index + 1] = config.prime;
+        }
         const start = Io.Timestamp.now(io, .awake);
         const waited = waited: {
             const stdout = try stage.createFile(io, "stdout", .{});
@@ -254,9 +297,21 @@ pub fn main(init: std.process.Init) !void {
 
         const result: Result = result: {
             if (waited.timed_out) break :result .timeout;
+            if (prime_entry) |entry| if (entry.classification != .accepted) {
+                // The reference rejects (or crashes on) the wrapper at this prime: okcircom must reject it.
+                break :result if (std.meta.eql(waited.term, std.process.Child.Term{ .exited = 1 })) .exact else .differs;
+            };
             switch (waited.term) {
                 .exited => |code| if (code == 1) break :result .rejected else if (code != 0) break :result .crashed,
                 else => break :result .crashed,
+            }
+            if (prime_entry) |entry| {
+                for ([_]struct { []const u8, ?[]const u8 }{ .{ "r1cs", entry.r1cs_sha256 }, .{ "sym", entry.sym_sha256 } }) |artifact| {
+                    const path = try std.fmt.allocPrint(scratch, "{s}/{s}.{s}", .{ invocation.output_dir, invocation.stem, artifact[0] });
+                    const bytes = stage.readFileAlloc(io, path, scratch, .limited(1 << 30)) catch break :result .differs;
+                    if (!std.mem.eql(u8, &hexDigest(bytes), artifact[1] orelse "")) break :result .differs;
+                }
+                break :result .exact;
             }
             const artifacts = golden.capture.?.artifacts;
             for (artifacts) |artifact| {
@@ -266,16 +321,22 @@ pub fn main(init: std.process.Init) !void {
             }
             break :result .exact;
         };
-        const recorded = for (pin.recorded) |entry| {
+        const recorded = if (other_prime) null else for (pin.recorded) |entry| {
             if (std.mem.eql(u8, entry.case, name)) break entry;
         } else null;
         totals.cases += 1;
         const capture = golden.capture.?;
         const console_same = same: {
             const stdout = stage.readFileAlloc(io, "stdout", scratch, .limited(1 << 24)) catch break :same false;
-            if (!matches(capture.stdout, stdout)) break :same false;
+            if (prime_entry) |entry| {
+                if (!std.mem.eql(u8, &hexDigest(stdout), entry.stdout_sha256)) break :same false;
+            } else if (!matches(capture.stdout, stdout)) break :same false;
             const stderr = stage.readFileAlloc(io, "stderr", scratch, .limited(1 << 24)) catch break :same false;
-            if (matches(capture.stderr, stderr)) break :same true;
+            // At another prime a stderr recorded as null differed between reference runs by its staging path;
+            // it is compared with the BN128 capture's, rooted, as at BN128.
+            if (prime_entry) |entry| {
+                if (entry.stderr_sha256) |digest| break :same std.mem.eql(u8, &hexDigest(stderr), digest);
+            } else if (matches(capture.stderr, stderr)) break :same true;
             const golden_stderr = try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/captures/{s}/{s}", .{ name, capture.stderr.path }), scratch, .limited(1 << 24));
             var golden_root: []const u8 = "";
             for (plan.sources) |source| {
@@ -293,7 +354,8 @@ pub fn main(init: std.process.Init) !void {
         if (result == .exact and console_same) totals.console += 1;
         if (gap != null and !console_same) totals.console_gaps += 1;
         // B37: the same case with `--json --simplification_substitution`, after the plain run matched.
-        const json_problem: ?[]const u8 = if (result != .exact) null else json: {
+        // B36: json.json holds BN128 outputs, so other primes skip it.
+        const json_problem: ?[]const u8 = if (result != .exact or other_prime) null else json: {
             const id = try std.fmt.allocPrint(scratch, "circomlib/{s}", .{name});
             const json_case = for (json_goldens.cases) |entry| {
                 if (std.mem.eql(u8, entry.id, id)) break entry;
@@ -301,9 +363,9 @@ pub fn main(init: std.process.Init) !void {
             break :json try compareJson(scratch, io, stage, config.okcircom, json_case, config.timeout_ms, gap == null, &totals.json_reordered);
         };
         if (result == .exact and json_problem == null) totals.json += 1;
-        // B38: the O2 variants of an O1 case.
+        // B38: the O2 variants of an O1 case; o2.json holds BN128 outputs, so other primes skip it.
         var o2_problem: ?[]const u8 = null;
-        if (result == .exact) {
+        if (result == .exact and !other_prime) {
             const prefix = try std.fmt.allocPrint(scratch, "circomlib/{s}_", .{name});
             for (o2_goldens.cases) |entry| {
                 if (!std.mem.startsWith(u8, entry.id, prefix)) continue;
@@ -334,6 +396,6 @@ pub fn main(init: std.process.Init) !void {
             work.deleteTree(io, name) catch {};
         }
     }
-    std.debug.print("circomlib {s} ({s}): cases={d} exact={d} recorded={d} failures={d} console={d} console_gaps={d} json={d} json_reordered_logs={d} o2={d} o2_exact={d} okcircom_ms={d} o2_ms={d}\n", .{ pin.tag, pin.commit[0..12], totals.cases, totals.exact, totals.recorded, totals.failures, totals.console, totals.console_gaps, totals.json, totals.json_reordered, totals.o2, totals.o2_exact, wall_ms, totals.o2_ms });
+    std.debug.print("circomlib {s} ({s}) {s}: cases={d} exact={d} recorded={d} failures={d} console={d} console_gaps={d} json={d} json_reordered_logs={d} o2={d} o2_exact={d} okcircom_ms={d} o2_ms={d}\n", .{ pin.tag, pin.commit[0..12], config.prime, totals.cases, totals.exact, totals.recorded, totals.failures, totals.console, totals.console_gaps, totals.json, totals.json_reordered, totals.o2, totals.o2_exact, wall_ms, totals.o2_ms });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }
