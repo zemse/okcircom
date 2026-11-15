@@ -1702,7 +1702,7 @@
         "o",
         "--wasm"
       ],
-      "expect": "unsupported",
+      "expect": "exact",
       "bucket": "B39",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
@@ -1720,7 +1720,7 @@
         "o",
         "--wat"
       ],
-      "expect": "unsupported",
+      "expect": "exact",
       "bucket": "B39",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mEverything went okay\u001b[0m\n",
