@@ -333,7 +333,11 @@ pub const Translator = struct {
             .initialization => |items| for (items) |item| try self.statement(item, out),
             .declaration => |d| try self.declaration(d, n.span, out),
             .assignment => |a| {
-                if (try self.isComponentTarget(a.target)) return;
+                if (try self.isComponentTarget(a.target)) {
+                    // `produce_vcf` sees the template call before `component_preprocess` drops it.
+                    try self.discover(a.value);
+                    return;
+                }
                 try self.substitution(a.target, a.value, n.span, out);
             },
             .constraint => |c| try self.constraintEquality(c.left, c.right, n.span, out),
@@ -386,7 +390,15 @@ pub const Translator = struct {
                     try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load } }));
                     return;
                 }
-                if (vn.data == .array_literal or vn.data == .conditional) return self.unsupported("a returned array literal or inline switch");
+                if (vn.data == .array_literal or vn.data == .conditional) {
+                    const dims = try self.typeOf(v);
+                    const size = product(dims);
+                    const address = self.reserveVariable(size);
+                    try self.storeValue(.{ .auto = .{ .address = address, .dims = dims } }, v, n.span, out);
+                    const load = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
+                    try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load } }));
+                    return;
+                }
                 const size = try self.expressionSize(v);
                 const value_inst = try self.expression(v);
                 try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = value_inst } }));
@@ -431,9 +443,15 @@ pub const Translator = struct {
     fn declaration(self: *Translator, d: @FieldType(Data, "declaration"), span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
         if (d.bus != null or d.tags.len > 0 or d.anonymous) return self.unsupported("buses, tags and anonymous components");
         switch (d.kind) {
-            .component => return,
+            .component => {
+                if (d.initializer) |value| try self.discover(value);
+                return;
+            },
             .signal_input, .signal_output, .signal_internal => {
-                if (d.initializer) |value| try self.storeTo(.{ .name = d.name, .indexes = &.{} }, value, span, out);
+                if (d.initializer) |value| {
+                    try self.extractValue(value, out);
+                    try self.storeTo(.{ .name = d.name, .indexes = &.{} }, value, span, out);
+                }
                 return;
             },
             .variable => {},
@@ -448,21 +466,34 @@ pub const Translator = struct {
             try dims.append(self.arena, std.math.cast(usize, value) orelse return self.unsupported("a huge variable dimension"));
         }
         const size = product(dims.items);
+        // v1 does not follow how circom resolves a variable redeclared in a function's inner block.
+        if (self.function_mode and self.find(self.nameText(d.name)) != null) return self.unsupported("a shadowed variable in a function");
         const address = self.reserveVariable(size);
         try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size });
         // `split_declaration_into_single_nodes`: zero first unless initialized (scalars) or `--no_init`.
         if (!self.input.no_init and (d.initializer == null or dims.items.len > 0)) {
-            if (dims.items.len > 1) return self.unsupported("a multidimensional variable without an initializer");
             const line_no = try self.line(span);
             if (dims.items.len == 0) {
                 try self.zeroStore(address, &.{}, null, line_no, out);
-            } else for (0..dims.items[0]) |k| {
-                try self.zeroStore(address, dims.items, k, line_no, out);
+            } else if (dims.items.len == 1) {
+                for (0..dims.items[0]) |k| try self.zeroStore(address, dims.items, k, line_no, out);
+            } else {
+                // The nested uniform array of zeros: `sugar_cleaner` moves each inner level into a fresh
+                // variable, innermost first, and copies it into every cell of the next level.
+                var previous: ?struct { usize, []const usize } = null;
+                var level = dims.items.len - 1;
+                while (level > 0) : (level -= 1) {
+                    const inner = dims.items[level..];
+                    const auto_address = self.reserveVariable(product(inner));
+                    for (0..inner[0]) |k| try self.levelStore(auto_address, inner, k, previous, line_no, out);
+                    previous = .{ auto_address, inner };
+                }
+                for (0..dims.items[0]) |k| try self.levelStore(address, dims.items, k, previous, line_no, out);
             }
         }
         if (d.initializer) |value| {
-            const init = try self.node(value);
-            if (init.data == .array_literal) return self.unsupported("an array initializer");
+            // The initializing substitution follows the zeroing one, its extractions just before it.
+            try self.extractValue(value, out);
             try self.storeTo(.{ .name = d.name, .indexes = &.{} }, value, span, out);
         }
     }
@@ -480,6 +511,17 @@ pub const Translator = struct {
         const location = try self.fold(stack.items);
         const src = try self.bigValue(0);
         try out.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = line_no, .message_id = self.input.message_id, .address = .variable, .location = location, .size = length, .src_size = 1, .src = src } }));
+    }
+
+    /// `v[k] = inner` for one level of a nested zero array: zero at the innermost level, else a copy of the
+    /// next inner level's variable.
+    fn levelStore(self: *Translator, address: usize, dims: []const usize, k: usize, inner: ?struct { usize, []const usize }, line_no: usize, out: *std.ArrayList(*Inst)) Error!void {
+        const level = inner orelse return self.zeroStore(address, dims, k, line_no, out);
+        const length = product(dims) / dims[0];
+        const index = try self.toUsize(try self.bigValue(k));
+        const location = try self.fold(&.{ try self.compute(.mul_address, &.{ try self.u32Value(length), index }), try self.u32Value(address) });
+        const src = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(level[0]) } });
+        try out.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = line_no, .message_id = self.input.message_id, .address = .variable, .location = location, .size = length, .src_size = product(level[1]), .src = src } }));
     }
 
     fn isComponentTarget(self: *Translator, target: api.NodeId) Error!bool {
@@ -532,9 +574,16 @@ pub const Translator = struct {
     const Processed = struct { address: ir.Address, location: *Inst, length: usize };
 
     fn process(self: *Translator, access: Access) Error!Processed {
+        return self.processWith(access, &.{});
+    }
+
+    /// `process` with constant indexes after the access's own, as `rhe_array_case` appends them.
+    fn processWith(self: *Translator, access: Access, extra: []const usize) Error!Processed {
         const symbol = (self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol")).*;
         var first: std.ArrayList(*Inst) = .empty;
         for (access.indexes) |index| try first.append(self.arena, try self.expression(index));
+        if (extra.len > 0 and access.member != null) return self.unsupported("an array literal stored into a component signal");
+        for (extra) |k| try first.append(self.arena, try self.bigValue(k));
         if (access.member) |member| {
             if (symbol.kind != .component) return self.unsupported("a member access on a non-component");
             const component = self.input.components[symbol.component];
@@ -677,8 +726,60 @@ pub const Translator = struct {
         try self.storeTo(access, value, span, out);
     }
 
+    const Dest = union(enum) {
+        access: struct { access: Access, extra: []const usize = &.{} },
+        auto: struct { address: usize, dims: []const usize, extra: []const usize = &.{} },
+
+        fn with(self: Dest, arena: std.mem.Allocator, k: usize) error{OutOfMemory}!Dest {
+            switch (self) {
+                .access => |a| return .{ .access = .{ .access = a.access, .extra = try std.mem.concat(arena, usize, &.{ a.extra, &.{k} }) } },
+                .auto => |a| return .{ .auto = .{ .address = a.address, .dims = a.dims, .extra = try std.mem.concat(arena, usize, &.{ a.extra, &.{k} }) } },
+            }
+        }
+    };
+
+    fn processDest(self: *Translator, dest: Dest) Error!Processed {
+        switch (dest) {
+            .access => |a| return self.processWith(a.access, a.extra),
+            .auto => |a| {
+                var indexes: std.ArrayList(*Inst) = .empty;
+                for (a.extra) |k| try indexes.append(self.arena, try self.bigValue(k));
+                var length = product(a.dims);
+                for (0..a.extra.len) |k| length /= a.dims[k];
+                return .{ .address = .variable, .location = try self.fullAddress(a.address, a.dims, product(a.dims), indexes.items), .length = length };
+            },
+        }
+    }
+
     fn storeTo(self: *Translator, access: Access, value: api.NodeId, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
-        const dest = try self.process(access);
+        return self.storeValue(.{ .access = .{ .access = access } }, value, span, out);
+    }
+
+    /// `into_single_substitution`: an array literal stores element by element, an inline switch becomes a
+    /// branch with one store in each arm, a call writes its result in place.
+    fn storeValue(self: *Translator, target: Dest, value: api.NodeId, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
+        const value_node = try self.node(value);
+        if (self.knownValue(value) == null and !self.auto.contains(value)) switch (value_node.data) {
+            .array_literal => |elements| {
+                for (elements, 0..) |element, k| {
+                    const e = try self.node(element);
+                    if (self.knownValue(element) == null and (e.data == .array_literal or e.data == .conditional) and !self.auto.contains(element)) return self.unsupported("a nested array literal");
+                    try self.storeValue(try target.with(self.arena, k), element, span, out);
+                }
+                return;
+            },
+            .conditional => |choice| {
+                const cond = try self.expression(choice.condition);
+                var yes: std.ArrayList(*Inst) = .empty;
+                try self.storeValue(target, choice.yes, span, &yes);
+                var no: std.ArrayList(*Inst) = .empty;
+                try self.storeValue(target, choice.no, span, &no);
+                try out.append(self.arena, try ir.new(self.arena, .{ .branch = .{ .cond = cond, .yes = yes.items, .no = no.items } }));
+                return;
+            },
+            else => {},
+        };
+        const dest = try self.processDest(target);
         if (self.knownValue(value) == null and (try self.node(value)).data == .call and !self.auto.contains(value)) {
             try out.append(self.arena, try self.callBucket(value, .{ .address = dest.address, .location = dest.location, .size = dest.length }, try self.line(span)));
             return;
@@ -699,6 +800,7 @@ pub const Translator = struct {
     /// `get_expression_size`: one cell except for a variable access, translated for its indexes' constants.
     fn expressionSize(self: *Translator, id: api.NodeId) Error!usize {
         if (self.knownValue(id) != null) return 1;
+        if (self.auto.contains(id)) return product(try self.typeOf(id));
         const n = try self.node(id);
         switch (n.data) {
             .name, .index, .member => return (try self.process(try self.accessOf(id))).length,
@@ -723,10 +825,10 @@ pub const Translator = struct {
 
     fn expression(self: *Translator, id: api.NodeId) Error!*Inst {
         if (self.knownValue(id)) |value| return self.bigValue(value);
+        if (self.auto.get(id)) |address| return ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
         const n = try self.node(id);
         switch (n.data) {
             .number, .literal => {
-                if (!self.function_mode) return self.unsupported("a constant the analysis did not compute");
                 return self.bigValue(functions.literal(self.input.program, id) catch return self.unsupported("a malformed number"));
             },
             .call => {
@@ -766,6 +868,35 @@ pub const Translator = struct {
 
     // ---------------------------------------------------------------- calls
 
+    /// `produce_vcf_expr` for an expression no code is generated from: its function calls get instances.
+    fn discover(self: *Translator, id: api.NodeId) Error!void {
+        if (self.knownValue(id) != null) return;
+        const n = try self.node(id);
+        switch (n.data) {
+            .call => |c| {
+                for (c.arguments) |arg| try self.discover(arg);
+                const target = try self.node(c.callee);
+                if (target.data == .name and functions.find(self.input.program, self.nameText(target.data.name)) != null) _ = try self.callee(id);
+            },
+            .unary => |u| try self.discover(u.operand),
+            .binary => |b| {
+                try self.discover(b.left);
+                try self.discover(b.right);
+            },
+            .conditional => |choice| {
+                try self.discover(choice.yes);
+                try self.discover(choice.no);
+            },
+            .array_literal => |elements| for (elements) |element| try self.discover(element),
+            .index => |ix| {
+                try self.discover(ix.base);
+                try self.discover(ix.index);
+            },
+            .member => |m| try self.discover(m.base),
+            else => {},
+        }
+    }
+
     /// The function instance a call resolves to, by its arguments' shapes (`map_to_params`).
     fn callee(self: *Translator, id: api.NodeId) Error!usize {
         const c = (try self.node(id)).data.call;
@@ -778,7 +909,10 @@ pub const Translator = struct {
         for (c.arguments, definition.parameters) |arg, name| {
             try params.append(self.arena, .{ .name = self.nameText(name), .dims = try self.typeOf(arg) });
         }
-        return self.functions.instance(self.arena, self.input.program, root, params.items);
+        return self.functions.instance(self.arena, self.input.program, root, params.items) catch |err| {
+            if (err == error.Unsupported) return self.unsupported("a function result shape outside the subset");
+            return err;
+        };
     }
 
     /// Whether a function's body reaches a `log` or an `assert`, which circom's analysis keeps from folding.
@@ -846,7 +980,19 @@ pub const Translator = struct {
                 const index = try self.callee(id);
                 return self.functions.list.items[index].returns;
             },
-            .array_literal, .conditional => return self.unsupported("array literals and inline switches"),
+            .array_literal => |elements| {
+                var inner: std.ArrayList(usize) = .empty;
+                for (elements, 0..) |element, k| {
+                    const t = try self.typeOf(element);
+                    if (k == 0) {
+                        try inner.appendSlice(self.arena, t);
+                    } else for (inner.items, 0..) |*d, j| {
+                        if (j < t.len) d.* = @max(d.*, t[j]);
+                    }
+                }
+                return std.mem.concat(self.arena, usize, &.{ &.{elements.len}, inner.items });
+            },
+            .conditional => |choice| return self.typeOf(choice.yes),
             else => return &.{},
         }
     }
@@ -862,7 +1008,6 @@ pub const Translator = struct {
                 try self.extendTop(a.value, &pending);
                 try self.extendAccess(a.target, &pending);
             },
-            .declaration => |d| if (d.initializer) |value| if (d.kind != .component) try self.extendTop(value, &pending),
             .constraint => |c| {
                 try self.extendTop(c.left, &pending);
                 try self.extendTop(c.right, &pending);
@@ -879,14 +1024,25 @@ pub const Translator = struct {
         try self.emitPending(pending.items, out);
     }
 
+    fn extractValue(self: *Translator, value: api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
+        var pending: std.ArrayList(api.NodeId) = .empty;
+        try self.extendTop(value, &pending);
+        try self.emitPending(pending.items, out);
+    }
+
     fn emitPending(self: *Translator, calls: []const api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
         for (calls) |call| {
             const dims = try self.typeOf(call);
             const size = product(dims);
             const address = self.reserveVariable(size);
-            const location = try self.u32Value(address);
-            const call_line = try self.line((try self.node(call)).span);
-            try out.append(self.arena, try self.callBucket(call, .{ .address = .variable, .location = location, .size = size }, call_line));
+            const call_node = try self.node(call);
+            const call_line = try self.line(call_node.span);
+            if (call_node.data == .call) {
+                const location = try self.u32Value(address);
+                try out.append(self.arena, try self.callBucket(call, .{ .address = .variable, .location = location, .size = size }, call_line));
+            } else {
+                try self.storeValue(.{ .auto = .{ .address = address, .dims = dims } }, call, call_node.span, out);
+            }
             try self.auto.put(self.arena, call, address);
         }
     }
@@ -911,7 +1067,16 @@ pub const Translator = struct {
                 try self.filter(b.right, pending);
             },
             .name, .index, .member => try self.extendAccess(id, pending),
-            .conditional, .array_literal => return self.unsupported("array literals and inline switches"),
+            .conditional => |choice| {
+                try self.extendTop(choice.yes, pending);
+                try self.extendTop(choice.no, pending);
+                try self.filter(choice.yes, pending);
+                try self.filter(choice.no, pending);
+            },
+            .array_literal => |elements| {
+                for (elements) |element| try self.extendTop(element, pending);
+                for (elements) |element| try self.filter(element, pending);
+            },
             else => {},
         }
     }
@@ -931,7 +1096,10 @@ pub const Translator = struct {
     /// `sugar_filter` of one element: a call is extracted.
     fn filter(self: *Translator, id: api.NodeId, pending: *std.ArrayList(api.NodeId)) Error!void {
         if (self.knownValue(id) != null) return;
-        if ((try self.node(id)).data == .call) try pending.append(self.arena, id);
+        switch ((try self.node(id)).data) {
+            .call, .conditional, .array_literal => try pending.append(self.arena, id),
+            else => {},
+        }
     }
 
     fn sameOperands(self: *Translator, left: api.NodeId, right: api.NodeId) Error!bool {

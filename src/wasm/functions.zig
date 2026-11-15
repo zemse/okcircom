@@ -205,7 +205,21 @@ const Inference = struct {
                 if (count > dims.len) return error.Unsupported;
                 return dims[count..];
             },
-            .array_literal, .conditional, .member => return error.Unsupported,
+            .array_literal => |values| {
+                // `infer_type_array`: the length, then the elements' largest extent per dimension.
+                const first = (try self.expression(values[0])) orelse return null;
+                const inner = try self.arena.dupe(usize, first);
+                for (values[1..]) |value| {
+                    const shape = (try self.expression(value)) orelse return null;
+                    for (inner, 0..) |*d, k| {
+                        if (k >= shape.len) return error.Unsupported;
+                        d.* = @max(d.*, shape[k]);
+                    }
+                }
+                return try std.mem.concat(self.arena, usize, &.{ &.{values.len}, inner });
+            },
+            .conditional => |choice| return self.expression(choice.yes),
+            .member => return error.Unsupported,
             else => return &.{},
         }
     }

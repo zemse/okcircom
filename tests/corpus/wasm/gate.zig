@@ -89,8 +89,9 @@ fn created(arena: std.mem.Allocator, io: std.Io, dir: Dir, known: std.StringHash
 const Verdict = union(enum) { exact, rejected, gap, failure: []const u8 };
 
 fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, stderr: []const u8, files: []const File) !Verdict {
-    if (exit == 1 and std.mem.indexOf(u8, stderr, "(owner B39)") != null) {
-        if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "a B39 rejection wrote {d} files", .{files.len}) };
+    // A feature okcircom names a backlog owner for: B39 for wasm constructs, another bucket for the rest.
+    if (exit == 1 and std.mem.indexOf(u8, stderr, "is not implemented yet (owner B") != null) {
+        if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "an unimplemented-feature rejection wrote {d} files", .{files.len}) };
         return .gap;
     }
     if (exit != case.exit) return .{ .failure = try std.fmt.allocPrint(arena, "exit {d}, the reference exited {d}\nstderr:\n{s}", .{ exit, case.exit, stderr }) };

@@ -1340,7 +1340,6 @@ fn instantiate(lane: *Lane, ex: *Executor, template: u32, params: []const Value,
     var frame: Frame = .{ .template = template, .params = key.items, .public = &.{}, .is_main = false };
     ex.adopt(&frame);
     defer ex.release(&frame);
-    if (ex.observer()) |o| try o.begin(o.context, ex, &frame);
     _ = try frame.emitter.block(ex.scratch);
     try frame.marks.append(ex.scratch, 0);
     for (definition.parameters, params) |name, value| {

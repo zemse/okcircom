@@ -115,7 +115,11 @@ pub const Generator = struct {
 
     fn finish(raw: *anyopaque, executor: *Executor, frame: *Frame, index: u32) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
-        const analysis = self.frames.get(frame) orelse return;
+        const analysis = self.frames.get(frame) orelse {
+            // A body a lane runs without the core's statement walk (tags): its analysis is incomplete.
+            try self.instances.append(self.arena, .{ .header = "", .wires = &.{}, .inputs = 0, .outputs = 0, .number_of_components = 0, .created = 1, .needed_indexes = 0, .total = 0 });
+            return self.fail("templates with tagged inputs");
+        };
         _ = self.frames.remove(frame);
         if (index != self.instances.items.len) return self.fail("instances finished out of order");
         self.add(executor, frame, index, analysis) catch |err| switch (err) {
