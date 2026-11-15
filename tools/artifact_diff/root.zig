@@ -67,13 +67,13 @@ pub fn compare(allocator: std.mem.Allocator, kind: api.ArtifactKind, expected: [
 }
 
 pub fn locate(kind: api.ArtifactKind, expected: []const u8, actual: []const u8) api.Failure!?Location {
-    if (kind == .wtns) return error.UnsupportedFeature;
+    if (kind != .r1cs and kind != .sym) return error.UnsupportedFeature;
     const offset = std.mem.indexOfDiff(u8, expected, actual) orelse return null;
     const bytes = if (offset < expected.len) expected else actual;
     return switch (kind) {
         .r1cs => locateR1cs(bytes, offset),
         .sym => locateSym(bytes, offset),
-        .wtns => unreachable,
+        .wtns, .json_constraints, .json_substitutions => unreachable,
     };
 }
 

@@ -38,8 +38,29 @@ pub fn simplifyDetailed(allocator: std.mem.Allocator, circuit: api.RawCircuit) a
         .fates = try arena.dupe(Fate, detailed.fates),
         .witness = try arena.dupe(api.SignalId, detailed.witness),
         .private_inputs_witness = detailed.private_inputs_witness,
+        .log = try copySubstitutions(arena, detailed.log),
     };
     return owned;
+}
+
+/// `simplify` plus the `--simplification_substitution` log (`Detailed.log`).
+pub const Logged = struct { result: api.O1Result, log: []const api.Substitution };
+
+pub fn simplifyLogged(allocator: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!api.Owned(Logged) {
+    var owned = try api.Owned(Logged).init(allocator);
+    errdefer owned.deinit();
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    const detailed = try simplification.run(scratch.allocator(), circuit);
+    const arena = owned.arena.allocator();
+    owned.value = .{ .result = try copyResult(arena, detailed.result), .log = try copySubstitutions(arena, detailed.log) };
+    return owned;
+}
+
+pub fn copySubstitutions(arena: std.mem.Allocator, source: []const api.Substitution) error{OutOfMemory}![]const api.Substitution {
+    const copied = try arena.alloc(api.Substitution, source.len);
+    for (source, copied) |from, *to| to.* = .{ .signal = from.signal, .value = try copyCombination(arena, from.value) };
+    return copied;
 }
 
 fn copyCombination(arena: std.mem.Allocator, value: api.LinearCombination) error{OutOfMemory}!api.LinearCombination {
@@ -54,10 +75,7 @@ fn copyResult(arena: std.mem.Allocator, result: api.O1Result) error{OutOfMemory}
         .c = try copyCombination(arena, source.c),
         .span = source.span,
     };
-    const substitutions = try arena.alloc(api.Substitution, result.substitutions.len);
-    for (result.substitutions, substitutions) |source, *substitution|
-        substitution.* = .{ .signal = source.signal, .value = try copyCombination(arena, source.value) };
-    return .{ .constraints = rows, .substitutions = substitutions, .surviving_signals = try arena.dupe(api.SignalId, result.surviving_signals) };
+    return .{ .constraints = rows, .substitutions = try copySubstitutions(arena, result.substitutions), .surviving_signals = try arena.dupe(api.SignalId, result.surviving_signals) };
 }
 
 /// Rebuilds the raw circuit O1 consumes from decoded `--O0` artifacts. The O0 exporter writes the same

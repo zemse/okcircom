@@ -619,8 +619,6 @@ pub const Missing = struct { flag: []const u8, bucket: []const u8 };
 pub fn missing(command: Command) ?Missing {
     if (command.prime != .bn128) return .{ .flag = "--prime other than bn128", .bucket = "B36" };
     if (command.simplification == .O2) return .{ .flag = "--O2 and --O2round", .bucket = "B38" };
-    if (command.json) return .{ .flag = "--json", .bucket = "B37" };
-    if (command.simplification_substitution) return .{ .flag = "--simplification_substitution", .bucket = "B37" };
     if (command.wasm) return .{ .flag = "--wasm", .bucket = "B39" };
     if (command.wat) return .{ .flag = "--wat", .bucket = "B39" };
     if (command.no_init) return .{ .flag = "--no_init", .bucket = "B39" };
@@ -762,11 +760,11 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
     const arena = arena_state.allocator();
     const Case = struct { []const []const u8, ?[]const u8 };
     const cases = [_]Case{
-        .{ &.{"--O2"}, "B38" },                                              .{ &.{ "--O2round", "3" }, "B38" },                 .{ &.{"--json"}, "B37" },
-        .{ &.{"--simplification_substitution"}, "B37" },                     .{ &.{"--wasm"}, "B39" },                           .{ &.{"--wat"}, "B39" },
-        .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                               .{ &.{"--inspect"}, null },
-        .{ &.{ "-p", "goldilocks" }, "B36" },                                .{ &.{ "--sanity_check", "0", "--no_asm" }, null }, .{ &.{ "--irout", "--inputs", "--parallel" }, null },
-        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null },
+        .{ &.{"--O2"}, "B38" },                                              .{ &.{ "--O2round", "3" }, "B38" },                                  .{ &.{"--json"}, null },
+        .{ &.{"--simplification_substitution"}, null },                      .{ &.{"--wasm"}, "B39" },                                            .{ &.{"--wat"}, "B39" },
+        .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                                                .{ &.{"--inspect"}, null },
+        .{ &.{ "-p", "goldilocks" }, "B36" },                                .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                  .{ &.{ "--irout", "--inputs", "--parallel" }, null },
+        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, "B38" },
     };
     for (cases) |case| {
         const argv, const bucket = case;

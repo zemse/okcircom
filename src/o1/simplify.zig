@@ -51,6 +51,11 @@ pub const Detailed = struct {
     witness: []const api.SignalId,
     /// The reference's logged `no_private_inputs_witness`. The header still uses the raw count.
     private_inputs_witness: u32,
+    /// The `--simplification_substitution` log, unflattened: equality substitutions (one-row clusters in
+    /// cluster order, then larger clusters in cluster order, each ascending), then constant substitutions
+    /// in row order, repeats included. The reference orders larger clusters by thread completion and
+    /// hash-set iteration, so only this pinned order is deterministic.
+    log: []const api.Substitution = &.{},
 };
 
 const none = std.math.maxInt(u32);
@@ -177,10 +182,13 @@ fn simplifyEqualities(
     forbidden: Forbidden,
     representative: []?api.SignalId,
     retained: *std.ArrayList(Retained),
+    log: *std.ArrayList(api.Substitution),
 ) api.Failure!void {
     var signals: std.ArrayList(api.SignalId) = .empty;
     var protected: std.ArrayList(api.SignalId) = .empty;
     var removable: std.ArrayList(api.SignalId) = .empty;
+    // Larger clusters run on the reference's thread pool and are logged after every one-row cluster.
+    var larger: std.ArrayList(api.Substitution) = .empty;
     for (clusters) |cluster| {
         if (cluster.len == 1) {
             const row = rows[cluster[0]];
@@ -190,13 +198,11 @@ fn simplifyEqualities(
             const s1 = signals.items[1];
             if (forbidden.has(s0) and forbidden.has(s1)) {
                 try retained.append(gpa, .{ .row = try row.clone(gpa), .raw = cluster[0] });
-            } else if (forbidden.has(s0)) {
-                representative[s1.index()] = s0;
-            } else if (forbidden.has(s1)) {
-                representative[s0.index()] = s1;
-            } else {
-                representative[s1.index()] = s0;
+                continue;
             }
+            const from = if (forbidden.has(s1)) s0 else s1;
+            representative[from.index()] = if (forbidden.has(s1)) s1 else s0;
+            try log.append(gpa, try aliasOf(gpa, from, representative[from.index()].?));
             continue;
         }
         protected.clearRetainingCapacity();
@@ -221,8 +227,17 @@ fn simplifyEqualities(
             defer difference.deinit(gpa);
             try retained.append(gpa, .{ .row = (try constraint.fromExpression(gpa, difference)).?, .raw = null });
         }
-        for (removable.items) |signal| representative[signal.index()] = rh;
+        for (removable.items) |signal| {
+            representative[signal.index()] = rh;
+            try larger.append(gpa, try aliasOf(gpa, signal, rh));
+        }
     }
+    try log.appendSlice(gpa, larger.items);
+}
+
+/// `S::new(from, A::Signal { symbol: to })`: `from` becomes `1 * to`.
+fn aliasOf(gpa: std.mem.Allocator, from: api.SignalId, to: api.SignalId) error{OutOfMemory}!api.Substitution {
+    return .{ .signal = from, .value = .{ .terms = try gpa.dupe(api.Term, &.{.{ .signal = to, .coefficient = expression.element(1) }}) } };
 }
 
 /// `fast_encoded_constraint_substitution` with one frame: substitutes every row signal the frame
@@ -269,7 +284,8 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
     const representative = try gpa.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
     const clusters = try buildClusters(gpa, rows, lists.equalities.items, signal_count);
-    try simplifyEqualities(gpa, rows, clusters, forbidden, representative, &retained_equalities);
+    var log: std.ArrayList(api.Substitution) = .empty;
+    try simplifyEqualities(gpa, rows, clusters, forbidden, representative, &retained_equalities, &log);
     const equality_frame = try gpa.alloc(?Map, signal_count);
     for (equality_frame, representative, fates) |*slot, target, *fate| {
         slot.* = null;
@@ -300,6 +316,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
             const cleared = try constraint.clearSignal(gpa, rows[index], signal);
             constant_frame[signal.index()] = cleared.to;
             fates[signal.index()] = .constant;
+            try log.append(gpa, .{ .signal = signal, .value = try algebra.combinationFrom(gpa, cleared.to) });
         }
     }
     for (lists.linear.items) |index| {
@@ -388,5 +405,6 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
         .fates = fates,
         .witness = witness.items,
         .private_inputs_witness = circuit.private_inputs - deleted_inputs,
+        .log = log.items,
     };
 }

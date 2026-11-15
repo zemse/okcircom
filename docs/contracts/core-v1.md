@@ -85,11 +85,11 @@ Every lane imports named `api`, `manifest` and `driver` modules. Prerequisite la
 | B02 | `artifact_diff.decode`, `symbols`, `compare` | `DecodedR1cs`, symbol slice, or optional first `Difference` |
 | B03 | `field.parse`, `encode`, `unary`, `binary` | Allocation-free `Failure!FieldElement` or 32-byte encoding |
 | B05 | `source.resolve(allocator, io, SourceRequest)`, `lexer.tokenize` | Source slice or token slice; resolution reads through the caller's `std.Io` |
-| B06 | `output.r1cs`, `symbols` | Exact encoded byte slice; no filesystem mutation |
+| B06 | `output.r1cs`, `symbols`, `json.constraints`, `json.substitutions` | Exact encoded byte slice; no filesystem mutation (B37 `--json` rows of the artifact circuit; the `--simplification_substitution` log over original IDs) |
 | B07/B08 | `expr.parse`, `program.parseStatement`, `parseProgram` | `ParseError!NodeId` fragments or owned root-ID slice |
 | B09 | `algebra.combine`, `constrain`, `fixConstraint` | Quadratic expression, sign-converted constraint or explicitly cleaned constraint |
 | B10 | `semantic.analyze` | `TypedProgram`, explicit type table/bindings/knownness. `TemplateId` is the template ordinal among template definitions in root order; an array dimension is null when not a closed constant |
-| B11 | `o1.simplify` | `O1Result` with ordered original-ID rows |
+| B11 | `o1.simplify`, `simplifyLogged` | `O1Result` with ordered original-ID rows; `simplifyLogged` adds the substitution log in pinned order (COMPATIBILITY.md §9) |
 | B12 | `witness_plan.validate`, `clone`, `wireSignals` | `Failure!void` with optional first `witness.Rejection`, owned plan copy, or final-wire extraction map |
 | B13 | `elaborate.elaborate` | `Elaborated` raw circuit and separate `witness.Plan` |
 | B14 | `numbering.identity`, `number`, `keptSignals`, `extraction` | `ArtifactCircuit` from a raw circuit (O0) or raw circuit plus O1 result, kept-signal order, or final-wire extraction map |

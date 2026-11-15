@@ -52,6 +52,8 @@ pub const Request = struct {
     max_files: u32 = default_max_files,
     /// Required when `options.observer` is set.
     clock: ?driver.Clock = null,
+    /// Keep the O1 substitution log in `Compiled.substitutions`, for `--simplification_substitution`.
+    substitution_log: bool = false,
 };
 
 /// The first failure: its stage, the lane's error code name and static message, and its location rendered
@@ -96,6 +98,9 @@ pub const Compiled = struct {
     stdout: []const u8 = "",
     /// The program has a `log` statement, which the reference prints at compile time under `--verbose`.
     logs: bool = false,
+    /// The O1 substitution log over original signal IDs, when `Request.substitution_log` asked for it
+    /// (empty at O0, where the reference writes an empty log).
+    substitutions: []const api.Substitution = &.{},
 };
 
 const Tracker = struct {
@@ -225,7 +230,7 @@ pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.
 pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned(Compiled) {
     var sources = try resolveSources(allocator, io, request, report);
     defer sources.deinit();
-    return compileSources(allocator, sources.value, request.options, request.clock, report);
+    return compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, null, request.substitution_log);
 }
 
 /// A compilation that keeps what running its witness needs: the sources (for fault locations) and the
@@ -247,7 +252,7 @@ pub fn compileWitnessFiles(allocator: std.mem.Allocator, io: std.Io, request: Re
     var sources = try resolveSources(allocator, io, request, report);
     errdefer sources.deinit();
     var elaborated: api.Owned(api.Elaborated) = undefined;
-    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated);
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated, request.substitution_log);
     return .{ .sources = sources, .compiled = compiled, .elaborated = elaborated };
 }
 
@@ -294,11 +299,12 @@ pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source,
 /// `compileSources` dispatching to `features` instead of the registered handlers: the test adapter that
 /// lets a feature lane run its handlers through the whole pipeline.
 pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features) api.Failure!api.Owned(Compiled) {
-    return compileKeeping(allocator, sources, options, clock, report, features, null);
+    return compileKeeping(allocator, sources, options, clock, report, features, null, false);
 }
 
-/// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from.
-fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated)) api.Failure!api.Owned(Compiled) {
+/// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from,
+/// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`.
+fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool) api.Failure!api.Owned(Compiled) {
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
     const arena = owned.arena.allocator();
@@ -319,7 +325,8 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
     };
     const template_instances = elaborated.value.witness.bodies.len;
-    const circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options) catch |err| {
+    var substitutions: []const api.Substitution = &.{};
+    const circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null) catch |err| {
         elaborated.deinit();
         return err;
     };
@@ -332,7 +339,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     tracker.end(.output);
-    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs };
+    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs, .substitutions = substitutions };
     if (keep) |out| out.* = elaborated;
     return owned;
 }
@@ -398,7 +405,7 @@ fn parseCode(err: api.Failure) []const u8 {
 fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
     var elaborated = try elaborateProgram(allocator, tracker, parsed, features, null, null);
     defer elaborated.deinit();
-    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options);
+    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null);
 }
 
 /// What constraint generation printed in a successful run: its warnings and, under `--verbose`, its `log` lines.
@@ -441,7 +448,8 @@ fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parse
     return elaborated;
 }
 
-fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions) api.Failure!api.ArtifactCircuit {
+/// With `log`, an O1 run also stores its substitution log there, allocated in `arena`.
+fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
             tracker.begin(.numbering);
@@ -452,6 +460,16 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
         },
         .O1 => {
             tracker.begin(.o1);
+            if (log) |out| {
+                var logged = o1.simplifyLogged(allocator, raw) catch |err| return tracker.fail(.o1, err, "", null);
+                defer logged.deinit();
+                tracker.end(.o1);
+                out.* = try o1.copySubstitutions(arena, logged.value.log);
+                tracker.begin(.numbering);
+                const numbered = numbering.number(arena, raw, logged.value.result) catch |err| return tracker.fail(.numbering, err, "", null);
+                tracker.end(.numbering);
+                return numbered.value;
+            }
             var simplified = o1.simplify(allocator, raw) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
             tracker.end(.o1);
@@ -565,6 +583,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         .entry = cmd.entry,
         .include_dirs = cmd.include_dirs,
         .options = .{ .optimization = cmd.optimization().? },
+        .substitution_log = cmd.simplification_substitution,
     };
     var json: []const u8 = "";
     if (cmd.wtns) |path| json = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(default_max_bytes)) catch |e| {
@@ -607,16 +626,24 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         };
         name.* = try arena.dupe(u8, project.value.directory);
     }
-    if (cmd.r1cs or cmd.sym or witness_bytes != null) emit(allocator, io, cmd, compiled, witness_bytes) catch |e| {
+    const debug = debugFiles(arena, cmd, compiled) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
     };
+    if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution) emit(allocator, io, cmd, compiled, witness_bytes, debug) catch |e| {
+        if (e == error.OutOfMemory) return error.OutOfMemory;
+        console.problem(err, "Could not write the output in the given path", null) catch {};
+        return failedRun(err);
+    };
+    // Circom writes the substitution log during simplification, before every other output.
+    if (cmd.simplification_substitution) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, substitutions_suffix))) catch {};
     if (cmd.r1cs) {
         console.Summary.of(compiled.circuit).write(out) catch {};
         console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".r1cs"))) catch {};
     }
     if (cmd.sym) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".sym"))) catch {};
+    if (cmd.json) console.constraintsWritten(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, constraints_suffix))) catch {};
     // Extensions, after Circom's own lines.
     if (witness_bytes != null) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".wtns"))) catch {};
     for (projects) |project| {
@@ -723,18 +750,34 @@ fn complain(err: *std.Io.Writer, name: []const u8, message: []const u8, argument
     err.print("okcircom: error[{s}]: {s}{s}{s}\n", .{ name, message, if (argument.len > 0) ": " else "", argument }) catch {};
 }
 
+/// Circom's `--json` and `--simplification_substitution` file names after the output stem.
+const constraints_suffix = "_constraints.json";
+const substitutions_suffix = "_substitutions.json";
+
+/// The requested `--json` and `--simplification_substitution` file contents, in `arena`.
+const Debug = struct { constraints: ?[]const u8 = null, substitutions: ?[]const u8 = null };
+
+fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled) api.Failure!Debug {
+    var debug: Debug = .{};
+    if (command.json) debug.constraints = (try output.json.constraints(arena, compiled.circuit)).value;
+    if (command.simplification_substitution) debug.substitutions = (try output.json.substitutions(arena, compiled.substitutions)).value;
+    return debug;
+}
+
 /// Publishes the requested artifacts, and the witness when `--wtns` ran, into the existing output directory as
 /// one staged set.
-fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled: Compiled, wtns: ?[]const u8) api.Failure!void {
+fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled: Compiled, wtns: ?[]const u8, debug: Debug) api.Failure!void {
     var dir = std.Io.Dir.cwd().openDir(io, command.output_dir, .{}) catch return error.Io;
     defer dir.close(io);
-    var names: [3][]u8 = .{ &.{}, &.{}, &.{} };
+    var names: [driver.files.max_artifacts][]u8 = @splat(&[_]u8{});
     defer for (names) |name| allocator.free(name);
-    var artifacts: [3]driver.Artifact = undefined;
+    var artifacts: [driver.files.max_artifacts]driver.Artifact = undefined;
     var count: usize = 0;
     const requested = [_]struct { bool, api.ArtifactKind, []const u8, []const u8 }{
+        .{ debug.substitutions != null, .json_substitutions, substitutions_suffix, debug.substitutions orelse "" },
         .{ command.r1cs, .r1cs, ".r1cs", compiled.r1cs },
         .{ command.sym, .sym, ".sym", compiled.sym },
+        .{ debug.constraints != null, .json_constraints, constraints_suffix, debug.constraints orelse "" },
         .{ wtns != null, .wtns, ".wtns", wtns orelse "" },
     };
     for (requested) |entry| {

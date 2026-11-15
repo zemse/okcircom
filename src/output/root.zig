@@ -10,6 +10,8 @@ pub const termKey = r1cs_format.termKey;
 pub const section_order = r1cs_format.section_order;
 pub const writeSymbols = sym_format.write;
 pub const symbolsLength = sym_format.check;
+/// `--json` and `--simplification_substitution` files.
+pub const json = @import("json.zig");
 
 pub fn checkSupport() api.Failure!void {}
 
@@ -48,6 +50,7 @@ pub fn symbols(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.F
 test {
     _ = r1cs_format;
     _ = sym_format;
+    _ = json;
 }
 
 test "support is enabled and declarations compile" {

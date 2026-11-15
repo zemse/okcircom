@@ -120,7 +120,12 @@ pub const Directory = struct {
 };
 
 fn priorName(index: usize) []const u8 {
-    return (&[_][]const u8{ ".prior-0", ".prior-1", ".prior-2" })[index];
+    const names = comptime names: {
+        var list: [max_artifacts][]const u8 = undefined;
+        for (&list, 0..) |*name, slot| name.* = std.fmt.comptimePrint(".prior-{d}", .{slot});
+        break :names list;
+    };
+    return names[index];
 }
 
 /// One path component that is not hidden, so it cannot escape the directory or collide with staging names.

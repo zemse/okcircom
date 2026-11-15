@@ -70,6 +70,11 @@ pub fn written(writer: *Writer, path: []const u8) Writer.Error!void {
     try writer.print(green ++ "Written successfully:" ++ reset ++ " {s}\n", .{path});
 }
 
+/// The `--json` constraints file written, as `generate_json_constraints` prints it.
+pub fn constraintsWritten(writer: *Writer, path: []const u8) Writer.Error!void {
+    try writer.print(green ++ "Constraints written in:" ++ reset ++ " {s}\n", .{path});
+}
+
 /// `main`'s last line on success.
 pub fn okay(writer: *Writer) Writer.Error!void {
     try writer.writeAll(green ++ "Everything went okay" ++ reset ++ "\n");
