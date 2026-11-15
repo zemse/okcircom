@@ -2,8 +2,8 @@
 //! four otherwise), and Circom v2.2.3's integer operations on canonical residues. `Fe` holds
 //! `x * 2^(64 * LIMBS) mod p`, limbs little-endian; integer and comparison operations convert out of
 //! Montgomery form, compute on the residue and convert back.
-// Limb loops index several arrays at once.
-#![allow(clippy::needless_range_loop)]
+// Limb loops index several arrays at once, and `1..LIMBS` is empty for one limb.
+#![allow(clippy::needless_range_loop, clippy::reversed_empty_ranges)]
 
 pub use crate::prime::{HALF, LIMBS, MODULUS, ONE};
 use crate::prime::{BITS, INV, MASK, R2, R3};
