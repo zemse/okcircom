@@ -163,6 +163,20 @@ pub fn build(b: *std.Build) void {
     run_wasm.has_side_effects = true;
     run_wasm.addPassthruArgs();
     b.step("wasm", "Compare okcircom's --wasm/--wat output with the captured reference (needs circom_source; circomlib cases need the clone)").dependOn(&run_wasm.step);
+    const wasm_witness = b.addExecutable(.{ .name = "wasm-witness", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/corpus/wasm/witness.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const run_wasm_witness = b.addRunArtifact(wasm_witness);
+    run_wasm_witness.addFileArg(exe.getEmittedBin());
+    run_wasm_witness.addArg(b.root.joinString(b.graph.arena, "") catch @panic("OOM"));
+    run_wasm_witness.addArg(circomlib_clone);
+    run_wasm_witness.addArg(b.option([]const u8, "node", "node binary the wasm-witness gate runs generate_witness.js with (default: node on PATH)") orelse "node");
+    run_wasm_witness.addArg(std.fs.path.join(b.graph.arena, &.{ root_path, ".zig-cache/wasm-witness" }) catch @panic("OOM"));
+    run_wasm_witness.has_side_effects = true;
+    run_wasm_witness.addPassthruArgs();
+    b.step("wasm-witness", "Run okcircom's --wasm output under node on the witness corpora and compare the .wtns with the reference's").dependOn(&run_wasm_witness.step);
 
     // B40 C++ gate: needs Circom's C support files (`circom_source`) and, for circomlib, the clone.
     const cpp_gate = b.addExecutable(.{ .name = "cpp-gate", .root_module = b.createModule(.{
