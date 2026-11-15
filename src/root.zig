@@ -135,7 +135,7 @@ const Tracker = struct {
         const out = self.report orelse return err;
         out.* = .{ .stage = stage, .code = if (code.len > 0) code else @errorName(err), .message = if (diagnostic) |d| d.message else "", .arena = out.arena, .verbose = out.verbose, .inspect = out.inspect, .stdout = out.stdout };
         if (out.arena) |arena| if (diagnostic) |found| if (found.reference) |reference| {
-            out.console = renderReports(arena, self.sources, &.{ self.prelude, warnings, &.{reference} }) catch "";
+            out.console = renderReports(arena, self.sources, &.{ self.prelude, warnings, &.{reference}, found.following }) catch "";
         };
         const span = (diagnostic orelse return err).span orelse return err;
         out.location_len = locate(&out.location_buffer, self.sources, span).len;

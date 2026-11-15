@@ -56,6 +56,8 @@ pub const Diagnostic = struct {
     message: []const u8,
     /// Circom's own report of this rejection, when the stage reproduces it (B41).
     reference: ?Reference = null,
+    /// The reports circom prints after `reference` when it keeps checking after an error (B41b).
+    following: []const Reference = &.{},
     /// Where a stage may allocate `reference`'s strings; the caller keeps it alive past the stage.
     arena: ?std.mem.Allocator = null,
 };

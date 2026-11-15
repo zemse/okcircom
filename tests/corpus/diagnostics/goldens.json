@@ -13,6 +13,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2004]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":8:15\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     o <== a * \u001b[0m\u001b[31mf(1)\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mUnable to infer the type of this function\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -26,6 +27,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2011]\u001b[0m\u001b[1m: Signal, bus or component declaration inside While scope. Signals, buses and components can only be defined in the initial scope or in If scopes with known condition\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":7:9\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         \u001b[0m\u001b[31msignal s\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m         \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mIs outside the initial scope\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -39,6 +41,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2015]\u001b[0m\u001b[1m: In f there are paths without return\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -52,6 +55,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2017]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:28\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[2][2] = [[1, 2], \u001b[0m\u001b[31m3\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m                            \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mAll the elements in a array must have the same type.\n Found elements in the array with 1 and 0 dimensions.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -65,6 +69,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2019]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":9:26\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var y = 1 == 1 ? x : \u001b[0m\u001b[31m3\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m                          \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mInline switch operator branches types are non compatible\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mvar y = 1 == 1 ? x : 3\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 0, found 1\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -78,6 +83,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:13\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     o <== a[\u001b[0m\u001b[31mi\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mArray indexes and lengths must be single arithmetic expressions.\n Found expression with 1 dimensions.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -91,6 +97,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2034]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":9:17\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[2] = [\u001b[0m\u001b[31mc\u001b[0m, c];\n  \u001b[0m\u001b[34m\u2502\u001b[0m                 \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mComponents can not be declared inside inline arrays\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2034]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":9:20\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[2] = [c, \u001b[0m\u001b[31mc\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m                    \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mComponents can not be declared inside inline arrays\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -104,6 +111,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":15:13\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x = \u001b[0m\u001b[31mc\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -117,6 +125,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2046]\u001b[0m\u001b[1m: Bus or signal not defined in component\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":12:11\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     o <== \u001b[0m\u001b[31mc.z\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mz is not defined in c\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -130,6 +139,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2046]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     a === \u001b[0m\u001b[31m1\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mMust be two arrays of the same dimensions.\n Found 0 and 1 dimensions\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -143,6 +153,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2047]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mc\u001b[0m === a;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mMust be a single arithmetic expression or an array of arithmetic expressions. \n Found component\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -156,6 +167,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2050]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:9\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     if (\u001b[0m\u001b[31ma == 1\u001b[0m) {\n  \u001b[0m\u001b[34m\u2502\u001b[0m         \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThere are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -169,6 +181,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2056]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":12:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mc[0] = A()\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n All components of an array must be instances of the same template.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -182,6 +195,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mx = 3\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 1, found 0\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -195,6 +209,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20462]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     o <== \u001b[0m\u001b[31mb[a]\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mNon-quadratic constraint was detected statically, using unknown index will cause the constraint to be non-quadratic\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -208,6 +223,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC02]\u001b[0m\u001b[1m: Left-side of the statement is not a tuple\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mo <== A(1, 2)(a)\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the tuple whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -221,6 +237,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20466]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mc.a <== a\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mTrying to access to a signal of a component that has not been initialized\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -234,6 +251,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20462]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mc[i].a <== a\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mNon-quadratic constraint was detected statically, using unknown index will cause the constraint to be non-quadratic\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -243,10 +261,11 @@
         "--r1cs",
         "--sym"
       ],
-      "gap": "outcome defect: circom rejects a variable-length var array in a function (T20463, constants_handler.rs); okcircom accepts it",
+      "gap": "",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -260,6 +279,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Invalid assignment: missing tags required by input signal. \n Missing tag: input signal a requires tag binary\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mc.a <== a\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -273,6 +293,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU02]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":12:7\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     B(\u001b[0m\u001b[31mc\u001b[0m) b;\n   \u001b[0m\u001b[34m\u2502\u001b[0m       \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mComponents can not be passed as arguments\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":12:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mB(c) b\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 0, found 1\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -286,6 +307,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mb.y <== a\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mTag not found in signal: only accesses to tags that appear in the definition of the signal are allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -299,6 +321,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2059]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":13:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mb[0] <== c\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n Expected same type of bus but found different types.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -312,6 +335,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
+      "variants": [],
       "files": [
         "main.r1cs",
         "main.sym"
@@ -328,6 +352,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mvar x[0] = [];\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -341,6 +366,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "variants": [],
       "files": [
         "main.r1cs",
         "main.sym"
@@ -357,6 +383,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"{root}/lib.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"{root}/lib.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "variants": [],
       "files": [
         "main.r1cs",
         "main.sym"
@@ -373,6 +400,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:15\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     o <== a * \u001b[0m\u001b[31mb\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m               \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -386,6 +414,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mo <== a * a * a\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -399,6 +428,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1001]\u001b[0m\u001b[1m: No main specified in the project structure\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -412,6 +442,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1002]\u001b[0m\u001b[1m: Multiple main components in the project structure\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":8:18\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m component main = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mThis is a main component\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"{root}/other.circom\":7:18\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m component main = U();\n  \u001b[0m\u001b[34m\u2502\u001b[0m                  \u001b[0m\u001b[34m---\u001b[0m \u001b[0m\u001b[34mHere it is another main component\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -426,6 +457,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1014]\u001b[0m\u001b[1m:  The file absent.circom to be included has not been found\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m Consider using compilation option -l to indicate include paths\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -439,6 +471,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1006]\u001b[0m\u001b[1m: Could not open file \"{root}/bad.circom\"\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -452,6 +485,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:17\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     if (1 == 1) \u001b[0m\u001b[31msignal s;\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -465,6 +499,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:13\n  \u001b[0m\u001b[34m\u2502\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m       return x\n  \u001b[0m\u001b[34m\u2502\u001b[0m \u001b[0m\u001b[31m\u256d\u001b[0m\u001b[0m\u001b[31m\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m \u001b[0m\u001b[31m\u2502\u001b[0m }\n  \u001b[0m\u001b[34m\u2502\u001b[0m \u001b[0m\u001b[31m\u2570\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -478,6 +513,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression: circom language does not admit the --x operator, use x-- instead\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m--x[1]\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -491,6 +527,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mo <== a * a * a\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->Middle\n      ->Inner\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -504,6 +541,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:12\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     return \u001b[0m\u001b[31mx[n]\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m            \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -517,6 +555,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Component c is created but not all its inputs are initialized\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mcomponent c = A()\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -530,6 +569,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Typing error found: mismatched dimensions.\n Expected length: 3, given 2\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mc.a <== a\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -543,6 +583,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mvar x[3] = [1, 2]\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+      "variants": [],
       "files": [
         "main.r1cs",
         "main.sym"
@@ -559,6 +600,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of greater length, the remaining positions of the expression are not assigned to the array.\n  Expected length: 2, given 3\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mvar x[2] = f()\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+      "variants": [],
       "files": [
         "main.r1cs",
         "main.sym"
@@ -575,6 +617,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mvar x[3] = [1, 2]\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->f\n\n",
+      "variants": [],
       "files": [
         "main.r1cs",
         "main.sym"
@@ -591,6 +634,7 @@
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mvar x[3] = [1, 2]\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mo <== a * a * a\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -604,6 +648,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mvar x[3] = [1, 2]\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -619,6 +664,7 @@
       "exit": 0,
       "stdout": "n is 3 and 21888242871839275222246405745257275088548364400416034343698204186575808495616\nUnknown\n\nsum in g 3\n4\nin g 3\n\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -633,6 +679,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -647,6 +694,7 @@
       "exit": 1,
       "stdout": "before\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31mo <== a * a * a\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
       "files": []
     },
     {
@@ -660,6 +708,7 @@
       "exit": 0,
       "stdout": "A 1\nA 2\n\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -675,6 +724,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -690,6 +740,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mt <-- a * b\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -705,6 +756,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -720,6 +772,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal unused does not appear in any constraint\u001b[0m\n\n",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -735,6 +788,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Array of local signals u contains a total of 3 signals that do not appear in any constraint\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m For example: u[0], u[1].\n\n",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -750,6 +804,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA02]\u001b[0m\u001b[1m: In template \"T()\": Subcomponent input/output signal c.p does not appear in any constraint of the father component\u001b[0m\n\n",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -765,6 +820,7 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
@@ -780,9 +836,642 @@
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"A(1)\": Local signal spare does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"A(2)\": Local signal spare does not appear in any constraint\u001b[0m\n\n",
+      "variants": [],
       "files": [
         "main.r1cs"
       ]
+    },
+    {
+      "name": "t20463_ok_literal_length",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_ok_initialized_constant",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_reassigned_before",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_reassigned_after",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_from_parameter",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_assigned_after_declaration",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_call_without_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_call_of_parameter",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mg(n)\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_for_index",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:15\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         var x[\u001b[0m\u001b[31mi + 1\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m               \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_nested_block",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_reassigned_in_if",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":7:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_shadowed_inner",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_ok_template_parameter",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_unreached_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_several_lengths",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn\u001b[0m][2];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var y[\u001b[0m\u001b[31mn\u001b[0m][n];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var y[n][\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_infix",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn + 1\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_inline_switch",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn > 0 ? 2 : 3\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_prefix",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31m-n\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_copied_constant",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_copy_of_reassigned",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mb\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_array_element",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31ma[0]\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_two_functions",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var y[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":7:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":7:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var y[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": []
+    },
+    {
+      "name": "t20463_while_counter",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         var x[\u001b[0m\u001b[31mi + 1\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m               \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_incremented",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_compound_assignment",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_template_reassigned",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_ok_constant_expressions",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_reassigned_in_else",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m               \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_both_branches",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:15\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         var x[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m               \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:15\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         var y[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m               \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_before_type_errors",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_with_initializer",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":3:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mn\u001b[0m] = [1, 2];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_redeclared_after_store",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_stored_from_inner_block",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":8:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_default_initialized",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_tuple_initializer",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":4:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31ma\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_declaration_list",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_ok_single_tuple",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "outcome defect: okcircom rejects a length set by a one-symbol tuple declaration, which circom accepts",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_tuple_store",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31ma\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_for_without_declaration",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":6:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mi\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_ok_for_body_constant",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t20463_one_of_two_functions",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":8:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var y[\u001b[0m\u001b[31mn * 2\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20463_stored_in_loop",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"main.circom\":9:11\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     var x[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m\u2502\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }

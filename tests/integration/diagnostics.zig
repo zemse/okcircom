@@ -2,7 +2,8 @@
 //! reference's exit code, stdout, stderr and created files for each case of `cases.json`, run in a copy of
 //! `cases/<name>` (captured by `tools/reference/diagnostics_capture.zig`), with the case directory's canonical
 //! path written `{root}`. Every case must match byte for byte, except a case naming a `gap`, which must still
-//! differ so the list stays current.
+//! differ so the list stays current. Where circom orders reports by hash map iteration, stderr may match any
+//! of the texts the capture saw (`variants`).
 const std = @import("std");
 const build_options = @import("build_options");
 
@@ -16,6 +17,7 @@ const Captured = struct {
     exit: u8,
     stdout: []const u8,
     stderr: []const u8,
+    variants: []const []const u8 = &.{},
     files: []const []const u8,
 };
 const Goldens = struct { binary_sha256: []const u8, version: []const u8, cases: []const Captured };
@@ -72,7 +74,10 @@ test "diagnostics match the reference's goldens through the executable" {
         for (try sortedFiles(arena, tmp.dir)) |path| if (!contains(sources, path)) try files.append(arena, path);
         const stdout = try std.mem.replaceOwned(u8, arena, result.stdout, root, "{root}");
         const stderr = try std.mem.replaceOwned(u8, arena, result.stderr, root, "{root}");
-        const same = exit == case.exit and std.mem.eql(u8, stdout, case.stdout) and std.mem.eql(u8, stderr, case.stderr) and
+        const same_stderr = std.mem.eql(u8, stderr, case.stderr) or for (case.variants) |variant| {
+            if (std.mem.eql(u8, stderr, variant)) break true;
+        } else false;
+        const same = exit == case.exit and std.mem.eql(u8, stdout, case.stdout) and same_stderr and
             files.items.len == case.files.len and for (files.items, case.files) |a, b|
         {
             if (!std.mem.eql(u8, a, b)) break false;

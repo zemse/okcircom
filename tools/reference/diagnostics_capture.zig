@@ -3,7 +3,8 @@
 //! `OUT_DIR/stage/<name>` as its working directory, and writes `OUT_DIR/goldens.json`: every case with its exit
 //! code, stdout, stderr and the files it created. Circom names an included file by its canonical path, so the
 //! stage's canonical path is replaced by `{root}` in both streams; the test substitutes its own run directory.
-//! Never builds the reference.
+//! Each case runs `runs` times, as circom orders some reports by hash map iteration: `stderr` is the first of
+//! the distinct stderr texts in byte order and `variants` the others. Never builds the reference.
 const std = @import("std");
 const Dir = std.Io.Dir;
 
@@ -17,8 +18,12 @@ pub const Captured = struct {
     exit: u8,
     stdout: []const u8,
     stderr: []const u8,
+    variants: []const []const u8,
     files: []const []const u8,
 };
+
+/// Reference runs per case.
+pub const runs = 8;
 pub const Goldens = struct { binary_sha256: []const u8, version: []const u8, cases: []const Captured };
 
 /// The case's source files, relative to its directory, sorted.
@@ -91,29 +96,42 @@ pub fn main(init: std.process.Init) !void {
 
     const captured = try arena.alloc(Captured, plan.cases.len);
     for (plan.cases, captured) |case, *entry| {
-        const name = try std.fmt.allocPrint(arena, "stage/{s}", .{case.name});
-        try out.createDirPath(io, name);
-        var dir = try out.openDir(io, name, .{ .iterate = true });
-        defer dir.close(io);
-        var source = try corpus.openDir(io, try std.fmt.allocPrint(arena, "cases/{s}", .{case.name}), .{ .iterate = true });
-        defer source.close(io);
-        const sources = try copyTree(arena, io, source, dir);
-        const root = try dir.realPathFileAlloc(io, ".", arena);
-        const argv = try std.mem.concat(arena, []const u8, &.{ &.{circom}, case.args });
-        const result = try std.process.run(arena, io, .{ .argv = argv, .cwd = .{ .dir = dir } });
-        const exit: u8 = switch (result.term) {
-            .exited => |code| code,
-            else => return error.ReferenceCrashed,
-        };
-        entry.* = .{
-            .name = case.name,
-            .args = case.args,
-            .gap = case.gap,
-            .exit = exit,
-            .stdout = try rooted(arena, result.stdout, root),
-            .stderr = try rooted(arena, result.stderr, root),
-            .files = try created(arena, io, dir, sources),
-        };
+        var texts: std.ArrayList([]const u8) = .empty;
+        for (0..runs) |run| {
+            const name = try std.fmt.allocPrint(arena, "stage/{s}/{d}", .{ case.name, run });
+            try out.createDirPath(io, name);
+            var dir = try out.openDir(io, name, .{ .iterate = true });
+            defer dir.close(io);
+            var source = try corpus.openDir(io, try std.fmt.allocPrint(arena, "cases/{s}", .{case.name}), .{ .iterate = true });
+            defer source.close(io);
+            const sources = try copyTree(arena, io, source, dir);
+            const root = try dir.realPathFileAlloc(io, ".", arena);
+            const argv = try std.mem.concat(arena, []const u8, &.{ &.{circom}, case.args });
+            const result = try std.process.run(arena, io, .{ .argv = argv, .cwd = .{ .dir = dir } });
+            const exit: u8 = switch (result.term) {
+                .exited => |code| code,
+                else => return error.ReferenceCrashed,
+            };
+            const stdout = try rooted(arena, result.stdout, root);
+            const stderr = try rooted(arena, result.stderr, root);
+            const files = try created(arena, io, dir, sources);
+            if (run == 0) {
+                entry.* = .{ .name = case.name, .args = case.args, .gap = case.gap, .exit = exit, .stdout = stdout, .stderr = stderr, .variants = &.{}, .files = files };
+            } else if (exit != entry.exit or !std.mem.eql(u8, stdout, entry.stdout) or files.len != entry.files.len) {
+                std.log.err("{s}: the reference's exit code, stdout or files vary between runs", .{case.name});
+                return error.ReferenceVaries;
+            }
+            for (texts.items) |text| {
+                if (std.mem.eql(u8, text, stderr)) break;
+            } else try texts.append(arena, stderr);
+        }
+        std.mem.sort([]const u8, texts.items, {}, struct {
+            fn less(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.lessThan(u8, a, b);
+            }
+        }.less);
+        entry.stderr = texts.items[0];
+        entry.variants = texts.items[1..];
     }
     const goldens: Goldens = .{
         .binary_sha256 = &std.fmt.bytesToHex(digest, .lower),

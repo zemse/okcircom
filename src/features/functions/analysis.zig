@@ -44,7 +44,7 @@ const State = struct {
 
 threadlocal var state: State = .{};
 
-pub const handler: semantic.Handler = .{ .definition = definition, .node = node };
+pub const handler: semantic.Handler = .{ .definition = definition, .node = node, .phase = phase };
 
 /// A loop as the reference sees it after `for_into_while`.
 const Loop = struct {
@@ -232,6 +232,210 @@ fn allPathsReturn(analyzer: *Analyzer, id: api.NodeId) api.Failure!bool {
         else => false,
     };
 }
+
+// ------------------------------------------------------------------ constants_handler.rs
+
+/// Functions in root order; the reference walks a hash map, so its order among functions is random.
+fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase) api.Failure!void {
+    switch (which) {
+        .function_decorators => for (analyzer.program.roots) |root| {
+            const item = try analyzer.get(root);
+            if (item.data != .function) continue;
+            var constants: Constants = .{ .analyzer = analyzer };
+            try constants.function(item);
+        },
+    }
+}
+
+/// `handle_function_constants`: `statement_constant_inference` marks each declaration constant when it is
+/// a scalar `var` initialized where it is declared, never assigned again and initialized from constants;
+/// `statement_invariant_check` then reports T20463 for every array length that is not constant. Parameters
+/// are never constant. `for` is `Block[init, While(cond, Block[body, step])]`.
+const Constants = struct {
+    analyzer: *Analyzer,
+    scope: semantic.Scope(Flag) = .{},
+    /// Declarations `apply_inference` set; any other keeps the parser's `is_constant: true`.
+    constant: std.AutoHashMapUnmanaged(api.NodeId, bool) = .empty,
+
+    const Flag = struct { name: api.NameId, constant: bool };
+
+    fn function(self: *Constants, root: api.Node) api.Failure!void {
+        const definition_node = root.data.function;
+        const body = (try self.analyzer.get(definition_node.body)).data.block;
+        try self.parameters(root);
+        try self.inferBlock(body);
+        self.scope = .{};
+        try self.parameters(root);
+        try self.checkBlock(body);
+    }
+
+    fn parameters(self: *Constants, root: api.Node) api.Failure!void {
+        try self.scope.push(self.analyzer.scratch);
+        for (root.data.function.parameters) |parameter| try self.declare(try self.analyzer.canon(parameter, root.span), false);
+    }
+
+    fn declare(self: *Constants, name: api.NameId, constant: bool) api.Failure!void {
+        try self.scope.entries.append(self.analyzer.scratch, .{ .name = name, .constant = constant });
+    }
+
+    /// The declarations of a declaration statement: itself, or the items of its `initialization`.
+    fn group(self: *Constants, id: api.NodeId) api.Failure![]const api.NodeId {
+        const item = try self.analyzer.get(id);
+        return switch (item.data) {
+            .initialization => |items| items,
+            .declaration => (try self.analyzer.scratch.dupe(api.NodeId, &.{id})),
+            else => &.{},
+        };
+    }
+
+    /// Names an assignment stores to: its target's, or each of a tuple's.
+    fn targets(self: *Constants, target: api.NodeId) api.Failure![]const api.NodeId {
+        const item = try self.analyzer.get(target);
+        return if (item.data == .tuple) item.data.tuple else try self.analyzer.scratch.dupe(api.NodeId, &.{target});
+    }
+
+    fn targetName(self: *Constants, target: api.NodeId) api.Failure!?api.NameId {
+        const item = try self.analyzer.get(target);
+        return switch (item.data) {
+            .name, .index, .member => (try self.analyzer.path(target)).name,
+            else => null,
+        };
+    }
+
+    fn inferBlock(self: *Constants, items: []const api.NodeId) api.Failure!void {
+        try self.scope.push(self.analyzer.scratch);
+        for (items) |item| try self.infer(item);
+        for (items) |item| try self.apply(item);
+        self.scope.pop();
+    }
+
+    fn infer(self: *Constants, id: api.NodeId) api.Failure!void {
+        const item = try self.analyzer.get(id);
+        try self.analyzer.enter(item.span);
+        defer self.analyzer.leave();
+        switch (item.data) {
+            .if_statement => |branch| {
+                try self.infer(branch.yes);
+                if (branch.no) |no| try self.infer(no);
+            },
+            .assignment => |assignment| for (try self.targets(assignment.target)) |target| {
+                const name = try self.targetName(target) orelse continue;
+                if (self.scope.find(name)) |entry| entry.constant = false;
+            },
+            .declaration, .initialization => {
+                // Every scalar `var` is initialized in its block (to 0 without an initializer), except by a
+                // tuple initializer, which is no `Substitution`.
+                const items = try self.group(id);
+                const tuple = for (items) |other| {
+                    const assigned = try self.analyzer.get(other);
+                    if (assigned.data == .assignment and (try self.analyzer.get(assigned.data.assignment.target)).data == .tuple) break true;
+                } else false;
+                for (items) |declared| {
+                    const declaration_node = try self.analyzer.get(declared);
+                    if (declaration_node.data != .declaration) continue;
+                    const declaration = declaration_node.data.declaration;
+                    try self.declare(try self.analyzer.canon(declaration.name, declaration_node.span), declaration.dimensions.len == 0 and declaration.kind == .variable and !tuple);
+                }
+            },
+            .while_statement => |loop| try self.infer(loop.body),
+            .for_statement => |loop| {
+                try self.scope.push(self.analyzer.scratch);
+                try self.infer(loop.initializer);
+                try self.inferBlock(&.{ loop.body, loop.step });
+                try self.apply(loop.initializer);
+                self.scope.pop();
+            },
+            .block => |items| try self.inferBlock(items),
+            else => {},
+        }
+    }
+
+    /// `apply_inference` on a declaration statement of a block, once the whole block was inferred.
+    fn apply(self: *Constants, id: api.NodeId) api.Failure!void {
+        const items = try self.group(id);
+        for (items) |member| {
+            const item = try self.analyzer.get(member);
+            switch (item.data) {
+                .declaration => |declaration| if (declaration.initializer) |value| {
+                    const entry = self.scope.find(try self.analyzer.canon(declaration.name, item.span)) orelse continue;
+                    entry.constant = entry.constant and try self.constantValue(value);
+                },
+                .assignment => |assignment| {
+                    const name = try self.targetName(assignment.target) orelse continue;
+                    const entry = self.scope.find(name) orelse continue;
+                    entry.constant = entry.constant and try self.constantValue(assignment.value);
+                },
+                else => {},
+            }
+        }
+        for (items) |member| {
+            const item = try self.analyzer.get(member);
+            if (item.data != .declaration) continue;
+            const entry = self.scope.find(try self.analyzer.canon(item.data.declaration.name, item.span)) orelse continue;
+            try self.constant.put(self.analyzer.scratch, member, entry.constant);
+        }
+    }
+
+    fn checkBlock(self: *Constants, items: []const api.NodeId) api.Failure!void {
+        try self.scope.push(self.analyzer.scratch);
+        for (items) |item| try self.check(item);
+        self.scope.pop();
+    }
+
+    fn check(self: *Constants, id: api.NodeId) api.Failure!void {
+        const item = try self.analyzer.get(id);
+        try self.analyzer.enter(item.span);
+        defer self.analyzer.leave();
+        switch (item.data) {
+            .declaration, .initialization => {
+                const items = try self.group(id);
+                for (items) |member| {
+                    const declared = try self.analyzer.get(member);
+                    if (declared.data != .declaration) continue;
+                    for (declared.data.declaration.dimensions) |dimension| if (!try self.constantValue(dimension))
+                        try self.analyzer.note(.non_constant_array_length, (try self.analyzer.get(dimension)).span, "T20463: array lengths in functions must be constant expressions", .{});
+                }
+                for (items) |member| {
+                    const declared = try self.analyzer.get(member);
+                    if (declared.data != .declaration) continue;
+                    try self.declare(try self.analyzer.canon(declared.data.declaration.name, declared.span), self.constant.get(member) orelse true);
+                }
+            },
+            .if_statement => |branch| {
+                try self.check(branch.yes);
+                if (branch.no) |no| try self.check(no);
+            },
+            .while_statement => |loop| try self.check(loop.body),
+            .for_statement => |loop| {
+                try self.scope.push(self.analyzer.scratch);
+                try self.check(loop.initializer);
+                try self.checkBlock(&.{loop.body});
+                self.scope.pop();
+            },
+            .block => |items| try self.checkBlock(items),
+            else => {},
+        }
+    }
+
+    /// `has_constant_value`: literals, and operators and calls over constants and constant variables.
+    fn constantValue(self: *Constants, id: api.NodeId) api.Failure!bool {
+        const item = try self.analyzer.get(id);
+        try self.analyzer.enter(item.span);
+        defer self.analyzer.leave();
+        return switch (item.data) {
+            .number, .literal => true,
+            .call => |call| for (call.arguments) |argument| {
+                if (!try self.constantValue(argument)) break false;
+            } else true,
+            .binary => |binary| try self.constantValue(binary.left) and try self.constantValue(binary.right),
+            .unary => |unary| try self.constantValue(unary.operand),
+            .parallel => |value| try self.constantValue(value),
+            .conditional => |conditional| try self.constantValue(conditional.condition) and try self.constantValue(conditional.yes) and try self.constantValue(conditional.no),
+            .name, .index, .member => if (self.scope.find((try self.analyzer.path(id)).name)) |entry| entry.constant else false,
+            else => false,
+        };
+    }
+};
 
 // ------------------------------------------------------------------ walks
 

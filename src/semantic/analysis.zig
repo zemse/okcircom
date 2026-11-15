@@ -62,6 +62,7 @@ pub const Code = enum {
     empty_array_inline_declaration,
     invalid_array_type,
     expected_dim_diff_got_dim,
+    non_constant_array_length,
     // Tags (B20).
     wrong_signal_tags,
     invalid_signal_tag_access,
@@ -135,6 +136,7 @@ pub const Code = enum {
             .empty_array_inline_declaration => "T2026",
             .invalid_array_type => "T2034",
             .expected_dim_diff_got_dim => "T2045",
+            .non_constant_array_length => "T20463",
             .wrong_signal_tags => "T2040",
             .invalid_signal_tag_access => "T2047",
             .invalid_tag_access => "T2048",
@@ -173,6 +175,9 @@ pub const Code = enum {
 /// A rejection: its kind and the diagnostic with the offending span. With `arena`, the diagnostic also carries
 /// circom's report, allocated there (B41).
 pub const Report = struct { code: Code, diagnostic: api.Diagnostic, arena: ?std.mem.Allocator = null };
+
+/// A rejection a collecting phase kept (B41b).
+pub const Collected = struct { code: Code, diagnostic: api.Diagnostic };
 
 /// What circom formats into a report beyond its code: counts, a symbol name, and replacements for the default
 /// header and label texts of `circomText` where one code has several.
@@ -236,6 +241,7 @@ pub fn circomText(code: Code) struct { []const u8, []const u8 } {
         .empty_array_inline_declaration => .{ typing, "Empty arrays can not be declared inline" },
         .invalid_array_type => .{ typing, "Components can not be declared inside inline arrays" },
         .expected_dim_diff_got_dim => .{ typing, "All branches of a function should return an element of the same dimensions.\n Found {0} and {1} dimensions" },
+        .non_constant_array_length => .{ "Variable array length", "Non constant expression" },
         .wrong_signal_tags => .{ typing, "" },
         .invalid_signal_tag_access => .{ typing, "Invalid tag access: could not find the tag" },
         .invalid_tag_access => .{ typing, "Tag not found in signal: only accesses to tags that appear in the definition of the signal are allowed" },
@@ -490,12 +496,21 @@ pub const Outcome = union(enum) {
     constant: ?api.FieldElement,
 };
 
+/// The check_types.rs passes a lane runs over the definitions it owns, offered by `Analyzer.run` in the
+/// reference's order. Reports collect through `Analyzer.note`; the phase fails once every lane has run.
+pub const Phase = enum {
+    /// `function_level_decorators`: constants_handler.rs on every function (T20463).
+    function_decorators,
+};
+
 /// One feature lane's semantic handler. Every hook is optional; a null hook declines.
 pub const Handler = struct {
     context: ?*anyopaque = null,
     /// A `function` or `bus_definition` root, or a `parallel` template, offered once during `structure`.
     /// True accepts it: the lane owns a function or bus from then on; a parallel template continues as core.
     definition: ?*const fn (?*anyopaque, *Analyzer, api.NodeId) api.Failure!bool = null,
+    /// Every lane's hook runs at each `Phase`, in lane order, with `Analyzer.note` collecting.
+    phase: ?*const fn (?*anyopaque, *Analyzer, Phase) api.Failure!void = null,
     /// Offered every statement and expression node of every walk before the core handles it. Null declines.
     node: ?*const fn (?*anyopaque, *Analyzer, Visit, api.NodeId) api.Failure!?Outcome = null,
 };
@@ -532,6 +547,12 @@ pub const Analyzer = struct {
     callers: []u32 = &.{},
     /// Per-analysis state of each feature lane, null until its handler sets it; allocate it from `scratch`.
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
+    /// While a phase that keeps checking after an error runs: rejections with a circom report collect here
+    /// in report order instead of ending the analysis (B41b).
+    collecting: bool = false,
+    collected: std.ArrayList(Collected) = .empty,
+    /// The last rejection was collected, so a walk may continue past it where circom does.
+    recoverable: bool = false,
 
     // ------------------------------------------------------------------ support
 
@@ -546,15 +567,62 @@ pub const Analyzer = struct {
             .capacity => .{ .capacity, error.CapacityExceeded },
             else => .{ .invalid_source, error.InvalidSource },
         };
-        if (self.report) |out| {
-            out.code = code;
-            out.diagnostic = .{ .kind = kind, .span = span, .message = message };
-            if (out.arena) |arena| out.diagnostic.reference = if (code.stage() == .constraint_generation and span != null)
+        var diagnostic: api.Diagnostic = .{ .kind = kind, .span = span, .message = message };
+        if (self.report) |out| if (out.arena) |arena| {
+            diagnostic.reference = if (code.stage() == .constraint_generation and span != null)
                 self.executionReport(arena, code, span.?, detail) catch return error.OutOfMemory
             else
                 circomReport(arena, code, span, detail) catch return error.OutOfMemory;
+        };
+        self.recoverable = self.collecting and err == error.InvalidSource and code != .malformed_program;
+        if (self.recoverable) {
+            try self.collected.append(self.scratch, .{ .code = code, .diagnostic = diagnostic });
+        } else if (self.report) |out| {
+            out.code = code;
+            out.diagnostic = diagnostic;
         }
         return err;
+    }
+
+    /// circom's `add_report`: `rejectDetail` that goes on while a phase collects.
+    pub fn note(self: *Analyzer, code: Code, span: ?api.Span, message: []const u8, detail: Detail) api.Failure!void {
+        const err = self.rejectDetail(code, span, message, detail);
+        if (!self.recoverable) return err;
+    }
+
+    /// Continues past `err` where circom goes on after an `add_report_and_end`: when it was collected.
+    pub fn absorb(self: *Analyzer, err: api.Failure) api.Failure!void {
+        if (err == error.InvalidSource and self.recoverable) return;
+        return err;
+    }
+
+    /// Ends a collecting phase: fails with every collected report when there is one, the first as the
+    /// rejection and the rest as its `following` reports.
+    pub fn checkpoint(self: *Analyzer) api.Failure!void {
+        self.collecting = false;
+        self.recoverable = false;
+        if (self.collected.items.len == 0) return;
+        const first = self.collected.items[0];
+        if (self.report) |out| {
+            out.code = first.code;
+            out.diagnostic = first.diagnostic;
+            if (out.arena) |arena| if (first.diagnostic.reference != null) {
+                var following: std.ArrayList(api.Reference) = .empty;
+                for (self.collected.items[1..]) |entry| if (entry.diagnostic.reference) |reference| try following.append(arena, reference);
+                out.diagnostic.following = following.items;
+            };
+        }
+        return error.InvalidSource;
+    }
+
+    /// Runs every lane's `phase` hook with reports collecting, then fails with them.
+    pub fn runPhase(self: *Analyzer, phase: Phase) api.Failure!void {
+        self.collecting = true;
+        for (&self.extensions.values) |*handler| {
+            const hook = handler.phase orelse continue;
+            try hook(handler.context, self, phase);
+        }
+        try self.checkpoint();
     }
 
     /// P1002 as `produce_report_with_main_components` gives it: each main's initializer, the first primary.
@@ -1706,6 +1774,14 @@ pub const Analyzer = struct {
     // ------------------------------------------------------------------ driver
 
     pub fn run(self: *Analyzer) api.Failure!api.TypedProgram {
+        return self.passes() catch |err| {
+            // A failure without a report of its own after collected reports: circom rejects with those.
+            if (err != error.OutOfMemory and self.collected.items.len > 0) try self.checkpoint();
+            return err;
+        };
+    }
+
+    fn passes(self: *Analyzer) api.Failure!api.TypedProgram {
         self.canonical = try self.scratch.alloc(api.NameId, self.program.names.len);
         var first: std.StringHashMapUnmanaged(api.NameId) = .empty;
         for (self.program.names, self.canonical, 0..) |spelling, *canonical, index| {
@@ -1717,6 +1793,7 @@ pub const Analyzer = struct {
         try self.symbols();
         for (self.templates.items) |definition| for (definition.body) |item| try self.returns(item);
         try self.infer();
+        try self.runPhase(.function_decorators);
         try self.typeMain();
         try self.knownness();
         try self.executed();
