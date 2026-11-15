@@ -7,8 +7,11 @@
 //! input JSON and must also match the reference witness; captures use the B23 sweep's four input sets.
 //! Every input also runs with `--strict` against the interpreter under `strict` (`strict_runs`).
 //!
-//!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N]
+//!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--prime NAME]
 //!   zig build codegen-rust [-- ...] [--max-source BYTES]
+//!
+//! B36: `--prime NAME` compiles and generates every case at that prime; goldens then compare with the
+//! reference witness digests of `tests/witness/io/primes/NAME.json`.
 //!
 //! Projects are written to OUT/<case> (default zig-out/codegen-<backend>) and kept only for failing
 //! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches.
@@ -56,10 +59,11 @@ const Config = struct {
     shard: usize = 0,
     shards: usize = 1,
     max_source: usize,
+    prime: api.Prime = .bn128,
 };
 
 fn usage() noreturn {
-    std.debug.print("usage: codegen-gate zig|rust TOOL OKCIRCOM ROOT [--only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--max-source BYTES]\n", .{});
+    std.debug.print("usage: codegen-gate zig|rust TOOL OKCIRCOM ROOT [--only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--max-source BYTES] [--prime NAME]\n", .{});
     std.process.exit(2);
 }
 
@@ -105,6 +109,8 @@ fn parse(args: []const []const u8) !Config {
             if (config.shards == 0 or config.shard >= config.shards) usage();
         } else if (std.mem.eql(u8, arg, "--max-source")) {
             config.max_source = try std.fmt.parseUnsigned(usize, value, 10);
+        } else if (std.mem.eql(u8, arg, "--prime")) {
+            config.prime = api.Prime.fromName(value) orelse usage();
         } else usage();
     }
     return config;
@@ -128,6 +134,8 @@ const Case = struct {
     logs: []const []const u8 = &.{},
     /// The reference witness for a golden that accepts.
     reference: ?[]const u8 = null,
+    /// At another prime, the SHA-256 of the reference witness instead.
+    reference_sha256: ?[]const u8 = null,
     problem: ?[]const u8 = null,
     /// Rejected by okcircom by design, so nothing is generated.
     skipped: bool = false,
@@ -169,10 +177,13 @@ fn read(io: Io, arena: std.mem.Allocator, root: Dir, parts: []const []const u8) 
     return root.readFileAlloc(io, try std.fs.path.join(arena, parts), arena, .limited(1 << 28));
 }
 
-/// Golden cases, loaded as `tests/witness/io/golden.zig` loads them.
-fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, cases: *std.ArrayList(Case)) !void {
+/// Golden cases, loaded as `tests/witness/io/golden.zig` loads them; at another prime their reference
+/// outcomes come from its record.
+fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases: *std.ArrayList(Case)) !void {
     const Outcome = struct { @"error": ?[]const u8 };
-    for (try sortedChildren(io, arena, root, golden_root, .directory)) |name| {
+    const Recorded = struct { case_id: []const u8, @"error": ?[]const u8, wtns_sha256: ?[]const u8 };
+    const record: []const Recorded = if (prime == .bn128) &.{} else (try std.json.parseFromSliceLeaky(struct { cases: []const Recorded }, arena, try read(io, arena, root, &.{ "tests/witness/io/primes", try std.fmt.allocPrint(arena, "{t}.json", .{prime}) }), .{ .ignore_unknown_fields = true })).cases;
+    for (try sortedChildren(io, arena, root, golden_root, .directory), 0..) |name, position| {
         const dir = try std.fs.path.join(arena, &.{ golden_root, name });
         var files: std.ArrayList([]const u8) = .empty;
         try files.append(arena, "main.circom");
@@ -185,7 +196,9 @@ fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, cases: *std.ArrayList(Ca
             .path = try std.fs.path.join(arena, &.{ "sources", file }),
             .bytes = try read(io, arena, root, &.{ dir, "sources", file }),
         };
-        const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
+        const recorded_outcome: ?Recorded = if (prime == .bn128) null else record[position];
+        if (recorded_outcome) |entry| if (!std.mem.eql(u8, entry.case_id, name)) return error.InvalidManifest;
+        const outcome: Outcome = if (recorded_outcome) |entry| .{ .@"error" = entry.@"error" } else try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
         const inputs = try arena.alloc([]const u8, 1);
         inputs[0] = try read(io, arena, root, &.{ dir, "input.json" });
         try cases.append(arena, .{
@@ -196,7 +209,8 @@ fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, cases: *std.ArrayList(Ca
             .mode = if (std.mem.endsWith(u8, name, "_o0")) .O0 else .O1,
             .golden = true,
             .inputs = inputs,
-            .reference = if (outcome.@"error" == null) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null,
+            .reference = if (outcome.@"error" == null and recorded_outcome == null) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null,
+            .reference_sha256 = if (recorded_outcome) |entry| entry.wtns_sha256 else null,
         });
     }
 }
@@ -259,7 +273,7 @@ fn checkCli(io: Io, arena: std.mem.Allocator, config: Config, case: *Case, work:
         .argv = &.{ config.okcircom, entry, switch (config.backend) {
             .zig => "--zig",
             .rust => "--rust",
-        }, if (case.mode == .O0) "--O0" else "--O1", "-o", out },
+        }, if (case.mode == .O0) "--O0" else "--O1", "--prime", @tagName(config.prime), "-o", out },
         .stdin = .ignore,
         .stdout = .ignore,
         .stderr = .ignore,
@@ -281,7 +295,7 @@ pub fn main(init: std.process.Init) !void {
     var root = try Dir.cwd().openDir(io, config.root, .{});
     defer root.close(io);
     var all: std.ArrayList(Case) = .empty;
-    try goldens(io, arena, root, &all);
+    try goldens(io, arena, root, config.prime, &all);
     try captures(io, arena, root, &all);
     var cases: std.ArrayList(*Case) = .empty;
     for (all.items, 0..) |*case, position| {
@@ -299,7 +313,7 @@ pub fn main(init: std.process.Init) !void {
         const work = try std.fs.path.join(arena, &.{ work_root, case.name });
         Dir.cwd().deleteTree(io, work) catch {};
         try Dir.cwd().createDirPath(io, work);
-        case.prepared = harness.prepare(arena, case.sources, case.mode, "main", config.backend) catch |err| {
+        case.prepared = harness.prepareAt(arena, case.sources, case.mode, config.prime, "main", config.backend) catch |err| {
             if (listedUncompiled(case.name)) {
                 case.skipped = true;
                 totals.uncompiled += 1;
@@ -395,6 +409,11 @@ pub fn main(init: std.process.Init) !void {
             switch (got) {
                 .wtns => |bytes| {
                     totals.identical += 1;
+                    if (case.reference_sha256) |digest| {
+                        var sum: [32]u8 = undefined;
+                        std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+                        if (std.mem.eql(u8, &std.fmt.bytesToHex(sum, .lower), digest)) totals.golden += 1 else case.problem = "differs from the reference witness digest";
+                    }
                     if (case.reference) |reference| {
                         const known = for (recorded) |name| {
                             if (std.mem.eql(u8, name, case.name)) break true;
@@ -420,8 +439,8 @@ pub fn main(init: std.process.Init) !void {
             Dir.cwd().deleteTree(io, try std.fs.path.join(arena, &.{ work_root, case.name })) catch {};
         }
     }
-    std.debug.print("codegen-{t} ({s}, shard {d}/{d}): cases={d} cli_checked={d} built={d} runs={d} strict_runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} oversized={d} failures={d}\n", .{
-        config.backend, config.optimize, config.shard, config.shards, totals.cases, totals.cli, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.oversized, totals.failures,
+    std.debug.print("codegen-{t} ({s}, {t}, shard {d}/{d}): cases={d} cli_checked={d} built={d} runs={d} strict_runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} oversized={d} failures={d}\n", .{
+        config.backend, config.optimize, config.prime, config.shard, config.shards, totals.cases, totals.cli, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.oversized, totals.failures,
     });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }
