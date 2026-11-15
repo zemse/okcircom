@@ -362,7 +362,7 @@ pub fn main(init: std.process.Init) !void {
             } else break :json "no json.json golden";
             break :json try compareJson(scratch, io, stage, config.okcircom, json_case, config.timeout_ms, gap == null, &totals.json_reordered);
         };
-        if (result == .exact and json_problem == null) totals.json += 1;
+        if (result == .exact and json_problem == null and !other_prime) totals.json += 1;
         // B38: the O2 variants of an O1 case; o2.json holds BN128 outputs, so other primes skip it.
         var o2_problem: ?[]const u8 = null;
         if (result == .exact and !other_prime) {
