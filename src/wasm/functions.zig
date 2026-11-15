@@ -40,15 +40,22 @@ pub const Functions = struct {
         const returns = (try inference.statement(definition.body)) orelse &.{};
         const index = self.list.items.len;
         try self.list.append(arena, .{
-            .name = name,
+            // The program's names end with elaboration; instances outlive it.
+            .name = try arena.dupe(u8, name),
             .header = try std.fmt.allocPrint(arena, "{s}_{d}", .{ name, index }),
             .node = node,
-            .params = try arena.dupe(Param, params),
+            .params = try dupeParams(arena, params),
             .returns = returns,
         });
         return index;
     }
 };
+
+fn dupeParams(arena: std.mem.Allocator, params: []const Param) Error![]const Param {
+    const out = try arena.alloc(Param, params.len);
+    for (out, params) |*slot, p| slot.* = .{ .name = try arena.dupe(u8, p.name), .dims = try arena.dupe(usize, p.dims) };
+    return out;
+}
 
 /// The function root named `name`, if any.
 pub fn find(program: api.Program, name: []const u8) ?api.NodeId {

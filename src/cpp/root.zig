@@ -71,8 +71,7 @@ pub const Options = struct {
 };
 
 /// The first construct of the program outside the C subset: `parallel` templates or components, and
-/// nested array literals with rows of different lengths, which the arrays lane pads where circom keeps
-/// the stored cells. Call while the program is alive.
+/// `extern_c` custom templates. Call while the program is alive.
 pub fn refusal(program: api.Program) ?[]const u8 {
     for (program.nodes) |n| switch (n.data) {
         .parallel => return "parallel",
@@ -80,73 +79,10 @@ pub fn refusal(program: api.Program) ?[]const u8 {
             if (t.parallel) return "parallel";
             // Circom calls a user-written function for these and prints that it must be implemented.
             if (t.extern_c) return "extern_c custom templates";
-            if (t.custom and assignsParameter(program, t.body, t.parameters)) return "a custom template assigning its parameter";
-        },
-        .array_literal => |items| {
-            var length: ?usize = null;
-            for (items) |item| switch (program.nodes[item.index()].data) {
-                .array_literal => |row| {
-                    if (length) |l| if (l != row.len) return "array literals with rows of different lengths";
-                    length = row.len;
-                },
-                else => {},
-            };
-        },
-        else => {},
-    };
-    for (program.roots) |root| switch (program.nodes[root.index()].data) {
-        .function => |f| {
-            var arrays: [64]api.NameId = undefined;
-            var count: usize = 0;
-            if (reassignedInLoop(program, f.body, false, &arrays, &count)) return "a function array variable reassigned from a call in a loop";
         },
         else => {},
     };
     return null;
-}
-
-/// Whether a statement under `id` assigns one of `parameters`: circom keeps the argument values in a custom
-/// template's constants where B39's tracker sees only the assigned ones.
-fn assignsParameter(program: api.Program, id: api.NodeId, parameters: []const api.NameId) bool {
-    switch (program.nodes[id.index()].data) {
-        .block, .initialization => |list| for (list) |s| if (assignsParameter(program, s, parameters)) return true,
-        .if_statement => |s| return assignsParameter(program, s.yes, parameters) or (if (s.no) |no| assignsParameter(program, no, parameters) else false),
-        .while_statement => |s| return assignsParameter(program, s.body, parameters),
-        .for_statement => |s| return assignsParameter(program, s.initializer, parameters) or assignsParameter(program, s.body, parameters) or assignsParameter(program, s.step, parameters),
-        .assignment => |s| switch (program.nodes[s.target.index()].data) {
-            .name => |name| for (parameters) |p| if (p == name) return true,
-            else => {},
-        },
-        else => {},
-    }
-    return false;
-}
-
-/// B39's analysis keeps a function's array variable unknown after `v = f(...)` inside a loop where circom
-/// folds its later reads (circomlib `EscalarMulW4Table`).
-fn reassignedInLoop(program: api.Program, id: api.NodeId, in_loop: bool, arrays: *[64]api.NameId, count: *usize) bool {
-    switch (program.nodes[id.index()].data) {
-        .block, .initialization => |list| for (list) |s| if (reassignedInLoop(program, s, in_loop, arrays, count)) return true,
-        .declaration => |d| if (d.dimensions.len > 0 and count.* < arrays.len) {
-            arrays[count.*] = d.name;
-            count.* += 1;
-        },
-        .if_statement => |s| {
-            if (reassignedInLoop(program, s.yes, in_loop, arrays, count)) return true;
-            if (s.no) |no| if (reassignedInLoop(program, no, in_loop, arrays, count)) return true;
-        },
-        .while_statement => |s| return reassignedInLoop(program, s.body, true, arrays, count),
-        .for_statement => |s| {
-            if (reassignedInLoop(program, s.initializer, in_loop, arrays, count)) return true;
-            return reassignedInLoop(program, s.body, true, arrays, count);
-        },
-        .assignment => |s| if (in_loop and program.nodes[s.value.index()].data == .call) switch (program.nodes[s.target.index()].data) {
-            .name => |name| for (arrays[0..count.*]) |array| if (array == name) return true,
-            else => {},
-        },
-        else => {},
-    }
-    return false;
 }
 
 pub const Output = struct {
@@ -170,11 +106,6 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         reason.* = why;
         return error.Unsupported;
     }
-    // The arrays lane runs `main` with array arguments as a synthetic `Name$main` template.
-    for (instances) |instance| if (std.mem.indexOfScalar(u8, instance.template, '$') != null) {
-        reason.* = "array arguments of main";
-        return error.Unsupported;
-    };
     const main = instances[instances.len - 1];
     var inputs: std.ArrayList(dat.Input) = .empty;
     for (main.wires) |wire| if (wire.kind == .input) try inputs.append(arena, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });

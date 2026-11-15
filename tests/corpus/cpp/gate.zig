@@ -27,7 +27,7 @@ const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetit
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest exact cases; a change that loses one fails the gate.
-const minimum_exact = 410;
+const minimum_exact = 458;
 
 /// Cases okcircom writes although they differ. It must stay empty: a circuit the C producer cannot
 /// reproduce is refused before anything is written, as a gap.
