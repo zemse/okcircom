@@ -1,0 +1,455 @@
+//! The elaboration observer and the circuit model `Circuit::build` (circuit_design/build.rs) starts from: one
+//! instance per new node in completion order (circom's `vcp.templates`), its wires, used components, uniform
+//! clusters and translated code, then the producer's totals (`produce_dags_stats`, the witness list).
+const std = @import("std");
+const api = @import("api");
+const elaborate = @import("elaborate");
+const ir = @import("ir.zig");
+const translate = @import("translate.zig");
+const emit = @import("emit.zig");
+const functions = @import("functions.zig");
+
+const Executor = elaborate.execute.Executor;
+const Frame = elaborate.execute.Frame;
+const Value = elaborate.execute.Value;
+
+pub const Instance = struct {
+    header: []const u8,
+    wires: []const translate.Wire,
+    inputs: usize,
+    outputs: usize,
+    number_of_components: usize,
+    /// `produce_dags_stats` over this subtree.
+    created: usize,
+    needed_indexes: usize,
+    /// Signals of the subtree, constant one excluded.
+    total: usize,
+    code: []*ir.Inst = &.{},
+    var_stack_depth: usize = 0,
+    expression_depth: usize = 0,
+    template: []const u8 = "",
+    /// Created in a mixed component array somewhere (`templates_in_mixed`): it gets an io table.
+    in_mixed: bool = false,
+};
+
+pub const Generator = struct {
+    arena: std.mem.Allocator,
+    no_init: bool = false,
+    frames: std.AutoHashMapUnmanaged(*Frame, *translate.Analysis) = .empty,
+    instances: std.ArrayList(Instance) = .empty,
+    tracker: translate.Tracker = .{},
+    strings: translate.Strings = .{},
+    functions: functions.Functions = .{},
+    /// The first construct outside the v1 subset, if any.
+    reason: ?[]const u8 = null,
+
+    /// Program the observed frames run, set by `begin`.
+    program: ?api.Program = null,
+    /// `log` statements run and `assert`s over unknown values, in any frame: circom does not fold a call
+    /// whose execution saw one (`can_be_simplified`).
+    effects: usize = 0,
+    asserted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    /// `effects` when each template-frame call under evaluation began.
+    calls: std.ArrayList(usize) = .empty,
+
+    pub fn observer(self: *Generator) elaborate.execute.Observer {
+        return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
+    }
+
+    fn isCall(self: *Generator, id: api.NodeId) bool {
+        const program = self.program orelse return false;
+        return program.nodes[id.index()].data == .call;
+    }
+
+    fn enter(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
+        const self: *Generator = @ptrCast(@alignCast(raw));
+        if (!self.frames.contains(frame) or !self.isCall(id)) return;
+        try self.calls.append(self.arena, self.effects);
+    }
+
+    fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
+        const self: *Generator = @ptrCast(@alignCast(raw));
+        self.program = executor.program;
+        const analysis = try self.arena.create(translate.Analysis);
+        analysis.* = .{};
+        try self.frames.put(self.arena, frame, analysis);
+    }
+
+    fn statement(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
+        const self: *Generator = @ptrCast(@alignCast(raw));
+        if (self.program) |program| switch (program.nodes[id.index()].data) {
+            .log_statement => self.effects += 1,
+            .assert_statement => |argument| try self.asserted.put(self.arena, argument, {}),
+            else => {},
+        };
+        const analysis = self.frames.get(frame) orelse return;
+        try analysis.reached.put(self.arena, id, {});
+    }
+
+    /// `Analysis::computed`: a single known number joins the values seen, anything else is top.
+    fn expression(raw: *anyopaque, frame: *Frame, id: api.NodeId, value: Value) error{OutOfMemory}!void {
+        const self: *Generator = @ptrCast(@alignCast(raw));
+        if (self.asserted.contains(id) and (value.cells.len != 1 or value.cells[0].value != .number)) self.effects += 1;
+        const analysis = self.frames.get(frame) orelse return;
+        var simplifiable = true;
+        if (self.isCall(id)) {
+            const before = self.calls.pop() orelse return;
+            simplifiable = before == self.effects;
+        }
+        if (value.dims.len != 0 or value.cells.len != 1) return;
+        const new: translate.Computed = if (!simplifiable) .top else switch (value.cells[0].value) {
+            .number => |n| .{ .value = n },
+            else => .top,
+        };
+        const entry = try analysis.computed.getOrPut(self.arena, id);
+        if (!entry.found_existing) {
+            entry.value_ptr.* = new;
+        } else if (entry.value_ptr.* == .value and !(new == .value and new.value == entry.value_ptr.value)) {
+            entry.value_ptr.* = .top;
+        }
+    }
+
+    fn fail(self: *Generator, why: []const u8) void {
+        if (self.reason == null) self.reason = why;
+    }
+
+    fn finish(raw: *anyopaque, executor: *Executor, frame: *Frame, index: u32) error{OutOfMemory}!void {
+        const self: *Generator = @ptrCast(@alignCast(raw));
+        const analysis = self.frames.get(frame) orelse return;
+        _ = self.frames.remove(frame);
+        if (index != self.instances.items.len) return self.fail("instances finished out of order");
+        self.add(executor, frame, index, analysis) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Unsupported => {},
+        };
+        // Main finishes last: every function instance a template calls exists, and the program is alive.
+        if (frame.is_main and self.reason == null) self.addFunctions(executor) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Unsupported => {},
+        };
+    }
+
+    fn add(self: *Generator, executor: *Executor, frame: *Frame, index: u32, analysis: *translate.Analysis) translate.Error!void {
+        const a = self.arena;
+        const node = executor.nodes.items[index];
+        const definition = executor.templates.items[frame.template];
+        const name = executor.nameText(definition.name);
+        const header = try std.fmt.allocPrint(a, "{s}_{d}", .{ name, index });
+        var placeholder: Instance = .{ .template = try a.dupe(u8, name), .header = header, .wires = &.{}, .inputs = node.inputs, .outputs = node.outputs, .number_of_components = 0, .created = 1, .needed_indexes = 0, .total = node.total };
+        // Keep the instance list aligned with the nodes even when this one is outside the subset.
+        try self.instances.append(a, placeholder);
+        const slot = &self.instances.items[index];
+
+        for (frame.signals.items) |signal| if (signal.layout != null) {
+            self.fail("buses");
+            return error.Unsupported;
+        };
+        if (frame.symbols.items.len < definition.parameters.len) {
+            self.fail("malformed template frame");
+            return error.Unsupported;
+        }
+        var wires: std.ArrayList(translate.Wire) = .empty;
+        for (node.declared) |declared| {
+            try wires.append(a, .{
+                .name = try a.dupe(u8, executor.nameText(declared.name)),
+                .kind = switch (declared.kind) {
+                    .input => .input,
+                    .output => .output,
+                    .intermediate => .intermediate,
+                },
+                .dims = try a.dupe(usize, declared.dims),
+                .local_id = declared.first,
+                .size = translate.product(declared.dims),
+            });
+        }
+        slot.wires = wires.items;
+        placeholder = slot.*;
+
+        // Triggers in `build_connexions` order, which `finish` gave the edges.
+        var components: std.ArrayList(translate.Component) = .empty;
+        var created: usize = 1;
+        var needed: usize = 0;
+        for (frame.components.items) |component| {
+            if (component.anonymous) {
+                self.fail("anonymous components");
+                return error.Unsupported;
+            }
+            var child: ?usize = null;
+            var mixed = false;
+            var first_edge: ?usize = null;
+            var positions: std.ArrayList(usize) = .empty;
+            for (node.edges, 0..) |edge, edge_index| {
+                const link = linkOfEdge(executor, frame, edge) orelse continue;
+                if (link.component != component) continue;
+                if (first_edge == null) first_edge = edge_index;
+                if (child) |c| {
+                    if (c != edge.child) mixed = true;
+                } else child = edge.child;
+                try positions.append(a, flatten(component.dims, link.indexes));
+            }
+            const instance = child orelse continue;
+            if (mixed) {
+                var cells: std.ArrayList(ir.Inst.Create) = .empty;
+                var kinds: std.ArrayList(usize) = .empty;
+                for (node.edges) |edge| {
+                    const link = linkOfEdge(executor, frame, edge) orelse continue;
+                    if (link.component != component) continue;
+                    const sub = &self.instances.items[edge.child];
+                    sub.in_mixed = true;
+                    if (std.mem.indexOfScalar(usize, kinds.items, edge.child) == null) try kinds.append(a, edge.child);
+                    try cells.append(a, .{
+                        .message_id = index,
+                        .symbol = sub.header,
+                        .cmp = undefined,
+                        .signal_offset = edge.in_number,
+                        .number_of_cmp = 1,
+                        .defined_positions = &.{0},
+                        // The cell's offset in the array, until translation builds its slot.
+                        .signal_offset_jump = flatten(component.dims, link.indexes),
+                        .has_inputs = sub.inputs > 0,
+                    });
+                }
+                try components.append(a, .{
+                    .name = try a.dupe(u8, executor.nameText(component.name)),
+                    .dims = try a.dupe(usize, component.dims),
+                    .instance = null,
+                    .create = null,
+                    .instances = kinds.items,
+                    .template = self.instances.items[instance].template,
+                    .mixed = cells.items,
+                });
+                placeholder.number_of_components += translate.product(component.dims);
+                continue;
+            }
+            const sub = self.instances.items[instance];
+            std.mem.sort(usize, positions.items, {}, std.sort.asc(usize));
+            const count = translate.product(component.dims);
+            try components.append(a, .{
+                .name = try a.dupe(u8, executor.nameText(component.name)),
+                .dims = try a.dupe(usize, component.dims),
+                .instance = instance,
+                .create = .{
+                    .message_id = index,
+                    .symbol = sub.header,
+                    .cmp = undefined,
+                    .signal_offset = node.edges[first_edge.?].in_number,
+                    .number_of_cmp = count,
+                    .defined_positions = positions.items,
+                    .signal_offset_jump = sub.total,
+                    .has_inputs = sub.inputs > 0,
+                },
+            });
+            placeholder.number_of_components += count;
+        }
+        for (node.edges) |edge| {
+            const sub = self.instances.items[edge.child];
+            created += sub.created;
+            needed += sub.needed_indexes;
+        }
+        placeholder.created = created;
+        placeholder.needed_indexes = needed + placeholder.number_of_components;
+        slot.* = placeholder;
+
+        var parameters: std.ArrayList(translate.Parameter) = .empty;
+        // The parameters are the frame's first variables, shapes included (array arguments).
+        for (definition.parameters, frame.symbols.items[0..definition.parameters.len]) |parameter, symbol| {
+            if (symbol.data != .variable) {
+                self.fail("malformed template frame");
+                return error.Unsupported;
+            }
+            const variable = symbol.data.variable;
+            const values = try a.alloc(u256, variable.cells.len);
+            for (values, variable.cells) |*v, cell| {
+                if (cell != .number) {
+                    self.fail("an unknown template argument");
+                    return error.Unsupported;
+                }
+                v.* = cell.number;
+            }
+            try parameters.append(a, .{ .name = try a.dupe(u8, executor.nameText(parameter)), .dims = try a.dupe(usize, variable.dims), .values = values });
+        }
+        std.mem.sort(translate.Parameter, parameters.items, {}, struct {
+            fn less(_: void, l: translate.Parameter, r: translate.Parameter) bool {
+                return std.mem.lessThan(u8, l.name, r.name);
+            }
+        }.less);
+        var children: std.ArrayList(translate.Child) = .empty;
+        for (self.instances.items[0..index]) |instance| {
+            try children.append(a, .{ .header = instance.header, .template = instance.template, .wires = instance.wires, .inputs = instance.inputs });
+        }
+        var reason: []const u8 = "";
+        var translator: translate.Translator = .{
+            .arena = a,
+            .tracker = &self.tracker,
+            .strings = &self.strings,
+            .functions = &self.functions,
+            .reason = &reason,
+            .input = .{
+                .program = executor.program,
+                .body = definition.body,
+                .parameters = parameters.items,
+                .wires = wires.items,
+                .components = components.items,
+                .children = children.items,
+                .analysis = analysis,
+                .message_id = index,
+                .no_init = self.no_init,
+            },
+        };
+        const out = translator.run() catch |err| {
+            if (err == error.Unsupported) self.fail(reason);
+            return err;
+        };
+        slot.code = out.code;
+        slot.var_stack_depth = out.var_stack_depth;
+        slot.expression_depth = out.expression_depth;
+    }
+
+    /// `build_function_instances`: each instance's body, in creation order; bodies may add instances.
+    fn addFunctions(self: *Generator, executor: *Executor) translate.Error!void {
+        var index: usize = 0;
+        while (index < self.functions.list.items.len) : (index += 1) {
+            const instance = self.functions.list.items[index];
+            var reason: []const u8 = "";
+            const empty_analysis: translate.Analysis = .{};
+            var translator: translate.Translator = .{
+                .arena = self.arena,
+                .tracker = &self.tracker,
+                .strings = &self.strings,
+                .functions = &self.functions,
+                .reason = &reason,
+                .input = .{
+                    .program = executor.program,
+                    .body = executor.program.nodes[instance.node.index()].data.function.body,
+                    .parameters = &.{},
+                    .wires = &.{},
+                    .components = &.{},
+                    .children = &.{},
+                    .analysis = &empty_analysis,
+                    .message_id = self.instances.items.len + index,
+                    .no_init = self.no_init,
+                },
+            };
+            const out = translator.runFunction(instance) catch |err| {
+                if (err == error.Unsupported) self.fail(reason);
+                return err;
+            };
+            const slot = &self.functions.list.items[index];
+            slot.code = out.code;
+            slot.var_stack_depth = out.var_stack_depth;
+            slot.expression_depth = out.expression_depth;
+        }
+    }
+
+    pub const Files = struct { wat: []const u8 };
+
+    pub const Support = emit.Support;
+
+    /// The `.wat` text; null with `reason` set when the circuit is outside the subset.
+    pub fn wat(self: *Generator, witness: []const api.SignalId, support: Support, comments: bool) error{ OutOfMemory, Unsupported }![]const u8 {
+        if (self.reason != null) return error.Unsupported;
+        const a = self.arena;
+        const instances = self.instances.items;
+        if (instances.len == 0) return error.Unsupported;
+        const main = instances[instances.len - 1];
+        var inputs: std.ArrayList(emit.InputInfo) = .empty;
+        for (main.wires) |wire| if (wire.kind == .input) try inputs.append(a, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });
+        const witness_list = try a.alloc(usize, witness.len);
+        for (witness_list, witness) |*slot, signal| slot.* = signal.index();
+        var messages: std.ArrayList([]const u8) = .empty;
+        var templates: std.ArrayList(emit.Template) = .empty;
+        var function_list: std.ArrayList(emit.Function) = .empty;
+        for (instances) |instance| try messages.append(a, try std.fmt.allocPrint(a, "Error in template {s}", .{instance.header}));
+        for (self.functions.list.items) |f| {
+            try messages.append(a, try std.fmt.allocPrint(a, "Error in function {s}", .{f.header}));
+            try function_list.append(a, .{ .header = f.header, .var_stack_depth = f.var_stack_depth, .expression_depth = f.expression_depth, .code = f.code });
+        }
+        // `build_io_map`: the io signals of every instance created in a mixed array, coded by their
+        // position in the first instance of the same template.
+        const io_map = try a.alloc(?[]const emit.IoDef, instances.len);
+        for (instances, io_map) |instance, *entry| {
+            entry.* = null;
+            if (!instance.in_mixed) continue;
+            const first = for (instances) |other| {
+                if (std.mem.eql(u8, other.template, instance.template)) break other;
+            } else unreachable;
+            var list: std.ArrayList(emit.IoDef) = .empty;
+            for (instance.wires) |wire| {
+                if (wire.kind == .intermediate) continue;
+                const code = for (first.wires, 0..) |w, k| {
+                    if (std.mem.eql(u8, w.name, wire.name)) break k;
+                } else return error.Unsupported;
+                try list.append(a, .{ .code = code, .offset = wire.local_id, .lengths = wire.dims, .size = wire.size / translate.product(wire.dims) });
+            }
+            entry.* = list.items;
+        }
+        for (instances, 0..) |instance, id| {
+            try templates.append(a, .{
+                .header = instance.header,
+                .id = id,
+                .number_of_inputs = instance.inputs,
+                .number_of_components = instance.number_of_components,
+                .var_stack_depth = instance.var_stack_depth,
+                .expression_depth = instance.expression_depth,
+                .code = instance.code,
+            });
+        }
+        const circuit: emit.Circuit = .{
+            .prime = field_modulus,
+            .limbs = 8,
+            .fr_memory_size = 1948,
+            .main_header = main.header,
+            .main_inputs = main.inputs,
+            .main_outputs = main.outputs,
+            .input_list = inputs.items,
+            .witness = witness_list,
+            .total_signals = main.total + 1,
+            .component_tree_size = main.created * 3 + main.needed_indexes,
+            .template_count = instances.len,
+            .messages = messages.items,
+            .constants = self.tracker.list.items,
+            .strings = self.strings.list.items,
+            .templates = templates.items,
+            .functions = function_list.items,
+            .io_map = io_map,
+            .comments = comments,
+            .support = support,
+        };
+        return emit.wat(a, &circuit);
+    }
+};
+
+const field_modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
+
+fn linkOfEdge(executor: *Executor, frame: *Frame, edge: elaborate.execute.Edge) ?elaborate.execute.Link {
+    _ = executor;
+    for (frame.links.items) |link| {
+        const cell = link.component.cells[link.cell];
+        if (cell.node == null or cell.node.? != edge.child) continue;
+        if (!sameLabel(link, edge.label)) continue;
+        return link;
+    }
+    return null;
+}
+
+fn sameLabel(link: elaborate.execute.Link, label: []const u8) bool {
+    if (!std.mem.startsWith(u8, label, link.name)) return false;
+    var rest = label[link.name.len..];
+    for (link.indexes) |index| {
+        var buf: [32]u8 = undefined;
+        const text = std.fmt.bufPrint(&buf, "[{d}]", .{index}) catch return false;
+        if (!std.mem.startsWith(u8, rest, text)) return false;
+        rest = rest[text.len..];
+    }
+    return rest.len == 0;
+}
+
+fn flatten(dims: []const usize, indexes: []const usize) usize {
+    var jump: usize = 0;
+    var full = translate.product(dims);
+    for (indexes, 0..) |index, k| {
+        full /= dims[k];
+        jump += index * full;
+    }
+    return jump;
+}

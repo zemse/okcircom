@@ -1,0 +1,212 @@
+//! Function instances (`VCF`, compiler/src/hir/merger.rs): one per function name and argument shapes, named
+//! `<name>_<index>` in creation order, with the result shape `infer_function_result` (type_inference.rs)
+//! finds: the largest shape any `return` of the body yields, recursion through open calls ignored.
+const std = @import("std");
+const api = @import("api");
+const ir = @import("ir.zig");
+
+pub const Error = error{ OutOfMemory, Unsupported };
+
+pub const Param = struct { name: []const u8, dims: []const usize };
+
+pub const Instance = struct {
+    name: []const u8,
+    header: []const u8,
+    node: api.NodeId,
+    params: []const Param,
+    returns: []const usize,
+    code: []*ir.Inst = &.{},
+    var_stack_depth: usize = 0,
+    expression_depth: usize = 0,
+};
+
+pub const Functions = struct {
+    list: std.ArrayList(Instance) = .empty,
+
+    /// `add_instance`: the instance of `name` for these argument shapes, created if new.
+    pub fn instance(self: *Functions, arena: std.mem.Allocator, program: api.Program, node: api.NodeId, params: []const Param) Error!usize {
+        const definition = program.nodes[node.index()].data.function;
+        const name = program.names[definition.name.index()];
+        for (self.list.items, 0..) |existing, index| {
+            if (!std.mem.eql(u8, existing.name, name) or existing.params.len != params.len) continue;
+            const same = for (existing.params, params) |a, b| {
+                if (!std.mem.eql(usize, a.dims, b.dims)) break false;
+            } else true;
+            if (same) return index;
+        }
+        var inference: Inference = .{ .arena = arena, .program = program };
+        try inference.open.append(arena, name);
+        for (params) |p| try inference.scope.append(arena, p);
+        const returns = (try inference.statement(definition.body)) orelse &.{};
+        const index = self.list.items.len;
+        try self.list.append(arena, .{
+            .name = name,
+            .header = try std.fmt.allocPrint(arena, "{s}_{d}", .{ name, index }),
+            .node = node,
+            .params = try arena.dupe(Param, params),
+            .returns = returns,
+        });
+        return index;
+    }
+};
+
+/// The function root named `name`, if any.
+pub fn find(program: api.Program, name: []const u8) ?api.NodeId {
+    for (program.roots) |root| {
+        const n = program.nodes[root.index()];
+        if (n.data == .function and std.mem.eql(u8, program.names[n.data.function.name.index()], name)) return root;
+    }
+    return null;
+}
+
+/// A declaration dimension in a function: `execute_constant_expression` over literals only.
+pub fn constantDimension(program: api.Program, id: api.NodeId) ?usize {
+    const value = constant(program, id) orelse return null;
+    return std.math.cast(usize, value);
+}
+
+fn constant(program: api.Program, id: api.NodeId) ?u256 {
+    const n = program.nodes[id.index()];
+    switch (n.data) {
+        .number, .literal => return literal(program, id) catch null,
+        .binary => |b| {
+            const l = constant(program, b.left) orelse return null;
+            const r = constant(program, b.right) orelse return null;
+            return switch (b.op) {
+                .add => l + r,
+                .mul => l * r,
+                .sub => if (l >= r) l - r else null,
+                else => null,
+            };
+        },
+        else => return null,
+    }
+}
+
+pub const modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
+
+/// A number node's value, reduced modulo the prime as `build_number` does.
+pub fn literal(program: api.Program, id: api.NodeId) error{Unsupported}!u256 {
+    const n = program.nodes[id.index()];
+    switch (n.data) {
+        .literal => |l| return @as(u256, @intCast(std.mem.readInt(u256, &l.little_endian, .little) % modulus)),
+        .number => |spelling| {
+            const source = for (program.sources) |s| {
+                if (s.id == spelling.source) break s;
+            } else return error.Unsupported;
+            const bytes = spelling.bytes(source) catch return error.Unsupported;
+            const hex = std.mem.startsWith(u8, bytes, "0x") or std.mem.startsWith(u8, bytes, "0X");
+            const digits = if (hex) bytes[2..] else bytes;
+            const base: u8 = if (hex) 16 else 10;
+            var value: u512 = 0;
+            for (digits) |c| {
+                const d = std.fmt.charToDigit(c, base) catch return error.Unsupported;
+                value = (value * base + d) % modulus;
+            }
+            return @intCast(value);
+        },
+        else => return error.Unsupported,
+    }
+}
+
+/// `infer_type_stmt` and `infer_type_expresion`.
+const Inference = struct {
+    arena: std.mem.Allocator,
+    program: api.Program,
+    scope: std.ArrayList(Param) = .empty,
+    open: std.ArrayList([]const u8) = .empty,
+
+    fn node(self: *Inference, id: api.NodeId) api.Node {
+        return self.program.nodes[id.index()];
+    }
+
+    fn lookup(self: *Inference, name: []const u8) ?[]const usize {
+        var i = self.scope.items.len;
+        while (i > 0) {
+            i -= 1;
+            if (std.mem.eql(u8, self.scope.items[i].name, name)) return self.scope.items[i].dims;
+        }
+        return null;
+    }
+
+    fn larger(a: ?[]const usize, b: ?[]const usize) ?[]const usize {
+        const x = a orelse return b;
+        const y = b orelse return a;
+        return if (std.mem.order(usize, x, y) == .lt) y else x;
+    }
+
+    fn statement(self: *Inference, id: api.NodeId) Error!?[]const usize {
+        const n = self.node(id);
+        switch (n.data) {
+            .return_statement => |value| return self.expression(value orelse return error.Unsupported),
+            .block => |items| {
+                const mark = self.scope.items.len;
+                defer self.scope.shrinkRetainingCapacity(mark);
+                var returns: ?[]const usize = null;
+                for (items) |item| returns = larger(try self.statement(item), returns);
+                return returns;
+            },
+            .initialization => |items| {
+                for (items) |item| _ = try self.statement(item);
+                return null;
+            },
+            .declaration => |d| {
+                var dims: std.ArrayList(usize) = .empty;
+                for (d.dimensions) |dim| try dims.append(self.arena, constantDimension(self.program, dim) orelse return error.Unsupported);
+                try self.scope.append(self.arena, .{ .name = self.program.names[d.name.index()], .dims = dims.items });
+                return null;
+            },
+            .if_statement => |branch| {
+                const yes = try self.statement(branch.yes);
+                const no = if (branch.no) |no| try self.statement(no) else null;
+                return larger(no, yes);
+            },
+            .while_statement => |loop| return self.statement(loop.body),
+            .for_statement => |loop| {
+                const mark = self.scope.items.len;
+                defer self.scope.shrinkRetainingCapacity(mark);
+                _ = try self.statement(loop.initializer);
+                return self.statement(loop.body);
+            },
+            else => return null,
+        }
+    }
+
+    fn expression(self: *Inference, id: api.NodeId) Error!?[]const usize {
+        const n = self.node(id);
+        switch (n.data) {
+            .call => |c| {
+                const callee = self.node(c.callee);
+                if (callee.data != .name) return error.Unsupported;
+                const name = self.program.names[callee.data.name.index()];
+                for (self.open.items) |o| if (std.mem.eql(u8, o, name)) return null;
+                const root = find(self.program, name) orelse return error.Unsupported;
+                const definition = self.node(root).data.function;
+                var args: std.ArrayList(Param) = .empty;
+                for (c.arguments, 0..) |arg, k| {
+                    const dims = (try self.expression(arg)) orelse return null;
+                    try args.append(self.arena, .{ .name = self.program.names[definition.parameters[k].index()], .dims = dims });
+                }
+                try self.open.append(self.arena, name);
+                const mark = self.scope.items.len;
+                try self.scope.appendSlice(self.arena, args.items);
+                const inferred = try self.statement(definition.body);
+                self.scope.shrinkRetainingCapacity(mark);
+                _ = self.open.pop();
+                return inferred;
+            },
+            .name, .index => {
+                var current = id;
+                var count: usize = 0;
+                while (self.node(current).data == .index) : (count += 1) current = self.node(current).data.index.base;
+                const base = self.node(current);
+                if (base.data != .name) return error.Unsupported;
+                const dims = self.lookup(self.program.names[base.data.name.index()]) orelse return error.Unsupported;
+                if (count > dims.len) return error.Unsupported;
+                return dims[count..];
+            },
+            .array_literal, .conditional, .member => return error.Unsupported,
+            else => return &.{},
+        }
+    }
+};

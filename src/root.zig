@@ -20,6 +20,7 @@ const buses = @import("buses");
 const witness_codegen = @import("witness_codegen");
 const witness_runtime = @import("witness_runtime");
 const witness_io = @import("witness_io");
+const wasm = @import("wasm");
 
 const Lane = api.features.Lane;
 
@@ -373,6 +374,63 @@ pub fn elaborateSourcesWith(allocator: std.mem.Allocator, sources: []const api.S
     return elaborateProgram(allocator, &tracker, program.value, features, if (report) |out| out.arena else null, null);
 }
 
+/// B39: `<stem>_js/` as `circom --wasm`/`--wat` writes it, for an already compiled request. The circuit is
+/// elaborated again under the wasm generator's observer; `error.UnsupportedFeature` with `reason` set when it
+/// uses a construct the generator does not reproduce, `error.Io` when Circom's support files are missing.
+pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calculator: []const u8, generate_witness: []const u8 };
+
+pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: struct { wat: bool, wasm: bool, no_init: bool }, reason: *[]const u8) api.Failure!WasmFiles {
+    const files = wasm.loadFiles(arena, io) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MissingSupport => {
+            reason.* = "Circom's wasm support files (build option circom_source)";
+            return error.UnsupportedFeature;
+        },
+    };
+    var sources = try resolveSources(allocator, io, request, null);
+    defer sources.deinit();
+    var tracker: Tracker = try .init(.{}, null, null);
+    tracker.sources = sources.value;
+    var program = try parse(allocator, &tracker, sources.value);
+    defer program.deinit();
+    var generator: wasm.Generator = .{ .arena = arena, .no_init = want.no_init };
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
+    elaborated.deinit();
+    var out: WasmFiles = .{ .wat = null, .wasm = null, .witness_calculator = files.witness_calculator, .generate_witness = files.generate_witness };
+    for ([_]bool{ true, false }) |comments| {
+        if (comments and !want.wat) continue;
+        if (!comments and !want.wasm) continue;
+        const text = generator.wat(wire_signals, files.support, comments) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            reason.* = generator.reason orelse "this circuit";
+            return error.UnsupportedFeature;
+        };
+        if (comments) out.wat = text else out.wasm = wasm.assemble(arena, text) catch |err| {
+            if (err == error.OutOfMemory) return error.OutOfMemory;
+            reason.* = "text the assembler does not encode";
+            return error.UnsupportedFeature;
+        };
+    }
+    return out;
+}
+
+/// Writes `<stem>_js/` as `write_wasm` does: an existing folder is removed first, then the JS files and the
+/// requested modules.
+fn writeWasm(io: std.Io, js_folder: []const u8, stem: []const u8, files: WasmFiles) !void {
+    const cwd = std.Io.Dir.cwd();
+    if (cwd.statFile(io, js_folder, .{})) |stat| {
+        if (stat.kind == .directory) try cwd.deleteTree(io, js_folder);
+    } else |_| {}
+    try cwd.createDir(io, js_folder, .default_dir);
+    var dir = try cwd.openDir(io, js_folder, .{});
+    defer dir.close(io);
+    var name_buffer: [std.fs.max_name_bytes]u8 = undefined;
+    try dir.writeFile(io, .{ .sub_path = "generate_witness.js", .data = files.generate_witness });
+    try dir.writeFile(io, .{ .sub_path = "witness_calculator.js", .data = files.witness_calculator });
+    if (files.wat) |text| try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.wat", .{stem}), .data = text });
+    if (files.wasm) |bytes| try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.wasm", .{stem}), .data = bytes });
+}
+
 fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const api.Source) api.Failure!api.Owned(api.Program) {
     tracker.begin(.parse);
     var scratch_state = std.heap.ArenaAllocator.init(allocator);
@@ -415,6 +473,10 @@ const Printed = struct { warnings: []const api.Reference = &.{}, logs: []const u
 /// `references`, the stages reproduce circom's reports there and `printed` receives what constraint
 /// generation printed in a successful run.
 fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features, references: ?std.mem.Allocator, printed: ?*Printed) api.Failure!api.Owned(api.Elaborated) {
+    return elaborateObserving(allocator, tracker, parsed, features, references, printed, null);
+}
+
+fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features, references: ?std.mem.Allocator, printed: ?*Printed, observer: ?elaborate.execute.Observer) api.Failure!api.Owned(api.Elaborated) {
     const reports = references orelse if (tracker.report) |out| out.arena else null;
     tracker.begin(.semantic);
     // Lane lowerings run in lane order, each on the previous result; failures report code `lowering`.
@@ -437,7 +499,7 @@ fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parse
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
-    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false };
+    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = observer };
     const elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| {
         // The logs live in the compilation's arena, freed with the failure.
         if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
@@ -611,6 +673,18 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     }
     const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
+    var wasm_files: ?WasmFiles = null;
+    if (cmd.wasm or cmd.wat) {
+        var reason: []const u8 = "";
+        wasm_files = generateWasm(arena, allocator, io, request, compiled.wire_signals, .{ .wat = cmd.wat, .wasm = cmd.wasm, .no_init = cmd.no_init }, &reason) catch |e| {
+            if (e == error.OutOfMemory) return error.OutOfMemory;
+            if (e == error.UnsupportedFeature) {
+                err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
+                return failedRun(err);
+            }
+            return reportFailure(out, err, cmd, &report, e);
+        };
+    }
     out.writeAll(compiled.stdout) catch {};
     err.writeAll(compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};
@@ -655,6 +729,16 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     }
     if (cmd.sym) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".sym"))) catch {};
     if (cmd.json) console.constraintsWritten(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, constraints_suffix))) catch {};
+    if (wasm_files) |files| {
+        const stem = std.fs.path.stem(cmd.entry);
+        const js_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ stem, "_js" }));
+        writeWasm(io, js_folder, stem, files) catch |e| {
+            complain(err, @errorName(e), "cannot write the wasm files into", js_folder);
+            return failedRun(err);
+        };
+        if (files.wat != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.artifactName(arena, cmd.entry, ".wat"))) catch {};
+        if (files.wasm != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.artifactName(arena, cmd.entry, ".wasm"))) catch {};
+    }
     // Extensions, after Circom's own lines.
     if (witness_bytes != null) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".wtns"))) catch {};
     for (projects) |project| {

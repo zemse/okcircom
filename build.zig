@@ -3,9 +3,10 @@ const builtin = @import("builtin");
 const lanes = @import("src/api/lanes.zig");
 
 /// Lanes the `circom` pipeline module imports: the core stages, then the feature lanes it dispatches to.
-const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses", "witness_codegen", "witness_runtime", "witness_io" };
+const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses", "witness_codegen", "witness_runtime", "witness_io", "wasm" };
 
 pub fn build(b: *std.Build) void {
+    @setEvalBranchQuota(10000);
     comptime {
         if (!std.mem.eql(u8, builtin.zig_version_string, "0.17.1"))
             @compileError("Zig 0.17.1 is required; other toolchains are provisional only");
@@ -34,6 +35,16 @@ pub fn build(b: *std.Build) void {
     const io_source = b.createModule(.{ .root_source_file = io_sources.add("root.zig", "pub const input = @embedFile(\"input.zig\");\npub const wtns = @embedFile(\"wtns.zig\");\n") });
     for (lanes.entries, modules) |lane, mod| {
         if (std.mem.eql(u8, lane.name, "witness_codegen")) mod.addImport("witness_io_source", io_source);
+    }
+    // B39 reads Circom's verbatim wasm support files from a checkout at run time; none is committed.
+    const root_path = b.root.joinString(b.graph.arena, "") catch @panic("OOM");
+    const main_checkout = if (std.mem.indexOf(u8, root_path, "/.claude/worktrees/")) |at| root_path[0..at] else std.mem.trimEnd(u8, root_path, "/");
+    const circom_source = b.option([]const u8, "circom_source", "circom 2.2.3 checkout whose wasm support files --wasm/--wat include (default: the main checkout's tools/local/circom-v2.2.3)") orelse
+        std.fs.path.join(b.graph.arena, &.{ main_checkout, "tools/local/circom-v2.2.3" }) catch @panic("OOM");
+    const wasm_options = b.addOptions();
+    wasm_options.addOption([]const u8, "circom_source", circom_source);
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "wasm")) mod.addOptions("wasm_options", wasm_options);
     }
     const core = b.addModule("circom", .{ .root_source_file = b.path("src/root.zig"), .target = target, .optimize = optimize });
     core.addImport("api", api);
@@ -137,6 +148,21 @@ pub fn build(b: *std.Build) void {
     run_circomlib.addArg(b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM"));
     run_circomlib.addPassthruArgs();
     b.step("circomlib", "Compare okcircom with the captured reference on circomlib wrappers (needs the tools/local/circomlib clone)").dependOn(&run_circomlib.step);
+
+    // B39 wasm gate: needs Circom's support files (`circom_source`) and, for circomlib, the clone.
+    const wasm_gate = b.addExecutable(.{ .name = "wasm-gate", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/corpus/wasm/gate.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const run_wasm = b.addRunArtifact(wasm_gate);
+    run_wasm.addFileArg(exe.getEmittedBin());
+    run_wasm.addArg(b.root.joinString(b.graph.arena, "") catch @panic("OOM"));
+    run_wasm.addArg(circomlib_clone);
+    run_wasm.addArg(std.fs.path.join(b.graph.arena, &.{ root_path, ".zig-cache/wasm-gate" }) catch @panic("OOM"));
+    run_wasm.has_side_effects = true;
+    run_wasm.addPassthruArgs();
+    b.step("wasm", "Compare okcircom's --wasm/--wat output with the captured reference (needs circom_source; circomlib cases need the clone)").dependOn(&run_wasm.step);
 
     // B26a circomlib witness gate: the same clone, okcircom's witness interpreter in process, no node.
     const circomlib_witness = b.addExecutable(.{ .name = "circomlib-witness", .root_module = b.createModule(.{

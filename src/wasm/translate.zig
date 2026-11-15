@@ -1,0 +1,979 @@
+//! `translate_code` (intermediate_representation/translate.rs) for one template instance, walking okcircom's
+//! syntax tree of the template body with what circom's passes would have done to it first: `apply_unused`
+//! and `apply_computed` from the instance's execution analysis, `component_preprocess` (component
+//! declarations and assignments dropped) and the `sugar_cleaner` splits the v1 subset needs (initialization
+//! blocks flattened, variable arrays zeroed cell by cell). Anything else fails as `error.Unsupported` with a
+//! reason, so a circuit is generated exactly or not at all.
+const std = @import("std");
+const api = @import("api");
+const ir = @import("ir.zig");
+const functions = @import("functions.zig");
+
+const Inst = ir.Inst;
+const Data = @FieldType(api.Node, "data");
+
+pub const Error = error{ OutOfMemory, Unsupported };
+
+/// `ValuePOS` of execution_data/analysis.rs.
+pub const Computed = union(enum) { top, value: u256 };
+
+pub const Analysis = struct {
+    reached: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    computed: std.AutoHashMapUnmanaged(api.NodeId, Computed) = .empty,
+
+    pub fn known(self: *const Analysis, id: api.NodeId) ?u256 {
+        const entry = self.computed.get(id) orelse return null;
+        return switch (entry) {
+            .top => null,
+            .value => |v| v,
+        };
+    }
+
+    pub fn isReached(self: *const Analysis, id: api.NodeId) bool {
+        return self.reached.contains(id);
+    }
+};
+
+/// The `string_table` of `log` strings, in first-insertion order.
+pub const Strings = struct {
+    list: std.ArrayList([]const u8) = .empty,
+    lookup: std.StringHashMapUnmanaged(usize) = .empty,
+
+    pub fn insert(self: *Strings, arena: std.mem.Allocator, source_text: []const u8) Error!usize {
+        const text = try arena.dupe(u8, source_text);
+        if (self.lookup.get(text)) |id| return id;
+        const id = self.list.items.len;
+        try self.list.append(arena, text);
+        try self.lookup.put(arena, text, id);
+        return id;
+    }
+};
+
+/// `ConstantTracker<String>`: decimal constants in first-insertion order.
+pub const Tracker = struct {
+    list: std.ArrayList([]const u8) = .empty,
+    lookup: std.StringHashMapUnmanaged(usize) = .empty,
+
+    pub fn insert(self: *Tracker, arena: std.mem.Allocator, value: u256) Error!usize {
+        const text = try std.fmt.allocPrint(arena, "{d}", .{value});
+        if (self.lookup.get(text)) |id| return id;
+        const id = self.list.items.len;
+        try self.list.append(arena, text);
+        try self.lookup.put(arena, text, id);
+        return id;
+    }
+};
+
+pub const Kind = enum { input, output, intermediate };
+
+/// A `Wire::TSignal` of an instance, in wire order.
+pub const Wire = struct { name: []const u8, kind: Kind, dims: []const usize, local_id: usize, size: usize };
+
+/// One instance as the code needs to see its subcomponents.
+pub const Child = struct { header: []const u8, template: []const u8, wires: []const Wire, inputs: usize };
+
+pub const Component = struct {
+    name: []const u8,
+    dims: []const usize,
+    /// The child instance of every created cell, or null for a mixed array.
+    instance: ?usize,
+    /// The cluster's creation, for a used component.
+    create: ?Inst.Create,
+    /// A mixed array: its instances, its template's name and one creation per created cell, with `cmp`
+    /// the cell's offset from the array's first slot.
+    instances: []const usize = &.{},
+    template: []const u8 = "",
+    mixed: []const Inst.Create = &.{},
+};
+
+pub const Parameter = struct { name: []const u8, dims: []const usize, values: []const u256 };
+
+pub const Input = struct {
+    program: api.Program,
+    body: api.NodeId,
+    /// In name order (circom's `BTreeMap` of parameter instances).
+    parameters: []const Parameter,
+    wires: []const Wire,
+    /// Used components, in declaration order.
+    components: []const Component,
+    children: []const Child,
+    analysis: *const Analysis,
+    message_id: usize,
+    no_init: bool,
+};
+
+pub const Output = struct { code: []*Inst, var_stack_depth: usize, expression_depth: usize };
+
+const Symbol = struct {
+    name: []const u8,
+    kind: enum { variable, signal, component },
+    address: usize,
+    dims: []const usize,
+    size: usize,
+    component: usize = 0,
+};
+
+pub const Translator = struct {
+    arena: std.mem.Allocator,
+    input: Input,
+    tracker: *Tracker,
+    strings: *Strings,
+    functions: *functions.Functions,
+    /// A function body: no execution analysis, nothing dropped or folded.
+    function_mode: bool = false,
+    /// Calls `sugar_cleaner` moves into a fresh variable before their statement, by node.
+    auto: std.AutoHashMapUnmanaged(api.NodeId, usize) = .empty,
+    /// Set with `error.Unsupported`.
+    reason: *[]const u8,
+    symbols: std.ArrayList(Symbol) = .empty,
+    var_stack: usize = 0,
+    max_var_stack: usize = 0,
+    code: std.ArrayList(*Inst) = .empty,
+    line_starts: std.AutoHashMapUnmanaged(api.SourceId, []const u32) = .empty,
+
+    fn unsupported(self: *Translator, why: []const u8) Error {
+        self.reason.* = why;
+        return error.Unsupported;
+    }
+
+    fn node(self: *Translator, id: api.NodeId) Error!api.Node {
+        if (id.index() >= self.input.program.nodes.len) return self.unsupported("malformed program");
+        return self.input.program.nodes[id.index()];
+    }
+
+    fn nameText(self: *Translator, id: api.NameId) []const u8 {
+        return self.input.program.names[id.index()];
+    }
+
+    /// `FileLibrary::get_line`: the 1-based line of the span's first byte.
+    fn line(self: *Translator, span: api.Span) Error!usize {
+        const starts = self.line_starts.get(span.source) orelse blk: {
+            const source = for (self.input.program.sources) |s| {
+                if (s.id == span.source) break s;
+            } else return self.unsupported("malformed span");
+            var list: std.ArrayList(u32) = .empty;
+            try list.append(self.arena, 0);
+            for (source.bytes, 0..) |c, i| if (c == '\n') try list.append(self.arena, @intCast(i + 1));
+            try self.line_starts.put(self.arena, span.source, list.items);
+            break :blk list.items;
+        };
+        var lo: usize = 0;
+        var hi: usize = starts.len;
+        while (hi - lo > 1) {
+            const mid = (lo + hi) / 2;
+            if (starts[mid] <= span.start) lo = mid else hi = mid;
+        }
+        return lo + 1;
+    }
+
+    fn reached(self: *Translator, id: api.NodeId) bool {
+        return self.function_mode or self.input.analysis.isReached(id);
+    }
+
+    fn knownValue(self: *Translator, id: api.NodeId) ?u256 {
+        if (self.function_mode) return null;
+        return self.input.analysis.known(id);
+    }
+
+    fn reserveVariable(self: *Translator, size: usize) usize {
+        const start = self.var_stack;
+        self.var_stack += size;
+        self.max_var_stack = @max(self.max_var_stack, self.var_stack);
+        return start;
+    }
+
+    fn find(self: *Translator, name: []const u8) ?*Symbol {
+        var i = self.symbols.items.len;
+        while (i > 0) {
+            i -= 1;
+            if (std.mem.eql(u8, self.symbols.items[i].name, name)) return &self.symbols.items[i];
+        }
+        return null;
+    }
+
+    fn u32Value(self: *Translator, value: usize) Error!*Inst {
+        return ir.new(self.arena, .{ .value = .{ .parse_as = .u32, .value = value } });
+    }
+
+    fn bigValue(self: *Translator, value: u256) Error!*Inst {
+        return ir.new(self.arena, .{ .value = .{ .parse_as = .bigint, .value = try self.tracker.insert(self.arena, value) } });
+    }
+
+    fn compute(self: *Translator, op: ir.Op, stack: []const *Inst) Error!*Inst {
+        return ir.new(self.arena, .{ .compute = .{ .op = op, .stack = try self.arena.dupe(*Inst, stack) } });
+    }
+
+    pub fn run(self: *Translator) Error!Output {
+        // `initialize_components`, `initialize_signals`, `initialize_constants`: components and signals
+        // take their own stacks, template arguments the first variables, stored in name order.
+        var component_address: usize = 0;
+        for (self.input.components, 0..) |component, index| {
+            try self.symbols.append(self.arena, .{ .name = component.name, .kind = .component, .address = component_address, .dims = component.dims, .size = product(component.dims), .component = index });
+            component_address += product(component.dims);
+        }
+        var signal_address: usize = 0;
+        for (self.input.wires) |wire| {
+            try self.symbols.append(self.arena, .{ .name = wire.name, .kind = .signal, .address = signal_address, .dims = wire.dims, .size = wire.size });
+            signal_address += wire.size;
+        }
+        for (self.input.parameters) |parameter| {
+            const size = product(parameter.dims);
+            const address = self.reserveVariable(size);
+            try self.symbols.append(self.arena, .{ .name = parameter.name, .kind = .variable, .address = address, .dims = parameter.dims, .size = size });
+            for (parameter.values, 0..) |value, index| {
+                const src_cid = try self.tracker.insert(self.arena, value);
+                const location = try self.compute(.add_address, &.{ try self.u32Value(address), try self.u32Value(index) });
+                const src = try ir.new(self.arena, .{ .value = .{ .parse_as = .bigint, .value = src_cid } });
+                try self.code.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = 0, .message_id = 0, .address = .variable, .location = location, .size = 1, .src_size = 1, .src = src } }));
+            }
+        }
+        // `create_components`: one bucket per uniform cluster.
+        for (self.input.components) |component| {
+            const address = self.find(component.name).?.address;
+            for (component.mixed) |cell| {
+                var create = cell;
+                create.cmp = try self.compute(.add_address, &.{ try self.u32Value(address), try self.u32Value(cell.signal_offset_jump) });
+                create.signal_offset_jump = 0;
+                try self.code.append(self.arena, try ir.new(self.arena, .{ .create = create }));
+            }
+            var create = component.create orelse continue;
+            create.cmp = try self.u32Value(address);
+            try self.code.append(self.arena, try ir.new(self.arena, .{ .create = create }));
+        }
+        const body = try self.node(self.input.body);
+        if (body.data != .block) return self.unsupported("malformed template body");
+
+        try self.block(body.data.block, &self.code);
+        const code = self.code.items;
+        ir.reduceList(code);
+        const depth = ir.buildList(code, 0);
+        return .{ .code = code, .var_stack_depth = self.max_var_stack, .expression_depth = depth };
+    }
+
+    /// `translate_code` of a function instance: parameters take the first variables.
+    pub fn runFunction(self: *Translator, instance: functions.Instance) Error!Output {
+        self.function_mode = true;
+        for (instance.params) |p| {
+            const size = product(p.dims);
+            const address = self.reserveVariable(size);
+            try self.symbols.append(self.arena, .{ .name = p.name, .kind = .variable, .address = address, .dims = p.dims, .size = size });
+        }
+        const body = try self.node(self.input.body);
+        if (body.data != .block) return self.unsupported("malformed function body");
+        try self.block(body.data.block, &self.code);
+        const code = self.code.items;
+        ir.reduceList(code);
+        const depth = ir.buildList(code, 0);
+        return .{ .code = code, .var_stack_depth = self.max_var_stack, .expression_depth = depth };
+    }
+
+    // ---------------------------------------------------------------- apply_unused
+
+    /// `clean_dead_code`'s result: whether the statement is empty once cleaned.
+    fn empty(self: *Translator, id: api.NodeId) Error!bool {
+        if (self.function_mode) return false;
+        const n = try self.node(id);
+        switch (n.data) {
+            .block => |items| {
+                for (items) |item| {
+                    if (self.reached(item) and !try self.empty(item)) return false;
+                }
+                return true;
+            },
+            .while_statement => |loop| return self.empty(loop.body),
+            .for_statement => return false,
+            .if_statement => |branch| {
+                if (!try self.empty(branch.yes)) return false;
+                if (branch.no) |no| return self.empty(no);
+                return true;
+            },
+            else => return false,
+        }
+    }
+
+    /// `For` is `Block[init, While(cond, Block[body, step])]`: the loop is dropped when `[body, step]`
+    /// cleans to nothing.
+    fn forLoopEmpty(self: *Translator, body: api.NodeId, step: api.NodeId) Error!bool {
+        if (self.function_mode) return false;
+        if (self.reached(body) and !try self.empty(body)) return false;
+        return !self.reached(step);
+    }
+
+    // ---------------------------------------------------------------- statements
+
+    fn block(self: *Translator, items: []const api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
+        const saved_vars = self.var_stack;
+        const saved_symbols = self.symbols.items.len;
+        for (items) |item| {
+            if (!self.reached(item)) continue;
+            if (try self.empty(item)) continue;
+            try self.statement(item, out);
+        }
+        self.symbols.shrinkRetainingCapacity(saved_symbols);
+        self.var_stack = saved_vars;
+    }
+
+    /// A branch or loop body: a block keeps its scope, any other statement runs as its own.
+    fn bodyOf(self: *Translator, id: api.NodeId) Error![]*Inst {
+        var out: std.ArrayList(*Inst) = .empty;
+        const n = try self.node(id);
+        if (n.data == .block) {
+            try self.block(n.data.block, &out);
+        } else if (self.reached(id)) {
+            try self.statement(id, &out);
+        }
+        return out.items;
+    }
+
+    fn statement(self: *Translator, id: api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
+        const n = try self.node(id);
+        try self.extract(id, out);
+        switch (n.data) {
+            .block => |items| try self.block(items, out),
+            .initialization => |items| for (items) |item| try self.statement(item, out),
+            .declaration => |d| try self.declaration(d, n.span, out),
+            .assignment => |a| {
+                if (try self.isComponentTarget(a.target)) return;
+                try self.substitution(a.target, a.value, n.span, out);
+            },
+            .constraint => |c| try self.constraintEquality(c.left, c.right, n.span, out),
+            .if_statement => |branch| {
+                if (self.knownValue(branch.condition)) |value| {
+                    // `apply_unused` keeps the branch taken, as a statement of its own.
+                    const taken = if (value != 0) branch.yes else branch.no orelse return;
+                    const items = try self.bodyOf(taken);
+                    try out.appendSlice(self.arena, items);
+                    return;
+                }
+                const cond = try self.expression(branch.condition);
+                const yes = try self.bodyOf(branch.yes);
+                const no: []*Inst = if (branch.no) |no| try self.bodyOf(no) else &.{};
+                try out.append(self.arena, try ir.new(self.arena, .{ .branch = .{ .cond = cond, .yes = yes, .no = no } }));
+            },
+            .for_statement => |loop| {
+                const saved_vars = self.var_stack;
+                const saved_symbols = self.symbols.items.len;
+                if (self.reached(loop.initializer)) try self.statement(loop.initializer, out);
+                if (!try self.forLoopEmpty(loop.body, loop.step)) {
+                    var pending: std.ArrayList(api.NodeId) = .empty;
+                    try self.extendFiltered(loop.condition, &pending);
+                    try self.emitPending(pending.items, out);
+                    const cond = try self.expression(loop.condition);
+                    var items: std.ArrayList(*Inst) = .empty;
+                    const inner_vars = self.var_stack;
+                    const inner_symbols = self.symbols.items.len;
+                    if (self.reached(loop.body) and !try self.empty(loop.body)) try self.statement(loop.body, &items);
+                    if (self.reached(loop.step)) try self.statement(loop.step, &items);
+                    self.symbols.shrinkRetainingCapacity(inner_symbols);
+                    self.var_stack = inner_vars;
+                    try out.append(self.arena, try ir.new(self.arena, .{ .loop = .{ .line = try self.line(n.span), .cond = cond, .body = items.items } }));
+                }
+                self.symbols.shrinkRetainingCapacity(saved_symbols);
+                self.var_stack = saved_vars;
+            },
+            .return_statement => |value| {
+                const v = value orelse return self.unsupported("a return without a value");
+                const line_no = try self.line(n.span);
+                const vn = try self.node(v);
+                if (vn.data == .call) {
+                    // `map_returns`: the call goes into a fresh variable, which is returned.
+                    const dims = try self.typeOf(v);
+                    const size = product(dims);
+                    const address = self.reserveVariable(size);
+                    const location = try self.u32Value(address);
+                    try out.append(self.arena, try self.callBucket(v, .{ .address = .variable, .location = location, .size = size }, line_no));
+                    const load = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
+                    try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load } }));
+                    return;
+                }
+                if (vn.data == .array_literal or vn.data == .conditional) return self.unsupported("a returned array literal or inline switch");
+                const size = try self.expressionSize(v);
+                const value_inst = try self.expression(v);
+                try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = value_inst } }));
+            },
+            .assert_statement => |argument| {
+                const line_no = try self.line(n.span);
+                const evaluate = try self.expression(argument);
+                try out.append(self.arena, try ir.new(self.arena, .{ .assert = .{ .line = line_no, .message_id = self.input.message_id, .evaluate = evaluate } }));
+            },
+            .log_statement => |arguments| {
+                var args: std.ArrayList(Inst.LogArg) = .empty;
+                for (arguments) |argument| {
+                    const item = try self.node(argument);
+                    if (item.data == .string) {
+                        const source = for (self.input.program.sources) |s| {
+                            if (s.id == item.data.string.source) break s;
+                        } else return self.unsupported("malformed span");
+                        const text = item.data.string.bytes(source) catch return self.unsupported("malformed span");
+                        if (text.len < 2) return self.unsupported("malformed string");
+                        // `split_string`: 230-byte pieces, none for an empty string.
+                        var rest = text[1 .. text.len - 1];
+                        while (rest.len > 0) {
+                            const piece = rest[0..@min(230, rest.len)];
+                            rest = rest[piece.len..];
+                            try args.append(self.arena, .{ .string = try self.strings.insert(self.arena, piece) });
+                        }
+                    } else {
+                        try args.append(self.arena, .{ .exp = try self.expression(argument) });
+                    }
+                }
+                try out.append(self.arena, try ir.new(self.arena, .{ .log = args.items }));
+            },
+            .while_statement => |loop| {
+                const cond = try self.expression(loop.condition);
+                const items = try self.bodyOf(loop.body);
+                try out.append(self.arena, try ir.new(self.arena, .{ .loop = .{ .line = try self.line(n.span), .cond = cond, .body = items } }));
+            },
+            else => return self.unsupported("a statement outside the v1 wasm subset"),
+        }
+    }
+
+    fn declaration(self: *Translator, d: @FieldType(Data, "declaration"), span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
+        if (d.bus != null or d.tags.len > 0 or d.anonymous) return self.unsupported("buses, tags and anonymous components");
+        switch (d.kind) {
+            .component => return,
+            .signal_input, .signal_output, .signal_internal => {
+                if (d.initializer) |value| try self.storeTo(.{ .name = d.name, .indexes = &.{} }, value, span, out);
+                return;
+            },
+            .variable => {},
+        }
+        var dims: std.ArrayList(usize) = .empty;
+        for (d.dimensions) |dim| {
+            if (self.function_mode) {
+                try dims.append(self.arena, functions.constantDimension(self.input.program, dim) orelse return self.unsupported("a function variable dimension that is not a literal"));
+                continue;
+            }
+            const value = self.knownValue(dim) orelse return self.unsupported("a variable dimension unknown at generation");
+            try dims.append(self.arena, std.math.cast(usize, value) orelse return self.unsupported("a huge variable dimension"));
+        }
+        const size = product(dims.items);
+        const address = self.reserveVariable(size);
+        try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size });
+        // `split_declaration_into_single_nodes`: zero first unless initialized (scalars) or `--no_init`.
+        if (!self.input.no_init and (d.initializer == null or dims.items.len > 0)) {
+            if (dims.items.len > 1) return self.unsupported("a multidimensional variable without an initializer");
+            const line_no = try self.line(span);
+            if (dims.items.len == 0) {
+                try self.zeroStore(address, &.{}, null, line_no, out);
+            } else for (0..dims.items[0]) |k| {
+                try self.zeroStore(address, dims.items, k, line_no, out);
+            }
+        }
+        if (d.initializer) |value| {
+            const init = try self.node(value);
+            if (init.data == .array_literal) return self.unsupported("an array initializer");
+            try self.storeTo(.{ .name = d.name, .indexes = &.{} }, value, span, out);
+        }
+    }
+
+    /// `v = 0` or `v[k] = 0` from a variable's zero initialization.
+    fn zeroStore(self: *Translator, address: usize, dims: []const usize, index: ?usize, line_no: usize, out: *std.ArrayList(*Inst)) Error!void {
+        const size = product(dims);
+        var stack: std.ArrayList(*Inst) = .empty;
+        var length: usize = size;
+        if (index) |k| {
+            length /= dims[0];
+            try stack.append(self.arena, try self.compute(.mul_address, &.{ try self.u32Value(length), try self.toUsize(try self.bigValue(k)) }));
+        }
+        try stack.append(self.arena, try self.u32Value(address));
+        const location = try self.fold(stack.items);
+        const src = try self.bigValue(0);
+        try out.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = line_no, .message_id = self.input.message_id, .address = .variable, .location = location, .size = length, .src_size = 1, .src = src } }));
+    }
+
+    fn isComponentTarget(self: *Translator, target: api.NodeId) Error!bool {
+        const access = try self.accessOf(target);
+        const symbol = self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol");
+        return symbol.kind == .component and access.member == null;
+    }
+
+    // ---------------------------------------------------------------- accesses
+
+    const Access = struct {
+        name: api.NameId,
+        /// Indexes before the member (or all of them without one).
+        indexes: []const api.NodeId,
+        member: ?api.NameId = null,
+        after: []const api.NodeId = &.{},
+    };
+
+    fn accessOf(self: *Translator, id: api.NodeId) Error!Access {
+        var chain: std.ArrayList(api.NodeId) = .empty;
+        var current = id;
+        var member: ?api.NameId = null;
+        var after: []const api.NodeId = &.{};
+        while (true) {
+            const n = try self.node(current);
+            switch (n.data) {
+                .name => |name| {
+                    std.mem.reverse(api.NodeId, chain.items);
+                    if (member != null) return .{ .name = name, .indexes = chain.items, .member = member, .after = after };
+                    return .{ .name = name, .indexes = chain.items };
+                },
+                .index => |ix| {
+                    try chain.append(self.arena, ix.index);
+                    current = ix.base;
+                },
+                .member => |m| {
+                    if (member != null) return self.unsupported("nested member accesses");
+                    member = m.name;
+                    std.mem.reverse(api.NodeId, chain.items);
+                    after = try self.arena.dupe(api.NodeId, chain.items);
+                    chain = .empty;
+                    current = m.base;
+                },
+                else => return self.unsupported("an access outside the v1 wasm subset"),
+            }
+        }
+    }
+
+    /// `ProcessedSymbol`: the address type, location and length of an access.
+    const Processed = struct { address: ir.Address, location: *Inst, length: usize };
+
+    fn process(self: *Translator, access: Access) Error!Processed {
+        const symbol = (self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol")).*;
+        var first: std.ArrayList(*Inst) = .empty;
+        for (access.indexes) |index| try first.append(self.arena, try self.expression(index));
+        if (access.member) |member| {
+            if (symbol.kind != .component) return self.unsupported("a member access on a non-component");
+            const component = self.input.components[symbol.component];
+            if (component.instance == null) return self.processMixed(symbol, component, access, first.items);
+            const child = self.input.children[component.instance.?];
+            const field = self.nameText(member);
+            const wire = for (child.wires) |w| {
+                if (std.mem.eql(u8, w.name, field)) break w;
+            } else return self.unsupported("an unknown component signal");
+            var second: std.ArrayList(*Inst) = .empty;
+            for (access.after) |index| try second.append(self.arena, try self.expression(index));
+            var length = wire.size;
+            for (0..second.items.len) |k| length /= wire.dims[k];
+            const location = try self.fullAddress(wire.local_id, wire.dims, wire.size, second.items);
+            const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first.items);
+            return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = child.header } }, .location = location, .length = length };
+        }
+        if (symbol.kind == .component) return self.unsupported("a component used as a value");
+        var length = symbol.size;
+        for (0..first.items.len) |k| {
+            if (k >= symbol.dims.len) return self.unsupported("too many indexes");
+            length /= symbol.dims[k];
+        }
+        const location = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first.items);
+        return .{ .address = if (symbol.kind == .variable) .variable else .signal, .location = location, .length = length };
+    }
+
+    /// A signal of a mixed component array: `LocationRule::Mapped` by the signal's position in its template's
+    /// first instance, the indexes left for the run-time io table.
+    fn processMixed(self: *Translator, symbol: Symbol, component: Component, access: Access, first: []const *Inst) Error!Processed {
+        const field = self.nameText(access.member.?);
+        var length: ?usize = null;
+        var symbol_dim: usize = 0;
+        for (component.instances) |instance| {
+            const child = self.input.children[instance];
+            const wire = for (child.wires) |w| {
+                if (std.mem.eql(u8, w.name, field)) break w;
+            } else return self.unsupported("an unknown component signal");
+            var size = wire.size;
+            for (0..access.after.len) |k| {
+                if (k >= wire.dims.len) return self.unsupported("too many indexes");
+                size /= wire.dims[k];
+            }
+            if (length) |l| if (l != size) return self.unsupported("a mixed component signal of several sizes");
+            length = size;
+            symbol_dim = wire.dims.len;
+        }
+        const db = for (self.input.children) |child| {
+            if (std.mem.eql(u8, child.template, component.template)) break child;
+        } else return self.unsupported("a mixed component array");
+        const code = for (db.wires, 0..) |w, k| {
+            if (std.mem.eql(u8, w.name, field)) break k;
+        } else return self.unsupported("an unknown component signal");
+        var indexes: std.ArrayList(*Inst) = .empty;
+        for (access.after) |index| try indexes.append(self.arena, try self.toUsize(try self.expression(index)));
+        const location = try ir.new(self.arena, .{ .mapped = .{ .signal_code = code, .indexes = indexes.items, .symbol_dim = symbol_dim } });
+        const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first);
+        return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = "" } }, .location = location, .length = length orelse 1 };
+    }
+
+    /// `compute_full_address` without bus accesses.
+    fn fullAddress(self: *Translator, at: usize, dims: []const usize, size: usize, indexes: []const *Inst) Error!*Inst {
+        var stack: std.ArrayList(*Inst) = .empty;
+        var linear = size;
+        for (indexes, 0..) |index, k| {
+            if (k >= dims.len) return self.unsupported("too many indexes");
+            linear /= dims[k];
+            try stack.append(self.arena, try self.compute(.mul_address, &.{ try self.u32Value(linear), try self.toUsize(index) }));
+        }
+        try stack.append(self.arena, try self.u32Value(at));
+        return self.fold(stack.items);
+    }
+
+    fn fold(self: *Translator, stack: []const *Inst) Error!*Inst {
+        const last = stack[stack.len - 1];
+        if (stack.len == 1) return last;
+        return self.compute(.add_address, &.{ try self.fold(stack[0 .. stack.len - 1]), last });
+    }
+
+    /// `indexing_instructions_filter` for one index.
+    fn toUsize(self: *Translator, index: *Inst) Error!*Inst {
+        if (self.usizeCheck(index)[0]) return self.convert(index);
+        return self.compute(.to_address, &.{index});
+    }
+
+    fn usizeCheck(self: *Translator, index: *Inst) [2]bool {
+        switch (index.*) {
+            .value => |v| switch (v.parse_as) {
+                .u32 => return .{ true, v.value < 100 },
+                .bigint => {
+                    const parsed = std.fmt.parseUnsigned(u64, self.tracker.list.items[v.value], 10) catch return .{ false, false };
+                    return .{ true, parsed < 100 };
+                },
+            },
+            .compute => |c| switch (c.op) {
+                .add => return .{ self.usizeAll(c.stack)[0], false },
+                .mul => {
+                    const all = self.usizeAll(c.stack);
+                    return .{ all[0] and all[1], false };
+                },
+                else => return .{ false, false },
+            },
+            else => return .{ true, false },
+        }
+    }
+
+    fn usizeAll(self: *Translator, stack: []const *Inst) [2]bool {
+        var all = true;
+        var non_small: usize = 0;
+        for (stack) |s| {
+            const usize_s, const small = self.usizeCheck(s);
+            all = all and usize_s;
+            if (!small) non_small += 1;
+        }
+        return .{ all, non_small <= 1 };
+    }
+
+    fn convert(self: *Translator, index: *Inst) Error!*Inst {
+        switch (index.*) {
+            .value => |*v| {
+                if (v.parse_as == .bigint) {
+                    v.value = std.fmt.parseUnsigned(usize, self.tracker.list.items[v.value], 10) catch unreachable;
+                    v.parse_as = .u32;
+                }
+                return index;
+            },
+            .compute => |*c| {
+                for (c.stack) |*s| s.* = try self.convert(s.*);
+                c.op = if (c.op == .add) .add_address else .mul_address;
+                return index;
+            },
+            else => return self.compute(.to_address, &.{index}),
+        }
+    }
+
+    // ---------------------------------------------------------------- substitutions
+
+    fn substitution(self: *Translator, target: api.NodeId, value: api.NodeId, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
+        const access = try self.accessOf(target);
+        try self.storeTo(access, value, span, out);
+    }
+
+    fn storeTo(self: *Translator, access: Access, value: api.NodeId, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
+        const dest = try self.process(access);
+        if (self.knownValue(value) == null and (try self.node(value)).data == .call and !self.auto.contains(value)) {
+            try out.append(self.arena, try self.callBucket(value, .{ .address = dest.address, .location = dest.location, .size = dest.length }, try self.line(span)));
+            return;
+        }
+        const src_size = try self.expressionSize(value);
+        const src = try self.expression(value);
+        try out.append(self.arena, try ir.new(self.arena, .{ .store = .{
+            .line = try self.line(span),
+            .message_id = self.input.message_id,
+            .address = dest.address,
+            .location = dest.location,
+            .size = dest.length,
+            .src_size = src_size,
+            .src = src,
+        } }));
+    }
+
+    /// `get_expression_size`: one cell except for a variable access, translated for its indexes' constants.
+    fn expressionSize(self: *Translator, id: api.NodeId) Error!usize {
+        if (self.knownValue(id) != null) return 1;
+        const n = try self.node(id);
+        switch (n.data) {
+            .name, .index, .member => return (try self.process(try self.accessOf(id))).length,
+            else => return 1,
+        }
+    }
+
+    fn constraintEquality(self: *Translator, left: api.NodeId, right: api.NodeId, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
+        const line_no = try self.line(span);
+        const right_node = try self.node(right);
+        const length: usize = if (self.knownValue(right) == null and (right_node.data == .name or right_node.data == .index or right_node.data == .member))
+            (try self.process(try self.accessOf(right))).length
+        else
+            1;
+        const lhe = try self.expression(left);
+        const rhe = try self.expression(right);
+        const equality = try ir.new(self.arena, .{ .compute = .{ .op = .eq, .eq_size = length, .stack = try self.arena.dupe(*Inst, &.{ lhe, rhe }) } });
+        try out.append(self.arena, try ir.new(self.arena, .{ .assert = .{ .line = line_no, .message_id = self.input.message_id, .evaluate = equality } }));
+    }
+
+    // ---------------------------------------------------------------- expressions
+
+    fn expression(self: *Translator, id: api.NodeId) Error!*Inst {
+        if (self.knownValue(id)) |value| return self.bigValue(value);
+        const n = try self.node(id);
+        switch (n.data) {
+            .number, .literal => {
+                if (!self.function_mode) return self.unsupported("a constant the analysis did not compute");
+                return self.bigValue(functions.literal(self.input.program, id) catch return self.unsupported("a malformed number"));
+            },
+            .call => {
+                if (self.auto.get(id)) |address| return ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
+                return self.callBucket(id, null, try self.line(n.span));
+            },
+            .name, .index, .member => {
+                const processed = try self.process(try self.accessOf(id));
+                return ir.new(self.arena, .{ .load = .{ .address = processed.address, .location = processed.location } });
+            },
+            .unary => |u| {
+                const op: ir.Op = switch (u.op) {
+                    .negate => .prefix_sub,
+                    .logical_not => .bool_not,
+                    .bit_not => .complement,
+                    else => return self.unsupported("an operator outside the subset"),
+                };
+                const operand = try self.expression(u.operand);
+                return self.compute(op, &.{operand});
+            },
+            .binary => |b| {
+                const op = try binaryOp(self, b.op);
+                const lhe = try self.expression(b.left);
+                var rhe: *Inst = undefined;
+                if (op == .pow and try self.sameOperands(b.left, b.right)) {
+                    // sugar_cleaner `extend_infix`: `x ** x` becomes `x ** (0 + x)`.
+                    const zero = try self.bigValue(0);
+                    rhe = try self.compute(.add, &.{ zero, try self.expression(b.right) });
+                } else {
+                    rhe = try self.expression(b.right);
+                }
+                return self.compute(op, &.{ lhe, rhe });
+            },
+            else => return self.unsupported("an expression outside the v1 wasm subset"),
+        }
+    }
+
+    // ---------------------------------------------------------------- calls
+
+    /// The function instance a call resolves to, by its arguments' shapes (`map_to_params`).
+    fn callee(self: *Translator, id: api.NodeId) Error!usize {
+        const c = (try self.node(id)).data.call;
+        const target = try self.node(c.callee);
+        if (target.data != .name) return self.unsupported("a call through an expression");
+        const root = functions.find(self.input.program, self.nameText(target.data.name)) orelse return self.unsupported("a call of a template as a value");
+        const definition = (try self.node(root)).data.function;
+        if (definition.parameters.len != c.arguments.len) return self.unsupported("a call with the wrong arity");
+        var params: std.ArrayList(functions.Param) = .empty;
+        for (c.arguments, definition.parameters) |arg, name| {
+            try params.append(self.arena, .{ .name = self.nameText(name), .dims = try self.typeOf(arg) });
+        }
+        return self.functions.instance(self.arena, self.input.program, root, params.items);
+    }
+
+    /// Whether a function's body reaches a `log` or an `assert`, which circom's analysis keeps from folding.
+    fn hasEffects(self: *Translator, root: api.NodeId) Error!bool {
+        const definition = (try self.node(root)).data.function;
+        return self.effects(definition.body);
+    }
+
+    fn effects(self: *Translator, id: api.NodeId) Error!bool {
+        const n = try self.node(id);
+        return switch (n.data) {
+            .log_statement, .assert_statement => true,
+            .block, .initialization => |items| for (items) |item| {
+                if (try self.effects(item)) break true;
+            } else false,
+            .if_statement => |b| try self.effects(b.yes) or (if (b.no) |no| try self.effects(no) else false),
+            .while_statement => |l| try self.effects(l.body),
+            .for_statement => |l| try self.effects(l.body),
+            else => false,
+        };
+    }
+
+    fn callBucket(self: *Translator, id: api.NodeId, final: ?Inst.Final, line_no: usize) Error!*Inst {
+        const c = (try self.node(id)).data.call;
+        var sizes: std.ArrayList(usize) = .empty;
+        var args: std.ArrayList(*Inst) = .empty;
+        for (c.arguments) |arg| {
+            try sizes.append(self.arena, product(try self.typeOf(arg)));
+            try args.append(self.arena, try self.expression(arg));
+        }
+        const index = try self.callee(id);
+        const header = self.functions.list.items[index].header;
+        return ir.new(self.arena, .{ .call = .{
+            .line = line_no,
+            .message_id = self.input.message_id,
+            .symbol = header,
+            .argument_sizes = sizes.items,
+            .arguments = args.items,
+            .final = final,
+        } });
+    }
+
+    /// `cast_type_expression`: the shape of an expression's value.
+    fn typeOf(self: *Translator, id: api.NodeId) Error![]const usize {
+        if (self.knownValue(id) != null) return &.{};
+        const n = try self.node(id);
+        switch (n.data) {
+            .name, .index, .member => {
+                const access = try self.accessOf(id);
+                const symbol = self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol");
+                if (access.member) |member| {
+                    const component = self.input.components[symbol.component];
+                    const child = self.input.children[component.instance orelse component.instances[0]];
+                    const field = self.nameText(member);
+                    for (child.wires) |w| if (std.mem.eql(u8, w.name, field)) {
+                        if (access.after.len > w.dims.len) return self.unsupported("too many indexes");
+                        return w.dims[access.after.len..];
+                    };
+                    return self.unsupported("an unknown component signal");
+                }
+                if (access.indexes.len > symbol.dims.len) return self.unsupported("too many indexes");
+                return symbol.dims[access.indexes.len..];
+            },
+            .call => {
+                const index = try self.callee(id);
+                return self.functions.list.items[index].returns;
+            },
+            .array_literal, .conditional => return self.unsupported("array literals and inline switches"),
+            else => return &.{},
+        }
+    }
+
+    /// `sugar_cleaner`: every call that is not the whole right-hand side of its statement moves into a fresh
+    /// variable (declared, then assigned the call) just before the statement, innermost first.
+    fn extract(self: *Translator, id: api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
+        var pending: std.ArrayList(api.NodeId) = .empty;
+        const n = try self.node(id);
+        switch (n.data) {
+            .assignment => |a| {
+                if (try self.isComponentTarget(a.target)) return;
+                try self.extendTop(a.value, &pending);
+                try self.extendAccess(a.target, &pending);
+            },
+            .declaration => |d| if (d.initializer) |value| if (d.kind != .component) try self.extendTop(value, &pending),
+            .constraint => |c| {
+                try self.extendTop(c.left, &pending);
+                try self.extendTop(c.right, &pending);
+            },
+            .return_statement => |value| if (value) |v| try self.extendTop(v, &pending),
+            .assert_statement => |argument| try self.extendTop(argument, &pending),
+            .log_statement => |arguments| for (arguments) |argument| {
+                if ((try self.node(argument)).data != .string) try self.extendTop(argument, &pending);
+            },
+            .if_statement => |b| if (self.knownValue(b.condition) == null) try self.extendFiltered(b.condition, &pending),
+            .while_statement => |l| try self.extendFiltered(l.condition, &pending),
+            else => {},
+        }
+        try self.emitPending(pending.items, out);
+    }
+
+    fn emitPending(self: *Translator, calls: []const api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
+        for (calls) |call| {
+            const dims = try self.typeOf(call);
+            const size = product(dims);
+            const address = self.reserveVariable(size);
+            const location = try self.u32Value(address);
+            const call_line = try self.line((try self.node(call)).span);
+            try out.append(self.arena, try self.callBucket(call, .{ .address = .variable, .location = location, .size = size }, call_line));
+            try self.auto.put(self.arena, call, address);
+        }
+    }
+
+    /// `extend_expression` of a statement's own expression, which stays in place.
+    fn extendTop(self: *Translator, id: api.NodeId, pending: *std.ArrayList(api.NodeId)) Error!void {
+        if (self.knownValue(id) != null) return;
+        const n = try self.node(id);
+        switch (n.data) {
+            .call => |c| {
+                for (c.arguments) |arg| try self.extendTop(arg, pending);
+                for (c.arguments) |arg| try self.filter(arg, pending);
+            },
+            .unary => |u| {
+                try self.extendTop(u.operand, pending);
+                try self.filter(u.operand, pending);
+            },
+            .binary => |b| {
+                try self.extendTop(b.left, pending);
+                try self.extendTop(b.right, pending);
+                try self.filter(b.left, pending);
+                try self.filter(b.right, pending);
+            },
+            .name, .index, .member => try self.extendAccess(id, pending),
+            .conditional, .array_literal => return self.unsupported("array literals and inline switches"),
+            else => {},
+        }
+    }
+
+    fn extendFiltered(self: *Translator, id: api.NodeId, pending: *std.ArrayList(api.NodeId)) Error!void {
+        try self.extendTop(id, pending);
+        try self.filter(id, pending);
+    }
+
+    /// The indexes of an access, each extended then filtered.
+    fn extendAccess(self: *Translator, id: api.NodeId, pending: *std.ArrayList(api.NodeId)) Error!void {
+        const access = try self.accessOf(id);
+        for (access.indexes) |index| try self.extendFiltered(index, pending);
+        for (access.after) |index| try self.extendFiltered(index, pending);
+    }
+
+    /// `sugar_filter` of one element: a call is extracted.
+    fn filter(self: *Translator, id: api.NodeId, pending: *std.ArrayList(api.NodeId)) Error!void {
+        if (self.knownValue(id) != null) return;
+        if ((try self.node(id)).data == .call) try pending.append(self.arena, id);
+    }
+
+    fn sameOperands(self: *Translator, left: api.NodeId, right: api.NodeId) Error!bool {
+        const l_known = self.knownValue(left);
+        const r_known = self.knownValue(right);
+        if (l_known != null and r_known != null) return l_known.? == r_known.?;
+        if (l_known != null or r_known != null) return false;
+        const l = try self.node(left);
+        const r = try self.node(right);
+        if (l.data != .name or r.data != .name) return false;
+        return std.mem.eql(u8, self.nameText(l.data.name), self.nameText(r.data.name));
+    }
+};
+
+fn binaryOp(self: *Translator, op: api.Operator) Error!ir.Op {
+    return switch (op) {
+        .add => .add,
+        .sub => .sub,
+        .mul => .mul,
+        .field_div => .div,
+        .integer_div => .int_div,
+        .remainder => .mod,
+        .power => .pow,
+        .shift_left => .shift_l,
+        .shift_right => .shift_r,
+        .bit_and => .bit_and,
+        .bit_or => .bit_or,
+        .bit_xor => .bit_xor,
+        .equal => .eq,
+        .not_equal => .not_eq,
+        .less => .lesser,
+        .less_equal => .lesser_eq,
+        .greater => .greater,
+        .greater_equal => .greater_eq,
+        .logical_and => .bool_and,
+        .logical_or => .bool_or,
+        else => self.unsupported("an operator outside the subset"),
+    };
+}
+
+pub fn product(dims: []const usize) usize {
+    var p: usize = 1;
+    for (dims) |d| p *= d;
+    return p;
+}
