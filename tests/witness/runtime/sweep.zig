@@ -439,6 +439,7 @@ test "O1 extraction keeps surviving signals in wire order" {
             .O0 => &original,
             // b and c are substituted away and u occurs in no row: wires are one, o, x, y.
             .O1 => &.{ 1, 12, 4, 3 },
+            .O2 => unreachable,
         };
         try testing.expectEqual(expected.len, extracted.value.len);
         for (expected, extracted.value) |want, got| try testing.expectEqual(number(want), got);

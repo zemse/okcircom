@@ -487,7 +487,7 @@ pub fn primeOf(name: []const u8) ?Prime {
 pub const Command = struct {
     entry: []const u8,
     include_dirs: []const []const u8,
-    /// `--O2` and `--O2round N` (N > 0); `.O2` is outside the implemented subset.
+    /// `--O2` (unbounded rounds) and `--O2round N` (N > 0).
     simplification: union(enum) { O0, O1, O2: usize },
     prime: Prime,
     sanity_check: u2,
@@ -516,11 +516,12 @@ pub const Command = struct {
     zig: bool,
     rust: bool,
 
-    pub fn optimization(self: Command) ?Optimization {
+    /// The compile options the simplification flags select.
+    pub fn options(self: Command) api.CompileOptions {
         return switch (self.simplification) {
-            .O0 => .O0,
-            .O1 => .O1,
-            .O2 => null,
+            .O0 => .{ .optimization = .O0 },
+            .O1 => .{ .optimization = .O1 },
+            .O2 => |rounds| .{ .optimization = .O2, .rounds = rounds, .old_heuristics = self.old_heuristics },
         };
     }
 };
@@ -618,7 +619,6 @@ pub const Missing = struct { flag: []const u8, bucket: []const u8 };
 /// output is then the same without them.
 pub fn missing(command: Command) ?Missing {
     if (command.prime != .bn128) return .{ .flag = "--prime other than bn128", .bucket = "B36" };
-    if (command.simplification == .O2) return .{ .flag = "--O2 and --O2round", .bucket = "B38" };
     if (command.wasm) return .{ .flag = "--wasm", .bucket = "B39" };
     if (command.wat) return .{ .flag = "--wat", .bucket = "B39" };
     if (command.no_init) return .{ .flag = "--no_init", .bucket = "B39" };
@@ -673,13 +673,13 @@ test "a full Circom invocation parses with ordered includes and defaults" {
     try std.testing.expectEqual(@as(usize, 2), command.include_dirs.len);
     try std.testing.expectEqualStrings("lib", command.include_dirs[0]);
     try std.testing.expectEqualStrings("more", command.include_dirs[1]);
-    try std.testing.expectEqual(Optimization.O0, command.optimization().?);
+    try std.testing.expectEqual(Optimization.O0, command.options().optimization);
     try std.testing.expect(command.r1cs and command.sym and !command.zig);
     try std.testing.expectEqualStrings("out", command.output_dir);
     const defaults = (try settleTest(arena, &.{})).command;
     try std.testing.expectEqualStrings("./circuit.circom", defaults.entry);
     try std.testing.expectEqualStrings(".", defaults.output_dir);
-    try std.testing.expectEqual(Optimization.O1, defaults.optimization().?);
+    try std.testing.expectEqual(Optimization.O1, defaults.options().optimization);
     try std.testing.expectEqual(Prime.bn128, defaults.prime);
     try std.testing.expectEqual(@as(u2, 2), defaults.sanity_check);
     try std.testing.expect(missing(defaults) == null);
@@ -724,31 +724,38 @@ test "simplification, sanity and prime follow Circom's precedence and checks" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const Case = struct { []const []const u8, ?Optimization, ?Invalid };
+    const Case = struct { []const []const u8, ?Optimization, usize, ?Invalid };
+    const unbounded = std.math.maxInt(usize);
     const cases = [_]Case{
-        .{ &.{ "--O2", "--O1" }, .O1, null },
-        .{ &.{ "--O0", "--O1" }, .O0, null },
-        .{ &.{ "--O0", "--O2round", "abc" }, .O0, null },
-        .{ &.{ "--O2round", "abc" }, null, .rounds },
-        .{ &.{ "--O2round", "" }, null, .rounds },
-        .{ &.{ "--O2round", "0", "--O2" }, .O1, null },
-        .{ &.{"--O2round=+0"}, .O1, null },
-        .{ &.{"--O2"}, null, null },
-        .{ &.{ "--sanity_check", "4" }, null, .sanity_check },
-        .{ &.{ "--sanity_check", "" }, null, .sanity_check },
-        .{ &.{ "--prime", "BN128" }, null, .prime },
-        .{ &.{ "--prime", "foo", "--sanity_check", "9" }, null, .sanity_check },
-        .{ &.{ "--sanity_check", "9", "--O2round", "x" }, null, .rounds },
+        .{ &.{ "--O2", "--O1" }, .O1, unbounded, null },
+        .{ &.{ "--O0", "--O1" }, .O0, unbounded, null },
+        .{ &.{ "--O0", "--O2round", "abc" }, .O0, unbounded, null },
+        .{ &.{ "--O2round", "abc" }, null, 0, .rounds },
+        .{ &.{ "--O2round", "" }, null, 0, .rounds },
+        .{ &.{ "--O2round", "0", "--O2" }, .O1, unbounded, null },
+        .{ &.{"--O2round=+0"}, .O1, unbounded, null },
+        .{ &.{"--O2"}, .O2, unbounded, null },
+        .{ &.{ "--O2round", "3", "--O2" }, .O2, 3, null },
+        .{ &.{ "--O2round", "+07" }, .O2, 7, null },
+        .{ &.{ "--sanity_check", "4" }, null, 0, .sanity_check },
+        .{ &.{ "--sanity_check", "" }, null, 0, .sanity_check },
+        .{ &.{ "--prime", "BN128" }, null, 0, .prime },
+        .{ &.{ "--prime", "foo", "--sanity_check", "9" }, null, 0, .sanity_check },
+        .{ &.{ "--sanity_check", "9", "--O2round", "x" }, null, 0, .rounds },
     };
     for (cases) |case| {
-        const argv, const level, const invalid = case;
+        const argv, const level, const rounds, const invalid = case;
         const settled = try settleTest(arena, argv);
         if (invalid) |expected| {
             try std.testing.expectEqual(expected, settled.invalid);
         } else {
-            try std.testing.expectEqual(level, settled.command.optimization());
+            const options = settled.command.options();
+            try std.testing.expectEqual(level.?, options.optimization);
+            try std.testing.expectEqual(rounds, options.rounds);
         }
     }
+    try std.testing.expect((try settleTest(arena, &.{ "--O2", "--use_old_simplification_heuristics" })).command.options().old_heuristics);
+    try std.testing.expect(!(try settleTest(arena, &.{ "--O1", "--use_old_simplification_heuristics" })).command.options().old_heuristics);
     const other = (try settleTest(arena, &.{ "--prime", "vesta" })).command;
     try std.testing.expectEqual(Prime.vesta, other.prime);
     try std.testing.expectEqualStrings("B36", missing(other).?.bucket);
@@ -760,11 +767,11 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
     const arena = arena_state.allocator();
     const Case = struct { []const []const u8, ?[]const u8 };
     const cases = [_]Case{
-        .{ &.{"--O2"}, "B38" },                                              .{ &.{ "--O2round", "3" }, "B38" },                                  .{ &.{"--json"}, null },
-        .{ &.{"--simplification_substitution"}, null },                      .{ &.{"--wasm"}, "B39" },                                            .{ &.{"--wat"}, "B39" },
-        .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                                                .{ &.{"--inspect"}, null },
-        .{ &.{ "-p", "goldilocks" }, "B36" },                                .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                  .{ &.{ "--irout", "--inputs", "--parallel" }, null },
-        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, "B38" },
+        .{ &.{"--O2"}, null },                                               .{ &.{ "--O2round", "3" }, null },                                  .{ &.{"--json"}, null },
+        .{ &.{"--simplification_substitution"}, null },                      .{ &.{"--wasm"}, "B39" },                                           .{ &.{"--wat"}, "B39" },
+        .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                                               .{ &.{"--inspect"}, null },
+        .{ &.{ "-p", "goldilocks" }, "B36" },                                .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                 .{ &.{ "--irout", "--inputs", "--parallel" }, null },
+        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, null },
     };
     for (cases) |case| {
         const argv, const bucket = case;

@@ -265,7 +265,15 @@ pub const Type = union(enum) { field, integer, signal, component: TemplateId, ar
 pub const Binding = struct { node: NodeId, name: NameId, value_type: TypeId, knownness: Knownness };
 pub const TypedProgram = struct { program: Program, types: []const Type, bindings: []const Binding };
 pub const Elaborated = struct { circuit: RawCircuit, witness: witness.Plan };
-pub const CompileOptions = struct { optimization: enum { O0, O1 } = .O1, field: enum { bn128 } = .bn128, observer: ?Observer = null };
+pub const CompileOptions = struct {
+    optimization: enum { O0, O1, O2 } = .O1,
+    field: enum { bn128 } = .bn128,
+    observer: ?Observer = null,
+    /// `--O2` rounds (`--O2round N`), the first pass included; O2 only.
+    rounds: usize = std.math.maxInt(usize),
+    /// `--use_old_simplification_heuristics`; O2 only.
+    old_heuristics: bool = false,
+};
 pub const ArtifactKind = enum { r1cs, sym, wtns, json_constraints, json_substitutions };
 pub const ArtifactMetadata = struct { kind: ArtifactKind, path: []const u8, sha256: [32]u8, byte_length: u64 };
 pub const AllocationCounters = struct { allocation_count: u64, allocated_bytes: u64, retained_bytes: u64 };

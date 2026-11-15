@@ -1588,8 +1588,8 @@
         "o",
         "--O2"
       ],
-      "expect": "unsupported",
-      "bucket": "B38",
+      "expect": "exact",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -1604,8 +1604,8 @@
         "3",
         "--r1cs"
       ],
-      "expect": "unsupported",
-      "bucket": "B38",
+      "expect": "exact",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -1621,8 +1621,8 @@
         "--O2",
         "--use_old_simplification_heuristics"
       ],
-      "expect": "unsupported",
-      "bucket": "B38",
+      "expect": "exact",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",

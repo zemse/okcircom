@@ -60,13 +60,13 @@ pub const Detailed = struct {
 
 const none = std.math.maxInt(u32);
 
-fn signalId(index: usize) api.SignalId {
+pub fn signalId(index: usize) api.SignalId {
     return @fromBackingInt(@as(u32, @intCast(index)));
 }
 
 /// `take_cloned_signals_ordered`: distinct non-constant keys of A, B and C, ascending. Zero-valued
 /// entries count.
-fn signalsOf(gpa: std.mem.Allocator, row: Row, list: *std.ArrayList(api.SignalId)) error{OutOfMemory}!void {
+pub fn signalsOf(gpa: std.mem.Allocator, row: Row, list: *std.ArrayList(api.SignalId)) error{OutOfMemory}!void {
     list.clearRetainingCapacity();
     for ([_]Map{ row.a, row.b, row.c }) |map| {
         for (map.keys()) |signal| {
@@ -81,7 +81,7 @@ fn signalsOf(gpa: std.mem.Allocator, row: Row, list: *std.ArrayList(api.SignalId
     }.less);
 }
 
-const Classified = struct {
+pub const Classified = struct {
     constant_equalities: std.ArrayList(u32) = .empty,
     equalities: std.ArrayList(u32) = .empty,
     linear: std.ArrayList(u32) = .empty,
@@ -90,7 +90,7 @@ const Classified = struct {
 
 /// `map_tree`: constant equality, then equality, then linear; anything else is non-linear and
 /// stays in the DAG encoding. The raw order is already the reference's DAG tree order.
-fn classify(gpa: std.mem.Allocator, rows: []const Row) error{OutOfMemory}!Classified {
+pub fn classify(gpa: std.mem.Allocator, rows: []const Row) error{OutOfMemory}!Classified {
     var lists: Classified = .{};
     for (rows, 0..) |row, index| {
         const id: u32 = @intCast(index);
@@ -109,7 +109,7 @@ fn classify(gpa: std.mem.Allocator, rows: []const Row) error{OutOfMemory}!Classi
 
 /// `build_clusters`: union of rows sharing a signal. A merge appends the older cluster after the
 /// destination's rows; surviving clusters are listed by arena slot, the slot of their newest row.
-fn buildClusters(gpa: std.mem.Allocator, rows: []const Row, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
+pub fn buildClusters(gpa: std.mem.Allocator, rows: []const Row, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
     var arena: std.ArrayList(?std.ArrayList(u32)) = .empty;
     var current: std.ArrayList(u32) = .empty;
     const signal_to_cluster = try gpa.alloc(u32, signal_count);
@@ -137,7 +137,7 @@ fn buildClusters(gpa: std.mem.Allocator, rows: []const Row, members: []const u32
     return clusters.items;
 }
 
-fn find(current: []u32, origin: u32) u32 {
+pub fn find(current: []u32, origin: u32) u32 {
     var root = origin;
     while (current[root] != root) root = current[root];
     var walk = origin;
@@ -149,7 +149,7 @@ fn find(current: []u32, origin: u32) u32 {
     return root;
 }
 
-fn merge(gpa: std.mem.Allocator, arena: []?std.ArrayList(u32), current: []u32, src: u32, dest: u32) error{OutOfMemory}!void {
+pub fn merge(gpa: std.mem.Allocator, arena: []?std.ArrayList(u32), current: []u32, src: u32, dest: u32) error{OutOfMemory}!void {
     const root_dest = find(current, dest);
     const root_src = find(current, src);
     var merged = arena[root_dest] orelse std.ArrayList(u32).empty;
@@ -161,21 +161,21 @@ fn merge(gpa: std.mem.Allocator, arena: []?std.ArrayList(u32), current: []u32, s
     current[root_src] = root_dest;
 }
 
-const Forbidden = struct {
+pub const Forbidden = struct {
     bits: std.DynamicBitSetUnmanaged,
 
-    fn has(self: Forbidden, signal: api.SignalId) bool {
+    pub fn has(self: Forbidden, signal: api.SignalId) bool {
         return self.bits.isSet(signal.index());
     }
 };
 
-const Retained = struct { row: Row, raw: ?u32 };
+pub const Retained = struct { row: Row, raw: ?u32 };
 
 /// `eq_cluster_simplification` for every cluster. A one-row cluster keeps its row when both signals
 /// are protected, else maps the unprotected one to the other (or the larger ID to the smaller). A
 /// larger cluster uses the least protected signal as representative, else the least signal, and keeps
 /// `s - representative` for every other protected `s`, ascending.
-fn simplifyEqualities(
+pub fn simplifyEqualities(
     gpa: std.mem.Allocator,
     rows: []const Row,
     clusters: []const []const u32,
@@ -242,7 +242,7 @@ fn aliasOf(gpa: std.mem.Allocator, from: api.SignalId, to: api.SignalId) error{O
 
 /// `fast_encoded_constraint_substitution` with one frame: substitutes every row signal the frame
 /// maps, returning whether any applied. Frames are flat, so application order is immaterial.
-fn applyFrame(gpa: std.mem.Allocator, row: *Row, frame: []const ?Map, signals: *std.ArrayList(api.SignalId)) api.Failure!bool {
+pub fn applyFrame(gpa: std.mem.Allocator, row: *Row, frame: []const ?Map, signals: *std.ArrayList(api.SignalId)) api.Failure!bool {
     try signalsOf(gpa, row.*, signals);
     var applied = false;
     for (signals.items) |signal| {

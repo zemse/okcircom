@@ -1,0 +1,739 @@
+//! Circom v2.2.3 `--O2` and `--O2round N` (constraint_list/src/constraint_simplification.rs `simplification`
+//! with `flag_s` clear): O1's equality and constant frames, then linear elimination cluster by cluster
+//! (circom_algebra/src/simplification_utils.rs `full_simplification`), repeated in rounds over the non-linear
+//! rows that the substitutions make linear.
+//!
+//! The reference simplifies clusters on a thread pool and collects them in completion order, and keeps each
+//! cluster's substitutions in a `HashMap`. okcircom pins one order: clusters in cluster order, each with its
+//! substitutions by ascending signal, and the lowest eliminated signal first where the reference takes
+//! whichever its hash map yields.
+const std = @import("std");
+const api = @import("api");
+const algebra = @import("algebra");
+const bn128 = @import("field").bn128;
+const o1 = @import("simplify.zig");
+
+const Map = algebra.Map;
+const Row = algebra.Constraint;
+const Substitution = algebra.Substitution;
+const expression = algebra.expression;
+const constraint = algebra.constraint;
+const Forbidden = o1.Forbidden;
+const signalId = o1.signalId;
+
+pub const Options = struct {
+    /// `--O2round N`, or the unbounded rounds of `--O2`; the first pass counts as one.
+    rounds: usize = std.math.maxInt(usize),
+    /// `--use_old_simplification_heuristics`: never the fewest-occurrences elimination.
+    old_heuristics: bool = false,
+};
+
+pub const Full = struct {
+    result: api.O1Result,
+    /// Signals that keep a wire, ascending; position is the compacted wire ID.
+    witness: []const api.SignalId,
+    /// The reference's logged `no_private_inputs_witness`.
+    private_inputs_witness: u32,
+    /// The `--simplification_substitution` log: O1's equality and constant substitutions, then every linear
+    /// substitution, pass by pass, in the pinned order.
+    log: []const api.Substitution,
+};
+
+/// `full_simplification` switches to the fewest-occurrences heuristic for clusters of this many rows or more
+/// (and fewer than `max_cluster`).
+pub const min_cluster = 350;
+pub const max_cluster = 1000000;
+
+const Held = struct { coefficient: u256, to: Map };
+
+/// What a linear pass yields: substitutions in log order and the rows left over protected signals.
+const Pass = struct {
+    substitutions: std.ArrayList(Substitution) = .empty,
+    remaining: std.ArrayList(Row) = .empty,
+};
+
+const State = struct {
+    gpa: std.mem.Allocator,
+    forbidden: Forbidden,
+    old_heuristics: bool,
+    signal_count: usize,
+    log: *std.ArrayList(api.Substitution),
+    /// Scratch for the fewest-occurrences heuristic, indexed by signal: `deleted_symbols`.
+    eliminated: std.DynamicBitSetUnmanaged,
+    /// Scratch for `buildClusters`, indexed by signal, `none` between passes, so a round costs its rows only.
+    signal_to_cluster: []u32,
+
+    fn takeable(self: *const State, signal: api.SignalId) bool {
+        return !self.forbidden.has(signal);
+    }
+};
+
+fn lessSignal(_: void, left: api.SignalId, right: api.SignalId) bool {
+    return left.index() < right.index();
+}
+
+/// `clear_signal_from_linear_not_normalized` of `work` for `out`, merged with an earlier substitution for
+/// `out` when there is one (`treat_constraint_3`/`_4`): the scaled difference of both right-hand sides.
+fn mergeConflict(gpa: std.mem.Allocator, held: Held, cleared: constraint.Cleared) api.Failure!Row {
+    const left = try expression.fromMap(gpa, cleared.substitution.to);
+    const right = try expression.fromMap(gpa, try held.to.clone(gpa));
+    const new_left = try expression.mul(gpa, .{ .number = held.coefficient }, left);
+    const new_right = try expression.mul(gpa, .{ .number = cleared.coefficient }, right);
+    const merged = try expression.sub(gpa, new_left, new_right);
+    var work = (try constraint.fromExpression(gpa, merged)) orelse return error.InvalidCircuit;
+    try constraint.removeZeroes(gpa, &work);
+    return work;
+}
+
+/// `take_signal_3`: the largest unprotected signal of C.
+fn largest(state: *const State, work: Row) ?api.SignalId {
+    var found: ?api.SignalId = null;
+    for (work.c.keys()) |signal| {
+        if (!state.takeable(signal)) continue;
+        if (found == null or signal.index() > found.?.index()) found = signal;
+    }
+    return found;
+}
+
+/// `substitution_process_3`: rows from the last, each eliminating its largest unprotected signal.
+fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), pass: *Pass) api.Failure!void {
+    const gpa = state.gpa;
+    var index = rows.len;
+    while (index > 0) {
+        index -= 1;
+        var work = try rows[index].clone(gpa);
+        while (!work.isEmpty()) {
+            const out = largest(state, work) orelse {
+                try pass.remaining.append(gpa, work);
+                break;
+            };
+            const cleared = try constraint.clearSignalNotNormalized(gpa, work, out);
+            if (holder.get(out)) |held| {
+                work = try mergeConflict(gpa, held, cleared);
+                continue;
+            }
+            try holder.put(gpa, out, .{ .coefficient = cleared.coefficient, .to = cleared.substitution.to });
+            break;
+        }
+    }
+}
+
+const Occurrences = std.AutoHashMapUnmanaged(api.SignalId, u32);
+
+/// `SignalsInformation::remove_constraint`.
+fn forget(state: *const State, occurrences: *Occurrences, row: Row) void {
+    for (row.c.keys()) |signal| {
+        if (!state.takeable(signal)) continue;
+        if (occurrences.getPtr(signal)) |count| count.* -%= 1;
+    }
+}
+
+/// `take_signal_4`: an eliminated signal of C if there is one (the lowest; the reference takes the first its
+/// hash map yields), else the unprotected signal of fewest occurrences, the largest among equals.
+fn fewest(state: *const State, occurrences: *const Occurrences, work: Row) api.Failure!?api.SignalId {
+    var eliminated: ?api.SignalId = null;
+    var found: ?api.SignalId = null;
+    var count: u32 = 0;
+    for (work.c.keys()) |signal| {
+        if (!state.takeable(signal)) continue;
+        if (state.eliminated.isSet(signal.index())) {
+            if (eliminated == null or signal.index() < eliminated.?.index()) eliminated = signal;
+            continue;
+        }
+        const seen = occurrences.get(signal) orelse return error.InvalidCircuit;
+        if (found == null or seen < count or (seen == count and signal.index() > found.?.index())) {
+            found = signal;
+            count = seen;
+        }
+    }
+    return eliminated orelse found;
+}
+
+/// `substitution_process_4`: first every signal occurring in one row only, ascending, from that row; then the
+/// remaining rows from the last. `order` receives the eliminated signals, oldest first.
+fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), order: *std.ArrayList(api.SignalId), pass: *Pass) api.Failure!void {
+    const gpa = state.gpa;
+    const work_rows = try gpa.alloc(Row, rows.len);
+    for (rows, work_rows) |row, *copy| copy.* = try row.clone(gpa);
+    var occurrences: Occurrences = .empty;
+    var first_row: std.AutoHashMapUnmanaged(api.SignalId, u32) = .empty;
+    for (work_rows, 0..) |row, position| {
+        for (row.c.keys()) |signal| {
+            if (!state.takeable(signal)) continue;
+            const entry = try occurrences.getOrPut(gpa, signal);
+            if (entry.found_existing) {
+                entry.value_ptr.* += 1;
+            } else {
+                entry.value_ptr.* = 1;
+                try first_row.put(gpa, signal, @intCast(position));
+            }
+        }
+    }
+    var uniques: std.ArrayList(api.SignalId) = .empty;
+    var iterator = occurrences.iterator();
+    while (iterator.next()) |entry| if (entry.value_ptr.* == 1) try uniques.append(gpa, entry.key_ptr.*);
+    std.mem.sortUnstable(api.SignalId, uniques.items, {}, lessSignal);
+    const empty: Row = .{ .a = .empty, .b = .empty, .c = .empty };
+    for (uniques.items) |signal| {
+        const position = first_row.get(signal).?;
+        if (work_rows[position].isEmpty()) continue;
+        const actual = work_rows[position];
+        work_rows[position] = empty;
+        forget(state, &occurrences, actual);
+        const cleared = try constraint.clearSignalNotNormalized(gpa, actual, signal);
+        try holder.put(gpa, signal, .{ .coefficient = cleared.coefficient, .to = cleared.substitution.to });
+        _ = occurrences.remove(signal);
+        state.eliminated.set(signal.index());
+        try order.append(gpa, signal);
+    }
+    var index = work_rows.len;
+    while (index > 0) {
+        index -= 1;
+        var work = work_rows[index];
+        forget(state, &occurrences, work);
+        while (!work.isEmpty()) {
+            const out = try fewest(state, &occurrences, work) orelse {
+                try pass.remaining.append(gpa, work);
+                break;
+            };
+            const cleared = try constraint.clearSignalNotNormalized(gpa, work, out);
+            if (holder.get(out)) |held| {
+                work = try mergeConflict(gpa, held, cleared);
+                continue;
+            }
+            state.eliminated.set(out.index());
+            _ = occurrences.remove(out);
+            try holder.put(gpa, out, .{ .coefficient = cleared.coefficient, .to = cleared.substitution.to });
+            try order.append(gpa, out);
+            break;
+        }
+    }
+}
+
+/// `modular_arithmetic::multi_inv`: every inverse from one field inversion.
+fn inverses(gpa: std.mem.Allocator, values: []const u256) api.Failure![]u256 {
+    const partials = try gpa.alloc(u256, values.len + 1);
+    partials[0] = 1;
+    for (values, 0..) |value, index| partials[index + 1] = try bn128.mul(partials[index], value);
+    var inverse = try bn128.div(1, partials[values.len]);
+    const result = try gpa.alloc(u256, values.len);
+    var index = values.len;
+    while (index > 0) {
+        index -= 1;
+        result[index] = try bn128.mul(partials[index], inverse);
+        inverse = try bn128.mul(inverse, values[index]);
+    }
+    return result;
+}
+
+/// `normalize_substitutions`: each right-hand side divided by its coefficient, by ascending signal.
+fn normalize(gpa: std.mem.Allocator, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held)) api.Failure!std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) {
+    const Context = struct {
+        keys: []const api.SignalId,
+        pub fn lessThan(self: @This(), left: usize, right: usize) bool {
+            return self.keys[left].index() < self.keys[right].index();
+        }
+    };
+    holder.sort(Context{ .keys = holder.keys() });
+    const coefficients = try gpa.alloc(u256, holder.count());
+    for (holder.values(), coefficients) |held, *coefficient| coefficient.* = held.coefficient;
+    const inverse = try inverses(gpa, coefficients);
+    var normalized: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
+    try normalized.ensureTotalCapacity(gpa, holder.count());
+    for (holder.keys(), holder.values(), inverse) |signal, held, factor| {
+        const value = try expression.fromMap(gpa, try held.to.clone(gpa));
+        const scaled = try expression.mul(gpa, value, .{ .number = factor });
+        const substitution = (try Substitution.init(gpa, signal, scaled)) orelse return error.InvalidCircuit;
+        normalized.putAssumeCapacity(signal, substitution);
+    }
+    return normalized;
+}
+
+/// `create_nonoverlapping_substitutions` (`order` null: ascending signal) or `_4` (`order`: newest first):
+/// each right-hand side with the earlier ones substituted in.
+fn nonOverlapping(gpa: std.mem.Allocator, normalized: *std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution), order: ?[]const api.SignalId) api.Failure!std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) {
+    var done: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
+    try done.ensureTotalCapacity(gpa, normalized.count());
+    var snapshot: std.ArrayList(api.SignalId) = .empty;
+    const count = normalized.count();
+    for (0..count) |step| {
+        const signal = if (order) |newest_last| newest_last[newest_last.len - 1 - step] else normalized.keys()[step];
+        var substitution = normalized.get(signal) orelse return error.InvalidCircuit;
+        snapshot.clearRetainingCapacity();
+        try snapshot.appendSlice(gpa, substitution.to.keys());
+        for (snapshot.items) |key| {
+            if (done.get(key)) |applied| try substitution.compose(gpa, applied);
+        }
+        done.putAssumeCapacity(signal, substitution);
+    }
+    return done;
+}
+
+/// `full_simplification` of one cluster, appending its substitutions by ascending signal and its rows over
+/// protected signals in elimination order.
+fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!void {
+    const gpa = state.gpa;
+    const fewest_occurrences = rows.len >= min_cluster and rows.len < max_cluster and !state.old_heuristics;
+    var holder: std.AutoArrayHashMapUnmanaged(api.SignalId, Held) = .empty;
+    var done: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = undefined;
+    if (fewest_occurrences) {
+        var order: std.ArrayList(api.SignalId) = .empty;
+        try process4(state, rows, &holder, &order, pass);
+        for (order.items) |signal| state.eliminated.unset(signal.index());
+        var normalized = try normalize(gpa, &holder);
+        done = try nonOverlapping(gpa, &normalized, order.items);
+    } else {
+        try process3(state, rows, &holder, pass);
+        var normalized = try normalize(gpa, &holder);
+        done = try nonOverlapping(gpa, &normalized, null);
+    }
+    const Context = struct {
+        keys: []const api.SignalId,
+        pub fn lessThan(self: @This(), left: usize, right: usize) bool {
+            return self.keys[left].index() < self.keys[right].index();
+        }
+    };
+    done.sort(Context{ .keys = done.keys() });
+    for (done.values()) |substitution| {
+        try pass.substitutions.append(gpa, substitution);
+        try state.log.append(gpa, .{ .signal = substitution.from, .value = try algebra.combinationFrom(gpa, substitution.to) });
+    }
+}
+
+const none = std.math.maxInt(u32);
+
+/// O1's `buildClusters` over every row of `rows`, with the signal table kept in `state`.
+fn buildClusters(state: *State, rows: []const Row) error{OutOfMemory}![]const []const u32 {
+    const gpa = state.gpa;
+    var arena: std.ArrayList(?std.ArrayList(u32)) = .empty;
+    var current: std.ArrayList(u32) = .empty;
+    var touched: std.ArrayList(api.SignalId) = .empty;
+    var signals: std.ArrayList(api.SignalId) = .empty;
+    for (rows, 0..) |row, member| {
+        if (row.isEmpty()) continue;
+        try o1.signalsOf(gpa, row, &signals);
+        const dest: u32 = @intCast(arena.items.len);
+        var cluster: std.ArrayList(u32) = .empty;
+        try cluster.append(gpa, @intCast(member));
+        try arena.append(gpa, cluster);
+        try current.append(gpa, dest);
+        for (signals.items) |signal| {
+            const previous = state.signal_to_cluster[signal.index()];
+            state.signal_to_cluster[signal.index()] = dest;
+            if (previous != none) try o1.merge(gpa, arena.items, current.items, previous, dest) else try touched.append(gpa, signal);
+        }
+    }
+    for (touched.items) |signal| state.signal_to_cluster[signal.index()] = none;
+    var clusters: std.ArrayList([]const u32) = .empty;
+    for (arena.items) |slot| {
+        if (slot) |cluster| if (cluster.items.len != 0) try clusters.append(gpa, cluster.items);
+    }
+    return clusters.items;
+}
+
+/// `linear_simplification`: `build_clusters` over `rows`, then every cluster in cluster order.
+fn linearPass(state: *State, rows: []const Row) api.Failure!Pass {
+    const gpa = state.gpa;
+    var pass: Pass = .{};
+    const clusters = try buildClusters(state, rows);
+    var cluster_rows: std.ArrayList(Row) = .empty;
+    for (clusters) |cluster| {
+        cluster_rows.clearRetainingCapacity();
+        for (cluster) |member| try cluster_rows.append(gpa, rows[member]);
+        try simplifyCluster(state, cluster_rows.items, &pass);
+    }
+    return pass;
+}
+
+/// `fast_encoded_constraint_substitution` with a frame of linear substitutions.
+fn applyLinearFrame(gpa: std.mem.Allocator, row: *Row, frame: []const ?Substitution, signals: *std.ArrayList(api.SignalId)) api.Failure!void {
+    try o1.signalsOf(gpa, row.*, signals);
+    for (signals.items) |signal| {
+        const substitution = frame[signal.index()] orelse continue;
+        try constraint.substitute(gpa, row, substitution);
+    }
+}
+
+/// `SignalToConstraints`: per signal the storage rows it reached, first occurrences in order. A signal stays a
+/// key once added, even when no row keeps it, and keeps its wire (`rebuild_witness`).
+const Occurring = struct {
+    rows: std.ArrayList(std.ArrayList(u32)),
+    present: std.DynamicBitSetUnmanaged,
+    seen: std.AutoHashMapUnmanaged(u64, void) = .empty,
+
+    fn init(gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!Occurring {
+        var rows: std.ArrayList(std.ArrayList(u32)) = .empty;
+        try rows.appendNTimes(gpa, .empty, signal_count);
+        return .{ .rows = rows, .present = try .initEmpty(gpa, signal_count) };
+    }
+
+    fn add(self: *Occurring, gpa: std.mem.Allocator, signal: api.SignalId, row: u32) error{OutOfMemory}!void {
+        self.present.set(signal.index());
+        const key = (@as(u64, signal.index()) << 32) | row;
+        if ((try self.seen.getOrPut(gpa, key)).found_existing) return;
+        try self.rows.items[signal.index()].append(gpa, row);
+    }
+
+    fn addRow(self: *Occurring, gpa: std.mem.Allocator, row: Row, id: u32) error{OutOfMemory}!void {
+        for ([_]Map{ row.a, row.b, row.c }) |map| {
+            for (map.keys()) |signal| if (signal != expression.constant) try self.add(gpa, signal, id);
+        }
+    }
+};
+
+/// `apply_substitution_to_map`: every substitution, in order, on the storage rows its signal reached; rows
+/// that become linear are taken out of storage, in the order they first did.
+fn applyToStorage(gpa: std.mem.Allocator, storage: []Row, occurring: *Occurring, substitutions: []const Substitution) api.Failure![]Row {
+    var linear_ids: std.ArrayList(u32) = .empty;
+    var targets: std.ArrayList(u32) = .empty;
+    var keys: std.ArrayList(api.SignalId) = .empty;
+    for (substitutions) |substitution| {
+        if (!occurring.present.isSet(substitution.from.index())) continue;
+        targets.clearRetainingCapacity();
+        try targets.appendSlice(gpa, occurring.rows.items[substitution.from.index()].items);
+        keys.clearRetainingCapacity();
+        try keys.appendSlice(gpa, substitution.to.keys());
+        for (targets.items) |id| {
+            const row = &storage[id];
+            try constraint.substitute(gpa, row, substitution);
+            try constraint.fix(gpa, row);
+            if (row.isLinear()) try linear_ids.append(gpa, id);
+            for (keys.items) |signal| try occurring.add(gpa, signal, id);
+        }
+    }
+    var linear: std.ArrayList(Row) = .empty;
+    for (linear_ids.items) |id| {
+        const row = storage[id];
+        if (row.isEmpty()) continue;
+        try linear.append(gpa, row);
+        storage[id] = .{ .a = .empty, .b = .empty, .c = .empty };
+    }
+    return linear.items;
+}
+
+/// Runs O2 on `circuit`; every allocation goes to `gpa`, intended to be an arena.
+pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) api.Failure!Full {
+    const signal_count = circuit.signals.len;
+    _ = try api.SignalId.fromIndex(signal_count);
+    if (signal_count == 0) return error.InvalidCircuit;
+
+    var forbidden: Forbidden = .{ .bits = try .initEmpty(gpa, signal_count) };
+    forbidden.bits.set(0);
+    for (circuit.protected_signals) |signal| {
+        if (signal.index() >= signal_count) return error.InvalidCircuit;
+        forbidden.bits.set(signal.index());
+    }
+
+    const rows = try gpa.alloc(Row, circuit.constraints.len);
+    for (circuit.constraints, rows) |raw, *row| {
+        row.* = .{ .a = try algebra.mapFrom(gpa, raw.a), .b = try algebra.mapFrom(gpa, raw.b), .c = try algebra.mapFrom(gpa, raw.c) };
+        for ([_]Map{ row.a, row.b, row.c }) |map| {
+            for (map.keys()) |signal| if (signal.index() >= signal_count) return error.InvalidCircuit;
+        }
+    }
+
+    const lists = try o1.classify(gpa, rows);
+    var signals: std.ArrayList(api.SignalId) = .empty;
+    var deleted: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
+    var log: std.ArrayList(api.Substitution) = .empty;
+
+    // Single-assignment frame, as O1.
+    var retained_equalities: std.ArrayList(o1.Retained) = .empty;
+    const representative = try gpa.alloc(?api.SignalId, signal_count);
+    @memset(representative, null);
+    const clusters = try o1.buildClusters(gpa, rows, lists.equalities.items, signal_count);
+    try o1.simplifyEqualities(gpa, rows, clusters, forbidden, representative, &retained_equalities, &log);
+    const equality_frame = try gpa.alloc(?Map, signal_count);
+    for (equality_frame, representative, 0..) |*slot, target, index| {
+        slot.* = null;
+        if (target) |rh| {
+            var map: Map = .empty;
+            try map.put(gpa, rh, 1);
+            slot.* = map;
+            deleted.set(index);
+        }
+    }
+    for (lists.linear.items) |index| {
+        if (try o1.applyFrame(gpa, &rows[index], equality_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+    }
+    for (lists.constant_equalities.items) |index| {
+        if (try o1.applyFrame(gpa, &rows[index], equality_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+    }
+
+    // Constant-assignment frame: a later constant for the same signal replaces an earlier one.
+    var lconst: std.ArrayList(Row) = .empty;
+    for (retained_equalities.items) |retained| try lconst.append(gpa, retained.row);
+    const constant_frame = try gpa.alloc(?Map, signal_count);
+    @memset(constant_frame, null);
+    for (lists.constant_equalities.items) |index| {
+        try o1.signalsOf(gpa, rows[index], &signals);
+        const signal = signals.pop() orelse return error.InvalidCircuit;
+        if (forbidden.has(signal)) {
+            try lconst.append(gpa, rows[index]);
+        } else {
+            const cleared = try constraint.clearSignal(gpa, rows[index], signal);
+            constant_frame[signal.index()] = cleared.to;
+            deleted.set(signal.index());
+            try log.append(gpa, .{ .signal = signal, .value = try algebra.combinationFrom(gpa, cleared.to) });
+        }
+    }
+    for (lists.linear.items) |index| {
+        if (try o1.applyFrame(gpa, &rows[index], constant_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+    }
+
+    var state: State = .{
+        .gpa = gpa,
+        .forbidden = forbidden,
+        .old_heuristics = options.old_heuristics,
+        .signal_count = signal_count,
+        .log = &log,
+        .eliminated = try .initEmpty(gpa, signal_count),
+        .signal_to_cluster = try gpa.alloc(u32, signal_count),
+    };
+    @memset(state.signal_to_cluster, none);
+
+    // First linear pass over the classified linear rows.
+    var linear_rows: std.ArrayList(Row) = .empty;
+    for (lists.linear.items) |index| try linear_rows.append(gpa, rows[index]);
+    const first = try linearPass(&state, linear_rows.items);
+    const linear_frame = try gpa.alloc(?Substitution, signal_count);
+    @memset(linear_frame, null);
+    for (first.substitutions.items) |substitution| {
+        deleted.set(substitution.from.index());
+        linear_frame[substitution.from.index()] = substitution;
+    }
+    try lconst.appendSlice(gpa, first.remaining.items);
+
+    // Non-linear rows under the three frames; rows that become linear feed the rounds.
+    var storage: std.ArrayList(Row) = .empty;
+    var linear: std.ArrayList(Row) = .empty;
+    for (lists.non_linear.items) |index| {
+        const row = &rows[index];
+        _ = try o1.applyFrame(gpa, row, equality_frame, &signals);
+        _ = try o1.applyFrame(gpa, row, constant_frame, &signals);
+        try applyLinearFrame(gpa, row, linear_frame, &signals);
+        try constraint.fix(gpa, row);
+        if (row.isLinear()) {
+            if (!row.isEmpty()) try linear.append(gpa, row.*);
+        } else {
+            try storage.append(gpa, row.*);
+        }
+    }
+    var rounds = options.rounds;
+    if (rounds > 0) rounds -= 1;
+
+    var occurring: Occurring = try .init(gpa, signal_count);
+    for (storage.items, 0..) |row, id| try occurring.addRow(gpa, row, @intCast(id));
+    var current = linear.items;
+    while (rounds > 0 and current.len > 0) {
+        const pass = try linearPass(&state, current);
+        for (pass.substitutions.items) |substitution| deleted.set(substitution.from.index());
+        try lconst.appendSlice(gpa, pass.remaining.items);
+        current = try applyToStorage(gpa, storage.items, &occurring, pass.substitutions.items);
+        rounds -= 1;
+    }
+
+    for (current) |row| {
+        try occurring.addRow(gpa, row, @intCast(storage.items.len));
+        try storage.append(gpa, row);
+    }
+    for (lconst.items) |retained| {
+        var row = try retained.clone(gpa);
+        try constraint.fix(gpa, &row);
+        try occurring.addRow(gpa, row, @intCast(storage.items.len));
+        try storage.append(gpa, row);
+    }
+
+    // `rebuild_witness` with `remove_unused`.
+    var witness: std.ArrayList(api.SignalId) = .empty;
+    for (0..signal_count) |index| {
+        if (deleted.isSet(index)) continue;
+        if (!forbidden.bits.isSet(index) and !occurring.present.isSet(index)) {
+            deleted.set(index);
+            continue;
+        }
+        try witness.append(gpa, signalId(index));
+    }
+    const first_input = @as(usize, circuit.public_outputs) + 1;
+    const last_input = @as(usize, circuit.public_outputs) + circuit.public_inputs + circuit.private_inputs;
+    var deleted_inputs: u32 = 0;
+    for (first_input..last_input + 1) |index| {
+        if (index < signal_count and deleted.isSet(index)) deleted_inputs += 1;
+    }
+    if (deleted_inputs > circuit.private_inputs) return error.InvalidCircuit;
+
+    var published: std.ArrayList(api.Constraint) = .empty;
+    for (storage.items) |row| {
+        if (row.isEmpty()) continue;
+        try published.append(gpa, try algebra.publish(gpa, row, null));
+    }
+    return .{
+        .result = .{ .constraints = published.items, .substitutions = &.{}, .surviving_signals = witness.items },
+        .witness = witness.items,
+        .private_inputs_witness = circuit.private_inputs - deleted_inputs,
+        .log = log.items,
+    };
+}
+
+// Unit tests over small raw circuits: signal 0 is constant one, then the outputs, the private inputs and
+// the internal signals.
+
+const testing = std.testing;
+
+fn term(signal: u32, value: u256) api.Term {
+    return .{ .signal = @fromBackingInt(signal), .coefficient = expression.element(value) };
+}
+
+fn lc(terms: []const api.Term) api.LinearCombination {
+    return .{ .terms = terms };
+}
+
+fn testCircuit(arena: std.mem.Allocator, signal_count: u32, outputs: u32, private_inputs: u32, rows: []const api.Constraint) !api.RawCircuit {
+    const signals = try arena.alloc(api.Signal, signal_count);
+    for (signals, 0..) |*signal, index| signal.* = .{
+        .id = @fromBackingInt(@as(u32, @intCast(index))),
+        .label = index,
+        .instance = @fromBackingInt(0),
+        .name = "",
+        .kind = if (index == 0) .constant else if (index <= outputs) .public_output else if (index <= outputs + private_inputs) .private_input else .internal,
+    };
+    const protected = try arena.alloc(api.SignalId, outputs + 1);
+    for (protected, 0..) |*signal, index| signal.* = @fromBackingInt(@as(u32, @intCast(index)));
+    return .{ .signals = signals, .constraints = rows, .protected_signals = protected, .public_outputs = outputs, .public_inputs = 0, .private_inputs = private_inputs, .label_count = signal_count };
+}
+
+fn coefficientOf(combination: api.LinearCombination, signal: u32) ?u256 {
+    for (combination.terms) |entry| if (entry.signal.index() == signal) return expression.residue(entry.coefficient);
+    return null;
+}
+
+fn isLinearRow(row: api.Constraint) bool {
+    return row.a.terms.len == 0 and row.b.terms.len == 0;
+}
+
+test "a linear row eliminates its largest unprotected signal into the non-linear rows" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // s3 + 2*s2 + 5 = 0 and s2 * s3 = s1, with s1 the output and s2 a private input.
+    const rows = [_]api.Constraint{
+        .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(3, 1), term(2, 2), term(0, 5) }) },
+        .{ .a = lc(&.{term(2, 1)}), .b = lc(&.{term(3, 1)}), .c = lc(&.{term(1, 1)}) },
+    };
+    const full = try run(arena, try testCircuit(arena, 4, 1, 1, &rows), .{});
+    try testing.expectEqual(@as(usize, 1), full.log.len);
+    try testing.expectEqual(@as(usize, 3), full.log[0].signal.index());
+    try testing.expectEqual(bn128.neg(5), coefficientOf(full.log[0].value, 0).?);
+    try testing.expectEqual(bn128.neg(2), coefficientOf(full.log[0].value, 2).?);
+    try testing.expectEqual(@as(usize, 1), full.result.constraints.len);
+    const row = full.result.constraints[0];
+    try testing.expectEqual(bn128.neg(2), coefficientOf(row.b, 2).?);
+    try testing.expectEqual(bn128.neg(5), coefficientOf(row.b, 0).?);
+    try testing.expectEqualSlices(api.SignalId, &.{ @fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2) }, full.witness);
+    try testing.expectEqual(@as(u32, 1), full.private_inputs_witness);
+}
+
+test "a row made linear feeds the next round, and the round limit stores it unsolved" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // s5 = 0 (a constant equality), then s2 + s5 = 3 gives s2 = 3, which makes s2 * s3 = s4 linear.
+    const rows = [_]api.Constraint{
+        .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(2, 1), term(5, 1), term(0, bn128.neg(3)) }) },
+        .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{term(5, 1)}) },
+        .{ .a = lc(&.{term(2, 1)}), .b = lc(&.{term(3, 1)}), .c = lc(&.{term(4, 1)}) },
+        .{ .a = lc(&.{term(4, 1)}), .b = lc(&.{term(4, 1)}), .c = lc(&.{term(1, 1)}) },
+    };
+    const circuit = try testCircuit(arena, 6, 1, 0, &rows);
+    const unbounded = try run(arena, circuit, .{});
+    try testing.expectEqual(@as(usize, 3), unbounded.log.len);
+    try testing.expectEqual(@as(usize, 5), unbounded.log[0].signal.index());
+    try testing.expectEqual(@as(usize, 2), unbounded.log[1].signal.index());
+    try testing.expectEqual(@as(usize, 4), unbounded.log[2].signal.index());
+    try testing.expectEqual(@as(usize, 1), unbounded.result.constraints.len);
+    const one_round = try run(arena, circuit, .{ .rounds = 1 });
+    try testing.expectEqual(@as(usize, 2), one_round.log.len);
+    try testing.expectEqual(@as(usize, 2), one_round.result.constraints.len);
+    try testing.expect(!isLinearRow(one_round.result.constraints[0]));
+    try testing.expect(isLinearRow(one_round.result.constraints[1]));
+}
+
+test "an eliminated signal met again merges both rows into one over protected signals" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // s1 + s3 + 7 = 0 and s2 + s3 + 7 = 0 with s1 and s2 outputs leave s1 - s2 = 0.
+    const rows = [_]api.Constraint{
+        .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(1, 1), term(3, 1), term(0, 7) }) },
+        .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(2, 1), term(3, 1), term(0, 7) }) },
+    };
+    const full = try run(arena, try testCircuit(arena, 4, 2, 0, &rows), .{});
+    try testing.expectEqual(@as(usize, 1), full.log.len);
+    try testing.expectEqual(@as(usize, 3), full.log[0].signal.index());
+    try testing.expectEqual(@as(usize, 1), full.result.constraints.len);
+    const row = full.result.constraints[0];
+    try testing.expect(coefficientOf(row.c, 3) == null);
+    try testing.expect(coefficientOf(row.c, 0) == null);
+    try testing.expectEqual(bn128.neg(coefficientOf(row.c, 2).?), coefficientOf(row.c, 1).?);
+    // s3 occurs in no stored row, so it loses its wire.
+    try testing.expectEqualSlices(api.SignalId, &.{ @fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2) }, full.witness);
+}
+
+/// No right-hand side mentions an eliminated signal, and substituting them all into every linear row
+/// leaves only protected signals.
+fn checkElimination(arena: std.mem.Allocator, circuit: api.RawCircuit, full: Full, protected_count: usize) !void {
+    var eliminated: std.AutoArrayHashMapUnmanaged(api.SignalId, Map) = .empty;
+    for (full.log) |substitution| try eliminated.put(arena, substitution.signal, try algebra.mapFrom(arena, substitution.value));
+    for (full.log) |substitution| {
+        for (substitution.value.terms) |entry| try testing.expect(!eliminated.contains(entry.signal));
+    }
+    for (circuit.constraints) |raw| {
+        var row: Row = .{ .a = .empty, .b = .empty, .c = try algebra.mapFrom(arena, raw.c) };
+        for (eliminated.keys(), eliminated.values()) |from, to| try constraint.substitute(arena, &row, .{ .from = from, .to = to });
+        try constraint.fix(arena, &row);
+        for (row.c.keys()) |signal| try testing.expect(signal.index() < protected_count);
+    }
+}
+
+/// Outputs s1 and s2, then `length` rows over three distinct signals, row `i` on s(i+3), s(i+4) (s1 for the
+/// last) and a random earlier or protected one, so every row joins one cluster.
+fn chainCircuit(arena: std.mem.Allocator, length: u32, seed: u64) !api.RawCircuit {
+    var prng = std.Random.DefaultPrng.init(seed);
+    const random = prng.random();
+    const signal_count = length + 3;
+    const rows = try arena.alloc(api.Constraint, length);
+    for (rows, 0..) |*row, index| {
+        const own: u32 = @intCast(index + 3);
+        const next: u32 = if (own + 1 < signal_count) own + 1 else 1;
+        const pick = random.intRangeAtMost(u32, 2, own);
+        const other: u32 = if (pick == own or pick == next) 2 else pick;
+        const terms = try arena.alloc(api.Term, 3);
+        terms[0] = term(own, random.intRangeAtMost(u256, 1, 1000));
+        terms[1] = term(next, random.intRangeAtMost(u256, 1, 1000));
+        terms[2] = term(other, random.intRangeAtMost(u256, 1, 1000));
+        row.* = .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(terms) };
+    }
+    return testCircuit(arena, signal_count, 2, 0, rows);
+}
+
+test "both heuristics leave non-overlapping substitutions that solve every linear row" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for ([_]u32{ 12, min_cluster - 1, min_cluster + 40 }) |length| {
+        for ([_]bool{ false, true }) |old| {
+            const circuit = try chainCircuit(arena, length, length);
+            const full = try run(arena, circuit, .{ .old_heuristics = old });
+            try checkElimination(arena, circuit, full, 3);
+        }
+    }
+}
+
+test "multi_inv agrees with single inversions" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const values = [_]u256{ 1, 2, 3, bn128.modulus - 1, 123456789 };
+    const result = try inverses(arena_state.allocator(), &values);
+    for (values, result) |value, inverse| try testing.expectEqual(@as(u256, 1), try bn128.mul(value, inverse));
+    try testing.expectEqual(@as(usize, 0), (try inverses(arena_state.allocator(), &.{})).len);
+}

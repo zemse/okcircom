@@ -32,6 +32,28 @@ pub fn number(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api
     return owned;
 }
 
+/// `--O2`: `simplified.constraints` over the wires `kept`, ascending, as the O2 pass decided them (a signal
+/// can keep its wire with no row left on it). Rejects an unsorted list or a row term on a signal without a wire.
+pub fn numberKept(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api.O1Result, kept: []const api.SignalId) api.Failure!api.Owned(api.ArtifactCircuit) {
+    var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
+    errdefer owned.deinit();
+    try checkRaw(raw);
+    if (kept.len == 0 or kept[0].index() != 0) return error.InvalidCircuit;
+    for (kept[1..], kept[0 .. kept.len - 1]) |signal, prior| {
+        if (signal.index() <= prior.index() or signal.index() >= raw.signals.len) return error.InvalidCircuit;
+    }
+    const arena = owned.arena.allocator();
+    owned.value = try assemble(arena, raw, simplified.constraints, kept);
+    for (owned.value.constraints) |row| {
+        for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| {
+            for (combination.terms) |term| {
+                if (term.signal.index() >= raw.signals.len or owned.value.signal_to_wire[term.signal.index()] == null) return error.InvalidCircuit;
+            }
+        }
+    }
+    return owned;
+}
+
 /// The O1 signals that keep a wire, ascending; position is the final wire ID. Rejects a result that
 /// eliminates a protected signal, lists a survivor twice, substitutes a survivor or keeps a row term on a
 /// non-surviving signal.

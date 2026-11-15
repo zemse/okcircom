@@ -3,6 +3,8 @@
 const std = @import("std");
 const api = @import("api");
 pub const simplification = @import("simplify.zig");
+/// `--O2` and `--O2round N`.
+pub const full = @import("full.zig");
 
 pub const Group = simplification.Group;
 pub const Origin = simplification.Origin;
@@ -54,6 +56,23 @@ pub fn simplifyLogged(allocator: std.mem.Allocator, circuit: api.RawCircuit) api
     const detailed = try simplification.run(scratch.allocator(), circuit);
     const arena = owned.arena.allocator();
     owned.value = .{ .result = try copyResult(arena, detailed.result), .log = try copySubstitutions(arena, detailed.log) };
+    return owned;
+}
+
+/// `--O2` and `--O2round N` (`full.run`): the result, the wires it keeps and the substitution log.
+pub fn simplifyFull(allocator: std.mem.Allocator, circuit: api.RawCircuit, options: full.Options) api.Failure!api.Owned(full.Full) {
+    var owned = try api.Owned(full.Full).init(allocator);
+    errdefer owned.deinit();
+    var scratch = std.heap.ArenaAllocator.init(allocator);
+    defer scratch.deinit();
+    const simplified = try full.run(scratch.allocator(), circuit, options);
+    const arena = owned.arena.allocator();
+    owned.value = .{
+        .result = try copyResult(arena, simplified.result),
+        .witness = try arena.dupe(api.SignalId, simplified.witness),
+        .private_inputs_witness = simplified.private_inputs_witness,
+        .log = try copySubstitutions(arena, simplified.log),
+    };
     return owned;
 }
 
@@ -159,6 +178,7 @@ test "o1 root" {
     try checkSupport();
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(simplification);
+    std.testing.refAllDecls(full);
 }
 
 test "decoded identity map is required" {

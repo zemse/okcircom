@@ -448,7 +448,7 @@ fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parse
     return elaborated;
 }
 
-/// With `log`, an O1 run also stores its substitution log there, allocated in `arena`.
+/// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`.
 fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
@@ -475,6 +475,17 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
             tracker.end(.o1);
             tracker.begin(.numbering);
             const numbered = numbering.number(arena, raw, simplified.value) catch |err| return tracker.fail(.numbering, err, "", null);
+            tracker.end(.numbering);
+            return numbered.value;
+        },
+        .O2 => {
+            tracker.begin(.o1);
+            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics }) catch |err| return tracker.fail(.o1, err, "", null);
+            defer simplified.deinit();
+            tracker.end(.o1);
+            if (log) |out| out.* = try o1.copySubstitutions(arena, simplified.value.log);
+            tracker.begin(.numbering);
+            const numbered = numbering.numberKept(arena, raw, simplified.value.result, simplified.value.witness) catch |err| return tracker.fail(.numbering, err, "", null);
             tracker.end(.numbering);
             return numbered.value;
         },
@@ -582,7 +593,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     const request: Request = .{
         .entry = cmd.entry,
         .include_dirs = cmd.include_dirs,
-        .options = .{ .optimization = cmd.optimization().? },
+        .options = cmd.options(),
         .substitution_log = cmd.simplification_substitution,
     };
     var json: []const u8 = "";

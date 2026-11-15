@@ -14,7 +14,7 @@ pub const entries = [_]Entry{
     .{ .name = "program", .bucket = "B08", .source = "src/front/program/root.zig", .tests = "tests/front/program/root.zig", .dependencies = &.{ "source", "lexer" } },
     .{ .name = "algebra", .bucket = "B09", .source = "src/algebra/root.zig", .tests = "tests/algebra/root.zig", .dependencies = &.{"field"} },
     .{ .name = "semantic", .bucket = "B10", .source = "src/semantic/root.zig", .tests = "tests/semantic/root.zig", .dependencies = &.{ "field", "expr", "program", "source", "lexer" } },
-    .{ .name = "o1", .bucket = "B11", .source = "src/o1/root.zig", .tests = "tests/o1/root.zig", .dependencies = &.{ "artifact_diff", "algebra" } },
+    .{ .name = "o1", .bucket = "B11", .source = "src/o1/root.zig", .tests = "tests/o1/root.zig", .dependencies = &.{ "artifact_diff", "algebra", "field" } },
     .{ .name = "witness_plan", .bucket = "B12", .source = "src/witness/plan/root.zig", .tests = "tests/witness/plan/root.zig", .dependencies = &.{"algebra"} },
     .{ .name = "elaborate", .bucket = "B13", .source = "src/elaborate/root.zig", .tests = "tests/elaborate/root.zig", .dependencies = &.{ "semantic", "witness_plan", "field", "algebra", "o1", "artifact_diff", "output", "lexer" } },
     .{ .name = "numbering", .bucket = "B14", .source = "src/numbering/root.zig", .tests = "tests/numbering/root.zig", .dependencies = &.{ "output", "o1", "elaborate", "witness_plan", "artifact_diff" } },
