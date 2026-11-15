@@ -8,6 +8,9 @@ const posix = std.posix;
 
 pub const bootstrap_stub = false;
 
+/// Order-insensitive comparison of `--simplification_substitution` logs.
+pub const json_log = @import("json_log.zig");
+
 /// Active pinned oracle identity and its full provisioning record. Planned fixtures name it.
 pub const oracle_json = @embedFile("oracle.json");
 pub const provenance_json = @embedFile("provenance.json");
@@ -528,4 +531,5 @@ fn discard(io: Io, dir: Dir, name: []const u8) void {
 test "lane root compiles its command-line driver" {
     std.testing.refAllDecls(@This());
     std.testing.refAllDecls(@import("cli.zig"));
+    _ = json_log;
 }

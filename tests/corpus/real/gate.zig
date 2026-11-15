@@ -87,6 +87,46 @@ fn stagingRoot(bytes: []const u8, source: []const u8, scratch: std.mem.Allocator
 
 const Result = enum { exact, differs, rejected, crashed, timeout };
 
+/// `json.json` (`tools/reference/json_capture.zig`): the reference run again with `--json` and
+/// `--simplification_substitution` on each case.
+const JsonOutput = struct { path: []const u8, sha256: []const u8, byte_length: u64, stable: bool, entries_sha256: ?[]const u8 = null, constants_sha256: ?[]const u8 = null };
+const JsonCase = struct { id: []const u8, args: []const []const u8, exit: u8, stdout: []const u8, outputs: []const JsonOutput };
+const JsonGoldens = struct { cases: []const JsonCase };
+
+/// Runs okcircom with the golden's arguments in `stage` and compares its stdout and every output: bytes, or
+/// for a substitution log, its entries and constant order (`json_log.sameLog`). Null when all match, else what differed.
+fn compareJson(gpa: std.mem.Allocator, io: Io, stage: Dir, okcircom: []const u8, case: JsonCase, timeout_ms: u64, console: bool, reordered: *u32) !?[]const u8 {
+    const argv = try std.mem.concat(gpa, []const u8, &.{ &.{okcircom}, case.args });
+    defer gpa.free(argv);
+    const waited = waited: {
+        const stdout = try stage.createFile(io, "json-stdout", .{});
+        defer stdout.close(io);
+        const stderr = try stage.createFile(io, "json-stderr", .{});
+        defer stderr.close(io);
+        var child = try std.process.spawn(io, .{ .argv = argv, .cwd = .{ .dir = stage }, .stdin = .ignore, .stdout = .{ .file = stdout }, .stderr = .{ .file = stderr }, .pgid = 0 });
+        break :waited try reference.waitBounded(io, &child, .{ .timeout_ms = timeout_ms });
+    };
+    if (waited.timed_out) return "timeout";
+    switch (waited.term) {
+        .exited => |code| if (code != case.exit) return "exit code",
+        else => return "crashed",
+    }
+    if (console) {
+        const stdout = try stage.readFileAlloc(io, "json-stdout", gpa, .limited(1 << 24));
+        defer gpa.free(stdout);
+        if (!std.mem.eql(u8, stdout, case.stdout)) return "stdout";
+    }
+    for (case.outputs) |output| {
+        const bytes = stage.readFileAlloc(io, output.path, gpa, .limited(1 << 31)) catch return output.path;
+        defer gpa.free(bytes);
+        if (std.mem.eql(u8, &hexDigest(bytes), output.sha256)) continue;
+        const entries = output.entries_sha256 orelse return output.path;
+        if (!try reference.json_log.matchesDigests(gpa, bytes, entries, output.constants_sha256 orelse "")) return output.path;
+        reordered.* += 1;
+    }
+    return null;
+}
+
 /// Cases whose console output okcircom does not reproduce yet, and why. One that matches fails until removed.
 const console_gaps = [_]struct { []const u8, []const u8 }{};
 
@@ -113,6 +153,7 @@ pub fn main(init: std.process.Init) !void {
     var corpus = try cwd.openDir(io, config.corpus, .{});
     defer corpus.close(io);
     const pin = try std.json.parseFromSliceLeaky(Pin, arena, try corpus.readFileAlloc(io, "circomlib.json", arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
+    const json_goldens = try std.json.parseFromSliceLeaky(JsonGoldens, arena, try corpus.readFileAlloc(io, "json.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
 
     var names: std.ArrayList([]const u8) = .empty;
     {
@@ -155,7 +196,7 @@ pub fn main(init: std.process.Init) !void {
     var work = try out.openDir(io, "work", .{});
     defer work.close(io);
 
-    var totals = struct { cases: u32 = 0, exact: u32 = 0, recorded: u32 = 0, failures: u32 = 0, console: u32 = 0, console_gaps: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, exact: u32 = 0, recorded: u32 = 0, failures: u32 = 0, console: u32 = 0, console_gaps: u32 = 0, json: u32 = 0, json_reordered: u32 = 0 }{};
     var wall_ms: i64 = 0;
     for (names.items) |name| {
         var case_arena: std.heap.ArenaAllocator = .init(gpa);
@@ -241,7 +282,16 @@ pub fn main(init: std.process.Init) !void {
         const console_failed = result == .exact and (if (gap != null) console_same else !console_same);
         if (result == .exact and console_same) totals.console += 1;
         if (gap != null and !console_same) totals.console_gaps += 1;
-        const failed = console_failed or if (recorded != null) result == .exact else result != .exact;
+        // B37: the same case with `--json --simplification_substitution`, after the plain run matched.
+        const json_problem: ?[]const u8 = if (result != .exact) null else json: {
+            const id = try std.fmt.allocPrint(scratch, "circomlib/{s}", .{name});
+            const json_case = for (json_goldens.cases) |entry| {
+                if (std.mem.eql(u8, entry.id, id)) break entry;
+            } else break :json "no json.json golden";
+            break :json try compareJson(scratch, io, stage, config.okcircom, json_case, config.timeout_ms, gap == null, &totals.json_reordered);
+        };
+        if (result == .exact and json_problem == null) totals.json += 1;
+        const failed = console_failed or json_problem != null or if (recorded != null) result == .exact else result != .exact;
         if (failed) {
             totals.failures += 1;
         } else if (recorded != null) {
@@ -251,14 +301,14 @@ pub fn main(init: std.process.Init) !void {
         }
         const note = if (recorded) |entry| (if (result == .exact) "; recorded defect now matches, update circomlib.json" else entry.owner) else "";
         const console_note = if (!console_failed) "" else if (gap != null) "; console now matches, remove it from console_gaps" else "; console differs";
-        std.debug.print("{s} {t} {d}ms{s}{s}{s}{s}\n", .{ name, result, elapsed, if (failed) " FAIL" else "", note, console_note, if (gap != null and !console_same) "; console gap" else "" });
-        if (failed and (result != .exact or console_failed)) {
+        std.debug.print("{s} {t} {d}ms{s}{s}{s}{s}{s}{s}\n", .{ name, result, elapsed, if (failed) " FAIL" else "", note, console_note, if (gap != null and !console_same) "; console gap" else "", if (json_problem != null) "; json differs: " else "", json_problem orelse "" });
+        if (failed and (result != .exact or console_failed or json_problem != null)) {
             const stderr = stage.readFileAlloc(io, "stderr", scratch, .limited(4096)) catch "";
             std.debug.print("  {s}/work/{s}: {s}\n", .{ config.out, name, stderr });
         } else {
             work.deleteTree(io, name) catch {};
         }
     }
-    std.debug.print("circomlib {s} ({s}): cases={d} exact={d} recorded={d} failures={d} console={d} console_gaps={d} okcircom_ms={d}\n", .{ pin.tag, pin.commit[0..12], totals.cases, totals.exact, totals.recorded, totals.failures, totals.console, totals.console_gaps, wall_ms });
+    std.debug.print("circomlib {s} ({s}): cases={d} exact={d} recorded={d} failures={d} console={d} console_gaps={d} json={d} json_reordered_logs={d} okcircom_ms={d}\n", .{ pin.tag, pin.commit[0..12], totals.cases, totals.exact, totals.recorded, totals.failures, totals.console, totals.console_gaps, totals.json, totals.json_reordered, wall_ms });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }

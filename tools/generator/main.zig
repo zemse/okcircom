@@ -1,5 +1,7 @@
 //! Differential runner (B22): generates seeded programs with `language_audit.generate`, compiles each at
-//! O0 and O1 with okcircom and the pinned reference, and compares their outcomes and artifacts. A mismatch
+//! O0 and O1 with okcircom and the pinned reference, and compares their outcomes and artifacts: `.r1cs`, `.sym`,
+//! the `--json` constraints and the `--simplification_substitution` log (B37), whose entry order the reference
+//! varies under O1, so it compares as `json_log.sameLog` does. A mismatch
 //! is delta-reduced while the same mismatch persists and written as a reproducer manifest.
 //!
 //!   zig build differential -- --reference PATH [--seed N] [--cases N] [--invalid-percent P]
@@ -28,9 +30,13 @@ const Outcome = struct {
     stderr: []const u8 = "",
     r1cs: []const u8 = "",
     sym: []const u8 = "",
+    constraints: []const u8 = "",
+    substitutions: []const u8 = "",
 };
 
-const Kind = enum { okcircom_crash, okcircom_timeout, outcome, r1cs, sym };
+const Kind = enum { okcircom_crash, okcircom_timeout, outcome, r1cs, sym, json_constraints, json_substitutions };
+
+const outputs = [_][]const u8{ "out/main.r1cs", "out/main.sym", "out/main_constraints.json", "out/main_substitutions.json" };
 
 const Mismatch = struct {
     kind: Kind,
@@ -68,13 +74,13 @@ const Runner = struct {
         const io = self.io;
         try self.work.writeFile(io, .{ .sub_path = "main.circom", .data = source });
         try self.work.createDirPath(io, "out");
-        for ([_][]const u8{ "out/main.r1cs", "out/main.sym" }) |stale| {
+        for (outputs) |stale| {
             self.work.deleteFile(io, stale) catch |err| switch (err) {
                 error.FileNotFound => {},
                 else => return err,
             };
         }
-        const argv = [_][]const u8{ tool, "main.circom", "--r1cs", "--sym", if (mode == .O0) "--O0" else "--O1", "--prime", "bn128", "-o", "out" };
+        const argv = [_][]const u8{ tool, "main.circom", "--r1cs", "--sym", "--json", "--simplification_substitution", if (mode == .O0) "--O0" else "--O1", "--prime", "bn128", "-o", "out" };
         const waited = waited: {
             const stdout = try self.work.createFile(io, "stdout", .{});
             defer stdout.close(io);
@@ -111,6 +117,8 @@ const Runner = struct {
         if (outcome.class == .accepted) {
             outcome.r1cs = try self.work.readFileAlloc(io, "out/main.r1cs", arena, .limited(1 << 28));
             outcome.sym = try self.work.readFileAlloc(io, "out/main.sym", arena, .limited(1 << 28));
+            outcome.constraints = try self.work.readFileAlloc(io, "out/main_constraints.json", arena, .limited(1 << 28));
+            outcome.substitutions = try self.work.readFileAlloc(io, "out/main_substitutions.json", arena, .limited(1 << 28));
         }
         return outcome;
     }
@@ -147,6 +155,10 @@ fn compare(arena: std.mem.Allocator, pair: Runner.Pair) !?Mismatch {
         .r1cs
     else if (ours.class == .accepted and !std.mem.eql(u8, ours.sym, theirs.sym))
         .sym
+    else if (ours.class == .accepted and !std.mem.eql(u8, ours.constraints, theirs.constraints))
+        .json_constraints
+    else if (ours.class == .accepted and !try reference.json_log.sameLog(arena, ours.substitutions, theirs.substitutions))
+        .json_substitutions
     else
         return null;
     return .{ .kind = kind, .signature = try std.fmt.allocPrint(arena, "{t} reference={t}[{s}] okcircom={t}", .{ kind, theirs.class, if (theirs.class == .rejected) theirs.code else "", ours.class }) };

@@ -55,6 +55,8 @@ No hosted CI or extra platform execution is claimed. Add CI only with a pinned, 
 
 `oracle.json` and `provenance.json` record the active host oracle, which planned fixtures name. `oracle-linux.json` and `provenance-linux.json` record the retired B01 VM oracle that produced the committed goldens. `equivalence.json` records that the host binary reproduces every committed capture, and the one stderr difference; see the [contract](../docs/contracts/core-v1.md#fixture-manifest-v1).
 
+B37: `tools/reference/json_capture.sh PLAN_JSON REPETITIONS OUT_JSON [CIRCOMLIB]` captures `--json` and `--simplification_substitution` goldens: `tests/corpus/json/cases.json` into `tests/corpus/json/goldens.json`, and with the clone, `tests/corpus/real/json-cases.json` into `tests/corpus/real/json.json`. It records each run's exit code, console and written files by digest (small JSON files inline), whether the repetitions agreed byte for byte, and for a substitution log its order-insensitive digest, which must agree.
+
 ## Language audit and differential runner
 
 B22 keeps the grammar inventory in `tests/corpus/adversarial/inventory.json` (schema in the header of `tests/corpus/adversarial/root.zig`): every ordinary-R1CS construct and diagnostic of the pinned reference, the cases covering it, its owning bucket, explicit gaps and recorded defects. The gate checks every referenced case and claimed code and keeps each recorded defect failing the way the inventory says.

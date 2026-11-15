@@ -1,0 +1,165 @@
+//! B37 `--json` and `--simplification_substitution` parity through the built executable.
+//! `tests/corpus/json/goldens.json` holds, per case of `cases.json`, the pinned reference's exit code, stdout,
+//! stderr and every file it created (`tools/reference/json_capture.zig`). Accepted cases must match all of
+//! them byte for byte, except that a substitution log, whose order the reference varies under O1, must hold
+//! the same entries with its constant substitutions in the same order (`json_log.sameLog`). Rejections keep
+//! the reference's exit code, stdout and last stderr line and write nothing. `gaps` lists cases outside B37.
+const std = @import("std");
+const reference = @import("reference");
+const build_options = @import("build_options");
+
+const testing = std.testing;
+const Dir = std.Io.Dir;
+
+const trailer = "\x1b[31mprevious errors were found\x1b[0m\n";
+
+const File = struct { path: []const u8, bytes: []const u8 };
+const Output = struct { path: []const u8, sha256: []const u8, byte_length: u64, stable: bool, entries_sha256: ?[]const u8 = null, constants_sha256: ?[]const u8 = null, bytes: ?[]const u8 = null };
+
+/// Cases okcircom does not reproduce for reasons outside B37, by owner. A listed case that matches fails
+/// until it is removed.
+const gaps = [_]struct { []const u8, enum { outcome, stderr }, []const u8 }{
+    .{ "adversarial/custom_templates_o0", .outcome, "B42: custom templates" },
+    .{ "adversarial/custom_templates_o1", .outcome, "B42: custom templates" },
+    .{ "arrays/array_main_args_o0", .stderr, "B41: T3001 run-time warning" },
+    .{ "arrays/array_main_args_o1", .stderr, "B41: T3001 run-time warning" },
+    .{ "arrays/array_weak_stores_o0", .stderr, "B41: T3001 run-time warning" },
+    .{ "arrays/array_weak_stores_o1", .stderr, "B41: T3001 run-time warning" },
+};
+const Case = struct {
+    id: []const u8,
+    dir: []const u8 = "",
+    files: []const File = &.{},
+    directories: []const []const u8 = &.{},
+    args: []const []const u8,
+    exit: u8,
+    stdout: []const u8,
+    stderr: []const u8,
+    console_stable: bool,
+    outputs: []const Output,
+};
+const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetitions: u32, cases: []const Case };
+const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
+
+fn hexDigest(bytes: []const u8) [64]u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return std.fmt.bytesToHex(sum, .lower);
+}
+
+/// Stages `case` into `dir`: a corpus case's manifest sources, or an inline case's files; then the output directory.
+fn stage(arena: std.mem.Allocator, dir: Dir, case: Case) !void {
+    var files: std.ArrayList(File) = .empty;
+    if (case.dir.len > 0) {
+        var source = try Dir.cwd().openDir(testing.io, case.dir, .{});
+        defer source.close(testing.io);
+        const plan = try std.json.parseFromSliceLeaky(Manifest, arena, try source.readFileAlloc(testing.io, "manifest.json", arena, .limited(1 << 22)), .{ .ignore_unknown_fields = true });
+        for (plan.sources) |entry| try files.append(arena, .{ .path = entry.file.path, .bytes = try source.readFileAlloc(testing.io, entry.file.path, arena, .limited(1 << 24)) });
+    } else try files.appendSlice(arena, case.files);
+    for (files.items) |file| {
+        if (std.fs.path.dirname(file.path)) |parent| try dir.createDirPath(testing.io, parent);
+        try dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
+    }
+    for (case.directories) |path| try dir.createDirPath(testing.io, path);
+    for (case.args, 0..) |arg, index| {
+        if (std.mem.eql(u8, arg, "-o") and index + 1 < case.args.len) try dir.createDirPath(testing.io, case.args[index + 1]);
+    }
+}
+
+/// Files under `dir` other than the staged sources, sorted by path.
+fn created(arena: std.mem.Allocator, dir: Dir, case: Case) ![]const File {
+    var known: std.StringHashMapUnmanaged(void) = .empty;
+    if (case.dir.len > 0) {
+        var source = try Dir.cwd().openDir(testing.io, case.dir, .{});
+        defer source.close(testing.io);
+        const plan = try std.json.parseFromSliceLeaky(Manifest, arena, try source.readFileAlloc(testing.io, "manifest.json", arena, .limited(1 << 22)), .{ .ignore_unknown_fields = true });
+        for (plan.sources) |entry| try known.put(arena, entry.file.path, {});
+    }
+    for (case.files) |file| try known.put(arena, file.path, {});
+    var list: std.ArrayList(File) = .empty;
+    var walker = try dir.walk(arena);
+    defer walker.deinit();
+    while (try walker.next(testing.io)) |entry| {
+        if (entry.kind == .directory or known.contains(entry.path)) continue;
+        const path = try arena.dupe(u8, entry.path);
+        try list.append(arena, .{ .path = path, .bytes = try dir.readFileAlloc(testing.io, path, arena, .limited(1 << 30)) });
+    }
+    std.mem.sort(File, list.items, {}, struct {
+        fn less(_: void, a: File, b: File) bool {
+            return std.mem.lessThan(u8, a.path, b.path);
+        }
+    }.less);
+    return list.items;
+}
+
+/// Null when `files` match the golden outputs, else why not.
+fn compareOutputs(arena: std.mem.Allocator, files: []const File, outputs: []const Output, reordered: *u32) !?[]const u8 {
+    if (files.len != outputs.len) return try std.fmt.allocPrint(arena, "{d} files written, the reference wrote {d}", .{ files.len, outputs.len });
+    for (files, outputs) |file, output| {
+        if (!std.mem.eql(u8, file.path, output.path)) return try std.fmt.allocPrint(arena, "wrote {s}, the reference wrote {s}", .{ file.path, output.path });
+        if (std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) continue;
+        // A log matches in another order even where three reference runs agreed: a two-signal cluster's
+        // hash-set order repeats by chance.
+        if (output.entries_sha256) |entries| {
+            if (try reference.json_log.matchesDigests(arena, file.bytes, entries, output.constants_sha256 orelse "")) {
+                reordered.* += 1;
+                continue;
+            }
+        }
+        return try std.fmt.allocPrint(arena, "{s} differs ({d} bytes, the reference wrote {d}){s}{s}", .{ file.path, file.bytes.len, output.byte_length, if (output.bytes != null) "\nreference:\n" else "", output.bytes orelse "" });
+    }
+    return null;
+}
+
+test "--json and --simplification_substitution match the reference's goldens through the executable" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/json/goldens.json"), .{});
+    try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
+    const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
+    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, files: u32 = 0, reordered: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
+    for (goldens.cases) |case| {
+        var case_arena: std.heap.ArenaAllocator = .init(testing.allocator);
+        defer case_arena.deinit();
+        const scratch = case_arena.allocator();
+        var tmp = testing.tmpDir(.{ .iterate = true });
+        defer tmp.cleanup();
+        try stage(scratch, tmp.dir, case);
+        const argv = try std.mem.concat(scratch, []const u8, &.{ &.{exe}, case.args });
+        const result = try std.process.run(scratch, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir }, .stdout_limit = .limited(1 << 26), .stderr_limit = .limited(1 << 26) });
+        const exit: u8 = switch (result.term) {
+            .exited => |code| code,
+            else => 255,
+        };
+        const files = try created(scratch, tmp.dir, case);
+        const gap = for (gaps) |entry| {
+            if (std.mem.eql(u8, entry[0], case.id)) break entry;
+        } else null;
+        const problem: ?[]const u8 = problem: {
+            if (exit != case.exit) {
+                if (gap != null and gap.?[1] == .outcome) break :problem null;
+                break :problem try std.fmt.allocPrint(scratch, "exit {d}, the reference exited {d}", .{ exit, case.exit });
+            }
+            if (gap != null and gap.?[1] == .outcome) break :problem "the outcome now matches; remove it from gaps";
+            if (!std.mem.eql(u8, result.stdout, case.stdout)) break :problem try std.fmt.allocPrint(scratch, "stdout:\n{s}\nreference stdout:\n{s}", .{ result.stdout, case.stdout });
+            if (case.exit != 0) {
+                if (!std.mem.endsWith(u8, result.stderr, trailer) or files.len != 0) break :problem try std.fmt.allocPrint(scratch, "rejection wrote {d} files; stderr:\n{s}", .{ files.len, result.stderr });
+                break :problem null;
+            }
+            const same_stderr = std.mem.eql(u8, result.stderr, case.stderr);
+            if (gap != null and same_stderr) break :problem "stderr now matches; remove it from gaps";
+            if (gap == null and !same_stderr) break :problem try std.fmt.allocPrint(scratch, "stderr:\n{s}\nreference stderr:\n{s}", .{ result.stderr, case.stderr });
+            break :problem try compareOutputs(scratch, files, case.outputs, &totals.reordered);
+        };
+        if (gap != null) totals.gaps += 1 else if (case.exit == 0) totals.accepted += 1 else totals.rejected += 1;
+        if (gap == null and case.exit == 0) totals.files += @intCast(case.outputs.len);
+        if (problem) |why| {
+            totals.failures += 1;
+            std.debug.print("{s} [{s}]: {s}\n", .{ case.id, try std.mem.join(scratch, " ", case.args), why });
+        }
+    }
+    std.debug.print("json: accepted={d} rejected={d} files={d} (substitution logs in another order: {d}) gaps={d} failures={d}\n", .{ totals.accepted, totals.rejected, totals.files, totals.reordered, totals.gaps, totals.failures });
+    try testing.expectEqual(@as(u32, 0), totals.failures);
+    try testing.expect(totals.accepted >= 60);
+}
