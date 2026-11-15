@@ -137,14 +137,27 @@ test "--O2, --O2round and the old heuristics match the reference's goldens throu
 }
 
 test "--json, the substitution log and O2 match the reference's records at every other prime" {
-    for ([_]struct { []const u8, u32 }{ .{ "json", 60 }, .{ "o2", 200 } }) |set| for (other_primes) |prime| {
+    // One thread per prime: each case waits on its own okcircom process.
+    for ([_]struct { []const u8, u32 }{ .{ "json", 60 }, .{ "o2", 200 } }) |set| {
+        var results: [other_primes.len]anyerror!void = undefined;
+        var threads: [other_primes.len]std.Thread = undefined;
+        for (other_primes, &threads, &results) |prime, *thread, *result| {
+            thread.* = try std.Thread.spawn(.{}, checkRecord, .{ set[0], prime, set[1], result });
+        }
+        for (threads) |thread| thread.join();
+        for (results) |result| try result;
+    }
+}
+
+fn checkRecord(set: []const u8, prime: []const u8, minimum: u32, result: *anyerror!void) void {
+    result.* = record: {
         var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena_state.deinit();
         const arena = arena_state.allocator();
-        const path = try std.fmt.allocPrint(arena, "tests/corpus/{s}/primes/{s}.json", .{ set[0], prime });
-        const bytes = try Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 26));
-        const label = try std.fmt.allocPrint(arena, "{s} {s}", .{ set[0], prime });
-        try checkGoldensAt(label, bytes, prime, set[1]);
+        const path = std.fmt.allocPrint(arena, "tests/corpus/{s}/primes/{s}.json", .{ set, prime }) catch |err| break :record err;
+        const bytes = Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 26)) catch |err| break :record err;
+        const label = std.fmt.allocPrint(arena, "{s} {s}", .{ set, prime }) catch |err| break :record err;
+        break :record checkGoldensAt(label, bytes, prime, minimum);
     };
 }
 
