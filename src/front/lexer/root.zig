@@ -5,6 +5,8 @@ const lexical = source.lexical;
 
 pub const Spelling = lexical.Spelling;
 pub const Kind = @FieldType(api.Token, "kind");
+/// Circom's own parse errors (B41c).
+pub const lalrpop = @import("lalrpop.zig");
 
 pub const bootstrap_stub = false;
 

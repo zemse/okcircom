@@ -269,6 +269,15 @@ fn resolveSources(allocator: std.mem.Allocator, io: std.Io, request: Request, re
         .max_bytes = request.max_bytes,
         .max_files = request.max_files,
     }, if (missing) |*out| out else null) catch |err| {
+        // B41c: circom parses each file before it looks for the next, so a parse error in one comes first.
+        if (missing) |found| for (found.loaded) |src| switch (try lexer.lalrpop.check(found.arena, src)) {
+            .accepted, .unknown => {},
+            .rejected => |reports| {
+                var parsed = tracker;
+                parsed.sources = found.loaded;
+                return parsed.fail(.parse, error.InvalidSource, parseCode(error.InvalidSource), .{ .kind = .invalid_source, .span = reports[0].labels[0].span, .message = reports[0].message, .reference = reports[0], .following = reports[1..] });
+            },
+        };
         var diagnostic: api.Diagnostic = .{ .kind = .io, .span = null, .message = switch (err) {
             error.InvalidSource => "included file not found",
             error.Io => "cannot read the input file",
@@ -486,7 +495,19 @@ fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const
     var scratch_state = std.heap.ArenaAllocator.init(allocator);
     defer scratch_state.deinit();
     const tokens = try scratch_state.allocator().alloc([]const api.Token, sources.len);
+    const kept = if (tracker.report) |out| out.arena else null;
     for (sources, tokens) |src, *list| {
+        // B41c: circom's parser runs first, so its reports, recovered or fatal, are the ones printed.
+        switch (try lexer.lalrpop.check(kept orelse scratch_state.allocator(), src)) {
+            .accepted, .unknown => {},
+            .rejected => |found| return tracker.fail(.parse, error.InvalidSource, parseCode(error.InvalidSource), .{
+                .kind = .invalid_source,
+                .span = found[0].labels[0].span,
+                .message = if (kept != null) found[0].message else "circom's parser rejects the source",
+                .reference = if (kept != null) found[0] else null,
+                .following = if (kept != null) found[1..] else &.{},
+            }),
+        }
         var lexical: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
         // The token list lives in the scratch arena, never deinitialized separately.
         const lexed = lexer.tokenizeReport(scratch_state.allocator(), src, &lexical) catch |err| return tracker.fail(.parse, err, parseCode(err), lexical);

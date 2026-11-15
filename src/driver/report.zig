@@ -622,11 +622,12 @@ const Metrics = struct {
     }
 };
 
-/// `UnicodeWidthChar::width(..).unwrap_or(0)` for the common cases: control characters 0, combining marks 0,
-/// East Asian wide and fullwidth ranges 2, everything else 1.
+/// `UnicodeWidthChar::width(..).unwrap_or(0)` for the common cases: control characters 0, combining marks and
+/// zero-width format characters (the byte order mark included) 0, East Asian wide and fullwidth ranges 2,
+/// everything else 1.
 fn charWidth(code: u21) usize {
     if (code < 0x20 or (code >= 0x7f and code < 0xa0)) return 0;
-    if ((code >= 0x300 and code <= 0x36f) or (code >= 0x200b and code <= 0x200f)) return 0;
+    if ((code >= 0x300 and code <= 0x36f) or (code >= 0x200b and code <= 0x200f) or (code >= 0x2060 and code <= 0x2064) or code == 0xfeff) return 0;
     if ((code >= 0x1100 and code <= 0x115f) or (code >= 0x2e80 and code <= 0xa4cf and code != 0x303f) or
         (code >= 0xac00 and code <= 0xd7a3) or (code >= 0xf900 and code <= 0xfaff) or (code >= 0xfe30 and code <= 0xfe4f) or
         (code >= 0xff00 and code <= 0xff60) or (code >= 0xffe0 and code <= 0xffe6) or (code >= 0x1f300 and code <= 0x1f64f) or

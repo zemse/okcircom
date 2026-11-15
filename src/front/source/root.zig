@@ -24,6 +24,9 @@ pub const Missing = struct {
     name: []const u8 = "",
     /// The paths tried for a file no candidate could be read from as UTF-8, in search order (P1006).
     unreadable: []const []const u8 = &.{},
+    /// The sources loaded before the failure, in load order and copied into `arena`: circom parses each before
+    /// it looks for the next (B41c).
+    loaded: []const api.Source = &.{},
 };
 
 /// `resolve`; when an include is not found, a non-null `missing` receives its name.
@@ -52,6 +55,7 @@ pub fn resolveNaming(allocator: std.mem.Allocator, io: std.Io, request: api.Sour
                 const tried = try out.arena.alloc([]const u8, request.include_dirs.len + 1);
                 for (tried, 0..) |*slot, index| slot.* = try include.join(out.arena, if (index == 0) "" else request.include_dirs[index - 1], path);
                 out.unreadable = tried;
+                out.loaded = try copies(out.arena, sources.items);
             };
             return err;
         };
@@ -67,7 +71,10 @@ pub fn resolveNaming(allocator: std.mem.Allocator, io: std.Io, request: api.Sour
                 error.UnterminatedString, error.UnclosedComment => unreachable,
             };
             const found = try locate(scratch, io, directory, name, request.include_dirs) orelse {
-                if (missing) |out| out.name = try out.arena.dupe(u8, name);
+                if (missing) |out| {
+                    out.name = try out.arena.dupe(u8, name);
+                    out.loaded = try copies(out.arena, sources.items);
+                }
                 return error.InvalidSource;
             };
             try targets.append(scratch, found);
@@ -83,6 +90,13 @@ pub fn resolveNaming(allocator: std.mem.Allocator, io: std.Io, request: api.Sour
     }
     owned.value = sources.items;
     return owned;
+}
+
+/// `sources` with their paths and bytes in `arena`.
+fn copies(arena: std.mem.Allocator, sources: []const api.Source) error{OutOfMemory}![]const api.Source {
+    const out = try arena.alloc(api.Source, sources.len);
+    for (out, sources) |*copy, src| copy.* = .{ .id = src.id, .path = try arena.dupe(u8, src.path), .bytes = try arena.dupe(u8, src.bytes) };
+    return out;
 }
 
 const Loaded = struct { path: []const u8, bytes: []const u8 };

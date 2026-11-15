@@ -237,3 +237,44 @@ test "resolved sources tokenize with their own identity" {
     }
     try std.testing.expectEqual(@as(usize, 2), sources.value.len);
 }
+
+// B41c: circom's parser reports, transcribed from the pinned binary's output for the same sources.
+fn expectReports(bytes: []const u8, expected: []const struct { []const u8, []const u8, u32, u32 }) !void {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const reports = switch (try lane.lalrpop.check(arena_state.allocator(), from(bytes))) {
+        .rejected => |found| found,
+        else => return error.TestUnexpectedResult,
+    };
+    try std.testing.expectEqual(expected.len, reports.len);
+    for (expected, reports) |want, found| {
+        try std.testing.expectEqualStrings(want[0], found.code);
+        try std.testing.expectEqualStrings(want[1], found.message);
+        try std.testing.expectEqual(want[2], found.labels[0].span.start);
+        try std.testing.expectEqual(want[3], found.labels[0].span.end);
+    }
+}
+
+test "circom's parser accepts valid programs and reports recovered and fatal errors" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const valid = try lane.lalrpop.check(arena_state.allocator(), from("pragma circom 2.0.0;\ntemplate A() { signal input a; }\ncomponent main = A();\n"));
+    try std.testing.expect(valid == .accepted);
+    try expectReports("template A() { signal input a; a ==> ; }", &.{.{ "P1012", "illegal expression", 31, 38 }});
+    try expectReports("template A() { signal input a; @ }", &.{.{ "P1012", "InvalidToken { location: 31 }", 31, 31 }});
+    try expectReports("template A( { \"str\tx\" }", &.{.{ "P1012", "UnrecognizedToken { token: (12, Token(76, \"{\"), 13), expected: [\"\\\")\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }", 12, 13 }});
+    try expectReports("pragma circom", &.{.{ "P1012", "UnrecognizedEOF { location: 13, expected: [\"r#\\\"[0-9]+\\\"#\"] }", 0, 0 }});
+    try expectReports("template A() { var x = 0; ++x; x; }", &.{
+        .{ "P1012", "illegal expression: circom language does not admit the ++x operator, use x++ instead", 26, 29 },
+        .{ "P1012", "illegal expression", 31, 33 },
+    });
+    try expectReports("pragma circom 2.0.0;\npragma circom 2.1.0;\n", &.{.{ "P1013", "Multiple pragma directives", 21, 41 }});
+    try expectReports("/* open", &.{.{ "P1005", "unterminated /* */", 2, 2 }});
+}
+
+test "circom's parser panics are left to okcircom's own report" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    try std.testing.expect(try lane.lalrpop.check(arena_state.allocator(), from("template A() { var x = 0x; }")) == .unknown);
+    try std.testing.expect(try lane.lalrpop.check(arena_state.allocator(), from("pragma circom 99999999999999999999.0.0;")) == .unknown);
+}

@@ -39,12 +39,25 @@ pub fn build(b: *std.Build) void {
     // B39 reads Circom's verbatim wasm support files from a checkout at run time; none is committed.
     const root_path = b.root.joinString(b.graph.arena, "") catch @panic("OOM");
     const main_checkout = if (std.mem.indexOf(u8, root_path, "/.claude/worktrees/")) |at| root_path[0..at] else std.mem.trimEnd(u8, root_path, "/");
-    const circom_source = b.option([]const u8, "circom_source", "circom 2.2.3 checkout whose wasm support files --wasm/--wat include (default: the main checkout's tools/local/circom-v2.2.3)") orelse
+    const circom_source = b.option([]const u8, "circom_source", "circom 2.2.3 checkout whose wasm support files --wasm/--wat include and whose reference build gives the parser tables (default: the main checkout's tools/local/circom-v2.2.3)") orelse
         std.fs.path.join(b.graph.arena, &.{ main_checkout, "tools/local/circom-v2.2.3" }) catch @panic("OOM");
     const wasm_options = b.addOptions();
     wasm_options.addOption([]const u8, "circom_source", circom_source);
     for (lanes.entries, modules) |lane, mod| {
         if (std.mem.eql(u8, lane.name, "wasm")) mod.addOptions("wasm_options", wasm_options);
+    }
+    // B41c generates circom's parser tables from the same checkout's reference build (its pinned `lang.rs`) into
+    // the cache: they derive from the GPL-3.0 grammar, so none is committed. The build fails if it is missing.
+    const lalrpop_tables = b.addExecutable(.{ .name = "lalrpop-tables", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/reference/lalrpop_tables.zig"),
+        .target = b.graph.host,
+        .optimize = .ReleaseSafe,
+    }) });
+    const generate_tables = b.addRunArtifact(lalrpop_tables);
+    generate_tables.addArg(circom_source);
+    const lalrpop_table = b.createModule(.{ .root_source_file = generate_tables.addOutputFileArg("lalrpop_table.zig") });
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "lexer")) mod.addImport("lalrpop_table", lalrpop_table);
     }
     const core = b.addModule("circom", .{ .root_source_file = b.path("src/root.zig"), .target = target, .optimize = optimize });
     core.addImport("api", api);
