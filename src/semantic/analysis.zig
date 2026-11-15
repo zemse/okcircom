@@ -32,6 +32,8 @@ pub const Code = enum {
     invalid_argument_in_call,
     invalid_array_access,
     invalid_array_size,
+    /// `InvalidArraySizeB`: a bus as an array length or index.
+    invalid_array_size_bus,
     invalid_partial_array,
     must_be_single_arithmetic,
     invalid_signal_access,
@@ -114,6 +116,7 @@ pub const Code = enum {
             .invalid_argument_in_call => "T2029",
             .invalid_array_access => "T2032",
             .invalid_array_size => "T2033",
+            .invalid_array_size_bus => "T2053",
             .invalid_partial_array => "T2043",
             .must_be_single_arithmetic => "T2044",
             .invalid_signal_access, .must_be_same_dimension => "T2046",
@@ -227,6 +230,7 @@ pub fn circomText(code: Code) struct { []const u8, []const u8 } {
         .invalid_argument_in_call_bus => .{ typing, "Buses can not be passed as arguments" },
         .invalid_array_access => .{ typing, "Array access does not match the dimensions of the expression. \n Expected {0} dimensions, given {1}." },
         .invalid_array_size => .{ typing, "Array indexes and lengths must be single arithmetic expressions.\n Found expression with {0} dimensions." },
+        .invalid_array_size_bus => .{ typing, "Array indexes and lengths must be single arithmetic expressions.\n Found bus instead of expression." },
         .invalid_partial_array => .{ typing, "Only variable arrays can be accessed partially" },
         .must_be_single_arithmetic => .{ typing, "Must be a single arithmetic expression.\n Found expression of {0} dimensions" },
         .invalid_signal_access => .{ typing, "Signal not found in component: only accesses to input/output signals are allowed" },
@@ -1539,7 +1543,7 @@ pub const Analyzer = struct {
                     };
                 }
                 if (typed) for (declaration.dimensions, lengths) |dimension, folded| {
-                    if (!folded.single()) try self.note(.invalid_array_size, (try self.get(dimension)).span, "T2033: array lengths must be single arithmetic expressions", arraySize(folded));
+                    if (!folded.single()) try self.note(if (folded == .bus) .invalid_array_size_bus else .invalid_array_size, (try self.get(dimension)).span, "T2033: array lengths must be single arithmetic expressions", arraySize(folded));
                 };
                 const name = try self.canon(declaration.name, node.span);
                 try scope.entries.append(self.scratch, .{
@@ -1651,7 +1655,7 @@ pub const Analyzer = struct {
         for ([_][]const api.NodeId{ access.before, access.after }) |indexes| for (indexes) |index| {
             const folded = try self.typeOrNull(scope, index) orelse continue;
             if (!folded.single())
-                try self.note(.invalid_array_size, (try self.get(index)).span, "T2033: array indexes must be single arithmetic expressions", arraySize(folded));
+                try self.note(if (folded == .bus) .invalid_array_size_bus else .invalid_array_size, (try self.get(index)).span, "T2033: array indexes must be single arithmetic expressions", arraySize(folded));
         };
     }
 

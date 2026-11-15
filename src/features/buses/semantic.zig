@@ -361,7 +361,7 @@ fn symbolDeclaration(analyzer: *Analyzer, state: *State, scope: *Named, item: ap
     const bus, const arguments, const span = try busType(analyzer, state, declaration.bus orelse return);
     const index = bus orelse return analyzer.reject(.non_existent_symbol, span, "T2021: calling unknown symbol");
     if (arguments.len != state.buses.items[index].parameters.len)
-        return analyzer.reject(.bus_wrong_number_of_arguments, span, "BU01: instantiating bus with wrong number of arguments");
+        return analyzer.rejectDetail(.bus_wrong_number_of_arguments, span, "BU01: instantiating bus with wrong number of arguments", .{ .values = .{ state.buses.items[index].parameters.len, arguments.len } });
     for (arguments) |argument| try analyzer.symbolExpression(scope, argument);
 }
 
@@ -443,7 +443,7 @@ fn typeBus(analyzer: *Analyzer, state: *State, index: u32, dimensions: []const u
 fn singleIndex(analyzer: *Analyzer, scope: *TypedScope, id: api.NodeId) api.Failure!void {
     switch (try analyzer.typeExpression(scope, id)) {
         .arithmetic => |dimensions| if (dimensions == 0) return,
-        .bus => return analyzer.reject(.invalid_array_size, (try analyzer.get(id)).span, "T2053: a bus can not be used as an array length or index"),
+        .bus => return analyzer.reject(.invalid_array_size_bus, (try analyzer.get(id)).span, "T2053: a bus can not be used as an array length or index"),
         .template => {},
     }
     return analyzer.reject(.invalid_array_size, (try analyzer.get(id)).span, "T2033: array lengths and indexes must be single arithmetic expressions");
@@ -814,12 +814,12 @@ fn typeAssignment(analyzer: *Analyzer, state: *State, scope: *TypedScope, item: 
         .tag => switch (folded) {
             .template => return analyzer.reject(.assign_component_to_expression, span, "T2060: expected expression but found template"),
             .bus => return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned to a tag"),
-            .arithmetic => |found| if (found != 0) return analyzer.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match"),
+            .arithmetic => |found| if (found != 0) return analyzer.rejectDetail(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match", .{ .values = .{ 0, found } }),
         },
         .component => return analyzer.reject(.assign_expression_to_component, span, "T2057: expected template but found expression"),
         .bus => |bus| switch (folded) {
             .bus => |value| {
-                if (bus.dimensions != value.dimensions) return analyzer.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match");
+                if (bus.dimensions != value.dimensions) return analyzer.rejectDetail(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match", .{ .values = .{ bus.dimensions, value.dimensions } });
                 if (bus.bus != value.bus) return analyzer.reject(.wrong_types_in_assign_operation_different_bus, span, "T2059: assignee and assigned are buses of different types");
             },
             else => return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned a value that is not a bus"),
@@ -827,7 +827,7 @@ fn typeAssignment(analyzer: *Analyzer, state: *State, scope: *TypedScope, item: 
         .variable, .signal => |dimensions| switch (folded) {
             .template => return analyzer.reject(.assign_component_to_expression, span, "T2060: expected expression but found template"),
             .bus => return analyzer.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned to a signal or variable"),
-            .arithmetic => |found| if (found != dimensions) return analyzer.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match"),
+            .arithmetic => |found| if (found != dimensions) return analyzer.rejectDetail(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match", .{ .values = .{ dimensions, found } }),
         },
     }
     return .none;
