@@ -10,6 +10,10 @@
 //! these even where the reference's order varies. Small files are inlined. A corpus case
 //! takes a committed manifest's argv, without `drop`, plus `extra`; its sources come from the case directory,
 //! and `circomlib/` paths from CIRCOMLIB. Never builds the reference.
+//!
+//! B36a: with PRIME set to a prime other than bn128, every case runs with `--prime PRIME` (replacing any
+//! `--prime` value it has) and OUT_JSON is a `PrimeGoldens` record, one case per line: stdout and stderr by
+//! digest and no inlined files. OUT_JSON is written through a temporary file, so a rerun replaces it.
 const std = @import("std");
 const manifest = @import("manifest");
 const json_log = @import("json_log.zig");
@@ -77,6 +81,67 @@ pub const Case = struct {
 pub const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetitions: u32, cases: []const Case };
 
 pub const inline_limit = 2048;
+
+/// A case of a `PrimeGoldens` record: `Case` with its console by digest.
+pub const PrimeCase = struct {
+    id: []const u8,
+    dir: []const u8 = "",
+    files: []const File = &.{},
+    directories: []const []const u8 = &.{},
+    args: []const []const u8,
+    exit: u8,
+    stdout_sha256: []const u8,
+    stderr_sha256: []const u8,
+    console_stable: bool,
+    outputs: []const Output,
+};
+
+pub const PrimeGoldens = struct { binary_sha256: []const u8, version: []const u8, prime: []const u8, repetitions: u32, cases: []const PrimeCase };
+
+/// `args` with `--prime` set to `prime`: its value replaced where given, else appended.
+pub fn withPrime(arena: std.mem.Allocator, args: []const []const u8, prime: []const u8) ![]const []const u8 {
+    const copy = try arena.dupe([]const u8, args);
+    for (copy, 0..) |arg, index| {
+        if (std.mem.eql(u8, arg, "--prime") and index + 1 < copy.len) {
+            copy[index + 1] = prime;
+            return copy;
+        }
+        if (std.mem.startsWith(u8, arg, "--prime=")) {
+            copy[index] = try std.fmt.allocPrint(arena, "--prime={s}", .{prime});
+            return copy;
+        }
+    }
+    return std.mem.concat(arena, []const u8, &.{ copy, &.{ "--prime", prime } });
+}
+
+/// The record of a capture at another prime, one case per line.
+fn primeRecord(arena: std.mem.Allocator, goldens: Goldens, prime: []const u8) ![]const u8 {
+    var out: std.Io.Writer.Allocating = .init(arena);
+    const writer = &out.writer;
+    try writer.print("{{\"binary_sha256\":\"{s}\",\"version\":\"{s}\",\"prime\":\"{s}\",\"repetitions\":{d},\"cases\":[\n", .{ goldens.binary_sha256, goldens.version, prime, goldens.repetitions });
+    for (goldens.cases, 0..) |case, index| {
+        const outputs = try arena.dupe(Output, case.outputs);
+        for (outputs) |*output| output.bytes = null;
+        const stdout_digest = hexDigest(case.stdout);
+        const stderr_digest = hexDigest(case.stderr);
+        const entry: PrimeCase = .{
+            .id = case.id,
+            .dir = case.dir,
+            .files = case.files,
+            .directories = case.directories,
+            .args = case.args,
+            .exit = case.exit,
+            .stdout_sha256 = &stdout_digest,
+            .stderr_sha256 = &stderr_digest,
+            .console_stable = case.console_stable,
+            .outputs = outputs,
+        };
+        try std.json.Stringify.value(entry, .{ .emit_null_optional_fields = false }, writer);
+        try writer.writeAll(if (index + 1 < goldens.cases.len) ",\n" else "\n");
+    }
+    try writer.writeAll("]}\n");
+    return out.written();
+}
 
 fn hexDigest(bytes: []const u8) [64]u8 {
     var sum: [32]u8 = undefined;
@@ -205,10 +270,7 @@ pub fn main(init: std.process.Init) !void {
     const plan = try std.json.parseFromSliceLeaky(Plan, arena, try cwd.readFileAlloc(io, args[2], arena, .limited(1 << 24)), .{});
     const repetitions = try std.fmt.parseUnsigned(u32, args[3], 10);
     if (repetitions == 0) return error.InvalidRepetitions;
-    if (cwd.access(io, args[4], .{})) |_| {
-        std.log.err("{s} exists; refusing to overwrite captures", .{args[4]});
-        std.process.exit(2);
-    } else |err| if (err != error.FileNotFound) return err;
+    const prime: ?[]const u8 = if (init.environ_map.get("PRIME")) |name| (if (std.mem.eql(u8, name, "bn128") or name.len == 0) null else name) else null;
     var library: ?Dir = if (args.len == 6) try cwd.openDir(io, args[5], .{}) else null;
     defer if (library) |*dir| dir.close(io);
 
@@ -217,6 +279,7 @@ pub fn main(init: std.process.Init) !void {
     const version = try std.process.run(arena, io, .{ .argv = &.{ circom, "--version" } });
 
     const work_path = try std.fmt.allocPrint(arena, "{s}.work", .{args[4]});
+    cwd.deleteTree(io, work_path) catch {};
     try cwd.createDirPath(io, work_path);
     var work = try cwd.openDir(io, work_path, .{});
     defer work.close(io);
@@ -263,23 +326,25 @@ pub fn main(init: std.process.Init) !void {
                 try case_args.append(arena, arg);
             }
             try case_args.appendSlice(arena, set.extra);
+            const run_args = if (prime) |value| try withPrime(arena, case_args.items, value) else case_args.items;
             const staged: Staged = .{ .files = files, .directories = &.{output_dir} };
-            const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, staged, case_args.items);
+            const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, staged, run_args);
             for (outputs) |output| if (!output.stable) {
                 unstable += 1;
             };
             const id = try std.fmt.allocPrint(arena, "{s}/{s}{s}", .{ set.name, name, set.label });
-            try cases.append(arena, .{ .id = id, .dir = try std.fs.path.join(arena, &.{ set.corpus, name }), .args = case_args.items, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs });
+            try cases.append(arena, .{ .id = id, .dir = try std.fs.path.join(arena, &.{ set.corpus, name }), .args = run_args, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs });
             std.debug.print("{s} exit={d} outputs={d}{s}\n", .{ id, run.exit, outputs.len, if (console_stable) "" else " console-unstable" });
         }
     }
     for (plan.inline_cases) |entry| {
         const staged: Staged = .{ .files = entry.files, .directories = entry.directories };
-        const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, staged, entry.args);
+        const run_args = if (prime) |value| try withPrime(arena, entry.args, value) else entry.args;
+        const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, staged, run_args);
         for (outputs) |output| if (!output.stable) {
             unstable += 1;
         };
-        try cases.append(arena, .{ .id = entry.id, .files = entry.files, .directories = entry.directories, .args = entry.args, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs });
+        try cases.append(arena, .{ .id = entry.id, .files = entry.files, .directories = entry.directories, .args = run_args, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs });
         std.debug.print("{s} exit={d} outputs={d}{s}\n", .{ entry.id, run.exit, outputs.len, if (console_stable) "" else " console-unstable" });
     }
     cwd.deleteTree(io, work_path) catch {};
@@ -289,6 +354,9 @@ pub fn main(init: std.process.Init) !void {
         .repetitions = repetitions,
         .cases = cases.items,
     };
-    try cwd.writeFile(io, .{ .sub_path = args[4], .data = try std.json.Stringify.valueAlloc(arena, goldens, .{ .whitespace = .indent_1 }) });
+    const bytes = if (prime) |value| try primeRecord(arena, goldens, value) else try std.json.Stringify.valueAlloc(arena, goldens, .{ .whitespace = .indent_1 });
+    const partial = try std.fmt.allocPrint(arena, "{s}.partial", .{args[4]});
+    try cwd.writeFile(io, .{ .sub_path = partial, .data = bytes });
+    try cwd.rename(partial, cwd, args[4], io);
     std.debug.print("json-capture: cases={d} unstable_outputs={d}\n", .{ cases.items.len, unstable });
 }

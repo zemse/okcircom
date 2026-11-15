@@ -1,5 +1,5 @@
 //! B41 diagnostics capture: `diagnostics-capture CIRCOM CORPUS_DIR OUT_DIR` runs the pinned reference once per
-//! case of `CORPUS_DIR/cases.json`, each in a fresh copy of `CORPUS_DIR/cases/<name>` under
+//! case of `CORPUS_DIR/cases.json`, each in a fresh copy of `CORPUS_DIR/cases/<dir or name>` under
 //! `OUT_DIR/stage/<name>` as its working directory, and writes `OUT_DIR/goldens.json`: every case with its exit
 //! code, stdout, stderr and the files it created. Circom names an included file by its canonical path, so the
 //! stage's canonical path is replaced by `{root}` in both streams; the test substitutes its own run directory.
@@ -8,7 +8,8 @@
 const std = @import("std");
 const Dir = std.Io.Dir;
 
-pub const Case = struct { name: []const u8, args: []const []const u8, gap: []const u8 = "" };
+/// `dir` names the case directory under `cases/` when several cases share one; it defaults to `name`.
+pub const Case = struct { name: []const u8, dir: []const u8 = "", args: []const []const u8, gap: []const u8 = "" };
 pub const Cases = struct { cases: []const Case };
 
 pub const Captured = struct {
@@ -102,7 +103,7 @@ pub fn main(init: std.process.Init) !void {
             try out.createDirPath(io, name);
             var dir = try out.openDir(io, name, .{ .iterate = true });
             defer dir.close(io);
-            var source = try corpus.openDir(io, try std.fmt.allocPrint(arena, "cases/{s}", .{case.name}), .{ .iterate = true });
+            var source = try corpus.openDir(io, try std.fmt.allocPrint(arena, "cases/{s}", .{if (case.dir.len > 0) case.dir else case.name}), .{ .iterate = true });
             defer source.close(io);
             const sources = try copyTree(arena, io, source, dir);
             const root = try dir.realPathFileAlloc(io, ".", arena);
