@@ -2624,6 +2624,1676 @@
         "main.r1cs",
         "main.sym"
       ]
+    },
+    {
+      "name": "parse_invalid_token",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 62 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     a \u001b[0m\u001b[31m@\u001b[0m 1;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_invalid_dollar",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 53 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal input \u001b[0m\u001b[31m$\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_invalid_hash_include",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 21 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m#\u001b[0minclude \"lib.circom\";\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unicode_identifier",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 56 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:21\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal input caf\u001b[0m\u001b[31mé\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unicode_nbsp",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_unicode_em_space_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input a\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unterminated_string",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 44 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     log(\u001b[0m\u001b[31m\"\u001b[0mabc);\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_string_newline",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 29 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m include \u001b[0m\u001b[31m\"\u001b[0mlib\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_bom",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 0 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m﻿\u001b[0mpragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unclosed_comment",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1005]\u001b[0m\u001b[1m: unterminated /* */\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:3\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m /*\u001b[0m\u001b[31m \u001b[0mnever closed\n  \u001b[0m\u001b[34m│\u001b[0m   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mComment starts here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unclosed_comment_unicode",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1005]\u001b[0m\u001b[1m: unterminated /* */\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:2\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mComment starts here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_comment_in_string",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 64 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     log(\u001b[0m\u001b[31m\"\u001b[0ma // b\");\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_string_token_tab",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 89, expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"component\\\"\", \"\\\"else\\\"\", \"\\\"for\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_string_token_unicode",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 91, expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"component\\\"\", \"\\\"else\\\"\", \"\\\"for\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_crlf_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ma <== ;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_tab_indent_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:3\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31ma <== (1 + ;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_bad_version",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1010]\u001b[0m\u001b[1m: unrecognized version argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m pragma circom 2.0\u001b[0m\u001b[31m;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_unknown",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1011]\u001b[0m\u001b[1m: unrecognized argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:8\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m pragma \u001b[0m\u001b[31mfoo\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m        \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_missing_semicolon",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:20\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   pragma circom 2.0.0\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m───────────────────^\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m template A() {\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_after_template",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (71, Token(69, \"pragma\"), 77), expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"else\\\"\", \"\\\"for\\\"\", \"\\\"function\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"template\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mpragma\u001b[0m circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_version_letters",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1010]\u001b[0m\u001b[1m: unrecognized version argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m pragma circom \u001b[0m\u001b[31ma\u001b[0m.b.c;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_custom_missing_semicolon",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:24\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   pragma custom_templates\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m───────────────────────^\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m template A() {\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_two_versions",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1013]\u001b[0m\u001b[1m: Multiple pragma directives\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mpragma circom 2.1.0;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_two_custom",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1013]\u001b[0m\u001b[1m: Multiple pragma directives\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mpragma custom_templates;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_version_four_parts",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1010]\u001b[0m\u001b[1m: unrecognized version argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m pragma circom 2.0.0\u001b[0m\u001b[31m.\u001b[0m1;\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_several_errors",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1010]\u001b[0m\u001b[1m: unrecognized version argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m pragma circom 2\u001b[0m\u001b[31m;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1011]\u001b[0m\u001b[1m: unrecognized argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:8\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m pragma \u001b[0m\u001b[31mwhat\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m        \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1013]\u001b[0m\u001b[1m: Multiple pragma directives\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mpragma circom 2.0.1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_string",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1011]\u001b[0m\u001b[1m: unrecognized argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:8\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m pragma \u001b[0m\u001b[31m\"circom\"\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m        \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_include_identifier",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1009]\u001b[0m\u001b[1m: unrecognized argument in include directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m include \u001b[0m\u001b[31mlib\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_include_number",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1009]\u001b[0m\u001b[1m: unrecognized argument in include directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m include \u001b[0m\u001b[31m3\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_include_after_template",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (92, Token(63, \"include\"), 99), expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"else\\\"\", \"\\\"for\\\"\", \"\\\"function\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"template\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31minclude\u001b[0m \"lib.circom\";\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_include_two_strings",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1009]\u001b[0m\u001b[1m: unrecognized argument in include directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m include \"a\" \u001b[0m\u001b[31m\"b\"\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_template_params_no_comma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (34, Token(2, \"b\"), 35), expected: [\"\\\")\\\"\", \"\\\",\\\"\", \"\\\"]\\\"\", \"\\\"}\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template A(a \u001b[0m\u001b[31mb\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_template_missing_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (30, Token(11, \"(\"), 31), expected: [\"\\\"custom\\\"\", \"\\\"extern_c\\\"\", \"\\\"parallel\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:10\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template \u001b[0m\u001b[31m(\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m          \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_template_unclosed_params",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (33, Token(76, \"{\"), 34), expected: [\"\\\")\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template A( \u001b[0m\u001b[31m{\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_template_keyword_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (30, Token(72, \"signal\"), 36), expected: [\"\\\"custom\\\"\", \"\\\"extern_c\\\"\", \"\\\"parallel\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:10\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template \u001b[0m\u001b[31msignal\u001b[0m() {\n  \u001b[0m\u001b[34m│\u001b[0m          \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_template_misspelled_custom",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (61, Token(2, \"A\"), 62), expected: [\"\\\"(\\\"\", \"\\\"{\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template custm \u001b[0m\u001b[31mA\u001b[0m() {\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_function_no_parens",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (32, Token(76, \"{\"), 33), expected: [\"\\\"(\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f \u001b[0m\u001b[31m{\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_function_trailing_comma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (35, Token(12, \")\"), 36), expected: [\"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(a, \u001b[0m\u001b[31m)\u001b[0m {\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_bus_without_body",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (29, Token(29, \";\"), 30), expected: [\"\\\"{\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m bus B(n)\u001b[0m\u001b[31m;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unbalanced_open_brace",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 111, expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"component\\\"\", \"\\\"else\\\"\", \"\\\"for\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_extra_close_brace",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (92, Token(80, \"}\"), 93), expected: [\"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"function\\\"\", \"\\\"template\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m}\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_truncated_expression",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 90, expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"-\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_truncated_template_keyword",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 29, expected: [\"\\\"custom\\\"\", \"\\\"extern_c\\\"\", \"\\\"parallel\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_truncated_after_semicolon",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 55, expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"component\\\"\", \"\\\"for\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_empty_main_expression",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (109, Token(29, \";\"), 110), expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"-\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"parallel\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = \u001b[0m\u001b[31m;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_main_missing_semicolon_eof",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:21\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = A()\n  \u001b[0m\u001b[34m│\u001b[0m                     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_main_public_braces",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (115, Token(2, \"a\"), 116), expected: [\"\\\"[\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:24\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main {public \u001b[0m\u001b[31ma\u001b[0m} = A();\n  \u001b[0m\u001b[34m│\u001b[0m                        \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_template_after_main",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:21\n   \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m 7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   component main = A()\u001b[0m\u001b[31m;\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m─────────────────────^\u001b[0m\n\u001b[0m\u001b[34m 8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31mtemplate B() {\u001b[0m\n\u001b[0m\u001b[34m 9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    signal input c;\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m}\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m─^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_two_mains",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:21\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   component main = A()\u001b[0m\u001b[31m;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m─────────────────────^\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31mcomponent main = A();\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m─────────────────────^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_top_level_statement",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1010]\u001b[0m\u001b[1m: unrecognized version argument in pragma directive\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31msignal\u001b[0m input a;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mthis argument\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_missing_semicolons_twice",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:20\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal output b\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m───────────────────^\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    \u001b[0mb <== a\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m────^ A semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:12\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       b <== a\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m───────────^\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_bad_statements_twice",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ma <== ;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b \u001b[0m\u001b[31m<== *\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb <== *\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b <== * \u001b[0m\u001b[31ma;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_expression_statements",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mx;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mx + 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m(x);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_parallel_anonymous_statement",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mparallel B()(a);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_prefix_steps",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression: circom language does not admit the ++i operator, use i++ instead\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m++i\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression: circom language does not admit the --i operator, use i-- instead\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m--i\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression: circom language does not admit the ++i operator, use i++ instead\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m++i.j[2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_if_without_parens",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (95, Token(80, \"}\"), 96), expected: [\"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"function\\\"\", \"\\\"template\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m}\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_else_without_if",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (71, Token(80, \"}\"), 72), expected: [\"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"function\\\"\", \"\\\"template\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m}\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_for_missing_step",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (90, Token(80, \"}\"), 91), expected: [\"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"function\\\"\", \"\\\"template\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m}\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_while_empty_condition",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (76, Token(80, \"}\"), 77), expected: [\"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"function\\\"\", \"\\\"template\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m}\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_return_without_value",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mreturn;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_log_unclosed",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(\"x\";\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_assert_without_parens",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert a;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_double_operator",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b \u001b[0m\u001b[31m<== a * *\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb <== a * *\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b <== a * * \u001b[0m\u001b[31ma;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unbalanced_parenthesis",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb <== (a + 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_unbalanced_bracket",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb <== a[0;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_ternary_missing_colon",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar x = 1 ? 2;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_signal_without_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal input;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_signal_tags_unclosed",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal input {binary a;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_var_tuple_trailing_comma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar (a, ) = (1, 2);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_component_without_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent = A();\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_keyword_as_variable",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar signal = 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_number_then_identifier",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar 1a = 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_semicolons_only",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:20\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input a;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m───────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    ;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m─────^ here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:6\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       ;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m─────^\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    ;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m─────^ here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_nested_missing_semicolon",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:14\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m           x = 1\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m─────────────^\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    \u001b[0m} else {\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m────^ A semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:14\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m           x = 2\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m─────────────^\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    \u001b[0m}\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m────^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_recovery_then_invalid_token",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: InvalidToken { location: 88 }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b <== a \u001b[0m\u001b[31m`\u001b[0m 1;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_recovery_then_fatal",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (87, Token(11, \"(\"), 88), expected: [\"\\\"custom\\\"\", \"\\\"extern_c\\\"\", \"\\\"parallel\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:10\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template \u001b[0m\u001b[31m(\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m          \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_missing_semicolon_before_brace",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:12\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       b <== a\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m───────────^\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_assign_operator_typo",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b \u001b[0m\u001b[31m<===\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb <===\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b <=== \u001b[0m\u001b[31ma;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_arrow_typo",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     a \u001b[0m\u001b[31m==>>\u001b[0m b;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ma ==>>\u001b[0m b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     a ==>> \u001b[0m\u001b[31mb;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_increment_in_expression",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var j = i\u001b[0m\u001b[31m+\u001b[0m+ + 1;\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var j = i\u001b[0m\u001b[31m++ + 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_hex_then_identifier",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var x = 0x1\u001b[0m\u001b[31mg\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var x = 0x1\u001b[0m\u001b[31mg;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_anonymous_with_names_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb <== B()(x <== a, );\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_eof",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 13, expected: [\"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_pragma_keyword_eof",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 6, expected: [\"\\\"circom\\\"\", \"\\\"custom_templates\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_include_eof",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 28, expected: [\"r#\\\"\\\\\\\"[^\\\\\\\"\\\\\\\\n]*\\\\\\\"\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mp\u001b[0mragma circom 2.0.0;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_dropped_tokens",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b <== a\u001b[0m\u001b[31m \u001b[0mc d e;\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b <== a c d\u001b[0m\u001b[31m \u001b[0me;\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     b <== a c d \u001b[0m\u001b[31me;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_for_header_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     for (var i = 0\u001b[0m\u001b[31m \u001b[0mi < 3; i++) { x += i; }\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_nested_block_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31ma <== ;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_many_errors",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input a\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    \u001b[0msignal output b;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m────^ A semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb <== ;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:14\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       var x = 1\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m─────────────^\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m    \u001b[0mx;\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m────^ A semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mx;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression: circom language does not admit the ++x operator, use x++ instead\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m++x\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:12\n   \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m 9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       b <== a\n   \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m───────────^\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n   \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_main_trailing_comma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (80, Token(12, \")\"), 81), expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"-\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"parallel\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:22\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = A(1,\u001b[0m\u001b[31m)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_main_public_trailing_comma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (118, Token(48, \"]\"), 119), expected: [\"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:27\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main {public [a,\u001b[0m\u001b[31m]\u001b[0m} = A();\n  \u001b[0m\u001b[34m│\u001b[0m                           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_custom_template_missing_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (62, Token(11, \"(\"), 63), expected: [\"\\\"extern_c\\\"\", \"\\\"parallel\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template custom \u001b[0m\u001b[31m(\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_log_trailing_comma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(a,);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_empty_array_literal",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar x[2] = [];\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_slash_at_eof",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:21\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   component main = A()\u001b[0m\u001b[31m;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m─────────────────────^\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m/\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m─^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_block_comment_star_eof",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1005]\u001b[0m\u001b[1m: unterminated /* */\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:3\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m /*\u001b[0m\u001b[31m \u001b[0mx *\n  \u001b[0m\u001b[34m│\u001b[0m   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mComment starts here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_line_comment_at_eof",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_main_as_template_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (30, Token(66, \"main\"), 34), expected: [\"\\\"custom\\\"\", \"\\\"extern_c\\\"\", \"\\\"parallel\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:10\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template \u001b[0m\u001b[31mmain\u001b[0m() {\n  \u001b[0m\u001b[34m│\u001b[0m          \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_dollar_identifier_valid",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_line_separator_whitespace",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_vertical_tab_whitespace",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_nel_whitespace",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_star_slash_outside_comment",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (92, Token(13, \"*\"), 93), expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"else\\\"\", \"\\\"for\\\"\", \"\\\"function\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"template\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m*\u001b[0m/\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_comment_inside_token",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mb </**/== a;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_string_in_expression",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar x = \"text\";\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_semicolon_after_template",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (92, Token(29, \";\"), 93), expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"++\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"assert\\\"\", \"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"else\\\"\", \"\\\"for\\\"\", \"\\\"function\\\"\", \"\\\"if\\\"\", \"\\\"input\\\"\", \"\\\"log\\\"\", \"\\\"output\\\"\", \"\\\"parallel\\\"\", \"\\\"return\\\"\", \"\\\"signal\\\"\", \"\\\"template\\\"\", \"\\\"var\\\"\", \"\\\"while\\\"\", \"\\\"{\\\"\", \"\\\"}\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_extern_c_without_custom",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:29\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template extern_c parallel A\u001b[0m\u001b[31m()\u001b[0m {\n  \u001b[0m\u001b[34m│\u001b[0m                             \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mThe extern_c decorator can only be used in custom templates.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_parallel_twice",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (39, Token(68, \"parallel\"), 47), expected: [\"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template parallel \u001b[0m\u001b[31mparallel\u001b[0m A() {\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_compute_block",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (81, Token(80, \"}\"), 82), expected: [\"\\\"bus\\\"\", \"\\\"component\\\"\", \"\\\"function\\\"\", \"\\\"template\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m}\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_error_in_include",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/lib.circom\":3:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input x\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_fatal_in_include",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (33, Token(76, \"{\"), 34), expected: [\"\\\")\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/lib.circom\":2:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template L( \u001b[0m\u001b[31m{\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_error_and_missing_include",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input a\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_include_missing_semicolon",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:21\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   include \"lib.circom\"\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m────────────────────^\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m template A() {\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_error_in_second_include",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/b.circom\":3:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input y\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2053_bus_array_size",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2053]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:21\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal output o[\u001b[0m\u001b[31mb\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m                     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mArray indexes and lengths must be single arithmetic expressions.\n Found bus instead of expression.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "bu03_bus_argument_bus",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU03]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(\u001b[0m\u001b[31mb\u001b[0m) input c;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mBuses can not be passed as arguments\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB(b) input c\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 0, found 1\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "bu01_bus_wrong_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: Instantiating bus with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB(1, 2)\u001b[0m input b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2058_bus_assign_other_bus",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mq <== p\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 0, found 1\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }
