@@ -8,6 +8,7 @@
     {"name": "functions", "corpus": "tests/features/functions/captures", "extra": ["--c"]},
     {"name": "sugar", "corpus": "tests/features/sugar/captures", "extra": ["--c"]},
     {"name": "tags", "corpus": "tests/features/tags/captures", "extra": ["--c"]},
+    {"name": "custom", "corpus": "tests/corpus/custom/captures", "extra": ["--c"]},
     {"name": "no-asm", "corpus": "tests/corpus/mixed/captures", "drop": ["--r1cs", "--sym"], "extra": ["--c", "--no_asm"]},
     {"name": "sanity-0", "corpus": "tests/corpus/mixed/captures", "drop": ["--r1cs", "--sym"], "extra": ["--c", "--sanity_check", "0"]},
     {"name": "sanity-1", "corpus": "tests/corpus/mixed/captures", "drop": ["--r1cs", "--sym"], "extra": ["--c", "--sanity_check", "1"]},

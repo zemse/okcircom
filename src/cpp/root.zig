@@ -76,7 +76,12 @@ pub const Options = struct {
 pub fn refusal(program: api.Program) ?[]const u8 {
     for (program.nodes) |n| switch (n.data) {
         .parallel => return "parallel",
-        .template => |t| if (t.parallel) return "parallel",
+        .template => |t| {
+            if (t.parallel) return "parallel";
+            // Circom calls a user-written function for these and prints that it must be implemented.
+            if (t.extern_c) return "extern_c custom templates";
+            if (t.custom and assignsParameter(program, t.body, t.parameters)) return "a custom template assigning its parameter";
+        },
         .array_literal => |items| {
             var length: ?usize = null;
             for (items) |item| switch (program.nodes[item.index()].data) {
@@ -98,6 +103,23 @@ pub fn refusal(program: api.Program) ?[]const u8 {
         else => {},
     };
     return null;
+}
+
+/// Whether a statement under `id` assigns one of `parameters`: circom keeps the argument values in a custom
+/// template's constants where B39's tracker sees only the assigned ones.
+fn assignsParameter(program: api.Program, id: api.NodeId, parameters: []const api.NameId) bool {
+    switch (program.nodes[id.index()].data) {
+        .block, .initialization => |list| for (list) |s| if (assignsParameter(program, s, parameters)) return true,
+        .if_statement => |s| return assignsParameter(program, s.yes, parameters) or (if (s.no) |no| assignsParameter(program, no, parameters) else false),
+        .while_statement => |s| return assignsParameter(program, s.body, parameters),
+        .for_statement => |s| return assignsParameter(program, s.initializer, parameters) or assignsParameter(program, s.body, parameters) or assignsParameter(program, s.step, parameters),
+        .assignment => |s| switch (program.nodes[s.target.index()].data) {
+            .name => |name| for (parameters) |p| if (p == name) return true,
+            else => {},
+        },
+        else => {},
+    }
+    return false;
 }
 
 /// B39's analysis keeps a function's array variable unknown after `v = f(...)` inside a loop where circom

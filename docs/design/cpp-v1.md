@@ -19,7 +19,7 @@
 
 ## Scope of v1
 
-The B39 subset, sequential circuits at bn128. Anything B39 refuses, `parallel` templates or components, `--c` at another prime (B39's lowering reduces literals modulo BN128), `--c` with `--irout` or `--inputs`, and three constructs where B39's IR is known to differ from circom's (array arguments of `main`, nested array literals with rows of different lengths, a function array variable reassigned from a call in a loop) fail before writing anything, naming B40, and count as gaps. With `--c` the stems `main`, `fr` and `calcwit` take `_c` for every output, as Circom renames them.
+The B39 subset, sequential circuits at bn128. Anything B39 refuses, `parallel` templates or components, `--c` at another prime (B39's lowering reduces literals modulo BN128), `--c` with `--irout` or `--inputs`, `extern_c` custom templates, and four constructs where B39's IR is known to differ from circom's (array arguments of `main`, nested array literals with rows of different lengths, a function array variable reassigned from a call in a loop, a custom template assigning its parameter) fail before writing anything, naming B40, and count as gaps. With `--c` the stems `main`, `fr` and `calcwit` take `_c` for every output, as Circom renames them.
 
 ## Gate
 

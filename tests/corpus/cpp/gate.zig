@@ -27,15 +27,15 @@ const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetit
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest exact cases; a change that loses one fails the gate.
-const minimum_exact = 382;
+const minimum_exact = 410;
 
 /// Cases okcircom writes although they differ. It must stay empty: a circuit the C producer cannot
 /// reproduce is refused before anything is written, as a gap.
 const known_gaps = [_][]const u8{};
 
 /// Cases okcircom rejects, writing nothing, with a report of another owner rather than an
-/// unimplemented-feature line. B42: custom templates, which the reference compiles.
-const rejected_gaps = [_][]const u8{ "adversarial/custom_templates_o0", "adversarial/custom_templates_o1" };
+/// unimplemented-feature line. None since B42 landed custom templates.
+const rejected_gaps = [_][]const u8{};
 
 /// Cases whose reference output cannot be reproduced, with why. A listed case fails if it starts matching.
 const deliberate = [_]struct { []const u8, []const u8 }{};
