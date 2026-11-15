@@ -5,6 +5,7 @@ const std = @import("std");
 const api = @import("api");
 const algebra = @import("algebra");
 pub const execute = @import("execute.zig");
+pub const inspect = @import("inspect.zig");
 const Stack = @import("stack.zig").Stack;
 
 const ir = api.witness;
@@ -57,6 +58,7 @@ pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, re
     var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .program = program.program, .report = report, .extensions = extensions };
     const main = try executor.prepare();
     const root = try executor.run(main);
+    if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
     owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root);
     const functions = try owned.arena.allocator().alloc(ir.Function, executor.functions.items.len);
     for (functions, executor.functions.items) |*copy, function| {

@@ -26,7 +26,7 @@ pub fn tokenizeReport(allocator: std.mem.Allocator, src: api.Source, report: ?*a
     var tokens: std.ArrayList(api.Token) = .empty;
     var index: usize = 0;
     while (true) {
-        const start = lexical.trivia(bytes, index) catch return fail(report, .invalid_source, src, index, "unclosed block comment", error.InvalidSource);
+        const start = lexical.trivia(bytes, index) catch return unclosed(report, src, index);
         _ = try api.TokenId.fromIndex(tokens.items.len);
         if (start == bytes.len) {
             try tokens.append(owned.arena.allocator(), .{ .kind = .eof, .span = span(src, start, start) });
@@ -36,7 +36,7 @@ pub fn tokenizeReport(allocator: std.mem.Allocator, src: api.Source, report: ?*a
             error.InvalidToken => "invalid token",
             error.EmptyHex => "hexadecimal literal without digits",
             error.UnterminatedString => "unterminated string",
-            error.UnclosedComment => "unclosed block comment in string",
+            error.UnclosedComment => return unclosed(report, src, start),
         }, error.InvalidSource);
         try tokens.append(owned.arena.allocator(), .{ .kind = token.kind, .span = span(src, start, token.end) });
         index = token.end;
@@ -50,8 +50,53 @@ fn span(src: api.Source, start: usize, end: usize) api.Span {
 }
 
 fn fail(report: ?*api.Diagnostic, kind: @FieldType(api.Diagnostic, "kind"), src: api.Source, at: usize, message: []const u8, err: api.Failure) api.Failure {
-    if (report) |out| out.* = .{ .kind = kind, .span = if (at <= std.math.maxInt(u32)) span(src, at, src.bytes.len) else null, .message = message };
+    if (report) |out| out.* = .{ .kind = kind, .span = if (at <= std.math.maxInt(u32)) span(src, at, src.bytes.len) else null, .message = message, .arena = out.arena };
     return err;
+}
+
+/// An unclosed block comment, with circom's P1005 report at `preprocess`'s `block_start`.
+fn unclosed(report: ?*api.Diagnostic, src: api.Source, at: usize) api.Failure {
+    const err = fail(report, .invalid_source, src, at, "unclosed block comment", error.InvalidSource);
+    if (report) |out| {
+        const start: u32 = @intCast(@min(blockStart(src.bytes), src.bytes.len));
+        out.reference = .{ .code = "P1005", .message = "unterminated /* */", .first = .{ .span = .{ .source = src.id, .start = start, .end = start }, .message = "Comment starts here" } };
+    }
+    return err;
+}
+
+/// `parser_logic::preprocess`'s `block_start` for the comment left open: the count of characters up to and
+/// including its `/*`, which the reference then uses as a byte offset.
+fn blockStart(bytes: []const u8) usize {
+    var state: enum { code, line, block } = .code;
+    var location: usize = 0;
+    var block_start: usize = 0;
+    var view = std.unicode.Utf8View.initUnchecked(bytes).iterator();
+    while (view.nextCodepoint()) |c0| {
+        location += 1;
+        switch (state) {
+            .code => if (c0 == '/') {
+                location += 1;
+                const c1 = view.nextCodepoint() orelse break;
+                if (c1 == '/') state = .line else if (c1 == '*') {
+                    block_start = location;
+                    state = .block;
+                }
+            },
+            .line => if (c0 == '\n') {
+                state = .code;
+            },
+            .block => if (c0 == '*') {
+                location += 1;
+                var next = view.nextCodepoint();
+                while (next == '*') {
+                    location += 1;
+                    next = view.nextCodepoint();
+                }
+                if (next == '/') state = .code;
+            },
+        }
+    }
+    return block_start;
 }
 
 const ScanError = error{ InvalidToken, EmptyHex } || lexical.StringError;

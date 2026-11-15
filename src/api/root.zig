@@ -54,6 +54,25 @@ pub const Diagnostic = struct {
     kind: enum { unsupported, invalid_source, capacity, io },
     span: ?Span,
     message: []const u8,
+    /// Circom's own report of this rejection, when the stage reproduces it (B41).
+    reference: ?Reference = null,
+    /// Where a stage may allocate `reference`'s strings; the caller keeps it alive past the stage.
+    arena: ?std.mem.Allocator = null,
+};
+
+/// One of circom's `codespan` reports (B41), rendered by `driver.report`: primary labels before secondary
+/// ones, as `Report::to_diagnostic` orders them. Its owner decides how long the strings live.
+pub const Reference = struct {
+    pub const Severity = enum { @"error", warning };
+    pub const Label = struct { primary: bool = true, span: Span, message: []const u8 };
+
+    severity: Severity = .@"error",
+    code: []const u8,
+    message: []const u8,
+    /// A first primary label kept inline, for stages that report without an allocator; before `labels`.
+    first: ?Label = null,
+    labels: []const Label = &.{},
+    notes: []const []const u8 = &.{},
 };
 
 pub const Operator = enum {

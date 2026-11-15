@@ -14,6 +14,19 @@ pub fn checkSupport() api.Failure!void {}
 /// entry by canonical path loads it again, as the reference does. Relative paths resolve against the
 /// process working directory. `max_bytes` bounds the total of all source bytes.
 pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: api.SourceRequest) api.Failure!api.Owned([]const api.Source) {
+    return resolveNaming(allocator, io, request, null);
+}
+
+/// An include no search directory holds, as written: what circom's P1014 report names.
+pub const Missing = struct {
+    arena: std.mem.Allocator,
+    name: []const u8 = "",
+    /// The paths tried for a file no candidate could be read from as UTF-8, in search order (P1006).
+    unreadable: []const []const u8 = &.{},
+};
+
+/// `resolve`; when an include is not found, a non-null `missing` receives its name.
+pub fn resolveNaming(allocator: std.mem.Allocator, io: std.Io, request: api.SourceRequest, missing: ?*Missing) api.Failure!api.Owned([]const api.Source) {
     var owned = try api.Owned([]const api.Source).init(allocator);
     errdefer owned.deinit();
     const retained = owned.arena.allocator();
@@ -31,7 +44,14 @@ pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: api.SourceRequ
         try loaded.put(scratch, path, {});
         if (sources.items.len >= request.max_files) return error.CapacityExceeded;
         const id = try api.SourceId.fromIndex(sources.items.len);
-        const file = try load(retained, scratch, io, path, request.include_dirs, request.max_bytes - total);
+        const file = load(retained, scratch, io, path, request.include_dirs, request.max_bytes - total) catch |err| {
+            if (err == error.Io) if (missing) |out| {
+                const tried = try out.arena.alloc([]const u8, request.include_dirs.len + 1);
+                for (tried, 0..) |*slot, index| slot.* = try include.join(out.arena, if (index == 0) "" else request.include_dirs[index - 1], path);
+                out.unreadable = tried;
+            };
+            return err;
+        };
         total += file.bytes.len;
         try sources.append(retained, .{ .id = id, .path = file.path, .bytes = file.bytes });
 
@@ -42,7 +62,10 @@ pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: api.SourceRequ
                 error.OutOfMemory => return error.OutOfMemory,
                 error.UnterminatedString, error.UnclosedComment => unreachable,
             };
-            const found = try locate(scratch, io, directory, name, request.include_dirs) orelse return error.InvalidSource;
+            const found = try locate(scratch, io, directory, name, request.include_dirs) orelse {
+                if (missing) |out| out.name = try out.arena.dupe(u8, name);
+                return error.InvalidSource;
+            };
             if (!loaded.contains(found)) try stack.append(scratch, found);
         }
     }

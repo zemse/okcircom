@@ -50,7 +50,7 @@ const Parser = struct {
     report: ?*api.Diagnostic,
 
     fn fail(self: *Parser, kind: DiagnosticKind, span: ?api.Span, message: []const u8, err: api.ParseError) api.ParseError {
-        if (self.report) |out| out.* = .{ .kind = kind, .span = span, .message = message };
+        if (self.report) |out| out.* = .{ .kind = kind, .span = span, .message = message, .arena = out.arena };
         return err;
     }
 

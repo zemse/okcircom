@@ -722,7 +722,7 @@ test "a failed --wtns run leaves no witness and the prior artifacts as they were
         .{ .name = "checks_assert_o1", .stderr = "okcircom: error[witness/assert_failed]: assert failed at sources/main.circom:" },
         .{ .name = "runtime_int_div_zero_o1", .stderr = "Error: RuntimeError: divide by zero\nokcircom: error[witness/division_by_zero]:" },
         .{ .name = "arith_basic_o1", .input = "missing.json", .stderr = "okcircom: error[FileNotFound]: cannot read the witness input: missing.json\n" },
-        .{ .name = "arith_basic_o1", .source = "template T() { signal input a; a === ; } component main = T();", .stderr = "okcircom: error[parse/" },
+        .{ .name = "arith_basic_o1", .source = "template T() { signal input a; a === ; } component main = T();", .stderr = "error[P1012]\x1b[0m\x1b[1m: illegal expression" },
         .{ .name = "runtime_policy_unassigned_row_o1", .strict = true, .stderr = "okcircom: error[witness/signal_unassigned]: a signal is never assigned\n  --> sources/main.circom\n" },
         .{ .name = "runtime_policy_child_never_runs_o1", .strict = true, .stderr = "okcircom: error[witness/uninitialized_signal]: a signal is read before it is assigned at sources/main.circom:" },
     };

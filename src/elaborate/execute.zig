@@ -112,7 +112,30 @@ pub const Code = enum {
     }
 };
 
-pub const Report = struct { code: Code, diagnostic: api.Diagnostic };
+/// A rejection's code and diagnostic. With `arena`, the diagnostic also carries circom's report and `warnings`
+/// collects the constraint generation warnings in order, all allocated there (B41).
+pub const Report = struct {
+    code: Code,
+    diagnostic: api.Diagnostic,
+    arena: ?std.mem.Allocator = null,
+    warnings: std.ArrayList(api.Reference) = .empty,
+    /// `--verbose`: `logs` receives what circom prints for each `log` it runs at constraint generation, a
+    /// value unknown then as `Unknown` (execute.rs `LogCall`).
+    verbose: bool = false,
+    logs: std.ArrayList(u8) = .empty,
+    /// `--inspect`: T3002 warnings for `<--` assignments that fit R1CS, and the CA01/CA02 signal analysis.
+    inspect: bool = false,
+};
+
+/// What circom formats into a T3001 report beyond the code's message: a signal or component name, the expected
+/// and given lengths, and the span of a previous assignment.
+pub const Detail = struct {
+    name: []const u8 = "",
+    lengths: ?[2]u64 = null,
+    previous: ?api.Span = null,
+    /// Replaces the code's message.
+    message: ?[]const u8 = null,
+};
 
 /// Nesting limit for expressions, statements and component instantiation.
 pub const max_depth = 1024;
@@ -154,6 +177,8 @@ pub const Node = struct {
     body: ir.Body,
     /// Edge index of each witness slot.
     slot_edges: []const u32,
+    /// Node-local IDs of the signals `_ <== value` uses (`underscored_signals`), for `--inspect`.
+    underscored: []const u32 = &.{},
 
     pub fn find(self: Node, name: api.NameId) ?Declared {
         for (self.declared) |declared| if (declared.name == name) return declared;
@@ -508,6 +533,8 @@ pub const Frame = struct {
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
     /// Set by the lane that keeps stale values once the frame has them.
     stale: ?Stale = null,
+    /// Temporary keys of the signals each `_ <== value` uses.
+    underscored: std.ArrayList(u32) = .empty,
     /// A function body run only for its witness code: lanes leave unknown the cells whose witness value may
     /// differ from their known one (`Stale`), so the code branches on the run-time values.
     runtime: bool = false,
@@ -555,6 +582,10 @@ pub const Executor = struct {
     program: api.Program,
     report: ?*Report,
     extensions: *const Extensions = &no_extensions,
+    /// Templates, functions and buses under execution, outermost first: circom's `call_trace`. Each entry
+    /// follows an `enter`, so `max_depth` bounds it.
+    trace: [max_depth]api.NameId = undefined,
+    trace_len: usize = 0,
     /// Witness code of functions, appended by feature handlers; published as `Plan.functions`.
     functions: std.ArrayList(ir.Function) = .empty,
     canonical: []api.NameId = &.{},
@@ -570,13 +601,60 @@ pub const Executor = struct {
     // ------------------------------------------------------------------ support
 
     pub fn fail(self: *Executor, code: Code, span: ?api.Span) api.Failure {
+        return self.failDetail(code, span, .{});
+    }
+
+    /// `fail` with circom's T3001 report (`add_report_to_runtime`): the message with `detail`, `found here`
+    /// at `span`, the previous assignment and the call trace.
+    pub fn failDetail(self: *Executor, code: Code, span: ?api.Span, detail: Detail) api.Failure {
         const kind: DiagnosticKind, const err: api.Failure = switch (code) {
             .unsupported_feature => .{ .unsupported, error.UnsupportedFeature },
             .capacity => .{ .capacity, error.CapacityExceeded },
             else => .{ .invalid_source, error.InvalidSource },
         };
-        if (self.report) |out| out.* = .{ .code = code, .diagnostic = .{ .kind = kind, .span = span, .message = code.message() } };
+        if (self.report) |out| {
+            out.code = code;
+            out.diagnostic = .{ .kind = kind, .span = span, .message = detail.message orelse code.message() };
+            if (out.arena) |arena| if (span) |at| if (code.reference().len > 0) {
+                out.diagnostic.reference = self.runtimeReport(arena, .@"error", code, at, detail) catch return error.OutOfMemory;
+            };
+        }
         return err;
+    }
+
+    /// A T3002 or T3001 warning, appended to the report's warnings.
+    pub fn warn(self: *Executor, code: []const u8, message: []const u8, span: api.Span) api.Failure!void {
+        const out = self.report orelse return;
+        const arena = out.arena orelse return;
+        var reference = try self.runtimeReport(arena, .warning, .malformed_program, span, .{ .message = message });
+        reference.code = code;
+        try out.warnings.append(arena, reference);
+    }
+
+    fn runtimeReport(self: *Executor, arena: std.mem.Allocator, severity: api.Reference.Severity, code: Code, span: api.Span, detail: Detail) error{OutOfMemory}!api.Reference {
+        var message: []const u8 = detail.message orelse code.message();
+        if (detail.message == null) switch (code) {
+            .missing_inputs => message = try std.fmt.allocPrint(arena, "{s}\n Missing input: {s}", .{ message, detail.name }),
+            .assignment_input => message = try std.fmt.allocPrint(arena, "{s} \n Problematic input signal: {s}", .{ message, detail.name }),
+            .unassigned_component_inputs => message = try std.fmt.allocPrint(arena, "Component {s} is created but not all its inputs are initialized", .{detail.name}),
+            .unknown_template => message = "Every component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.",
+            .mismatched_dimensions => if (detail.lengths) |lengths| {
+                message = try std.fmt.allocPrint(arena, "{s}\n Expected length: {d}, given {d}", .{ message, lengths[0], lengths[1] });
+            },
+            else => {},
+        };
+        const labels = try arena.alloc(api.Reference.Label, if (detail.previous != null) 2 else 1);
+        labels[0] = .{ .span = span, .message = "found here" };
+        if (detail.previous) |previous| labels[1] = .{ .primary = false, .span = previous, .message = "This is the previous assignment to the variable" };
+        var trace: std.ArrayList(u8) = .empty;
+        try trace.appendSlice(arena, "call trace:\n");
+        for (self.trace[0..self.trace_len], 0..) |name, depth| {
+            try trace.appendNTimes(arena, ' ', depth);
+            try trace.print(arena, "->{s}\n", .{self.program.names[name.index()]});
+        }
+        const notes = try arena.alloc([]const u8, 1);
+        notes[0] = trace.items;
+        return .{ .severity = severity, .code = "T3001", .message = message, .labels = labels, .notes = notes };
     }
 
     pub fn unsupported(self: *Executor, span: ?api.Span, text: []const u8) api.Failure {
@@ -674,6 +752,69 @@ pub const Executor = struct {
 
     pub fn leave(self: *Executor) void {
         self.depth -= 1;
+    }
+
+    /// The name of an input of `child` that `cell` has not assigned, for a MissingInputs report: circom takes
+    /// any entry of a hash map, which is this one when only one input is missing.
+    pub fn missingInput(self: *Executor, child: Node, cell: ComponentCell) []const u8 {
+        for (child.declared) |declared| {
+            if (declared.kind != .input) continue;
+            const count = cellCount(declared.dims) catch continue;
+            for (cell.inputs[declared.first..][0..count]) |state| {
+                if (state == .none) return self.program.names[declared.name.index()];
+            }
+        }
+        return "";
+    }
+
+    /// Where a `log` run in `frame` prints under `--verbose`: null without it, and for a witness-only rerun or
+    /// a speculative evaluation, which circom never executes.
+    pub fn logSink(self: *Executor, frame: *const Frame) ?struct { list: *std.ArrayList(u8), arena: std.mem.Allocator } {
+        const out = self.report orelse return null;
+        if (!out.verbose or frame.runtime or frame.speculative != 0) return null;
+        return .{ .list = &out.logs, .arena = out.arena orelse return null };
+    }
+
+    /// `--inspect` on `target <-- value` (execute.rs, `AssignSignal`): circom's T3002 warning when every cell,
+    /// or some of them, could be a `<==` constraint.
+    fn inspectWitness(self: *Executor, frame: *Frame, access: Path, data: @FieldType(Symbol, "data"), before: []const usize, after: []const usize, value: Value, span: api.Span) api.Failure!void {
+        const out = self.report orelse return;
+        const arena = out.arena orelse return;
+        if (!out.inspect or frame.speculative != 0 or frame.runtime) return;
+        var fitting: std.ArrayList([]const u8) = .empty;
+        for (value.cells, 0..) |cell, position| {
+            if (cell.value == .non_quadratic) continue;
+            const name: []const u8 = switch (data) {
+                .signal => |index| blk: {
+                    const signal = frame.signals.items[index];
+                    const offset, _ = locate(signal.dims, before).?;
+                    break :blk try self.cellName(self.nameText(access.name), signal.dims, offset + position);
+                },
+                .component => |component| blk: {
+                    const cell_at = try self.componentCell(component, before, span);
+                    const declared = self.nodes.items[cell_at.node.?].find(access.member.?).?;
+                    const offset, _ = locate(declared.dims, after).?;
+                    const at, _ = locate(component.dims, before) orelse return;
+                    const prefix = try self.cellName(self.nameText(access.name), component.dims, at);
+                    break :blk try std.fmt.allocPrint(self.scratch, "{s}.{s}", .{ prefix, try self.cellName(self.nameText(access.member.?), declared.dims, offset + position) });
+                },
+                else => continue,
+            };
+            try fitting.append(self.scratch, name);
+        }
+        if (fitting.items.len == 0) return;
+        const message = if (fitting.items.len == value.cells.len)
+            "Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system."
+        else
+            try std.fmt.allocPrint(arena, "Consider using <== instead of <-- for some of positions of the array of signals being assigned.\n The constraints representing the assignment of the positions {s} satisfy the R1CS format and can be added to the constraint system.", .{try std.mem.join(arena, ", ", fitting.items)});
+        return self.warn("T3002", message, span);
+    }
+
+    /// Records a template, function or bus call for circom's call trace, after an `enter`; the caller pops
+    /// it by decrementing `trace_len`.
+    pub fn pushTrace(self: *Executor, name: api.NameId) void {
+        self.trace[self.trace_len] = name;
+        self.trace_len += 1;
     }
 
     /// Maps B03/B09 arithmetic failures to the reference's runtime reports.
@@ -791,6 +932,8 @@ pub const Executor = struct {
         try self.enter(span);
         defer self.leave();
         const definition = self.templates.items[template];
+        self.pushTrace(definition.name);
+        defer self.trace_len -= 1;
         var frame: Frame = .{ .template = template, .params = params, .public = public, .is_main = is_main };
         frame.emitter.deferring = self.deferring;
         self.adopt(&frame);
@@ -813,7 +956,7 @@ pub const Executor = struct {
         // `environment_check_all_components_assigned`, in declaration order.
         for (frame.components.items) |component| {
             for (component.cells) |cell| {
-                if (cell.node != null and cell.remaining != 0) return self.fail(.unassigned_component_inputs, cell.span);
+                if (cell.node != null and cell.remaining != 0) return self.failDetail(.unassigned_component_inputs, cell.span, .{ .name = self.program.names[component.name.index()] });
             }
         }
         return self.finish(&frame);
@@ -857,18 +1000,27 @@ pub const Executor = struct {
             },
             .log_statement => |arguments| {
                 const registers = try self.scratch.alloc(ir.LogArgument, arguments.len);
-                for (arguments, registers) |argument, *slot| {
+                const logs = self.logSink(frame);
+                for (arguments, registers, 0..) |argument, *slot, index| {
+                    defer if (logs) |sink| if (index + 1 < arguments.len) sink.list.append(sink.arena, ' ') catch {};
                     const item = try self.get(argument);
                     if (item.data == .string) {
                         // `build_log_string`: the text between the quotes.
                         const text = item.data.string.bytes(self.sourceOf(item.data.string) orelse return self.malformed(item.span)) catch return self.malformed(item.span);
                         if (text.len < 2) return self.malformed(item.span);
                         slot.* = .{ .text = text[1 .. text.len - 1] };
+                        if (logs) |sink| try sink.list.appendSlice(sink.arena, slot.text);
                         continue;
                     }
                     const value = try self.eval(frame, argument);
-                    slot.* = .{ .value = (try self.single(value, node.span)).register };
+                    const cell = try self.single(value, node.span);
+                    slot.* = .{ .value = cell.register };
+                    if (logs) |sink| switch (cell.value) {
+                        .number => |number| try sink.list.print(sink.arena, "{d}", .{number}),
+                        else => try sink.list.appendSlice(sink.arena, "Unknown"),
+                    };
                 }
+                if (logs) |sink| try sink.list.append(sink.arena, '\n');
                 try frame.emitter.emit(self.scratch, .{ .log = registers });
             },
             else => return self.unhandled(node),
@@ -1084,9 +1236,9 @@ pub const Executor = struct {
         for (states) |*previous| {
             switch (previous.*) {
                 .none => previous.* = state,
-                .assigned => return self.fail(.signal_assigned_twice, span),
+                .assigned => |earlier| return self.failDetail(.signal_assigned_twice, span, .{ .previous = earlier }),
                 .might => |old| switch (state) {
-                    .assigned => return self.fail(.signal_assigned_twice, span),
+                    .assigned => return self.failDetail(.signal_assigned_twice, span, .{ .previous = old.span }),
                     .might => |new| {
                         const shared = @min(old.conditions.len, new.conditions.len);
                         var subset = true;
@@ -1101,7 +1253,7 @@ pub const Executor = struct {
                             }
                             break;
                         }
-                        if (subset) return self.fail(.signal_assigned_twice, span);
+                        if (subset) return self.failDetail(.signal_assigned_twice, span, .{ .previous = old.span });
                         if (until_last) {
                             previous.* = if (new.conditions.len == 1)
                                 .{ .assigned = new.span }
@@ -1109,7 +1261,7 @@ pub const Executor = struct {
                                 .{ .might = .{ .conditions = new.conditions[0 .. shared - 1], .span = new.span } };
                         } else if (branches) {
                             previous.* = state;
-                        } else return self.fail(.signal_assigned_twice, span);
+                        } else return self.failDetail(.signal_assigned_twice, span, .{ .previous = old.span });
                     },
                     .none => unreachable,
                 },
@@ -1122,7 +1274,7 @@ pub const Executor = struct {
         if (at.len + given.len > target.len) return self.fail(.out_of_bounds, span);
         for (at, target[0..at.len]) |index, length| if (index >= length) return self.fail(.out_of_bounds, span);
         const rest = target[at.len..];
-        for (given, rest[0..given.len]) |a, b| if (a != b) return self.fail(.mismatched_dimensions, span);
+        for (given, rest[0..given.len]) |a, b| if (a != b) return self.failDetail(.mismatched_dimensions, span, .{ .lengths = .{ b, a } });
         if (given.len != rest.len) return self.unsupported(span, "assigning a value to a larger signal array is not supported");
         return rest;
     }
@@ -1140,7 +1292,7 @@ pub const Executor = struct {
             .signal => |index| {
                 if (access.member != null) return self.malformed(span);
                 const signal = &frame.signals.items[index];
-                if (signal.kind == .input) return self.fail(.assignment_input, span);
+                if (signal.kind == .input) return self.failDetail(.assignment_input, span, .{ .name = self.program.names[access.name.index()] });
                 _ = try self.checkDims(signal.dims, before, value.dims, span);
                 const offset, _ = locate(signal.dims, before).?;
                 try self.markAssigned(signal.states[offset .. offset + value.cells.len], state, span);
@@ -1178,7 +1330,7 @@ pub const Executor = struct {
             },
             .variable => return self.malformed(span),
         }
-        if (origin != .constrained) return;
+        if (origin != .constrained) return self.inspectWitness(frame, access, symbol.data, before, after, value, span);
         if (frame.unknown) return self.fail(.constraint_in_unknown, span);
         for (value.cells, keys) |cell, key| {
             if (cell.value == .non_quadratic) return self.fail(.non_quadratic, span);
@@ -1199,7 +1351,7 @@ pub const Executor = struct {
         const left = try self.eval(frame, left_node);
         const right = try self.eval(frame, right_node);
         if (left.dims.len != right.dims.len) return self.fail(.out_of_bounds, span);
-        for (left.dims, right.dims) |a, b| if (a != b) return self.fail(.mismatched_dimensions, span);
+        for (left.dims, right.dims) |a, b| if (a != b) return self.failDetail(.mismatched_dimensions, span, .{ .lengths = .{ a, b } });
         for (left.cells, right.cells) |l, r| {
             const difference = expression.sub(self.scratch, l.value, r.value) catch |err| return self.arithmetic(err, span);
             if (difference == .non_quadratic) return self.fail(.non_quadratic, span);
@@ -1394,7 +1546,7 @@ pub const Executor = struct {
                 const child = self.nodes.items[child_index];
                 const declared = child.find(member) orelse return self.malformed(span);
                 if (declared.kind == .intermediate) return self.malformed(span);
-                if (declared.kind == .output and cell.remaining != 0) return self.fail(.missing_inputs, span);
+                if (declared.kind == .output and cell.remaining != 0) return self.failDetail(.missing_inputs, span, .{ .name = self.missingInput(child, cell.*) });
                 const offset, const rest = locate(declared.dims, after) orelse return self.fail(.out_of_bounds, span);
                 const count = try cellCount(rest);
                 const cells = try self.transient().alloc(Cell, count);
@@ -1546,6 +1698,11 @@ pub const Executor = struct {
                 .blocks = blocks,
             },
             .slot_edges = slot_edges,
+            .underscored = underscored: {
+                const ids = try self.scratch.alloc(u32, frame.underscored.items.len);
+                for (ids, frame.underscored.items) |*id, key| id.* = correspondence[key];
+                break :underscored ids;
+            },
         });
         return index;
     }
@@ -1641,6 +1798,16 @@ pub fn cellCount(dims: []const usize) error{CapacityExceeded}!usize {
     for (dims) |length| count = std.math.mul(usize, count, length) catch return error.CapacityExceeded;
     if (count > std.math.maxInt(u32)) return error.CapacityExceeded;
     return count;
+}
+
+/// Appends the temporary keys of the signals in `value` to `keys`, the constant one excluded.
+pub fn collectSignals(gpa: std.mem.Allocator, value: Expression, keys: *std.ArrayList(u32)) error{OutOfMemory}!void {
+    switch (value) {
+        .signal => |signal| if (signal.index() != 0) try keys.append(gpa, @intCast(signal.index())),
+        .linear => |map| for (map.keys()) |signal| if (signal.index() != 0) try keys.append(gpa, @intCast(signal.index())),
+        .quadratic => |q| for ([_]algebra.Map{ q.a, q.b, q.c }) |map| for (map.keys()) |signal| if (signal.index() != 0) try keys.append(gpa, @intCast(signal.index())),
+        .number, .non_quadratic => {},
+    }
 }
 
 /// Row-major offset of the addressed cells and their remaining dimensions; null when out of bounds.

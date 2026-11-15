@@ -61,7 +61,11 @@ fn node(_: ?*anyopaque, analyzer: *semantic.Analyzer, visit: semantic.Visit, id:
 /// `UnderscoreSubstitution` in execute.rs: the value is evaluated and dropped; it adds no constraint.
 fn statement(_: ?*anyopaque, executor: *elaborate.Executor, frame: *elaborate.Frame, id: api.NodeId) api.Failure!bool {
     const assignment = underscore(executor.program, id) orelse return false;
-    _ = try executor.eval(frame, assignment.value);
+    const value = try executor.eval(frame, assignment.value);
+    // `_ <== value` counts its signals as used for `--inspect`.
+    if (assignment.kind == .constrain_left or assignment.kind == .constrain_right) for (value.cells) |cell| {
+        try elaborate.execute.collectSignals(executor.scratch, cell.value, &frame.underscored);
+    };
     return true;
 }
 

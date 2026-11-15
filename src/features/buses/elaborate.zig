@@ -1015,9 +1015,7 @@ fn checkInput(ex: *Executor, place: Place, span: api.Span) api.Failure!void {
 }
 
 fn busError(ex: *Executor, code: elaborate.Code, span: api.Span, message: []const u8) api.Failure {
-    const err = ex.fail(code, span);
-    if (ex.report) |out| out.diagnostic.message = message;
-    return err;
+    return ex.failDetail(code, span, .{ .message = message });
 }
 
 // ------------------------------------------------------------------ inputs of components waiting for tags

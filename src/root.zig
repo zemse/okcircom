@@ -62,6 +62,18 @@ pub const Report = struct {
     message: []const u8 = "",
     location_buffer: [512]u8 = undefined,
     location_len: usize = 0,
+    /// Where `console` and the stages' reproductions of circom's reports are allocated (B41); null keeps only
+    /// okcircom's own diagnostic.
+    arena: ?std.mem.Allocator = null,
+    /// Circom's stderr for the failure, before `previous errors were found`: its warnings and error reports as
+    /// `codespan` renders them, in order. Empty when the failing stage does not reproduce circom's report.
+    console: []const u8 = "",
+    /// `--verbose`, set by the caller: constraint generation prints each `log` it runs (B41).
+    verbose: bool = false,
+    /// `--inspect`, set by the caller: constraint generation adds circom's T3002, CA01 and CA02 warnings.
+    inspect: bool = false,
+    /// The `log` lines constraint generation printed before the failure, under `verbose`.
+    stdout: []const u8 = "",
 
     pub fn location(self: *const Report) []const u8 {
         return self.location_buffer[0..self.location_len];
@@ -78,6 +90,10 @@ pub const Compiled = struct {
     template_instances: usize = 0,
     /// Paths of the sources without `pragma circom`, in load order: the reference warns P1004 for each.
     unversioned: []const []const u8 = &.{},
+    /// Circom's stderr for the compilation (B41): P1004 and the constraint generation warnings, rendered.
+    console: []const u8 = "",
+    /// Under `Report.verbose`, the `log` lines constraint generation printed, before `template instances`.
+    stdout: []const u8 = "",
     /// The program has a `log` statement, which the reference prints at compile time under `--verbose`.
     logs: bool = false,
 };
@@ -87,6 +103,8 @@ const Tracker = struct {
     clock: ?driver.Clock,
     report: ?*Report,
     sources: []const api.Source = &.{},
+    /// Reports circom prints before a later stage's failure: the P1004 warnings of the parsed sources.
+    prelude: []const api.Reference = &.{},
 
     fn init(options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report) api.Failure!Tracker {
         if (options.observer != null and clock == null) return error.InvalidCircuit;
@@ -103,14 +121,39 @@ const Tracker = struct {
 
     /// Records `err` at `stage` with the lane's code and diagnostic, if it reported one, and returns it.
     fn fail(self: *const Tracker, stage: api.Stage, err: api.Failure, code: []const u8, diagnostic: ?api.Diagnostic) api.Failure {
+        return self.failAfter(stage, err, code, diagnostic, &.{});
+    }
+
+    /// `fail` after the stage reported `warnings`, which circom prints before its error.
+    fn failAfter(self: *const Tracker, stage: api.Stage, err: api.Failure, code: []const u8, diagnostic: ?api.Diagnostic, warnings: []const api.Reference) api.Failure {
         if (self.observer != null) driver.observe(self.observer, self.clock.?, stage, .failed);
         const out = self.report orelse return err;
-        out.* = .{ .stage = stage, .code = if (code.len > 0) code else @errorName(err), .message = if (diagnostic) |d| d.message else "" };
+        out.* = .{ .stage = stage, .code = if (code.len > 0) code else @errorName(err), .message = if (diagnostic) |d| d.message else "", .arena = out.arena, .verbose = out.verbose, .inspect = out.inspect, .stdout = out.stdout };
+        if (out.arena) |arena| if (diagnostic) |found| if (found.reference) |reference| {
+            out.console = renderReports(arena, self.sources, &.{ self.prelude, warnings, &.{reference} }) catch "";
+        };
         const span = (diagnostic orelse return err).span orelse return err;
         out.location_len = locate(&out.location_buffer, self.sources, span).len;
         return err;
     }
 };
+
+/// `reports` rendered as circom's `Report::print_reports` prints them, naming each source by its path's `{:?}`.
+fn renderReports(arena: std.mem.Allocator, sources: []const api.Source, reports: []const []const api.Reference) error{ OutOfMemory, WriteFailed }![]const u8 {
+    const files = try arena.alloc(driver.report.File, sources.len);
+    for (files, sources) |*file, src| file.* = .{ .name = try driver.report.quoted(arena, src.path), .source = src.bytes };
+    var text: std.Io.Writer.Allocating = .init(arena);
+    for (reports) |group| for (group) |reference| try driver.report.write(arena, &text.writer, files, reference);
+    return text.written();
+}
+
+/// The P1004 warning `produce_version_warning_report` gives a source without `pragma circom`.
+fn versionWarning(arena: std.mem.Allocator, path: []const u8) error{OutOfMemory}!api.Reference {
+    const name = try driver.report.quoted(arena, path);
+    const notes = try arena.alloc([]const u8, 1);
+    notes[0] = try std.fmt.allocPrint(arena, "At the beginning of file {s}, you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.", .{name});
+    return .{ .severity = .warning, .code = "P1004", .message = try std.fmt.allocPrint(arena, "File {s} does not include pragma version. Assuming pragma version 2.2.3", .{name}), .notes = notes };
+}
 
 /// `span` as `path:line:column` in `buffer`; empty when it lies outside `sources` or does not fit.
 fn locate(buffer: []u8, sources: []const api.Source, span: api.Span) []const u8 {
@@ -211,17 +254,33 @@ pub fn compileWitnessFiles(allocator: std.mem.Allocator, io: std.Io, request: Re
 fn resolveSources(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned([]const api.Source) {
     const tracker: Tracker = try .init(request.options, request.clock, report);
     tracker.begin(.source);
-    const sources = source.resolve(allocator, io, .{
+    var missing: ?source.Missing = if (report) |out| if (out.arena) |arena| .{ .arena = arena } else null else null;
+    const sources = source.resolveNaming(allocator, io, .{
         .entry = request.entry,
         .include_dirs = request.include_dirs,
         .max_bytes = request.max_bytes,
         .max_files = request.max_files,
-    }) catch |err| return tracker.fail(.source, err, "", .{ .kind = .io, .span = null, .message = switch (err) {
-        error.InvalidSource => "included file not found",
-        error.Io => "cannot read the input file",
-        error.CapacityExceeded => "source limits exceeded",
-        else => "",
-    } });
+    }, if (missing) |*out| out else null) catch |err| {
+        var diagnostic: api.Diagnostic = .{ .kind = .io, .span = null, .message = switch (err) {
+            error.InvalidSource => "included file not found",
+            error.Io => "cannot read the input file",
+            error.CapacityExceeded => "source limits exceeded",
+            else => "",
+        } };
+        // `find_file`'s FileOs report per path tried, and `produce_report_with_message(IncludeNotFound, name)`.
+        if (missing) |found| if (err == error.Io and found.unreadable.len > 0) {
+            const reports = try found.arena.alloc(api.Reference, found.unreadable.len);
+            for (reports, found.unreadable) |*slot, path| slot.* = .{ .code = "P1006", .message = try std.fmt.allocPrint(found.arena, "Could not open file {s}", .{try driver.report.quoted(found.arena, path)}) };
+            diagnostic.reference = reports[reports.len - 1];
+            return tracker.failAfter(.source, err, "", diagnostic, reports[0 .. reports.len - 1]);
+        };
+        if (missing) |found| if (err == error.InvalidSource) {
+            const notes = try found.arena.alloc([]const u8, 1);
+            notes[0] = "Consider using compilation option -l to indicate include paths";
+            diagnostic.reference = .{ .code = "P1014", .message = try std.fmt.allocPrint(found.arena, " The file {s} to be included has not been found", .{found.name}), .notes = notes };
+        };
+        return tracker.fail(.source, err, "", diagnostic);
+    };
     tracker.end(.source);
     return sources;
 }
@@ -249,8 +308,16 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     var program = try parse(allocator, &tracker, sources);
     defer program.deinit();
     const unversioned, const logs = try consoleFacts(arena, program.value);
+    const prelude = try arena.alloc(api.Reference, unversioned.len);
+    for (prelude, unversioned) |*warning, path| warning.* = try versionWarning(arena, path);
+    tracker.prelude = prelude;
 
-    var elaborated = try elaborateProgram(allocator, &tracker, program.value, features);
+    var printed: Printed = .{};
+    var elaborated = try elaborateProgram(allocator, &tracker, program.value, features, arena, &printed);
+    const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
+        elaborated.deinit();
+        return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
+    };
     const template_instances = elaborated.value.witness.bodies.len;
     const circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options) catch |err| {
         elaborated.deinit();
@@ -265,7 +332,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     tracker.end(.output);
-    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .logs = logs };
+    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs };
     if (keep) |out| out.* = elaborated;
     return owned;
 }
@@ -296,7 +363,7 @@ pub fn elaborateSourcesWith(allocator: std.mem.Allocator, sources: []const api.S
     tracker.sources = sources;
     var program = try parse(allocator, &tracker, sources);
     defer program.deinit();
-    return elaborateProgram(allocator, &tracker, program.value, features);
+    return elaborateProgram(allocator, &tracker, program.value, features, if (report) |out| out.arena else null, null);
 }
 
 fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const api.Source) api.Failure!api.Owned(api.Program) {
@@ -310,7 +377,7 @@ fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const
         const lexed = lexer.tokenizeReport(scratch_state.allocator(), src, &lexical) catch |err| return tracker.fail(.parse, err, parseCode(err), lexical);
         list.* = lexed.value;
     }
-    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = if (tracker.report) |out| out.arena else null };
     const program = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
     tracker.end(.parse);
     return program;
@@ -329,13 +396,19 @@ fn parseCode(err: api.Failure) []const u8 {
 /// Feature lowering and semantic analysis through numbering. The circuit is allocated in `arena`;
 /// intermediates in `allocator`.
 fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
-    var elaborated = try elaborateProgram(allocator, tracker, parsed, features);
+    var elaborated = try elaborateProgram(allocator, tracker, parsed, features, null, null);
     defer elaborated.deinit();
     return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options);
 }
 
-/// Feature lowerings, semantic analysis and elaboration; the result is allocated in `allocator`.
-fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features) api.Failure!api.Owned(api.Elaborated) {
+/// What constraint generation printed in a successful run: its warnings and, under `--verbose`, its `log` lines.
+const Printed = struct { warnings: []const api.Reference = &.{}, logs: []const u8 = "" };
+
+/// Feature lowerings, semantic analysis and elaboration; the result is allocated in `allocator`. With
+/// `references`, the stages reproduce circom's reports there and `printed` receives what constraint
+/// generation printed in a successful run.
+fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features, references: ?std.mem.Allocator, printed: ?*Printed) api.Failure!api.Owned(api.Elaborated) {
+    const reports = references orelse if (tracker.report) |out| out.arena else null;
     tracker.begin(.semantic);
     // Lane lowerings run in lane order, each on the previous result; failures report code `lowering`.
     var lowered: ?api.Owned(api.Program) = null;
@@ -351,14 +424,19 @@ fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parse
         }
     }
     const program = if (lowered) |owner| owner.value else parsed;
-    var checked: semantic.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
+    var checked: semantic.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports };
     var typed = semantic.analyzeWith(allocator, program, &checked, &features.semantic) catch |err| return tracker.fail(.semantic, err, @tagName(checked.code), checked.diagnostic);
     defer typed.deinit();
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
-    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
-    const elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| return tracker.fail(.elaborate, err, @tagName(executed.code), executed.diagnostic);
+    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false };
+    const elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| {
+        // The logs live in the compilation's arena, freed with the failure.
+        if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
+        return tracker.failAfter(.elaborate, err, @tagName(executed.code), executed.diagnostic, executed.warnings.items);
+    };
+    if (printed) |out| out.* = .{ .warnings = executed.warnings.items, .logs = executed.logs.items };
     tracker.end(.elaborate);
     return elaborated;
 }
@@ -482,7 +560,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         complain(err, @errorName(e), "cannot remove the previous witness in", cmd.output_dir);
         return failedRun(err);
     };
-    var report: Report = .{};
+    var report: Report = .{ .arena = arena, .verbose = cmd.verbose, .inspect = cmd.inspect };
     const request: Request = .{
         .entry = cmd.entry,
         .include_dirs = cmd.include_dirs,
@@ -498,16 +576,13 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var plain: ?api.Owned(Compiled) = null;
     defer if (plain) |*owner| owner.deinit();
     if (cmd.wtns != null) {
-        witnessed = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(err, cmd, &report, e);
+        witnessed = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     } else {
-        plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(err, cmd, &report, e);
+        plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     }
     const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
-    if (cmd.verbose and compiled.logs) {
-        err.writeAll("okcircom: error[UnsupportedFeature]: --verbose on a program with log statements is not implemented yet (owner B41)\n") catch {};
-        return failedRun(err);
-    }
-    for (compiled.unversioned) |path| console.missingVersion(err, path) catch {};
+    out.writeAll(compiled.stdout) catch {};
+    err.writeAll(compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};
 
     var witness_bytes: ?[]const u8 = null;
@@ -524,7 +599,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var projects: [2]?[]const u8 = .{ null, null };
     for ([_]struct { bool, Backend, []const u8 }{ .{ cmd.zig, .zig, "cannot write the Zig project into" }, .{ cmd.rust, .rust, "cannot write the Rust project into" } }, &projects) |entry, *name| {
         if (!entry[0]) continue;
-        var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(err, cmd, &report, e);
+        var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(out, err, cmd, &report, e);
         defer project.deinit();
         writeProject(io, cmd.output_dir, project.value) catch |e| {
             complain(err, @errorName(e), entry[2], cmd.output_dir);
@@ -552,7 +627,12 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     return 0;
 }
 
-fn reportFailure(err: *std.Io.Writer, cmd: cli.Command, report: *const Report, e: api.Failure) u8 {
+fn reportFailure(out: *std.Io.Writer, err: *std.Io.Writer, cmd: cli.Command, report: *const Report, e: api.Failure) u8 {
+    out.writeAll(report.stdout) catch {};
+    if (report.console.len > 0) {
+        err.writeAll(report.console) catch {};
+        return failedRun(err);
+    }
     const location = report.location();
     err.print("okcircom: error[{t}/{s}]: {s}{s}{s}\n", .{ report.stage, report.code, if (report.message.len > 0) report.message else @errorName(e), if (location.len > 0) " at " else "", location }) catch {};
     if (location.len == 0) err.print("  --> {s}\n", .{cmd.entry}) catch {};

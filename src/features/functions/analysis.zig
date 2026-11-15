@@ -113,29 +113,34 @@ fn definition(_: ?*anyopaque, analyzer: *Analyzer, id: api.NodeId) api.Failure!b
             .bus_definition => |bus| bus.name,
             else => continue,
         };
-        if (try analyzer.canon(prior_name, prior.span) == name) return analyzer.reject(.same_symbol_declared_twice, root.span, "T2008: duplicated callable symbol");
+        if (try analyzer.canon(prior_name, prior.span) == name) return analyzer.rejectDetail(.same_symbol_declared_twice, root.span, "T2008: duplicated callable symbol", .{ .name = analyzer.program.names[function.name.index()] });
     }
     for (analyzer.program.roots) |other| {
         const later = try analyzer.get(other);
         if (later.data == .template and other.index() > id.index() and try analyzer.canon(later.data.template.name, later.span) == name)
-            return analyzer.reject(.same_symbol_declared_twice, later.span, "T2008: duplicated callable symbol");
+            return analyzer.rejectDetail(.same_symbol_declared_twice, later.span, "T2008: duplicated callable symbol", .{ .name = analyzer.program.names[function.name.index()] });
     }
     var scope: Named = .{};
     try scope.push(analyzer.scratch);
     for (function.parameters) |parameter| {
         const canonical = try analyzer.canon(parameter, root.span);
-        if (scope.inInnermost(canonical)) return analyzer.reject(.same_symbol_declared_twice, root.span, "T2008: symbol declared twice");
+        if (scope.inInnermost(canonical)) return analyzer.rejectDetail(.same_symbol_declared_twice, root.span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
         try scope.entries.append(analyzer.scratch, .{ .name = canonical });
     }
     for (body.data.block) |item| try analyzer.symbolStatement(&scope, item);
     for (body.data.block) |item| try freeStatement(analyzer, item);
     if (!try allPathsReturn(analyzer, function.body))
-        return analyzer.reject(.function_return_error, root.span, "T2015: there are paths without return in this function");
+        return analyzer.rejectDetail(.function_return_error, root.span, "T2015: there are paths without return in this function", .{ .title = "In {name} there are paths without return", .name = analyzer.program.names[function.name.index()] });
     return true;
 }
 
 fn templateElement(analyzer: *Analyzer, span: api.Span) api.Failure {
     return analyzer.reject(.undefined_function, span, "T2001: template elements and operators are not allowed inside functions");
+}
+
+/// A signal, component or bus declared in a function: T2001 with its declaration texts.
+fn templateDeclaration(analyzer: *Analyzer, span: api.Span) api.Failure {
+    return analyzer.rejectDetail(.undefined_function, span, "T2001: template elements and operators are not allowed inside functions", .{ .title = "Template elements declared inside the function", .label = "Declaring template element" });
 }
 
 /// `functions_free_of_template_elements.rs`.
@@ -158,7 +163,7 @@ fn freeStatement(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
         },
         .block, .initialization => |items| for (items) |statement| try freeStatement(analyzer, statement),
         .declaration => |declaration| {
-            if (declaration.kind != .variable) return templateElement(analyzer, item.span);
+            if (declaration.kind != .variable) return templateDeclaration(analyzer, item.span);
             for (declaration.dimensions) |dimension| try freeExpression(analyzer, dimension);
             if (declaration.initializer) |value| try freeExpression(analyzer, value);
         },
@@ -188,7 +193,7 @@ fn freeExpression(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
             try freeExpression(analyzer, index.base);
             try freeExpression(analyzer, index.index);
         },
-        .member => return templateElement(analyzer, item.span),
+        .member => return analyzer.rejectDetail(.undefined_function, item.span, "T2001: template elements and operators are not allowed inside functions", .{ .title = "Function uses component operators" }),
         .unary => |unary| try freeExpression(analyzer, unary.operand),
         .binary => |binary| {
             try freeExpression(analyzer, binary.left);
@@ -202,7 +207,7 @@ fn freeExpression(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
         .call => |call| {
             const callee = try analyzer.get(call.callee);
             if (callee.data != .name or try functionNamed(analyzer, try analyzer.canon(callee.data.name, callee.span)) == null)
-                return analyzer.reject(.undefined_function, item.span, "T2001: unknown call in function; it is not a function call");
+                return analyzer.rejectDetail(.undefined_function, item.span, "T2001: unknown call in function; it is not a function call", .{ .title = "Unknown call in function", .label = "Is not a function call" });
             for (call.arguments) |argument| try freeExpression(analyzer, argument);
         },
         .array_literal, .tuple => |values| for (values) |value| try freeExpression(analyzer, value),
@@ -239,7 +244,7 @@ fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) api.F
             const folded = try analyzer.typeExpression(visit.types, value orelse return analyzer.malformed(item.span, "return without a value"));
             if (folded == .template) return analyzer.reject(.must_be_arithmetic, item.span, "T2047: functions return arithmetic expressions, not components");
             if (folded.arithmetic != returning)
-                return analyzer.reject(.expected_dim_diff_got_dim, item.span, "T2045: all branches of a function should return an element of the same dimensions");
+                return analyzer.rejectDetail(.expected_dim_diff_got_dim, item.span, "T2045: all branches of a function should return an element of the same dimensions", .{ .values = .{ returning, folded.arithmetic } });
             return .none;
         },
         .call => |call| {
@@ -256,7 +261,7 @@ fn callExpression(analyzer: *Analyzer, visit: Visit, item: api.Node, call: @Fiel
         .symbols => |scope| {
             const definition_node = try analyzer.get(function);
             if (call.arguments.len != definition_node.data.function.parameters.len)
-                return analyzer.reject(.function_wrong_number_of_arguments, item.span, "T2012: calling a function with the wrong number of arguments");
+                return analyzer.rejectDetail(.function_wrong_number_of_arguments, item.span, "T2012: calling a function with the wrong number of arguments", .{ .values = .{ definition_node.data.function.parameters.len, call.arguments.len } });
             for (call.arguments) |argument| try analyzer.symbolExpression(scope, argument);
             return .none;
         },

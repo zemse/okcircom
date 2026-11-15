@@ -3,8 +3,8 @@
 //! `tools/reference/cli_capture.zig`, invoked as `okcircom`); every capture of the foundation, mixed and
 //! adversarial corpora holds its own. Exact cases must match byte for byte; `help` is the reference help
 //! followed by the okcircom extensions; `unsupported` fails naming the owning bucket and writes nothing.
-//! Reference rejections must give the same exit code and stdout and end stderr with the reference's last
-//! line: diagnostic bodies are B41 and are counted, not compared.
+//! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
+//! `report_gaps`, which must still differ.
 const std = @import("std");
 const core = @import("circom");
 const manifest = @import("manifest");
@@ -81,7 +81,7 @@ test "the command line matches the reference's goldens through the executable" {
         const matched = switch (case.expect) {
             .exact => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and equalLists(files, case.files),
             .help => exit == case.exit and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout, core.driver.cli.extensions_help })) and result.stderr.len == 0,
-            .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
+            .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and files.len == 0,
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
         };
         if (!matched) {
@@ -106,6 +106,14 @@ test "the in-process run prints the reference's lines" {
     try testing.expectEqualStrings("\x1b[1;31merror:\x1b[0m Found argument '\x1b[33m--zzz\x1b[0m' which wasn't expected, or isn't valid in this context\n\nUSAGE:\n    circom [FLAGS] [OPTIONS] [--] [input]\n\nFor more information try \x1b[32m--help\x1b[0m\n", err.written());
 }
 
+/// Rejections whose reports okcircom does not reproduce yet, and why. One that matches fails until removed.
+const report_gaps = [_]struct { []const u8, []const u8 }{
+    // Circom keeps type checking after T2045 and reports the T2028 the bad return type causes at the call;
+    // okcircom stops at the first error.
+    .{ "reject_function_inconsistent_types_o0", "follow-on T2028 after T2045" },
+    .{ "reject_function_inconsistent_types_o1", "follow-on T2028 after T2045" },
+};
+
 const corpora = [_][]const u8{ "tests/corpus/foundation/captures", "tests/corpus/mixed/captures", "tests/corpus/adversarial/captures" };
 
 test "every corpus capture prints the reference's console output where the outcome matches" {
@@ -113,7 +121,7 @@ test "every corpus capture prints the reference's console output where the outco
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const exe = try executable(arena);
-    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, bodies: u32 = 0, outcome: u32 = 0, failures: u32 = 0 }{};
+    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, outcome: u32 = 0, failures: u32 = 0 }{};
     for (corpora) |corpus| {
         var captures = try Dir.cwd().openDir(testing.io, corpus, .{ .iterate = true });
         defer captures.close(testing.io);
@@ -164,13 +172,22 @@ test "every corpus capture prints the reference's console output where the outco
                 if (!std.mem.eql(u8, result.stdout, stdout) or !std.mem.endsWith(u8, result.stderr, trailer) or !std.mem.endsWith(u8, stderr, trailer)) {
                     totals.failures += 1;
                     std.debug.print("{s}/{s}: rejection console differs\nstdout:\n{s}\nstderr:\n{s}\n", .{ corpus, name, result.stdout, result.stderr });
-                } else if (!std.mem.eql(u8, result.stderr, stderr)) {
-                    totals.bodies += 1;
+                } else {
+                    const gap = for (report_gaps) |entry| {
+                        if (std.mem.eql(u8, entry[0], name)) break true;
+                    } else false;
+                    const same = std.mem.eql(u8, result.stderr, stderr);
+                    if (gap and !same) {
+                        totals.gaps += 1;
+                    } else if (gap or !same) {
+                        totals.failures += 1;
+                        std.debug.print("{s}/{s}: {s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ corpus, name, if (gap) "report now matches, remove it from report_gaps" else "report differs", result.stderr, stderr });
+                    }
                 }
             }
         }
     }
-    std.debug.print("console: accepted={d} exact, rejected={d} with the reference's stdout and last line ({d} diagnostic bodies differ, B41), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.bodies, totals.outcome, totals.failures });
+    std.debug.print("console: accepted={d} exact, rejected={d} ({d} report gaps), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.gaps, totals.outcome, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
     try testing.expect(totals.accepted > 0 and totals.rejected > 0);
 }

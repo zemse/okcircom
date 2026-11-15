@@ -591,6 +591,23 @@ fn insertPlan(gpa: std.mem.Allocator, dims: []const usize, access: []const usize
     return .weak;
 }
 
+/// The T3001 warning `treat_result_with_memory_error_void` prints for a weak variable store, at the first
+/// dimension where the value and the addressed cells differ; once per execution, not for witness reruns.
+fn weakWarning(ex: *Executor, frame: *Frame, dims: []const usize, access: []const usize, given: []const usize, span: api.Span) api.Failure!void {
+    if (frame.speculative != 0 or frame.runtime) return;
+    const rest = dims[access.len..];
+    for (given, rest[0..given.len]) |length, original| {
+        if (length == original) continue;
+        const out = ex.report orelse return;
+        const arena = out.arena orelse return;
+        const message = if (length < original)
+            try std.fmt.allocPrint(arena, "Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: {d}, given {d}", .{ original, length })
+        else
+            try std.fmt.allocPrint(arena, "Typing warning: Mismatched dimensions, assigning to an array an expression of greater length, the remaining positions of the expression are not assigned to the array.\n  Expected length: {d}, given {d}", .{ original, length });
+        return ex.warn("T3001", message, span);
+    }
+}
+
 /// An evaluated `ArrayInLine`. `rows` are its elements. `folded` when one of them is a folded form, whose
 /// witness is a whole array where `value` has one cell; `aligned` when every such array still fits its row
 /// of `value`, whose cells then carry the witness (the auxiliary variable the reference's sugar removal
@@ -847,10 +864,11 @@ fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, c
 /// stored cell is `NonQuadratic`.
 fn storeVariable(ex: *Executor, frame: *Frame, variable: *Variable, at: []const usize, value: Value, span: api.Span) api.Failure!void {
     var copies: std.ArrayList(Copy) = .empty;
-    _ = insertPlan(ex.transient(), variable.dims, at, value.dims, 0, &copies) catch |err| switch (err) {
+    const fit = insertPlan(ex.transient(), variable.dims, at, value.dims, 0, &copies) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.OutOfBounds => return ex.fail(.out_of_bounds, span),
     };
+    if (fit == .weak) try weakWarning(ex, frame, variable.dims, at, value.dims, span);
     const fold = foldOf(frame);
     for (copies.items) |copy| {
         const cell = value.cells[copy.source];
@@ -1010,10 +1028,11 @@ fn storeRows(ex: *Executor, frame: *Frame, target: Target, at: []const usize, li
     switch (target) {
         .variable => |variable| {
             var copies: std.ArrayList(Copy) = .empty;
-            _ = insertPlan(ex.scratch, dims, at, value.dims, 0, &copies) catch |err| switch (err) {
+            const fit = insertPlan(ex.scratch, dims, at, value.dims, 0, &copies) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.OutOfBounds => return ex.fail(.out_of_bounds, span),
             };
+            if (fit == .weak) try weakWarning(ex, frame, dims, at, value.dims, span);
             for (copies.items) |copy| variable.cells[copy.target] = if (frame.unknown) .non_quadratic else value.cells[copy.source].value;
         },
         .signal => |store| {

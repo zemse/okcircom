@@ -1498,7 +1498,17 @@ fn inputAt(ex: *Executor, pending: *CellTags, path: []const api.NameId, span: ap
 /// `handle_tag_assignment_no_init`: the first assignment to a tagged input or input bus field sets its tag
 /// values, later ones must repeat them; a bus's fields take the assigned value's fields' tags.
 fn checkInputTags(ex: *Executor, pending: *CellTags, path: []const api.NameId, assigned: TagWire, span: api.Span) api.Failure!void {
-    try checkWaiting(ex, pending, try inputAt(ex, pending, path, span), assigned, span);
+    checkWaiting(ex, pending, try inputAt(ex, pending, path, span), assigned, span) catch |err| {
+        // `AssignmentMissingTags(signal, tag)` names the input and the first tag it lacks.
+        const out = ex.report orelse return err;
+        if (out.code != .missing_tags or path.len == 0) return err;
+        const arena = out.arena orelse return err;
+        const wire = try inputAt(ex, pending, path, span);
+        const missing = for (wire.tags) |tag| {
+            if (lookup(assigned.tags, tag.name) == null) break tag.name;
+        } else return err;
+        return ex.failDetail(.missing_tags, span, .{ .message = try std.fmt.allocPrint(arena, "Invalid assignment: missing tags required by input signal. \n Missing tag: input signal {s} requires tag {s}", .{ ex.nameText(path[path.len - 1]), ex.nameText(missing) }) });
+    };
 }
 
 fn checkWaiting(ex: *Executor, pending: *CellTags, wire: *TagWire, assigned: TagWire, span: api.Span) api.Failure!void {
@@ -1593,9 +1603,7 @@ fn pendingCell(ex: *Executor, tags: *FrameTags, component: *Component, before: [
 
 /// `MissingInputTags`: a signal of a component read before each of its tagged inputs is assigned.
 pub fn missingTags(ex: *Executor, span: api.Span) api.Failure {
-    const err = ex.fail(.missing_inputs, span);
-    if (ex.report) |out| out.diagnostic.message = "Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.";
-    return err;
+    return ex.failDetail(.missing_inputs, span, .{ .message = "Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized." });
 }
 
 /// `c.out.tag` (`get_tag_value`): the component must be complete, and the tag valued by its instance.

@@ -625,7 +625,6 @@ pub fn missing(command: Command) ?Missing {
     if (command.wat) return .{ .flag = "--wat", .bucket = "B39" };
     if (command.no_init) return .{ .flag = "--no_init", .bucket = "B39" };
     if (command.c) return .{ .flag = "--c", .bucket = "B40" };
-    if (command.inspect) return .{ .flag = "--inspect", .bucket = "B41" };
     if (command.strict_witness and command.wtns == null) return .{ .flag = "--strict-witness without --wtns", .bucket = "okcircom extensions" };
     return null;
 }
@@ -765,7 +764,7 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
     const cases = [_]Case{
         .{ &.{"--O2"}, "B38" },                                              .{ &.{ "--O2round", "3" }, "B38" },                 .{ &.{"--json"}, "B37" },
         .{ &.{"--simplification_substitution"}, "B37" },                     .{ &.{"--wasm"}, "B39" },                           .{ &.{"--wat"}, "B39" },
-        .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                               .{ &.{"--inspect"}, "B41" },
+        .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                               .{ &.{"--inspect"}, null },
         .{ &.{ "-p", "goldilocks" }, "B36" },                                .{ &.{ "--sanity_check", "0", "--no_asm" }, null }, .{ &.{ "--irout", "--inputs", "--parallel" }, null },
         .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null },
     };

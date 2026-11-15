@@ -1,6 +1,8 @@
 //! B24 circomlib gate: compiles every committed circomlib wrapper (`circomlib/fixtures/`) with okcircom against the
 //! pinned circomlib clone and compares the `.r1cs` and `.sym` SHA-256 with the reference capture. B35: the
-//! stdout and stderr bytes must match too, except for the cases in `console_gaps`.
+//! stdout and stderr bytes must match too, except for the cases in `console_gaps`. B41: a report names an
+//! included file by its canonical path, under the capture's staging directory; both sides replace their own
+//! case root with `{root}` before comparing.
 //!
 //!   zig build circomlib -Doptimize=ReleaseSafe [-- --circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N]
 //!
@@ -68,17 +70,25 @@ fn matches(record: manifest.File, bytes: []const u8) bool {
     return bytes.len == record.byte_length and std.mem.eql(u8, &hexDigest(bytes), record.sha256);
 }
 
+/// `bytes` with every `root` replaced by `{root}`.
+fn rooted(arena: std.mem.Allocator, bytes: []const u8, root: []const u8) ![]const u8 {
+    if (root.len == 0) return bytes;
+    return std.mem.replaceOwned(u8, arena, bytes, root, "{root}");
+}
+
+/// The directory a capture staged `source` under, as its absolute path in a quoted report path: the text
+/// between the quote and `/<source>"`. Empty when no report names it.
+fn stagingRoot(bytes: []const u8, source: []const u8, scratch: std.mem.Allocator) ![]const u8 {
+    const needle = try std.fmt.allocPrint(scratch, "/{s}\"", .{source});
+    const end = std.mem.indexOf(u8, bytes, needle) orelse return "";
+    const quote = std.mem.lastIndexOfScalar(u8, bytes[0..end], '"') orelse return "";
+    return bytes[quote + 1 .. end];
+}
+
 const Result = enum { exact, differs, rejected, crashed, timeout };
 
 /// Cases whose console output okcircom does not reproduce yet, and why. One that matches fails until removed.
-const console_gaps = [_]struct { []const u8, []const u8 }{
-    // The reference warns on `var C[t*(nRoundsF + nRoundsP)] = POSEIDON_C(t)` and prints the capture's
-    // absolute staging path in it.
-    .{ "poseidon_old_2_o0", "B41: T3001 mismatched-dimensions warning" },
-    .{ "poseidon_old_2_o1", "B41: T3001 mismatched-dimensions warning" },
-    .{ "poseidon_old_5_o0", "B41: T3001 mismatched-dimensions warning" },
-    .{ "poseidon_old_5_o1", "B41: T3001 mismatched-dimensions warning" },
-};
+const console_gaps = [_]struct { []const u8, []const u8 }{};
 
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
@@ -210,10 +220,21 @@ pub fn main(init: std.process.Init) !void {
         } else null;
         totals.cases += 1;
         const capture = golden.capture.?;
-        const console_same = for ([_]struct { []const u8, manifest.File }{ .{ "stdout", capture.stdout }, .{ "stderr", capture.stderr } }) |stream| {
-            const bytes = stage.readFileAlloc(io, stream[0], scratch, .limited(1 << 24)) catch break false;
-            if (!matches(stream[1], bytes)) break false;
-        } else true;
+        const console_same = same: {
+            const stdout = stage.readFileAlloc(io, "stdout", scratch, .limited(1 << 24)) catch break :same false;
+            if (!matches(capture.stdout, stdout)) break :same false;
+            const stderr = stage.readFileAlloc(io, "stderr", scratch, .limited(1 << 24)) catch break :same false;
+            if (matches(capture.stderr, stderr)) break :same true;
+            const golden_stderr = try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/captures/{s}/{s}", .{ name, capture.stderr.path }), scratch, .limited(1 << 24));
+            var golden_root: []const u8 = "";
+            for (plan.sources) |source| {
+                golden_root = try stagingRoot(golden_stderr, source.file.path, scratch);
+                if (golden_root.len > 0) break;
+            }
+            if (golden_root.len == 0) break :same false;
+            const stage_root = try stage.realPathFileAlloc(io, ".", scratch);
+            break :same std.mem.eql(u8, try rooted(scratch, golden_stderr, golden_root), try rooted(scratch, stderr, stage_root));
+        };
         const gap = for (console_gaps) |entry| {
             if (std.mem.eql(u8, entry[0], name)) break entry[1];
         } else null;

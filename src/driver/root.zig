@@ -3,6 +3,7 @@ const api = @import("api");
 pub const cli = @import("cli.zig");
 pub const files = @import("files.zig");
 pub const console = @import("console.zig");
+pub const report = @import("report.zig");
 
 pub const Publication = struct {
     context: *anyopaque,
@@ -42,6 +43,7 @@ test {
     _ = cli;
     _ = files;
     _ = console;
+    _ = report;
 }
 
 test "publication aborts on stage, write and commit failures" {

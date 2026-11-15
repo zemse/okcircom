@@ -135,6 +135,17 @@ const Lowering = struct {
 
     fn reject(self: *Lowering, span: ?api.Span, message: []const u8) api.Failure {
         self.diagnostic.* = .{ .kind = .invalid_source, .span = span, .message = message };
+        // `tuple_general_error`, `anonymous_inside_condition_error` and `anonymous_general_error` (ast.rs).
+        if (span) |at| if (!std.mem.startsWith(u8, message, "Invalid main component")) {
+            const tuple = std.mem.indexOf(u8, message, "tuple") != null;
+            const label = if (tuple)
+                "This is the tuple whose use is not allowed"
+            else if (std.mem.eql(u8, message, "An anonymous component cannot be used inside a condition "))
+                "This is an anonymous component used inside a condition"
+            else
+                "This is the anonymous component whose use is not allowed";
+            self.diagnostic.reference = .{ .code = if (tuple) "TAC02" else "TAC01", .message = message, .first = .{ .span = at, .message = label } };
+        };
         return error.InvalidSource;
     }
 

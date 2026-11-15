@@ -91,21 +91,7 @@ pub fn reserved(writer: *Writer, stem: []const u8) Writer.Error!void {
     try writer.print(yellow ++ "The name {s} is reserved in Circom when using de --c flag. The files generated for your circuit will use the name {s}_c instead of {s}." ++ reset ++ "\n", .{ stem, stem, stem });
 }
 
-/// Rust's `{:?}` of a path string: quoted, with `"`, `\` and control characters escaped.
-fn debugQuoted(writer: *Writer, text: []const u8) Writer.Error!void {
-    try writer.writeByte('"');
-    for (text) |byte| switch (byte) {
-        '"' => try writer.writeAll("\\\""),
-        '\\' => try writer.writeAll("\\\\"),
-        '\n' => try writer.writeAll("\\n"),
-        '\r' => try writer.writeAll("\\r"),
-        '\t' => try writer.writeAll("\\t"),
-        0 => try writer.writeAll("\\0"),
-        1...8, 11, 12, 14...31, 127 => try writer.print("\\u{{{x}}}", .{byte}),
-        else => try writer.writeByte(byte),
-    };
-    try writer.writeByte('"');
-}
+const debugQuoted = @import("report.zig").debugQuoted;
 
 /// The P1004 warning for a file without `pragma circom`, as `codespan` renders it with colours always on.
 pub fn missingVersion(writer: *Writer, path: []const u8) Writer.Error!void {

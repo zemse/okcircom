@@ -77,7 +77,7 @@ fn typeArray(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []cons
             .arithmetic => |dimensions| {
                 const expected = first orelse dimensions;
                 first = expected;
-                if (dimensions != expected) return analyzer.reject(.non_homogeneous_array, span, "T2017: all the elements of an inline array must have the same dimensions");
+                if (dimensions != expected) return analyzer.rejectDetail(.non_homogeneous_array, span, "T2017: all the elements of an inline array must have the same dimensions", .{ .values = .{ expected, dimensions } });
             },
         }
     }

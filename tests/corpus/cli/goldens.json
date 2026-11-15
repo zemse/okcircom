@@ -1578,7 +1578,7 @@
       "bucket": "",
       "exit": 1,
       "stdout": "",
-      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "files": []
     },
     {
@@ -1806,8 +1806,8 @@
         "--inspect",
         "--r1cs"
       ],
-      "expect": "unsupported",
-      "bucket": "B41",
+      "expect": "exact",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",

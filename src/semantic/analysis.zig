@@ -170,8 +170,156 @@ pub const Code = enum {
     }
 };
 
-/// A rejection: its kind and the diagnostic with the offending span.
-pub const Report = struct { code: Code, diagnostic: api.Diagnostic };
+/// A rejection: its kind and the diagnostic with the offending span. With `arena`, the diagnostic also carries
+/// circom's report, allocated there (B41).
+pub const Report = struct { code: Code, diagnostic: api.Diagnostic, arena: ?std.mem.Allocator = null };
+
+/// What circom formats into a report beyond its code: counts, a symbol name, and replacements for the default
+/// header and label texts of `circomText` where one code has several.
+pub const Detail = struct {
+    values: [2]u64 = .{ 0, 0 },
+    name: []const u8 = "",
+    title: ?[]const u8 = null,
+    label: ?[]const u8 = null,
+    /// A label's span when it differs from the diagnostic's.
+    span: ?api.Span = null,
+    /// Secondary labels after the primary one.
+    secondary: []const api.Reference.Label = &.{},
+};
+
+/// Circom's header message and primary label for `code` (type_check.rs and unknown_known_analysis.rs
+/// `add_report`, symbol_analysis.rs and the other analyzers' reports); `{0}`, `{1}` and `{name}` stand for
+/// `Detail` fields. An empty label means the report has none.
+pub fn circomText(code: Code) struct { []const u8, []const u8 } {
+    const typing = "Typing error found";
+    return switch (code) {
+        .syntax, .capacity, .malformed_program, .unsupported_feature => .{ "", "" },
+        .no_main => .{ "No main specified in the project structure", "" },
+        .multiple_main => .{ "Multiple main components in the project structure", "This is a main component" },
+        .same_symbol_declared_twice => .{ "Duplicated callable symbol", "{name} is already in use" },
+        .non_existent_symbol => .{ "Undeclared symbol", "Using unknown symbol" },
+        .function_wrong_number_of_arguments => .{ "Calling function with wrong number of arguments", "Got {1} params, {0} where expected" },
+        .template_with_return_statement => .{ "Return found in template", "This return statement is inside a template" },
+        .undefined_function => .{ "Function uses template operators", "Template operator found" },
+        .signal_outside_original_scope => .{ "Signal, bus or component declaration inside While scope. Signals, buses and components can only be defined in the initial scope or in If scopes with known condition", "Is outside the initial scope" },
+        .unable_to_type_function => .{ typing, "Unable to infer the type of this function" },
+        .function_return_error => .{ "Function returns from an unknown control flow", "" },
+        .uninitialized_symbol_in_expression => .{ typing, "The type of this symbol is not known" },
+        .non_compatible_branch_types => .{ typing, "Inline switch operator branches types are non compatible" },
+        .prefix_operator_with_wrong_types, .infix_operator_with_wrong_types => .{ typing, "Type not allowed by the operator" },
+        .invalid_argument_in_call => .{ typing, "Components can not be passed as arguments" },
+        .invalid_argument_in_call_bus => .{ typing, "Buses can not be passed as arguments" },
+        .invalid_array_access => .{ typing, "Array access does not match the dimensions of the expression. \n Expected {0} dimensions, given {1}." },
+        .invalid_array_size => .{ typing, "Array indexes and lengths must be single arithmetic expressions.\n Found expression with {0} dimensions." },
+        .invalid_partial_array => .{ typing, "Only variable arrays can be accessed partially" },
+        .must_be_single_arithmetic => .{ typing, "Must be a single arithmetic expression.\n Found expression of {0} dimensions" },
+        .invalid_signal_access => .{ typing, "Signal not found in component: only accesses to input/output signals are allowed" },
+        .must_be_same_dimension => .{ typing, "Must be two arrays of the same dimensions.\n Found {0} and {1} dimensions" },
+        .must_be_arithmetic => .{ typing, "Must be a single arithmetic expression or an array of arithmetic expressions. \n Found component" },
+        .assign_signal_with_variable_operator => .{ typing, "The operator does not match the types of the assigned elements.\n Assignments to signals do not allow the operator =, try using <== or <-- instead" },
+        .assign_non_signal_with_signal_operator => .{ typing, "The operator does not match the types of the assigned elements.\n Only assignments to signals allow the operators <== and <--, try using = instead" },
+        .assign_different_templates => .{ typing, "Assignee and assigned types do not match.\n All components of an array must be instances of the same template." },
+        .assign_expression_to_component => .{ typing, "Assignee and assigned types do not match.\n Expected template but found expression." },
+        .assign_component_to_expression => .{ typing, "Assignee and assigned types do not match.\n Expected expression found template." },
+        .assign_different_dimensions => .{ typing, "Assignee and assigned types do not match. \n Expected dimensions: {0}, found {1}" },
+        .illegal_main_expression => .{ typing, "Invalid main component: the main component should be a template, not a function call or expression" },
+        .wrong_number_of_arguments => .{ typing, "Expecting {0} arguments, {1} where obtained" },
+        .uninitialized_component => .{ typing, "Trying to access to a signal of a component that has not been initialized" },
+        .unreachable_constraints => .{ typing, "There are constraints depending on the value of the condition and it can be unknown during the constraint generation phase" },
+        .unreachable_signals => .{ typing, "There are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase" },
+        .unknown_dimension => .{ typing, "The length of every array must be known during the constraint generation phase" },
+        .unknown_template => .{ typing, "Every component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase." },
+        .unknown_template_assignment => .{ typing, "Assigments to signals within an unknown access to an array of components are not allowed" },
+        .non_quadratic => .{ typing, "Non-quadratic constraint was detected statically, using unknown index will cause the constraint to be non-quadratic" },
+        .assignment_input, .assignment_output, .signal_assigned_twice => .{ "", "" },
+        .non_homogeneous_array => .{ typing, "All the elements in a array must have the same type.\n Found elements in the array with {0} and {1} dimensions." },
+        .empty_array_inline_declaration => .{ typing, "Empty arrays can not be declared inline" },
+        .invalid_array_type => .{ typing, "Components can not be declared inside inline arrays" },
+        .expected_dim_diff_got_dim => .{ typing, "All branches of a function should return an element of the same dimensions.\n Found {0} and {1} dimensions" },
+        .wrong_signal_tags => .{ typing, "" },
+        .invalid_signal_tag_access => .{ typing, "Invalid tag access: could not find the tag" },
+        .invalid_tag_access => .{ typing, "Tag not found in signal: only accesses to tags that appear in the definition of the signal are allowed" },
+        .invalid_tag_access_after_array => .{ typing, "Invalid access to the tag of an array element: tags belong to complete arrays, not to individual positions.\n Hint: instead of signal[pos].tag use signal.tag" },
+        .output_tag_cannot_be_modified_outside => .{ typing, "Output tag from a subcomponent cannot be modified" },
+        .input_tag_cannot_be_modified_outside => .{ typing, "Input tag from a subcomponent cannot be modified" },
+        .input_tag_cannot_be_accessed_outside => .{ typing, "Input tag from a subcomponent cannot be accessed" },
+        .unreachable_tags => .{ typing, "There are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase" },
+        .main_component_with_tags => .{ typing, "Main component cannot have inputs with tags" },
+        .non_valid_tag_assignment => .{ typing, "Tags cannot be assigned to values that can be unknown during the constraint generation phase" },
+        .undefined_bus => .{ "", "" },
+        .unknown_bus => .{ typing, "Parameters of a bus must be known during the constraint generation phase" },
+        .invalid_array_type_different_buses => .{ typing, "All buses in an inline array must be the same type" },
+        .wrong_types_in_assign_operation_array_buses => .{ typing, "Assignee and assigned types do not match.\n All buses of an array must be the same type." },
+        .wrong_types_in_assign_operation_bus => .{ typing, "Assignee and assigned types do not match.\n Expected bus but found a different expression." },
+        .wrong_types_in_assign_operation_different_bus => .{ typing, "Assignee and assigned types do not match.\n Expected same type of bus but found different types." },
+        .bus_wrong_number_of_arguments => .{ "Instantiating bus with wrong number of arguments", "Got {1} params, {0} where expected" },
+        .invalid_argument_in_bus_instantiation_t => .{ typing, "Components can not be passed as arguments" },
+        .invalid_argument_in_bus_instantiation_b => .{ typing, "Buses can not be passed as arguments" },
+        .invalid_signal_access_in_bus => .{ typing, "Field not defined in bus" },
+        .must_be_same_bus => .{ typing, "Both kind of buses must be equals" },
+        .must_be_bus => .{ typing, "Expected to be a bus" },
+    };
+}
+
+/// `template` with `{0}`, `{1}` and `{name}` replaced from `detail`.
+pub fn substitute(arena: std.mem.Allocator, template: []const u8, detail: Detail) error{OutOfMemory}![]const u8 {
+    if (std.mem.indexOfScalar(u8, template, '{') == null) return template;
+    var out: std.ArrayList(u8) = .empty;
+    var at: usize = 0;
+    while (at < template.len) {
+        const rest = template[at..];
+        if (std.mem.startsWith(u8, rest, "{0}") or std.mem.startsWith(u8, rest, "{1}")) {
+            try out.print(arena, "{d}", .{detail.values[rest[1] - '0']});
+            at += 3;
+        } else if (std.mem.startsWith(u8, rest, "{name}")) {
+            try out.appendSlice(arena, detail.name);
+            at += 6;
+        } else {
+            try out.append(arena, template[at]);
+            at += 1;
+        }
+    }
+    return out.items;
+}
+
+/// The T2021 texts of a call to an undefined callable.
+pub const calling: Detail = .{ .title = "Calling symbol", .label = "Calling unknown symbol" };
+
+/// `MustBeSingleArithmetic(dim)`, or its component and bus variants.
+pub fn singleArithmetic(folded: Folded) Detail {
+    return switch (folded) {
+        .arithmetic => |dimensions| .{ .values = .{ dimensions, 0 } },
+        .template => .{ .label = "Must be a single arithmetic expression.\n Found component" },
+        .bus => .{ .label = "Must be a single arithmetic expression.\n Found bus" },
+    };
+}
+
+/// `InvalidArraySize(dim)`, or its component and bus variants.
+pub fn arraySize(folded: Folded) Detail {
+    return switch (folded) {
+        .arithmetic => |dimensions| .{ .values = .{ dimensions, 0 } },
+        .template => .{ .label = "Array indexes and lengths must be single arithmetic expressions.\n Found component instead of expression." },
+        .bus => .{ .label = "Array indexes and lengths must be single arithmetic expressions.\n Found bus instead of expression." },
+    };
+}
+
+/// Circom's report for `code` at `span` with `detail`, allocated in `arena`; null when circom has no such
+/// report or the span is unknown where circom labels one.
+pub fn circomReport(arena: std.mem.Allocator, code: Code, span: ?api.Span, detail: Detail) error{OutOfMemory}!?api.Reference {
+    const reference = code.reference();
+    if (reference.len == 0) return null;
+    const title, const label = circomText(code);
+    const header = detail.title orelse title;
+    const text = detail.label orelse label;
+    if (header.len == 0 and text.len == 0) return null;
+    var labels: std.ArrayList(api.Reference.Label) = .empty;
+    if (text.len > 0) {
+        const at = detail.span orelse span orelse return null;
+        try labels.append(arena, .{ .span = at, .message = try substitute(arena, text, detail) });
+    }
+    try labels.appendSlice(arena, detail.secondary);
+    return .{ .code = reference, .message = try substitute(arena, header, detail), .labels = labels.items };
+}
 
 /// Nesting limit for statement and expression walks over a caller-supplied program.
 pub const max_depth = 4096;
@@ -325,7 +473,7 @@ pub const Visit = union(enum) {
     /// Recording the knownness of every name use.
     uses: *Scope(Tagged),
     /// Statically certain constraint-generation assignment errors.
-    execution: struct { scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(void), pending: *std.ArrayList(u32) },
+    execution: struct { scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(api.Span), pending: *std.ArrayList(u32) },
     /// Value of a closed constant expression.
     constant,
 };
@@ -379,19 +527,62 @@ pub const Analyzer = struct {
     use_knownness: std.AutoHashMapUnmanaged(api.NodeId, api.Knownness) = .empty,
     declared_knownness: std.AutoHashMapUnmanaged(api.NodeId, api.Knownness) = .empty,
     bindings: std.ArrayList(api.Binding) = .empty,
+    /// During `executed`: the template whose body is checked, and each visited template's instantiator.
+    executing: ?u32 = null,
+    callers: []u32 = &.{},
     /// Per-analysis state of each feature lane, null until its handler sets it; allocate it from `scratch`.
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
 
     // ------------------------------------------------------------------ support
 
     pub fn reject(self: *Analyzer, code: Code, span: ?api.Span, message: []const u8) api.Failure {
+        return self.rejectDetail(code, span, message, .{});
+    }
+
+    /// `reject` with what circom formats into its report.
+    pub fn rejectDetail(self: *Analyzer, code: Code, span: ?api.Span, message: []const u8, detail: Detail) api.Failure {
         const kind: DiagnosticKind, const err: api.Failure = switch (code) {
             .unsupported_feature => .{ .unsupported, error.UnsupportedFeature },
             .capacity => .{ .capacity, error.CapacityExceeded },
             else => .{ .invalid_source, error.InvalidSource },
         };
-        if (self.report) |out| out.* = .{ .code = code, .diagnostic = .{ .kind = kind, .span = span, .message = message } };
+        if (self.report) |out| {
+            out.code = code;
+            out.diagnostic = .{ .kind = kind, .span = span, .message = message };
+            if (out.arena) |arena| out.diagnostic.reference = if (code.stage() == .constraint_generation and span != null)
+                self.executionReport(arena, code, span.?, detail) catch return error.OutOfMemory
+            else
+                circomReport(arena, code, span, detail) catch return error.OutOfMemory;
+        }
         return err;
+    }
+
+    /// P1002 as `produce_report_with_main_components` gives it: each main's initializer, the first primary.
+    fn multipleMain(self: *Analyzer) api.Failure {
+        const err = self.reject(.multiple_main, (try self.get(self.main.?)).span, "P1002: multiple main components in the project structure");
+        const out = self.report orelse return err;
+        const arena = out.arena orelse return err;
+        var labels: std.ArrayList(api.Reference.Label) = .empty;
+        for (self.program.roots) |id| {
+            const node = try self.get(id);
+            if (node.data != .main) continue;
+            const at = (try self.get(node.data.main.initializer)).span;
+            try labels.append(arena, if (labels.items.len == 0) .{ .span = at, .message = "This is a main component" } else .{ .primary = false, .span = at, .message = "Here it is another main component" });
+        }
+        out.diagnostic.reference = .{ .code = "P1002", .message = "Multiple main components in the project structure", .labels = labels.items };
+        return err;
+    }
+
+    /// Formatted text for a report, in the report's arena; empty without one.
+    pub fn reportPrint(self: *Analyzer, comptime format: []const u8, args: anytype) []const u8 {
+        const arena = (self.report orelse return "").arena orelse return "";
+        return std.fmt.allocPrint(arena, format, args) catch "";
+    }
+
+    /// A name's text for a report, copied into the report's arena (the program copy dies with the analysis).
+    pub fn reportName(self: *Analyzer, name: api.NameId) []const u8 {
+        const arena = (self.report orelse return "").arena orelse return "";
+        return arena.dupe(u8, self.program.names[name.index()]) catch "";
     }
 
     pub fn malformed(self: *Analyzer, span: ?api.Span, message: []const u8) api.Failure {
@@ -596,14 +787,14 @@ pub const Analyzer = struct {
             }
         }
         if (mains == 0) return self.reject(.no_main, null, "P1001: no main specified in the project structure");
-        if (mains > 1) return self.reject(.multiple_main, (try self.get(self.main.?)).span, "P1002: multiple main components in the project structure");
+        if (mains > 1) return self.multipleMain();
         for (self.program.roots) |id| {
             const node = try self.get(id);
             if (node.data != .template) continue;
             const definition = node.data.template;
             const name = try self.canon(definition.name, node.span);
             const entry = try self.by_name.getOrPut(self.scratch, name);
-            if (entry.found_existing) return self.reject(.same_symbol_declared_twice, node.span, "T2008: duplicated callable symbol");
+            if (entry.found_existing) return self.rejectDetail(.same_symbol_declared_twice, node.span, "T2008: duplicated callable symbol", .{ .name = self.program.names[definition.name.index()] });
             entry.value_ptr.* = @intCast(self.templates.items.len);
             var wires: std.ArrayList(Wire) = .empty;
             try self.collectWires(definition.body, &wires);
@@ -739,7 +930,7 @@ pub const Analyzer = struct {
             for (main.public_inputs) |name| {
                 const wire = target.wire(try self.canon(name, initializer.span));
                 if (wire == null or wire.?.output)
-                    return self.reject(.same_symbol_declared_twice, initializer.span, "T2008: invalid public list; a public name is not an input signal of the main template");
+                    return self.rejectDetail(.same_symbol_declared_twice, initializer.span, "T2008: invalid public list; a public name is not an input signal of the main template", .{ .title = "Invalid public list", .label = "{name} is not an input signal", .name = self.program.names[name.index()] });
             }
         };
         try self.symbolExpression(&scope, main.initializer);
@@ -748,7 +939,7 @@ pub const Analyzer = struct {
             try scope.push(self.scratch);
             for (definition.parameters) |name| {
                 const canonical = try self.canon(name, definition.span);
-                if (scope.inInnermost(canonical)) return self.reject(.same_symbol_declared_twice, definition.span, "T2008: symbol declared twice");
+                if (scope.inInnermost(canonical)) return self.rejectDetail(.same_symbol_declared_twice, definition.span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
                 try scope.entries.append(self.scratch, .{ .name = canonical });
             }
             for (definition.body) |item| try self.symbolStatement(&scope, item);
@@ -756,7 +947,7 @@ pub const Analyzer = struct {
     }
 
     pub fn declareSymbol(self: *Analyzer, scope: *Scope(Named), name: api.NameId, span: api.Span) api.Failure!void {
-        if (scope.inInnermost(name)) return self.reject(.same_symbol_declared_twice, span, "T2008: symbol declared twice");
+        if (scope.inInnermost(name)) return self.rejectDetail(.same_symbol_declared_twice, span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
         try scope.entries.append(self.scratch, .{ .name = name });
     }
 
@@ -827,9 +1018,9 @@ pub const Analyzer = struct {
                 try self.symbolExpression(scope, conditional.no);
             },
             .call => |call| {
-                const index = (try self.callee(call)) orelse return self.reject(.non_existent_symbol, node.span, "T2021: calling unknown symbol");
+                const index = (try self.callee(call)) orelse return self.rejectDetail(.non_existent_symbol, node.span, "T2021: calling unknown symbol", calling);
                 if (call.arguments.len != self.templates.items[index].parameters.len)
-                    return self.reject(.function_wrong_number_of_arguments, node.span, "T2012: calling a template with the wrong number of arguments");
+                    return self.rejectDetail(.function_wrong_number_of_arguments, node.span, "T2012: calling a template with the wrong number of arguments", .{ .values = .{ self.templates.items[index].parameters.len, call.arguments.len } });
                 for (call.arguments) |argument| try self.symbolExpression(scope, argument);
             },
             else => return self.unhandled(node, "expected an expression"),
@@ -995,7 +1186,7 @@ pub const Analyzer = struct {
             .declaration => |declaration| {
                 for (declaration.dimensions) |dimension| {
                     const folded = try self.typeExpression(scope, dimension);
-                    if (!folded.single()) return self.reject(.invalid_array_size, (try self.get(dimension)).span, "T2033: array lengths must be single arithmetic expressions");
+                    if (!folded.single()) return self.rejectDetail(.invalid_array_size, (try self.get(dimension)).span, "T2033: array lengths must be single arithmetic expressions", arraySize(folded));
                 }
                 const name = try self.canon(declaration.name, node.span);
                 try scope.entries.append(self.scratch, .{
@@ -1023,20 +1214,23 @@ pub const Analyzer = struct {
                 const right = try self.typeExpression(scope, constraint.right);
                 if (left == .template) return self.reject(.must_be_arithmetic, (try self.get(constraint.left)).span, "T2047: constraints relate arithmetic expressions, not components");
                 if (right == .template) return self.reject(.must_be_arithmetic, (try self.get(constraint.right)).span, "T2047: constraints relate arithmetic expressions, not components");
-                if (left.arithmetic != right.arithmetic) return self.reject(.must_be_same_dimension, (try self.get(constraint.right)).span, "T2046: constrained arrays must have the same dimensions");
+                if (left.arithmetic != right.arithmetic) return self.rejectDetail(.must_be_same_dimension, (try self.get(constraint.right)).span, "T2046: constrained arrays must have the same dimensions", .{ .values = .{ right.arithmetic, left.arithmetic } });
             },
             .if_statement => |statement| {
                 const condition = try self.typeExpression(scope, statement.condition);
                 try self.typeStatement(scope, statement.yes);
                 if (statement.no) |no| try self.typeStatement(scope, no);
-                if (!condition.single()) return self.reject(.must_be_single_arithmetic, (try self.get(statement.condition)).span, "T2044: a condition must be a single arithmetic expression");
+                if (!condition.single()) return self.rejectDetail(.must_be_single_arithmetic, (try self.get(statement.condition)).span, "T2044: a condition must be a single arithmetic expression", singleArithmetic(condition));
             },
-            .assert_statement => |value| if (!(try self.typeExpression(scope, value)).single())
-                return self.reject(.must_be_single_arithmetic, node.span, "T2044: assert takes a single arithmetic expression"),
+            .assert_statement => |value| {
+                const folded = try self.typeExpression(scope, value);
+                if (!folded.single()) return self.rejectDetail(.must_be_single_arithmetic, node.span, "T2044: assert takes a single arithmetic expression", singleArithmetic(folded));
+            },
             .log_statement => |arguments| for (arguments) |argument| {
                 if ((try self.get(argument)).data == .string) continue;
-                if (!(try self.typeExpression(scope, argument)).single())
-                    return self.reject(.must_be_single_arithmetic, (try self.get(argument)).span, "T2044: log takes single arithmetic expressions");
+                const folded = try self.typeExpression(scope, argument);
+                if (!folded.single())
+                    return self.rejectDetail(.must_be_single_arithmetic, (try self.get(argument)).span, "T2044: log takes single arithmetic expressions", singleArithmetic(folded));
             },
             .return_statement => return self.reject(.template_with_return_statement, node.span, "T2024: return found in template"),
             else => return self.unhandled(node, "expected a statement"),
@@ -1066,7 +1260,7 @@ pub const Analyzer = struct {
             .variable, .signal => |dimensions| switch (folded) {
                 .template => return self.reject(.assign_component_to_expression, span, "T2060: expected expression but found template"),
                 .arithmetic => |found| if (found != dimensions)
-                    return self.reject(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match"),
+                    return self.rejectDetail(.assign_different_dimensions, span, "T2061: assignee and assigned dimensions do not match", .{ .values = .{ dimensions, found } }),
                 .bus => return self.reject(.wrong_types_in_assign_operation_bus, span, "T2059: a bus is assigned to a signal or variable"),
             },
         }
@@ -1074,8 +1268,9 @@ pub const Analyzer = struct {
 
     pub fn typeIndexes(self: *Analyzer, scope: *Scope(Typed), access: Path) api.Failure!void {
         for ([_][]const api.NodeId{ access.before, access.after }) |indexes| for (indexes) |index| {
-            if (!(try self.typeExpression(scope, index)).single())
-                return self.reject(.invalid_array_size, (try self.get(index)).span, "T2033: array indexes must be single arithmetic expressions");
+            const folded = try self.typeExpression(scope, index);
+            if (!folded.single())
+                return self.rejectDetail(.invalid_array_size, (try self.get(index)).span, "T2033: array indexes must be single arithmetic expressions", arraySize(folded));
         };
     }
 
@@ -1083,17 +1278,21 @@ pub const Analyzer = struct {
     pub fn designate(self: *Analyzer, scope: *Scope(Typed), access: Path, span: api.Span) api.Failure!Designated {
         const symbol = (scope.find(access.name) orelse return self.reject(.non_existent_symbol, span, "T2021: undeclared symbol")).*;
         if (symbol.declaration != access.root) try self.uses.put(self.scratch, access.root, symbol.declaration);
+        const access_values: Detail = .{ .values = .{ symbol.dimensions, access.before.len } };
         if (access.before.len > symbol.dimensions)
-            return self.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+            return self.rejectDetail(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression", access_values);
         const remaining: u32 = symbol.dimensions - @as(u32, @intCast(access.before.len));
         if (access.member) |member| {
-            if (remaining > 0) return self.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+            if (remaining > 0) return self.rejectDetail(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression", access_values);
             if (symbol.kind != .component) return self.unsupported(span, "signal tag accesses are not supported");
             const index = symbol.template orelse return self.reject(.uninitialized_component, span, "T20466: accessing a signal of a component that has not been initialized");
             const wire = self.templates.items[index].wire(member) orelse
-                return self.reject(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed");
+                return self.rejectDetail(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed", .{
+                    .title = "Bus or signal not defined in component",
+                    .label = self.reportPrint("{s} is not defined in {s}", .{ self.program.names[member.index()], self.program.names[access.name.index()] }),
+                });
             if (access.after.len > wire.dimensions)
-                return self.reject(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression");
+                return self.rejectDetail(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression", .{ .values = .{ wire.dimensions, access.after.len } });
             return .{ .signal = wire.dimensions - @as(u32, @intCast(access.after.len)) };
         }
         return switch (symbol.kind) {
@@ -1135,19 +1334,19 @@ pub const Analyzer = struct {
                 const condition = try self.typeExpression(scope, conditional.condition);
                 const yes = try self.typeExpression(scope, conditional.yes);
                 const no = try self.typeExpression(scope, conditional.no);
-                if (!condition.single()) return self.reject(.must_be_single_arithmetic, (try self.get(conditional.condition)).span, "T2044: a condition must be a single arithmetic expression");
+                if (!condition.single()) return self.rejectDetail(.must_be_single_arithmetic, (try self.get(conditional.condition)).span, "T2044: a condition must be a single arithmetic expression", singleArithmetic(condition));
                 if (!yes.same(no)) return self.reject(.non_compatible_branch_types, (try self.get(conditional.no)).span, "T2019: inline switch operator branches types are non compatible");
                 return yes;
             },
             .call => |call| {
-                const index = (try self.callee(call)) orelse return self.reject(.non_existent_symbol, node.span, "T2021: calling unknown symbol");
+                const index = (try self.callee(call)) orelse return self.rejectDetail(.non_existent_symbol, node.span, "T2021: calling unknown symbol", calling);
                 for (call.arguments) |argument| switch (try self.typeExpression(scope, argument)) {
                     .template => return self.reject(.invalid_argument_in_call, (try self.get(argument)).span, "T2029: components can not be passed as arguments"),
                     .arithmetic => |dimensions| if (dimensions > 0) return self.unsupported((try self.get(argument)).span, "array arguments to templates are not supported"),
                     .bus => return self.reject(.invalid_argument_in_call_bus, (try self.get(argument)).span, "T2029: buses can not be passed as arguments"),
                 };
                 if (call.arguments.len != self.templates.items[index].parameters.len)
-                    return self.reject(.wrong_number_of_arguments, node.span, "T20465: wrong number of template arguments");
+                    return self.rejectDetail(.wrong_number_of_arguments, node.span, "T20465: wrong number of template arguments", .{ .values = .{ self.templates.items[index].parameters.len, call.arguments.len } });
                 try self.typeTemplate(index);
                 return .{ .template = index };
             },
@@ -1391,19 +1590,55 @@ pub const Analyzer = struct {
         const visited = try self.scratch.alloc(bool, self.templates.items.len);
         @memset(visited, false);
         var pending: std.ArrayList(u32) = .empty;
+        // The template that instantiated each pending one, for the call trace of a report.
+        var origins: std.ArrayList(u32) = .empty;
+        self.callers = try self.scratch.alloc(u32, self.templates.items.len);
         const main = (try self.get(self.main.?)).data.main;
         try pending.append(self.scratch, (try self.callee((try self.get(main.initializer)).data.call)).?);
+        try origins.append(self.scratch, std.math.maxInt(u32));
         while (pending.pop()) |index| {
+            const origin = origins.pop().?;
             if (visited[index]) continue;
             visited[index] = true;
+            self.callers[index] = origin;
+            self.executing = index;
+            const before = pending.items.len;
             var scope: Scope(Typed) = .{};
             try scope.push(self.scratch);
-            var assigned: std.StringHashMapUnmanaged(void) = .empty;
+            var assigned: std.StringHashMapUnmanaged(api.Span) = .empty;
             for (self.templates.items[index].body) |item| try self.executeStatement(&scope, &assigned, &pending, item);
+            try origins.appendNTimes(self.scratch, index, pending.items.len - before);
         }
+        self.executing = null;
     }
 
-    pub fn executeStatement(self: *Analyzer, scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(void), pending: *std.ArrayList(u32), id: api.NodeId) api.Failure!void {
+    /// Circom's T3001 report for an assignment error `executed` finds in `self.executing`, with the call trace
+    /// from main through the templates that instantiated it.
+    fn executionReport(self: *Analyzer, arena: std.mem.Allocator, code: Code, span: api.Span, detail: Detail) error{OutOfMemory}!api.Reference {
+        const message = switch (code) {
+            .assignment_output => "Exception caused by invalid assignment: trying to assign a value to an output signal of a component",
+            .assignment_input => try std.fmt.allocPrint(arena, "Invalid assignment: input signals of a template already have a value when the template is executed and cannot be re-assigned. \n Problematic input signal: {s}", .{detail.name}),
+            else => "Exception caused by invalid assignment\n Signal has been already assigned",
+        };
+        var chain: std.ArrayList(u32) = .empty;
+        var at = self.executing orelse 0;
+        while (at != std.math.maxInt(u32)) : (at = self.callers[at]) try chain.append(arena, at);
+        var trace: std.ArrayList(u8) = .empty;
+        try trace.appendSlice(arena, "call trace:\n");
+        var depth: usize = 0;
+        while (chain.pop()) |index| : (depth += 1) {
+            try trace.appendNTimes(arena, ' ', depth);
+            try trace.print(arena, "->{s}\n", .{self.program.names[self.templates.items[index].name.index()]});
+        }
+        var labels: std.ArrayList(api.Reference.Label) = .empty;
+        try labels.append(arena, .{ .span = span, .message = "found here" });
+        try labels.appendSlice(arena, detail.secondary);
+        const notes = try arena.alloc([]const u8, 1);
+        notes[0] = trace.items;
+        return .{ .code = "T3001", .message = message, .labels = labels.items, .notes = notes };
+    }
+
+    pub fn executeStatement(self: *Analyzer, scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(api.Span), pending: *std.ArrayList(u32), id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
@@ -1444,7 +1679,7 @@ pub const Analyzer = struct {
                     const wire = self.templates.items[index].wire(member) orelse return;
                     if (wire.output) return self.reject(.assignment_output, node.span, "T3001: trying to assign a value to an output signal of a component");
                 } else if (symbol.kind == .signal_input) {
-                    return self.reject(.assignment_input, node.span, "T3001: input signals of a template already have a value when the template is executed and cannot be re-assigned");
+                    return self.rejectDetail(.assignment_input, node.span, "T3001: input signals of a template already have a value when the template is executed and cannot be re-assigned", .{ .name = self.program.names[target.name.index()] });
                 }
                 var key: std.ArrayList(u8) = .empty;
                 try key.appendSlice(self.scratch, std.mem.asBytes(&@as(u32, @intCast(symbol.declaration.index()))));
@@ -1455,7 +1690,8 @@ pub const Analyzer = struct {
                     try key.appendSlice(self.scratch, &(try self.numberValue(literal.data.number)).little_endian);
                 };
                 const entry = try assigned.getOrPut(self.scratch, key.items);
-                if (entry.found_existing) return self.reject(.signal_assigned_twice, node.span, "T3001: signal has been already assigned");
+                if (entry.found_existing) return self.rejectDetail(.signal_assigned_twice, node.span, "T3001: signal has been already assigned", .{ .secondary = &.{.{ .primary = false, .span = entry.value_ptr.*, .message = "This is the previous assignment to the variable" }} });
+                entry.value_ptr.* = node.span;
             },
             else => {},
         }

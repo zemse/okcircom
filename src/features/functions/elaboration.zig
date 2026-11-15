@@ -491,6 +491,8 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     if (function.parameters.len != arguments.len) return executor.malformed(span);
     try executor.enter(span);
     defer executor.leave();
+    executor.pushTrace(function.name);
+    defer executor.trace_len -= 1;
     // The body allocates from `frames`, freed below when the call leaves only known values behind: no
     // witness function and no lane state a handler created on first use.
     const frames = if (executor.deferring) executor.frames else null;

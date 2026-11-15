@@ -78,8 +78,90 @@ const Parser = struct {
     report: ?*api.Diagnostic,
 
     fn fail(self: *Parser, kind: DiagnosticKind, span_: ?api.Span, message: []const u8, err: api.ParseError) api.ParseError {
-        if (self.report) |out| out.* = .{ .kind = kind, .span = span_, .message = message };
+        if (self.report) |out| out.* = .{ .kind = kind, .span = span_, .message = message, .arena = out.arena };
         return err;
+    }
+
+    /// `fail` with circom's report (B41): `code` and `title`, one primary `label` at `at` when given. The
+    /// strings must be static: the report outlives the parse.
+    fn failCircom(self: *Parser, span_: ?api.Span, message: []const u8, code: []const u8, title: []const u8, at: ?api.Span, label: []const u8) api.ParseError {
+        const err = self.fail(.invalid_source, span_, message, error.InvalidSource);
+        if (self.report) |out| out.reference = .{ .code = code, .message = title, .first = if (at) |where| .{ .span = where, .message = label } else null };
+        return err;
+    }
+
+    /// P1012 as the reference's statement-level `! Semicolon` recovery reports it: from the statement's first
+    /// token through the next `;`.
+    /// The diagnostic is `fail`'s at `span_`, or the one already reported when `span_` is null.
+    fn illegal(self: *Parser, first: usize, span_: ?api.Span, message: []const u8) api.ParseError {
+        const err: api.ParseError = if (span_) |at| self.fail(.invalid_source, at, message, error.InvalidSource) else error.InvalidSource;
+        const tokens = self.context.cursor.tokens;
+        var last = @max(self.context.cursor.position, first);
+        while (last + 1 < tokens.len and try self.spellingAt(last) != .@";") last += 1;
+        if (last + 1 >= tokens.len and last > first) last -= 1;
+        const whole = try self.span(first, last);
+        if (self.report) |out| out.reference = .{ .code = "P1012", .message = "illegal expression", .first = .{ .span = whole, .message = "here" } };
+        return err;
+    }
+
+    /// The P1008 report of the reference's recovery for tokens after the main component: from its `;` through
+    /// the last token, which the recovery drops.
+    fn trailing(self: *Parser, at: api.Span, main_semicolon: usize) api.ParseError {
+        const tokens = self.context.cursor.tokens;
+        const whole = try self.span(main_semicolon, if (tokens.len >= 2) tokens.len - 2 else main_semicolon);
+        return self.failCircom(at, "the main component must be the last item", "P1008", "Missing semicolon", whole, "A semicolon is needed here");
+    }
+
+    /// `++x` or `--x` as a statement: the grammar's own P1012 report over the operator and the variable.
+    fn prefixStep(self: *Parser, message: []const u8) api.ParseError {
+        const tokens = self.context.cursor.tokens;
+        const first = self.context.cursor.position;
+        var last = first;
+        if (last + 1 < tokens.len and tokens[last + 1].kind == .identifier) {
+            last += 1;
+            while (last + 1 < tokens.len) {
+                const next = try self.spellingAt(last + 1);
+                if (next == .@"[") {
+                    var depth: usize = 0;
+                    var at = last + 1;
+                    while (at < tokens.len) : (at += 1) {
+                        const spelled = try self.spellingAt(at);
+                        if (spelled == .@"[") depth += 1;
+                        if (spelled == .@"]") {
+                            depth -= 1;
+                            if (depth == 0) break;
+                        }
+                    }
+                    if (at >= tokens.len) break;
+                    last = at;
+                } else if (next == .@"." and last + 2 < tokens.len and tokens[last + 2].kind == .identifier) {
+                    last += 2;
+                } else break;
+            }
+        }
+        const whole = try self.span(first, last);
+        const err = self.fail(.invalid_source, whole, message, error.InvalidSource);
+        const out = self.report orelse return err;
+        const arena = out.arena orelse return err;
+        if (last == first) return err;
+        const operator = (try self.token(first)).span.bytes(try self.sourceOf(tokens[first])) catch return err;
+        const name = tokens[first + 1].span.bytes(try self.sourceOf(tokens[first + 1])) catch return err;
+        out.reference = .{
+            .code = "P1012",
+            .message = try std.fmt.allocPrint(arena, "illegal expression: circom language does not admit the {s}{s} operator, use {s}{s} instead", .{ operator, name, name, operator }),
+            .first = .{ .span = whole, .message = "here" },
+        };
+        return err;
+    }
+
+    /// The P1008 report of the reference's `Semicolon` error recovery when the next token can continue: the
+    /// gap from the end of the previous token to the start of the unexpected one.
+    fn missingSemicolon(self: *Parser, message: []const u8) api.ParseError {
+        const position = self.context.cursor.position;
+        const next = (try self.current()).span;
+        const previous = if (position > 0) (try self.token(position - 1)).span else next;
+        const gap: api.Span = .{ .source = next.source, .start = if (previous.source == next.source) @min(previous.end, next.start) else next.start, .end = next.start };
+        return self.failCircom(next, message, "P1008", "Missing semicolon", gap, "A semicolon is needed here");
     }
 
     fn token(self: *Parser, index: usize) api.ParseError!api.Token {
@@ -119,6 +201,7 @@ const Parser = struct {
 
     fn expect(self: *Parser, value: Spelling, message: []const u8) api.ParseError!usize {
         const at = self.context.cursor.position;
+        if (value == .@";" and try self.peek() != value) return self.missingSemicolon(message);
         if (try self.peek() != value) return self.fail(.invalid_source, (try self.current()).span, message, error.InvalidSource);
         self.advance();
         return at;
@@ -175,7 +258,7 @@ const Parser = struct {
             return self.fail(.unsupported, at.span, "no expression parser is injected", error.UnsupportedFeature);
         if (context.depth >= context.max_depth)
             return self.fail(.capacity, at.span, "expression nesting exceeds the depth limit", error.CapacityExceeded);
-        if (self.report) |out| out.* = .{ .kind = .invalid_source, .span = at.span, .message = "invalid expression" };
+        if (self.report) |out| out.* = .{ .kind = .invalid_source, .span = at.span, .message = "invalid expression", .arena = out.arena };
         const node = try fragment.parse(context);
         const end = context.cursor.position;
         if (end <= first or end > context.cursor.tokens.len)
@@ -188,15 +271,24 @@ const Parser = struct {
         const Phase = enum { pragma, include, definition, main };
         var phase: Phase = .pragma;
         var version: ?Version = null;
+        var main_semicolon: usize = 0;
         while (true) {
             const at = try self.current();
             if (at.kind == .eof) {
                 // Reference order: the duplicate check runs at AST construction, the version check after the file parses.
-                if (version) |found| if (!compiler_version.accepts(found.value))
-                    return self.fail(.invalid_source, found.span, "pragma version is not supported by the compiler (version 2.2.3)", error.InvalidSource);
+                if (version) |found| if (!compiler_version.accepts(found.value)) {
+                    const message = "pragma version is not supported by the compiler (version 2.2.3)";
+                    const err = self.fail(.invalid_source, found.span, message, error.InvalidSource);
+                    const out = self.report orelse return err;
+                    const arena = out.arena orelse return err;
+                    const path = self.context.sources[found.span.source.index()].path;
+                    const v = found.value;
+                    out.reference = .{ .code = "P1003", .message = try std.fmt.allocPrint(arena, "File \"{s}\" requires pragma version {d}.{d}.{d} that is not supported by the compiler (version 2.2.3)", .{ path, v[0], v[1], v[2] }) };
+                    return err;
+                };
                 return;
             }
-            if (phase == .main) return self.fail(.invalid_source, at.span, "the main component must be the last item", error.InvalidSource);
+            if (phase == .main) return self.trailing(at.span, main_semicolon);
             const value = (try self.peek()) orelse
                 return self.fail(.invalid_source, at.span, "expected a pragma, include, definition or main component", error.InvalidSource);
             const root = switch (value) {
@@ -204,7 +296,10 @@ const Parser = struct {
                     if (phase != .pragma) return self.fail(.invalid_source, at.span, "pragmas must precede includes and definitions", error.InvalidSource);
                     const parsed = try self.pragma();
                     if (parsed.version) |found| {
-                        if (version != null) return self.fail(.invalid_source, at.span, "multiple pragma directives", error.InvalidSource);
+                        if (version != null) {
+                            const whole = try self.span(parsed.root.first, parsed.root.last);
+                            return self.failCircom(at.span, "multiple pragma directives", "P1013", "Multiple pragma directives", whole, "here");
+                        }
                         version = found;
                     }
                     break :blk parsed.root;
@@ -221,7 +316,9 @@ const Parser = struct {
                 },
                 .component => blk: {
                     phase = .main;
-                    break :blk try self.main();
+                    const parsed = try self.main();
+                    main_semicolon = parsed.last;
+                    break :blk parsed;
                 },
                 else => return self.fail(.invalid_source, at.span, "expected a pragma, include, definition or main component", error.InvalidSource),
             };
@@ -238,7 +335,8 @@ const Parser = struct {
             const semicolon = try self.expect(.@";", "expected ';' after pragma");
             return self.unsupported(first, semicolon, "custom templates are not supported");
         }
-        _ = try self.expect(.circom, "unrecognized pragma");
+        if (try self.peek() != .circom) return self.failCircom((try self.current()).span, "unrecognized pragma", "P1011", "unrecognized argument in pragma directive", (try self.current()).span, "this argument");
+        self.advance();
         const version = self.context.cursor.position;
         const major = try self.versionNumber();
         _ = try self.expect(.@".", "expected '.' in pragma version");
@@ -260,7 +358,7 @@ const Parser = struct {
         const bytes = value.span.bytes(try self.sourceOf(value)) catch
             return self.fail(.invalid_source, value.span, "token span outside its source", error.InvalidSource);
         if (value.kind != .number or std.mem.startsWith(u8, bytes, "0x"))
-            return self.fail(.invalid_source, value.span, "expected a decimal pragma version number", error.InvalidSource);
+            return self.failCircom(value.span, "expected a decimal pragma version number", "P1010", "unrecognized version argument in pragma directive", value.span, "this argument");
         const number = std.fmt.parseInt(u64, bytes, 10) catch
             return self.fail(.invalid_source, value.span, "pragma version number overflows", error.InvalidSource);
         self.advance();
@@ -272,10 +370,40 @@ const Parser = struct {
         const first = self.context.cursor.position;
         self.advance();
         const literal = try self.current();
-        if (literal.kind != .string) return self.fail(.invalid_source, literal.span, "expected a string after include", error.InvalidSource);
+        if (literal.kind != .string) return self.failCircom(literal.span, "expected a string after include", "P1009", "unrecognized argument in include directive", literal.span, "this argument");
         self.advance();
         const semicolon = try self.expect(.@";", "expected ';' after include");
         return self.append(first, semicolon, .{ .include = literal.span });
+    }
+
+    /// `template custom`, which needs `pragma custom_templates` (B42): circom's CG04 report for the file that
+    /// declares it, as `IncludesGraph` names a file that is its own include chain.
+    fn customTemplate(self: *Parser, modifier: usize) api.ParseError {
+        const err = self.unsupported(modifier, modifier, "custom and extern_c templates are not supported");
+        const out = self.report orelse return err;
+        const arena = out.arena orelse return err;
+        const path = self.context.sources[(try self.token(modifier)).span.source.index()].path;
+        const base = if (std.mem.lastIndexOfScalar(u8, path, '/')) |slash| path[slash + 1 ..] else path;
+        out.kind = .invalid_source;
+        out.reference = .{ .code = "CG04", .message = try std.fmt.allocPrint(arena, "Missing custom templates pragma in file {s} because of the following chain of includes {s}", .{ path, base }) };
+        return error.InvalidSource;
+    }
+
+    /// `template extern_c` without `custom`: the type checker's BU01 report on the parameter parentheses.
+    fn externTemplate(self: *Parser, modifier: usize) api.ParseError {
+        const err = self.unsupported(modifier, modifier, "custom and extern_c templates are not supported");
+        const tokens = self.context.cursor.tokens;
+        var open = modifier;
+        while (open + 1 < tokens.len and try self.spellingAt(open) != .@"(") open += 1;
+        var close = open;
+        while (close + 1 < tokens.len and try self.spellingAt(close) != .@")") close += 1;
+        if (try self.spellingAt(open) != .@"(" or try self.spellingAt(close) != .@")") return err;
+        const out = self.report orelse return err;
+        // Only a caller collecting circom's reports sees the rejection; the library keeps `UnsupportedFeature`.
+        if (out.arena == null) return err;
+        out.kind = .invalid_source;
+        out.reference = .{ .code = "BU01", .message = "", .first = .{ .span = try self.span(open, close), .message = "The extern_c decorator can only be used in custom templates." } };
+        return error.InvalidSource;
     }
 
     /// `ParseDefinition`. Template and bus parentheses are optional; function parentheses are not.
@@ -287,7 +415,8 @@ const Parser = struct {
         const modifier = self.context.cursor.position;
         var parallel = false;
         if (value == .template) switch ((try self.peek()) orelse .template) {
-            .custom, .extern_c => return self.unsupported(modifier, modifier, "custom and extern_c templates are not supported"),
+            .custom => return self.customTemplate(modifier),
+            .extern_c => return self.externTemplate(modifier),
             .parallel => {
                 parallel = true;
                 self.advance();
@@ -359,16 +488,27 @@ const Parser = struct {
         while (try self.peek() != .@"}") {
             const at = try self.current();
             if (at.kind == .eof) return self.fail(.invalid_source, at.span, "expected '}'", error.InvalidSource);
-            if (try self.declarationStart()) {
-                try self.declaration(&items);
-                _ = try self.expect(.@";", "expected ';' after declaration");
-            } else {
-                try items.append(scratch, (try self.statement(.branch)).node);
-            }
+            const start = self.context.cursor.position;
+            self.blockItem(&items) catch |err| {
+                // A statement-level syntax error the parser has no report for: the `! Semicolon` recovery.
+                const out = self.report orelse return err;
+                if (err != error.InvalidSource or out.reference != null) return err;
+                return self.illegal(start, null, out.message);
+            };
         }
         const close = self.context.cursor.position;
         self.advance();
         return self.append(first, close, .{ .block = items.items });
+    }
+
+    /// One `ParseStatement3` of a block, appended to `items`.
+    fn blockItem(self: *Parser, items: *std.ArrayList(api.NodeId)) api.ParseError!void {
+        if (try self.declarationStart()) {
+            try self.declaration(items);
+            _ = try self.expect(.@";", "expected ';' after declaration");
+        } else {
+            try items.append(self.context.scratch_allocator, (try self.statement(.branch)).node);
+        }
     }
 
     /// Whether the cursor starts a `ParseDeclaration`, bus declarations (`B x`, `B(args) x`, `input B x`) included.
@@ -451,6 +591,7 @@ const Parser = struct {
         // A signal list is all `<--` (`SignalSimpleSymbol`) or all plain and `<==` (`SignalSymbol`).
         var witness: ?bool = null;
         while (true) {
+            if ((try self.current()).kind != .identifier) return self.illegal(first, (try self.current()).span, "expected a declared name");
             const name = try self.identifier("expected a declared name");
             const start = dimensions.items.len;
             while (try self.peek() == .@"[") {
@@ -616,9 +757,9 @@ const Parser = struct {
             .assert => return self.assertStatement(),
             .log => return self.logStatement(),
             .@"{" => return self.block(),
-            .@"var", .component, .signal, .input, .output => return self.fail(.invalid_source, at.span, "declarations are only allowed directly inside a block", error.InvalidSource),
-            .@";" => return self.fail(.invalid_source, at.span, "empty statements are not allowed", error.InvalidSource),
-            .@"++", .@"--" => return self.fail(.invalid_source, at.span, "prefix increment and decrement are not allowed; use x++ or x--", error.InvalidSource),
+            .@"var", .component, .signal, .input, .output => return self.illegal(self.context.cursor.position, at.span, "declarations are only allowed directly inside a block"),
+            .@";" => return self.illegal(self.context.cursor.position, at.span, "empty statements are not allowed"),
+            .@"++", .@"--" => return self.prefixStep("prefix increment and decrement are not allowed; use x++ or x--"),
             else => {},
         };
         const left = try self.expression();
@@ -631,7 +772,7 @@ const Parser = struct {
         if (try self.peek() == .@";") {
             // Only an anonymous component is an expression statement (`build_anonymous_component_statement`).
             if (!try self.isAnonymous(left.first, left.last + 1))
-                return self.fail(.invalid_source, try self.span(left.first, left.last), "expression statements are not allowed", error.InvalidSource);
+                return self.illegal(left.first, try self.span(left.first, left.last), "expression statements are not allowed");
             const semicolon = self.context.cursor.position;
             self.advance();
             return .{ .node = left.node, .first = left.first, .last = semicolon };
