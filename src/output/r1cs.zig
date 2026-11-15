@@ -7,9 +7,20 @@ pub const format_version: u32 = 1;
 pub const header_kind: u32 = 1;
 pub const constraints_kind: u32 = 2;
 pub const wire_to_label_kind: u32 = 3;
-pub const field_bytes: u32 = 32;
-pub const header_length: u64 = 4 + field_bytes + 4 * 4 + 8 + 4;
-pub const term_length: u64 = 4 + field_bytes;
+
+/// Coefficient width: the active prime's modulus rounded up to whole 64-bit words, as the reference's
+/// `port_r1cs` computes it.
+pub fn fieldBytes() u32 {
+    return api.prime.bytes();
+}
+
+pub fn headerLength() u64 {
+    return 4 + @as(u64, fieldBytes()) + 4 * 4 + 8 + 4;
+}
+
+pub fn termLength() u64 {
+    return 4 + @as(u64, fieldBytes());
+}
 /// Circom's O1 exporter writes the constraints section before the header.
 pub const section_order = [_]u32{ constraints_kind, header_kind, wire_to_label_kind };
 const preamble_length: u64 = 4 + 4 + 4;
@@ -75,11 +86,11 @@ pub const Encoder = struct {
                     self.seen.items[wire] = self.stamp;
                     _ = try field.encode(term.coefficient);
                 }
-                constraints = std.math.add(u64, constraints, 4 + combination.terms.len * term_length) catch return error.CapacityExceeded;
+                constraints = std.math.add(u64, constraints, 4 + combination.terms.len * termLength()) catch return error.CapacityExceeded;
             }
         }
         const labels = @as(u64, wires) * 8;
-        return std.math.add(u64, preamble_length + 3 * section_record_length + header_length + labels, constraints) catch error.CapacityExceeded;
+        return std.math.add(u64, preamble_length + 3 * section_record_length + headerLength() + labels, constraints) catch error.CapacityExceeded;
     }
 
     /// Writes the complete file; on error the writer may hold a partial prefix that the caller must discard.
@@ -87,7 +98,7 @@ pub const Encoder = struct {
         const length = try self.check(circuit);
         const wires = try wireCount(circuit);
         const labels = @as(u64, wires) * 8;
-        const constraints = length - preamble_length - 3 * section_record_length - header_length - labels;
+        const constraints = length - preamble_length - 3 * section_record_length - headerLength() - labels;
         self.emit(circuit, writer, wires, constraints) catch |err| return switch (err) {
             error.WriteFailed => error.Io,
             error.OutOfMemory => error.OutOfMemory,
@@ -110,9 +121,11 @@ pub const Encoder = struct {
                     }
                 },
                 header_kind => {
-                    try writer.writeInt(u64, header_length, .little);
-                    try writer.writeInt(u32, field_bytes, .little);
-                    try writer.writeInt(u256, api.field_modulus, .little);
+                    try writer.writeInt(u64, headerLength(), .little);
+                    try writer.writeInt(u32, fieldBytes(), .little);
+                    var modulus: [32]u8 = undefined;
+                    std.mem.writeInt(u256, &modulus, api.modulus(), .little);
+                    try writer.writeAll(modulus[0..fieldBytes()]);
                     try writer.writeInt(u32, wires, .little);
                     try writer.writeInt(u32, circuit.public_outputs, .little);
                     try writer.writeInt(u32, circuit.public_inputs, .little);
@@ -140,7 +153,7 @@ pub const Encoder = struct {
         try writer.writeInt(u32, @intCast(value.terms.len), .little);
         for (self.entries.items) |entry| {
             try writer.writeInt(u32, entry.wire, .little);
-            try writer.writeAll(&entry.coefficient);
+            try writer.writeAll(entry.coefficient[0..fieldBytes()]);
         }
     }
 };

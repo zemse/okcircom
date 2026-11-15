@@ -6,7 +6,10 @@
 const std = @import("std");
 const api = @import("api");
 
-const p: u256 = api.field_modulus;
+/// The active prime's modulus.
+fn p() u256 {
+    return api.modulus();
+}
 
 pub const Reason = enum {
     /// `JSON.parse` fails (`SyntaxError`). Also invalid UTF-8 and unpaired `\u` surrogates, which the
@@ -306,7 +309,7 @@ pub fn fnv(key: []const u8) u64 {
 }
 
 fn mulMod(a: u256, b: u256) u256 {
-    return @intCast((@as(u512, a) * b) % p);
+    return @intCast((@as(u512, a) * b) % p());
 }
 
 /// `normalize`: `BigInt(n) % p`, lifted when negative.
@@ -335,11 +338,11 @@ fn fromNumber(x: f64) error{NotInteger}!u256 {
         reduced = mantissa;
         for (0..@intCast(shift)) |_| reduced = mulMod(reduced, 2);
     }
-    return negate(reduced % p, x < 0);
+    return negate(reduced % p(), x < 0);
 }
 
 fn negate(value: u256, negative: bool) u256 {
-    return if (negative and value != 0) p - value else value;
+    return if (negative and value != 0) p() - value else value;
 }
 
 /// ECMAScript `StringToBigInt`: surrounding `StrWhiteSpace`, an empty string as zero, a signed decimal,
@@ -367,7 +370,7 @@ fn fromString(raw: []const u8) error{NotBigInt}!u256 {
     var value: u256 = 0;
     for (digits) |c| {
         const digit = std.fmt.charToDigit(c, radix) catch return error.NotBigInt;
-        value = @intCast((@as(u512, value) * radix + digit) % p);
+        value = @intCast((@as(u512, value) * radix + digit) % p());
     }
     return negate(value, negative);
 }
@@ -535,7 +538,7 @@ pub fn inputsReport(allocator: std.mem.Allocator, json: []const u8, signals: []c
             });
             if (remaining == 0) return fail(rejection, .init(.too_many_signals, ""));
             values[target] = value;
-            negative = negative or value > (p - 1) / 2;
+            negative = negative or value > (p() - 1) / 2;
             remaining -= 1;
             set += 1;
         }

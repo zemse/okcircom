@@ -15,7 +15,7 @@ pub const Reason = input.Reason;
 pub const Rejection = input.Rejection;
 pub const fnv = input.fnv;
 pub const encodedLen = wtns_format.encodedLen;
-pub const header_len = wtns_format.header_len;
+pub const headerLen = wtns_format.headerLen;
 
 /// `inputsReport` without the rejection record.
 pub fn inputs(allocator: std.mem.Allocator, json: []const u8, signals: []const api.Signal) api.Failure!api.Owned([]const api.SignalValue) {

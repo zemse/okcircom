@@ -5,6 +5,7 @@ pub const magic = "r1cs";
 pub const header_kind: u32 = 1;
 pub const constraints_kind: u32 = 2;
 pub const wire_to_label_kind: u32 = 3;
+/// BN128's coefficient width; `decode` also takes the narrower goldilocks one (B36).
 pub const field_bytes: u32 = 32;
 pub const header_length: u64 = 4 + field_bytes + 4 * 4 + 8 + 4;
 pub const term_length: u64 = 4 + field_bytes;
@@ -48,39 +49,60 @@ fn find(sections: []const api.DecodedSection, kind: u32) api.Failure!api.Decoded
     return error.InvalidSource;
 }
 
+/// A little-endian value of `width` bytes, zero-extended to 32.
+fn wide(bytes: []const u8, at: u64, width: u32) [32]u8 {
+    var out: [32]u8 = @splat(0);
+    @memcpy(out[0..width], bytes[@intCast(at)..][0..width]);
+    return out;
+}
+
+/// The header's coefficient width: a Circom prime's whole 64-bit words, read before the section length is checked.
+fn widthOf(bytes: []const u8, section: api.DecodedSection) api.Failure!u32 {
+    if (section.length < 4) return error.InvalidSource;
+    const width = readInt(u32, bytes, section.offset).?;
+    for (std.enums.values(api.Prime)) |prime| if (prime.bytes() == width) return width;
+    return error.UnsupportedFeature;
+}
+
 fn header(bytes: []const u8, section: api.DecodedSection) api.Failure!api.DecodedHeader {
-    if (section.length != header_length) return error.InvalidSource;
+    const width = try widthOf(bytes, section);
+    if (section.length != 4 + @as(u64, width) + 4 * 4 + 8 + 4) return error.InvalidSource;
     const at = section.offset;
-    if (readInt(u32, bytes, at).? != field_bytes) return error.UnsupportedFeature;
-    const modulus = bytes[@intCast(at + 4)..][0..field_bytes].*;
-    if (std.mem.readInt(u256, &modulus, .little) != api.field_modulus) return error.UnsupportedFeature;
+    const modulus = wide(bytes, at + 4, width);
+    const value = std.mem.readInt(u256, &modulus, .little);
+    for (std.enums.values(api.Prime)) |prime| {
+        if (prime.modulus() == value and prime.bytes() == width) break;
+    } else return error.UnsupportedFeature;
+    const fields = at + 4 + width;
     const result: api.DecodedHeader = .{
-        .field_bytes = field_bytes,
+        .field_bytes = width,
         .modulus = modulus,
-        .wires = readInt(u32, bytes, at + 36).?,
-        .public_outputs = readInt(u32, bytes, at + 40).?,
-        .public_inputs = readInt(u32, bytes, at + 44).?,
-        .private_inputs = readInt(u32, bytes, at + 48).?,
-        .labels = readInt(u64, bytes, at + 52).?,
-        .constraints = readInt(u32, bytes, at + 60).?,
+        .wires = readInt(u32, bytes, fields).?,
+        .public_outputs = readInt(u32, bytes, fields + 4).?,
+        .public_inputs = readInt(u32, bytes, fields + 8).?,
+        .private_inputs = readInt(u32, bytes, fields + 12).?,
+        .labels = readInt(u64, bytes, fields + 16).?,
+        .constraints = readInt(u32, bytes, fields + 24).?,
     };
     if (@as(u64, result.public_outputs) + result.public_inputs >= result.wires or result.wires > result.labels) return error.InvalidSource;
     return result;
 }
 
-fn combination(allocator: std.mem.Allocator, bytes: []const u8, position: *u64, end: u64, wires: u32, seen: []u64, stamp: u64) api.Failure![]api.DecodedTerm {
+fn combination(allocator: std.mem.Allocator, bytes: []const u8, position: *u64, end: u64, field: api.DecodedHeader, seen: []u64, stamp: u64) api.Failure![]api.DecodedTerm {
     if (end - position.* < 4) return error.InvalidSource;
     const count = readInt(u32, bytes, position.*).?;
     position.* += 4;
-    if (count > (end - position.*) / term_length) return error.InvalidSource;
+    const width = field.field_bytes;
+    if (count > (end - position.*) / (4 + width)) return error.InvalidSource;
     const terms = try allocator.alloc(api.DecodedTerm, count);
+    const modulus = std.mem.readInt(u256, &field.modulus, .little);
     for (terms) |*term| {
         term.wire = readInt(u32, bytes, position.*).?;
-        term.coefficient = bytes[@intCast(position.* + 4)..][0..field_bytes].*;
-        position.* += term_length;
-        if (term.wire >= wires or seen[term.wire] == stamp) return error.InvalidSource;
+        term.coefficient = wide(bytes, position.* + 4, width);
+        position.* += 4 + width;
+        if (term.wire >= field.wires or seen[term.wire] == stamp) return error.InvalidSource;
         seen[term.wire] = stamp;
-        if (std.mem.readInt(u256, &term.coefficient, .little) >= api.field_modulus) return error.NonCanonical;
+        if (std.mem.readInt(u256, &term.coefficient, .little) >= modulus) return error.NonCanonical;
     }
     return terms;
 }
@@ -110,11 +132,11 @@ pub fn decode(allocator: std.mem.Allocator, bytes: []const u8) api.Failure!api.O
     var stamp: u64 = 0;
     for (rows) |*row| {
         stamp += 1;
-        row.a = try combination(arena, bytes, &position, end, decoded_header.wires, seen, stamp);
+        row.a = try combination(arena, bytes, &position, end, decoded_header, seen, stamp);
         stamp += 1;
-        row.b = try combination(arena, bytes, &position, end, decoded_header.wires, seen, stamp);
+        row.b = try combination(arena, bytes, &position, end, decoded_header, seen, stamp);
         stamp += 1;
-        row.c = try combination(arena, bytes, &position, end, decoded_header.wires, seen, stamp);
+        row.c = try combination(arena, bytes, &position, end, decoded_header, seen, stamp);
     }
     if (position != end) return error.InvalidSource;
     owner.value = .{ .header = decoded_header, .sections = sections, .rows = rows, .wire_to_label = wire_to_label };

@@ -5,6 +5,11 @@
 //! for `\` or `%` by zero. `log` output must equal the reference's stdout (`stdout.txt`, absent when empty).
 //! Each case also runs under `strict`: the cases in `strict_faults` must fault with their reason, every
 //! other case must have the same outcome as under the default policy.
+//!
+//! B36: `tests/witness/io/primes/<prime>.json` records the reference outcome of the same cases at every
+//! other prime (`PRIME=<prime> tools/witness_reference/capture.sh`, digested by
+//! `tools/witness_reference/primes.py`): its `.wtns` and stdout by SHA-256. Each case reruns at that prime
+//! under the same checks.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -13,6 +18,7 @@ const lane = @import("lane");
 const testing = std.testing;
 const Io = std.Io;
 const golden_root = "tests/witness/io/golden";
+const primes_root = "tests/witness/io/primes";
 
 /// The repository root: the nearest ancestor of the working directory holding `build.zig` and the goldens.
 fn repositoryRoot(arena: std.mem.Allocator) !Io.Dir {
@@ -56,6 +62,27 @@ const Outcome = struct {
 };
 
 const Kind = enum { identical, input_rejection, runtime_rejection, divergent };
+
+/// One case of a per-prime record: its reference outcome, the `.wtns` and stdout by digest.
+const Recorded = struct {
+    case_id: []const u8,
+    mode: []const u8,
+    repetitions: u32,
+    exit_code: u8,
+    @"error": ?[]const u8,
+    wasm_sha256: []const u8,
+    wtns_sha256: ?[]const u8,
+    wtns_bytes: u64,
+    stdout_sha256: []const u8,
+};
+
+const PrimeRecord = struct { record_version: u32, prime: []const u8, capture: []const u8, cases: []const Recorded };
+
+fn hexDigest(bytes: []const u8) [64]u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return std.fmt.bytesToHex(sum, .lower);
+}
 
 /// Accepted cases whose okcircom witness is known to differ from the reference's, with the exact
 /// mismatch. The input protocol and encoding agree; the difference is in the B23 run of the plan.
@@ -116,11 +143,21 @@ fn read(arena: std.mem.Allocator, root: Io.Dir, parts: []const []const u8) ![]co
     return root.readFileAlloc(testing.io, try std.fs.path.join(arena, parts), arena, .limited(1 << 24));
 }
 
-/// Checks one case; returns how it matched, or a description of the mismatch.
-fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) { matched: Kind, problem: []const u8 } {
+/// Checks one case at `prime`; returns how it matched, or a description of the mismatch. Without `recorded`
+/// the outcome is the golden's own (BN128) files.
+fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8, prime: api.Prime, recorded: ?Recorded) !union(enum) { matched: Kind, problem: []const u8 } {
     const dir = try std.fs.path.join(arena, &.{ golden_root, name });
     const case = try std.json.parseFromSliceLeaky(CaseFile, arena, try read(arena, root, &.{ dir, "case.json" }), .{});
-    const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(arena, root, &.{ dir, "outcome.json" }), .{});
+    const outcome: Outcome = if (recorded) |entry| .{
+        .case_id = entry.case_id,
+        .mode = entry.mode,
+        .repetitions = entry.repetitions,
+        .exit_code = entry.exit_code,
+        .@"error" = entry.@"error",
+        .wasm_sha256 = entry.wasm_sha256,
+        .wtns_sha256 = entry.wtns_sha256,
+        .wtns_bytes = entry.wtns_bytes,
+    } else try std.json.parseFromSliceLeaky(Outcome, arena, try read(arena, root, &.{ dir, "outcome.json" }), .{});
     if (!std.mem.eql(u8, case.case_id, name) or !std.mem.eql(u8, outcome.case_id, name)) return .{ .problem = "case_id differs from its directory" };
     if (!std.mem.eql(u8, case.mode, outcome.mode)) return .{ .problem = "outcome mode differs from case.json" };
     const json = try read(arena, root, &.{ dir, "input.json" });
@@ -139,7 +176,7 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) 
     };
 
     const gpa = testing.allocator;
-    var compiled = try circom.compileSources(gpa, sources, .{ .optimization = if (std.mem.eql(u8, case.mode, "O0")) .O0 else .O1 }, null, null);
+    var compiled = try circom.compileSources(gpa, sources, .{ .optimization = if (std.mem.eql(u8, case.mode, "O0")) .O0 else .O1, .field = prime }, null, null);
     defer compiled.deinit();
     var elaborated = try circom.elaborateSourcesWith(gpa, sources, null, &circom.registered_features);
     defer elaborated.deinit();
@@ -165,7 +202,8 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) 
         } else |_| {}
         return .{ .problem = problem };
     }
-    if (!std.mem.eql(u8, logged.written(), stdout)) {
+    const logs_differ = if (recorded) |entry| !std.mem.eql(u8, &hexDigest(logged.written()), entry.stdout_sha256) else !std.mem.eql(u8, logged.written(), stdout);
+    if (logs_differ) {
         if (result) |owned| {
             var bytes = owned;
             bytes.deinit();
@@ -197,18 +235,25 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8) !union(enum) 
     };
     defer generated.deinit();
     if (outcome.@"error") |expected| return .{ .problem = try std.fmt.allocPrint(arena, "okcircom accepts; the reference fails with '{s}'", .{expected}) };
+    if (recorded) |entry| {
+        if (generated.value.len != entry.wtns_bytes or !std.mem.eql(u8, &hexDigest(generated.value), entry.wtns_sha256 orelse "")) return .{ .problem = "the .wtns differs from the recorded digest" };
+        var decoded = try lane.decodeWtns(gpa, generated.value);
+        defer decoded.deinit();
+        if (decoded.value.len != compiled.value.wire_signals.len) return .{ .problem = "the witness count differs from the wire count" };
+        return .{ .matched = .identical };
+    }
     const wtns = try read(arena, root, &.{ dir, "witness.wtns" });
     var digest: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(wtns, &digest, .{});
     if (!std.mem.eql(u8, &std.fmt.bytesToHex(digest, .lower), outcome.wtns_sha256 orelse "") or wtns.len != outcome.wtns_bytes) return .{ .problem = "witness.wtns does not match its outcome hash" };
     if (!std.mem.eql(u8, wtns, generated.value)) {
         const at = std.mem.indexOfDiff(u8, wtns, generated.value).?;
-        if (at < lane.header_len or wtns.len != generated.value.len) return .{ .problem = "the .wtns headers differ" };
-        const wire = (at - lane.header_len) / 32;
-        const start = lane.header_len + wire * 32;
+        if (at < lane.headerLen() or wtns.len != generated.value.len) return .{ .problem = "the .wtns headers differ" };
+        const wire = (at - lane.headerLen()) / 32;
+        const start = lane.headerLen() + wire * 32;
         var differing: usize = 0;
         for (0..compiled.value.wire_signals.len) |w| {
-            const offset = lane.header_len + w * 32;
+            const offset = lane.headerLen() + w * 32;
             if (!std.mem.eql(u8, wtns[offset..][0..32], generated.value[offset..][0..32])) differing += 1;
         }
         return .{ .problem = try std.fmt.allocPrint(arena, "{d} wires differ, first wire {d} (signal {d}) is {d}, the reference's {d}", .{
@@ -243,7 +288,7 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     for (names) |name| {
-        switch (try check(arena, root, name)) {
+        switch (try check(arena, root, name, .bn128, null)) {
             .matched => |kind| counts.getPtr(kind).* += 1,
             .problem => |problem| for (divergences) |known| {
                 if (std.mem.eql(u8, known.name, name) and std.mem.eql(u8, known.problem, problem)) {
@@ -263,4 +308,39 @@ test "okcircom reproduces every reference witness golden" {
     try testing.expectEqual(17, counts.get(.input_rejection));
     try testing.expectEqual(10, counts.get(.runtime_rejection));
     try testing.expectEqual(divergences.len, counts.get(.divergent));
+}
+
+test "every other prime reproduces the reference witness records" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var root = try repositoryRoot(arena);
+    defer root.close(testing.io);
+    const previous = api.prime;
+    defer api.prime = previous;
+    const names = try sortedChildren(arena, root, golden_root, .directory);
+    var problems: usize = 0;
+    var identical: usize = 0;
+    for (std.enums.values(api.Prime)) |prime| {
+        if (prime == .bn128) continue;
+        const path = try std.fmt.allocPrint(arena, "{s}/{t}.json", .{ primes_root, prime });
+        const record = try std.json.parseFromSliceLeaky(PrimeRecord, arena, try root.readFileAlloc(testing.io, path, arena, .limited(1 << 24)), .{});
+        try testing.expectEqualStrings(@tagName(prime), record.prime);
+        // The record covers every golden, in name order.
+        try testing.expectEqual(names.len, record.cases.len);
+        for (names, record.cases) |name, entry| {
+            try testing.expectEqualStrings(name, entry.case_id);
+            switch (try check(arena, root, name, prime, entry)) {
+                .matched => |kind| identical += @intFromBool(kind == .identical),
+                .problem => |problem| for (divergences) |known| {
+                    if (std.mem.eql(u8, known.name, name) and std.mem.eql(u8, known.problem, problem)) break;
+                } else {
+                    std.debug.print("witness golden {s} at {t}: {s}\n", .{ name, prime, problem });
+                    problems += 1;
+                },
+            }
+        }
+    }
+    try testing.expectEqual(0, problems);
+    try testing.expect(identical > 0);
 }

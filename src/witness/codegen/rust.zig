@@ -5,9 +5,9 @@
 //! in. The code is shaped so that `cargo clippy -- -D warnings` passes: no `+ 0`, no tail `return`, no
 //! loop that never loops, collapsed nested `if`s and no unused items. Output depends only on the program.
 const std = @import("std");
+const api = @import("api");
 const ir = @import("ir.zig");
 const lower = @import("lower.zig");
-const mont = @import("runtime/field.zig");
 const zig_backend = @import("zig.zig");
 const pack = @import("pack.zig");
 
@@ -46,8 +46,70 @@ pub fn emit(arena: std.mem.Allocator, program: ir.Program, name: []const u8) Err
     var files: std.ArrayList(File) = .empty;
     try files.append(arena, .{ .path = "Cargo.toml", .bytes = try manifestFile(arena, exe) });
     try files.appendSlice(arena, &static_files);
+    try files.append(arena, .{ .path = "src/prime.rs", .bytes = try primeFile(arena, program.prime) });
     try files.append(arena, .{ .path = "src/circuit.rs", .bytes = try circuitFile(arena, program, exe) });
     return files.items;
+}
+
+/// Limbs of `prime`'s Montgomery residues: one below 2^64, four otherwise.
+fn limbCount(prime: api.Prime) usize {
+    return if (prime.modulus() < 1 << 64) 1 else 4;
+}
+
+/// A Rust `Fe` literal: the value's little-endian limbs.
+fn fe(w: *Writer, prime: api.Prime, value: u256) Writer.Error!void {
+    try w.writeByte('[');
+    for (0..limbCount(prime)) |index| {
+        if (index > 0) try w.writeAll(", ");
+        try w.print("0x{x}", .{@as(u64, @truncate(value >> @intCast(64 * index)))});
+    }
+    try w.writeByte(']');
+}
+
+/// `prime.rs`: the modulus and Montgomery constants the static `field.rs` computes with.
+pub fn primeFile(arena: std.mem.Allocator, prime: api.Prime) Error![]const u8 {
+    const Constants = struct { inv: u64, r2: u256, r3: u256, one: u256, mask: u256 };
+    const constants: Constants = switch (prime) {
+        inline else => |known| comptime blk: {
+            const p = known.modulus();
+            const width = 64 * if (p < 1 << 64) 1 else 4;
+            var x: u64 = 1;
+            for (0..6) |_| x = x *% (2 -% @as(u64, @truncate(p)) *% x);
+            break :blk Constants{
+                .inv = 0 -% x,
+                .r2 = @as(u256, @intCast((@as(u1024, 1) << 2 * width) % p)),
+                .r3 = @as(u256, @intCast((@as(u1024, 1) << 3 * width) % p)),
+                .one = @as(u256, @intCast((@as(u1024, 1) << width) % p)),
+                .mask = std.math.maxInt(u256) >> (256 - known.bits()),
+            };
+        },
+    };
+    var out: Writer.Allocating = .init(arena);
+    const w = &out.writer;
+    try w.print(
+        \\//! The prime this witness generator computes in, as `circom --prime` names it, and its Montgomery
+        \\//! constants.
+        \\pub const NAME: &str = "{t}";
+        \\pub const LIMBS: usize = {d};
+        \\/// Bit length of the modulus, the width of `~` and of left-shift truncation.
+        \\pub const BITS: u32 = {d};
+        \\
+    , .{ prime, limbCount(prime), prime.bits() });
+    const entries = [_]struct { []const u8, []const u8, u256 }{
+        .{ "", "MODULUS", prime.modulus() },
+        .{ "/// `2^(128 * LIMBS) mod p`.\n", "R2", constants.r2 },
+        .{ "/// `2^(192 * LIMBS) mod p`.\n", "R3", constants.r3 },
+        .{ "/// One in Montgomery form.\n", "ONE", constants.one },
+        .{ "/// `p / 2`: residues above it are negative for comparisons, and shift amounts above it shift the other way.\n", "HALF", prime.modulus() / 2 },
+        .{ "/// `2^BITS - 1`.\n", "MASK", constants.mask },
+    };
+    for (entries) |entry| {
+        try w.print("{s}pub const {s}: [u64; LIMBS] = ", .{ entry[0], entry[1] });
+        try fe(w, prime, entry[2]);
+        try w.writeAll(";\n");
+        if (std.mem.eql(u8, entry[1], "MODULUS")) try w.print("/// `-p^-1 mod 2^64`.\npub const INV: u64 = 0x{x};\n", .{constants.inv});
+    }
+    return out.written();
 }
 
 fn manifestFile(arena: std.mem.Allocator, exe: []const u8) Error![]const u8 {
@@ -203,10 +265,9 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
     if (emitter.uses_constants) {
         try w.print("/// The constant pool in Montgomery form, for constants a rolled loop varies.\nstatic CONSTS: [Fe; {d}] = [\n", .{program.constants.len});
         for (program.constants) |constant| {
-            const value = mont.toMont(constant);
-            var limbs: [4]u64 = undefined;
-            for (&limbs, 0..) |*limb, index| limb.* = @truncate(value >> @intCast(64 * index));
-            try w.print("    [0x{x}, 0x{x}, 0x{x}, 0x{x}],\n", .{ limbs[0], limbs[1], limbs[2], limbs[3] });
+            try w.writeAll("    ");
+            try fe(w, program.prime, ir.montgomery(program.prime, constant));
+            try w.writeAll(",\n");
         }
         try w.writeAll("];\n");
     }
@@ -738,10 +799,8 @@ const Emitter = struct {
                     try w.writeAll(" as usize];\n");
                     return;
                 }
-                const value = mont.toMont(self.program.constants[op.constant.first]);
-                var limbs: [4]u64 = undefined;
-                for (&limbs, 0..) |*limb, index| limb.* = @truncate(value >> @intCast(64 * index));
-                try w.print("[0x{x}, 0x{x}, 0x{x}, 0x{x}];\n", .{ limbs[0], limbs[1], limbs[2], limbs[3] });
+                try fe(w, self.program.prime, ir.montgomery(self.program.prime, self.program.constants[op.constant.first]));
+                try w.writeAll(";\n");
             },
             .load_local => |op| {
                 if (!self.emits(statement)) return;

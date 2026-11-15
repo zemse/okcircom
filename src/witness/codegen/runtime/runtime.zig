@@ -1,7 +1,7 @@
 //! Witness state and the checked signal, component and arithmetic steps generated code calls. Every
 //! check and its order follow the okcircom witness interpreter, so a failing run reports the same fault.
 const std = @import("std");
-const field = @import("field.zig");
+const field = @import("field.zig").Active;
 const circuit = @import("circuit.zig");
 
 pub const Fe = field.Fe;

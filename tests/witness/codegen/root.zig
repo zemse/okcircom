@@ -1,4 +1,4 @@
-//! B33/B34 lane tests: the generated Zig and Rust Montgomery fields against B03's language operations,
+//! B33/B34 lane tests: the generated Zig and Rust Montgomery fields of every prime against B03's language operations,
 //! generation determinism and fail-closed rejections, and generated Zig and cargo projects built (debug)
 //! and run against the interpreter. `zig build codegen-zig` and `zig build codegen-rust` run the full
 //! release sweeps. The Rust tests skip when `-Dcargo` (default `cargo` on PATH) cannot be started.
@@ -11,8 +11,6 @@ const harness = @import("harness.zig");
 const codegen_options = @import("codegen_options");
 
 const testing = std.testing;
-const mont = lane.field;
-const p = api.field_modulus;
 const Opcode = api.witness.Opcode;
 
 test "registration is enabled" {
@@ -41,8 +39,8 @@ fn reference(opcode: Opcode, a: u256, b: u256) ?u256 {
     });
 }
 
-/// The generated code's result for `opcode`, through Montgomery form.
-fn generated(opcode: Opcode, a: u256, b: u256) ?u256 {
+/// The generated code's result for `opcode` in `mont`, through Montgomery form.
+fn generated(comptime mont: type, opcode: Opcode, a: u256, b: u256) ?u256 {
     const x = mont.toMont(a);
     const y = mont.toMont(b);
     const result = switch (opcode) {
@@ -73,27 +71,44 @@ fn generated(opcode: Opcode, a: u256, b: u256) ?u256 {
     return mont.fromMont(result);
 }
 
-test "every opcode agrees with the interpreter's field operations" {
+/// Boundary operands for `prime`: small values, shift widths, `p / 2` and its neighbours, the top
+/// residues and a few wide values, each reduced below p.
+fn edgeValues(prime: api.Prime) [27]u256 {
+    const p = prime.modulus();
     const half = p / 2;
-    const edges = [_]u256{ 0, 1, 2, 3, 7, 64, 253, 254, 255, 256, 1 << 64, (1 << 64) - 1, half - 1, half, half + 1, p - 1, p - 2, p - 254, p - 64, (1 << 253) + 5, ((1 << 254) - 1 - (1 << 200)) % p };
-    var prng: std.Random.DefaultPrng = .init(0x8f3a_11c2);
-    const random = prng.random();
-    var values: [edges.len + 24]u256 = undefined;
-    @memcpy(values[0..edges.len], &edges);
-    for (values[edges.len..]) |*value| value.* = random.int(u256) % p;
-    var checked: usize = 0;
-    for (std.meta.tags(Opcode)) |opcode| {
-        for (values) |a| for (values) |b| {
-            const want = reference(opcode, a, b);
-            const got = generated(opcode, a, b);
-            if (want != got) {
-                std.debug.print("{t}({d}, {d}): interpreter {?d}, generated {?d}\n", .{ opcode, a, b, want, got });
-                return error.TestUnexpectedResult;
-            }
-            checked += 1;
-        };
+    const bits = prime.bits();
+    const wide = [_]u256{ 0, 1, 2, 3, 7, 64, 253, 254, 255, 256, bits - 1, bits, bits + 1, 1 << 64, (1 << 64) - 1, (1 << 128) + 3, (1 << 127) - 1, half - 1, half, half + 1, p - 1, p - 2, p - 254, p - 64, (1 << 253) + 5, (@as(u256, std.math.maxInt(u256)) >> @as(u8, @intCast(256 - bits))) - (@as(u256, 1) << @intCast(bits - 56)), std.math.maxInt(u256) };
+    var out: [wide.len]u256 = undefined;
+    for (&out, wide) |*value, edge| value.* = edge % p;
+    return out;
+}
+
+test "every opcode agrees with the interpreter's field operations for every prime" {
+    const previous = api.prime;
+    defer api.prime = previous;
+    inline for (comptime std.enums.values(api.Prime)) |prime| {
+        api.prime = prime;
+        const p = comptime prime.modulus();
+        const edges = edgeValues(prime);
+        var prng: std.Random.DefaultPrng = .init(0x8f3a_11c2);
+        const random = prng.random();
+        var values: [edges.len + 24]u256 = undefined;
+        @memcpy(values[0..edges.len], &edges);
+        for (values[edges.len..]) |*value| value.* = random.int(u256) % p;
+        var checked: usize = 0;
+        for (std.meta.tags(Opcode)) |opcode| {
+            for (values) |a| for (values) |b| {
+                const want = reference(opcode, a, b);
+                const got = generated(lane.Field(p), opcode, a, b);
+                if (want != got) {
+                    std.debug.print("{t} {t}({d}, {d}): interpreter {?d}, generated {?d}\n", .{ prime, opcode, a, b, want, got });
+                    return error.TestUnexpectedResult;
+                }
+                checked += 1;
+            };
+        }
+        try testing.expect(checked > 0);
     }
-    try testing.expect(checked > 0);
 }
 
 const sample =
@@ -134,7 +149,7 @@ test "generation is deterministic and lays out the project" {
     const prepared = try harness.prepare(arena_state.allocator(), &sources, .O1, "sample", .zig);
     try testing.expect(!prepared.nondeterministic);
     try testing.expectEqualStrings("sample_zig", prepared.project.directory);
-    const paths = [_][]const u8{ "build.zig", "build.zig.zon", "src/main.zig", "src/root.zig", "src/runtime.zig", "src/field.zig", "src/io/api.zig", "src/io/input.zig", "src/io/wtns.zig", "src/circuit.zig" };
+    const paths = [_][]const u8{ "build.zig", "build.zig.zon", "src/main.zig", "src/root.zig", "src/runtime.zig", "src/field.zig", "src/io/api.zig", "src/io/input.zig", "src/io/wtns.zig", "src/prime.zig", "src/circuit.zig" };
     try testing.expectEqual(paths.len, prepared.project.files.len);
     for (paths, prepared.project.files) |path, file| try testing.expectEqualStrings(path, file.path);
     const circuit = prepared.project.files[paths.len - 1].bytes;
@@ -227,6 +242,7 @@ test "generated projects build and match the interpreter" {
 /// and prints each result in hex, or `-` where it reports division by zero.
 const field_driver =
     \\mod field;
+    \\mod prime;
     \\use std::io::{BufRead, Write};
     \\
     \\fn parse(text: &str) -> field::Fe {
@@ -273,8 +289,9 @@ const field_driver =
     \\        };
     \\        match result {
     \\            Ok(value) => {
-    \\                let value = field::from_mont(value);
-    \\                writeln!(out, "{:x}{:016x}{:016x}{:016x}", value[3], value[2], value[1], value[0]).unwrap();
+    \\                let bytes = field::to_bytes(&field::from_mont(value));
+    \\                let hex: String = bytes.iter().rev().map(|byte| format!("{byte:02x}")).collect();
+    \\                writeln!(out, "{hex}").unwrap();
     \\            }
     \\            Err(_) => writeln!(out, "-").unwrap(),
     \\        }
@@ -301,7 +318,16 @@ fn cargo(io: std.Io, arena: std.mem.Allocator, project: []const u8, arguments: [
     return result.stdout;
 }
 
-test "the Rust field agrees with the interpreter on every opcode" {
+test "the Rust field agrees with the interpreter on every opcode for every prime" {
+    const previous = api.prime;
+    defer api.prime = previous;
+    for (std.enums.values(api.Prime)) |prime| {
+        api.prime = prime;
+        try checkRustField(prime);
+    }
+}
+
+fn checkRustField(prime: api.Prime) !void {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -314,10 +340,11 @@ test "the Rust field agrees with the interpreter on every opcode" {
     } else unreachable;
     try tmp.dir.writeFile(io, .{ .sub_path = "field/Cargo.toml", .data = "[package]\nname = \"field-check\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n" });
     try tmp.dir.writeFile(io, .{ .sub_path = "field/src/field.rs", .data = field_source });
+    try tmp.dir.writeFile(io, .{ .sub_path = "field/src/prime.rs", .data = try lane.rust.primeFile(arena, prime) });
     try tmp.dir.writeFile(io, .{ .sub_path = "field/src/main.rs", .data = field_driver });
 
-    const half = p / 2;
-    const edges = [_]u256{ 0, 1, 2, 3, 7, 64, 253, 254, 255, 256, 1 << 64, (1 << 64) - 1, (1 << 128) + 3, (1 << 127) - 1, half - 1, half, half + 1, p - 1, p - 2, p - 254, p - 64, (1 << 253) + 5, ((1 << 254) - 1 - (1 << 200)) % p };
+    const p = prime.modulus();
+    const edges = edgeValues(prime);
     var prng: std.Random.DefaultPrng = .init(0x5eed_b34);
     const random = prng.random();
     var values: [edges.len + 24]u256 = undefined;
@@ -344,7 +371,7 @@ test "the Rust field agrees with the interpreter on every opcode" {
             const got: ?u256 = if (std.mem.eql(u8, line, "-")) null else try std.fmt.parseUnsigned(u256, line, 16);
             const want = expected.items[checked];
             if (want != got) {
-                std.debug.print("{t}({d}, {d}): interpreter {?d}, Rust {?d}\n", .{ opcode, a, b, want, got });
+                std.debug.print("{t} {t}({d}, {d}): interpreter {?d}, Rust {?d}\n", .{ prime, opcode, a, b, want, got });
                 return error.TestUnexpectedResult;
             }
             checked += 1;
@@ -360,7 +387,7 @@ test "Rust generation is deterministic and lays out the project" {
     const prepared = try harness.prepare(arena_state.allocator(), &sources, .O1, "sample", .rust);
     try testing.expect(!prepared.nondeterministic);
     try testing.expectEqualStrings("sample_rust", prepared.project.directory);
-    const paths = [_][]const u8{ "Cargo.toml", "src/main.rs", "src/lib.rs", "src/runtime.rs", "src/field.rs", "src/input.rs", "src/wtns.rs", "src/circuit.rs" };
+    const paths = [_][]const u8{ "Cargo.toml", "src/main.rs", "src/lib.rs", "src/runtime.rs", "src/field.rs", "src/input.rs", "src/wtns.rs", "src/prime.rs", "src/circuit.rs" };
     try testing.expectEqual(paths.len, prepared.project.files.len);
     for (paths, prepared.project.files) |path, file| try testing.expectEqualStrings(path, file.path);
     const circuit = prepared.project.files[paths.len - 1].bytes;

@@ -12,6 +12,10 @@
 #
 # CIRCOM (default tools/local/circom-v2.2.3/target/release/circom) and NODE (default node on PATH)
 # must match the hashes in reference.json. Nothing is installed or built.
+#
+# PRIME (default bn128) replaces `--prime bn128` in the argv. With another prime each CASE_DIR is first
+# copied to OUT_DIR/cases/<case>, which receives the outcome files instead, and outcome.json records
+# the prime.
 set -eu
 [ $# -ge 4 ] && [ "$3" = "--" ] || { echo "usage: $0 OUT_DIR REPETITIONS -- CASE_DIR..." >&2; exit 2; }
 out=$1 repetitions=$2
@@ -21,6 +25,8 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 pin=$repo/tools/witness_reference/reference.json
 circom=${CIRCOM:-$repo/tools/local/circom-v2.2.3/target/release/circom}
 node=${NODE:-$(command -v node)}
+prime=${PRIME:-bn128}
+case $prime in bn128 | bls12377 | bls12381 | goldilocks | grumpkin | pallas | secq256r1 | vesta) ;; *) echo "PRIME $prime is not a circom prime" >&2; exit 2 ;; esac
 
 sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
 pinned() { grep -q "\"$1\": \"$2\"" "$pin" || { echo "$3 does not match $pin" >&2; exit 2; }; }
@@ -38,6 +44,13 @@ mkdir -p "$out/runs"
 for dir in "$@"; do
   dir=$(cd "$dir" && pwd)
   name=$(basename "$dir")
+  recorded=""
+  if [ "$prime" != bn128 ]; then
+    mkdir -p "$out/cases"
+    cp -R "$dir" "$out/cases/$name"
+    dir=$(cd "$out/cases/$name" && pwd)
+    recorded=$(printf '\n  "prime": "%s",' "$prime")
+  fi
   mode=$(sed -n 's/.*"mode": *"\(O[012]\)".*/\1/p' "$dir/case.json")
   case $mode in O0 | O1 | O2) ;; *) echo "$name: case.json has no mode" >&2; exit 2 ;; esac
   agreed=""
@@ -48,7 +61,7 @@ for dir in "$@"; do
     cp -R "$dir/sources" "$work/sources"
     cp "$dir/input.json" "$work/input.json"
     compile=0
-    (cd "$work" && "$circom" sources/main.circom --wasm --r1cs --sym "--$mode" --prime bn128 -o build) > "$work/compile.stdout" 2> "$work/compile.stderr" || compile=$?
+    (cd "$work" && "$circom" sources/main.circom --wasm --r1cs --sym "--$mode" --prime "$prime" -o build) > "$work/compile.stdout" 2> "$work/compile.stderr" || compile=$?
     [ "$compile" -eq 0 ] || { echo "$name: compile exit $compile" >&2; exit 1; }
     for file in generate_witness.js witness_calculator.js; do
       pinned "$file" "$(sha "$work/build/main_js/$file")" "$name generated $file"
@@ -77,12 +90,12 @@ for dir in "$@"; do
   if [ -s "$last/stdout" ]; then cp "$last/stdout" "$dir/stdout.txt"; else rm -f "$dir/stdout.txt"; fi
   if [ "$status" -eq 0 ]; then
     cp "$last/witness.wtns" "$dir/witness.wtns"
-    printf '{\n  "case_id": "%s",\n  "mode": "%s",\n  "repetitions": %s,\n  "exit_code": 0,\n  "error": null,\n  "wasm_sha256": "%s",\n  "wtns_sha256": "%s",\n  "wtns_bytes": %s\n}\n' \
-      "$name" "$mode" "$repetitions" "$wasm" "$wtns" "$bytes" > "$dir/outcome.json"
+    printf '{\n  "case_id": "%s",\n  "mode": "%s",%s\n  "repetitions": %s,\n  "exit_code": 0,\n  "error": null,\n  "wasm_sha256": "%s",\n  "wtns_sha256": "%s",\n  "wtns_bytes": %s\n}\n' \
+      "$name" "$mode" "$recorded" "$repetitions" "$wasm" "$wtns" "$bytes" > "$dir/outcome.json"
   else
     rm -f "$dir/witness.wtns"
-    printf '{\n  "case_id": "%s",\n  "mode": "%s",\n  "repetitions": %s,\n  "exit_code": %s,\n  "error": "%s",\n  "wasm_sha256": "%s",\n  "wtns_sha256": null,\n  "wtns_bytes": 0\n}\n' \
-      "$name" "$mode" "$repetitions" "$status" "$message" "$wasm" > "$dir/outcome.json"
+    printf '{\n  "case_id": "%s",\n  "mode": "%s",%s\n  "repetitions": %s,\n  "exit_code": %s,\n  "error": "%s",\n  "wasm_sha256": "%s",\n  "wtns_sha256": null,\n  "wtns_bytes": 0\n}\n' \
+      "$name" "$mode" "$recorded" "$repetitions" "$status" "$message" "$wasm" > "$dir/outcome.json"
   fi
-  echo "$name $mode exit=$status wtns=${wtns:-none} ${error}" | tee -a "$out/runs.log"
+  echo "$name $mode $prime exit=$status wtns=${wtns:-none} ${error}" | tee -a "$out/runs.log"
 done

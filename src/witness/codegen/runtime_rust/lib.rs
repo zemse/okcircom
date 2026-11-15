@@ -4,6 +4,7 @@
 pub mod circuit;
 pub mod field;
 pub mod input;
+pub mod prime;
 pub mod runtime;
 pub mod wtns;
 
@@ -17,7 +18,7 @@ pub const NAME: &str = circuit::NAME;
 pub static INPUTS: &[runtime::Input] = &circuit::INPUTS;
 pub const WIRE_COUNT: usize = circuit::WIRE_COUNT;
 
-/// A canonical BN128 residue, 32 bytes little-endian.
+/// A canonical residue of the circuit's prime, 32 bytes little-endian.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct FieldElement {
     pub little_endian: [u8; 32],

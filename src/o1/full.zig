@@ -10,7 +10,7 @@
 const std = @import("std");
 const api = @import("api");
 const algebra = @import("algebra");
-const bn128 = @import("field").bn128;
+const field = @import("field");
 const o1 = @import("simplify.zig");
 
 const Map = algebra.Map;
@@ -214,14 +214,14 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
 fn inverses(gpa: std.mem.Allocator, values: []const u256) api.Failure![]u256 {
     const partials = try gpa.alloc(u256, values.len + 1);
     partials[0] = 1;
-    for (values, 0..) |value, index| partials[index + 1] = try bn128.mul(partials[index], value);
-    var inverse = try bn128.div(1, partials[values.len]);
+    for (values, 0..) |value, index| partials[index + 1] = try field.mul(partials[index], value);
+    var inverse = try field.div(1, partials[values.len]);
     const result = try gpa.alloc(u256, values.len);
     var index = values.len;
     while (index > 0) {
         index -= 1;
-        result[index] = try bn128.mul(partials[index], inverse);
-        inverse = try bn128.mul(inverse, values[index]);
+        result[index] = try field.mul(partials[index], inverse);
+        inverse = try field.mul(inverse, values[index]);
     }
     return result;
 }
@@ -623,12 +623,12 @@ test "a linear row eliminates its largest unprotected signal into the non-linear
     const full = try run(arena, try testCircuit(arena, 4, 1, 1, &rows), .{});
     try testing.expectEqual(@as(usize, 1), full.log.len);
     try testing.expectEqual(@as(usize, 3), full.log[0].signal.index());
-    try testing.expectEqual(bn128.neg(5), coefficientOf(full.log[0].value, 0).?);
-    try testing.expectEqual(bn128.neg(2), coefficientOf(full.log[0].value, 2).?);
+    try testing.expectEqual(field.neg(5), coefficientOf(full.log[0].value, 0).?);
+    try testing.expectEqual(field.neg(2), coefficientOf(full.log[0].value, 2).?);
     try testing.expectEqual(@as(usize, 1), full.result.constraints.len);
     const row = full.result.constraints[0];
-    try testing.expectEqual(bn128.neg(2), coefficientOf(row.b, 2).?);
-    try testing.expectEqual(bn128.neg(5), coefficientOf(row.b, 0).?);
+    try testing.expectEqual(field.neg(2), coefficientOf(row.b, 2).?);
+    try testing.expectEqual(field.neg(5), coefficientOf(row.b, 0).?);
     try testing.expectEqualSlices(api.SignalId, &.{ @fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2) }, full.witness);
     try testing.expectEqual(@as(u32, 1), full.private_inputs_witness);
 }
@@ -639,7 +639,7 @@ test "a row made linear feeds the next round, and the round limit stores it unso
     const arena = arena_state.allocator();
     // s5 = 0 (a constant equality), then s2 + s5 = 3 gives s2 = 3, which makes s2 * s3 = s4 linear.
     const rows = [_]api.Constraint{
-        .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(2, 1), term(5, 1), term(0, bn128.neg(3)) }) },
+        .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(2, 1), term(5, 1), term(0, field.neg(3)) }) },
         .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{term(5, 1)}) },
         .{ .a = lc(&.{term(2, 1)}), .b = lc(&.{term(3, 1)}), .c = lc(&.{term(4, 1)}) },
         .{ .a = lc(&.{term(4, 1)}), .b = lc(&.{term(4, 1)}), .c = lc(&.{term(1, 1)}) },
@@ -674,7 +674,7 @@ test "an eliminated signal met again merges both rows into one over protected si
     const row = full.result.constraints[0];
     try testing.expect(coefficientOf(row.c, 3) == null);
     try testing.expect(coefficientOf(row.c, 0) == null);
-    try testing.expectEqual(bn128.neg(coefficientOf(row.c, 2).?), coefficientOf(row.c, 1).?);
+    try testing.expectEqual(field.neg(coefficientOf(row.c, 2).?), coefficientOf(row.c, 1).?);
     // s3 occurs in no stored row, so it loses its wire.
     try testing.expectEqualSlices(api.SignalId, &.{ @fromBackingInt(0), @fromBackingInt(1), @fromBackingInt(2) }, full.witness);
 }
@@ -732,8 +732,8 @@ test "both heuristics leave non-overlapping substitutions that solve every linea
 test "multi_inv agrees with single inversions" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
-    const values = [_]u256{ 1, 2, 3, bn128.modulus - 1, 123456789 };
+    const values = [_]u256{ 1, 2, 3, api.modulus() - 1, 123456789 };
     const result = try inverses(arena_state.allocator(), &values);
-    for (values, result) |value, inverse| try testing.expectEqual(@as(u256, 1), try bn128.mul(value, inverse));
+    for (values, result) |value, inverse| try testing.expectEqual(@as(u256, 1), try field.mul(value, inverse));
     try testing.expectEqual(@as(usize, 0), (try inverses(arena_state.allocator(), &.{})).len);
 }

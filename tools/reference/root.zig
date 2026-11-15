@@ -178,7 +178,7 @@ pub fn checkInvocation(value: manifest.Manifest) error{InvalidManifest}!Invocati
             mode = true;
         } else if (std.mem.eql(u8, arg, "--prime")) {
             index += 1;
-            if (prime or index == argv.len or !std.mem.eql(u8, argv[index], "bn128")) return error.InvalidManifest;
+            if (prime or index == argv.len or !std.mem.eql(u8, argv[index], @tagName(value.field))) return error.InvalidManifest;
             prime = true;
         } else if (std.mem.eql(u8, arg, "-l")) {
             index += 1;

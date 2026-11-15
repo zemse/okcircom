@@ -131,9 +131,10 @@ test "the pin names the compiler oracle, node and the flags capture.sh passes" {
     const oracle = try std.json.parseFromSliceLeaky(Oracle, arena, try root.readFileAlloc(testing.io, "tools/reference/oracle.json", arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
     try testing.expectEqualStrings(oracle.binary_sha256, pin.compiler.binary_sha256);
 
-    // capture.sh runs exactly the pinned argv, with the mode flag in place of --O1.
+    // capture.sh runs exactly the pinned argv, with the mode flag in place of --O1 and PRIME (default bn128) in place of bn128.
     const compile = try std.mem.join(arena, " ", pin.compiler.argv[1..]);
-    const flagged = try std.mem.replaceOwned(u8, arena, compile, "--O1", "\"--$mode\"");
+    const moded = try std.mem.replaceOwned(u8, arena, compile, "--O1", "\"--$mode\"");
+    const flagged = try std.mem.replaceOwned(u8, arena, moded, "--prime bn128", "--prime \"$prime\"");
     try testing.expect(std.mem.indexOf(u8, capture_sh, try std.fmt.allocPrint(arena, "\"$circom\" {s})", .{flagged})) != null);
     const run = try std.mem.join(arena, " ", pin.runtime.argv[1..]);
     try testing.expect(std.mem.indexOf(u8, capture_sh, try std.fmt.allocPrint(arena, "\"$node\" {s})", .{run})) != null);

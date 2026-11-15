@@ -309,7 +309,7 @@ test "unsupported flags and a missing output directory fail closed" {
     try stage(tmp.dir, cases[0]);
     const invocations = [_]struct { []const []const u8, u8 }{
         .{ &.{ "sources/main.circom", "--r1cs", "--wasm", "--irout", "-o", "out" }, core.exit_failure },
-        .{ &.{ "sources/main.circom", "--r1cs", "--prime", "goldilocks", "-o", "out" }, core.exit_failure },
+        .{ &.{ "sources/main.circom", "--r1cs", "--prime", "bn254", "-o", "out" }, core.exit_failure },
         .{ &.{ "sources/main.circom", "--r1cs", "--zzz", "-o", "out" }, core.exit_failure },
         .{ &.{ "sources/main.circom", "--r1cs", "--sym", "-o", "missing" }, core.exit_failure },
     };

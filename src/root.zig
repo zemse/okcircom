@@ -220,6 +220,7 @@ fn generateWitness(allocator: std.mem.Allocator, io: std.Io, request: Request, r
 /// Compiles a parsed program into the numbered artifact circuit. Instrumentation needs `compileSources` or
 /// `compileFiles`, which take a clock; an observer here is rejected.
 pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.CompileOptions) api.Failure!api.Owned(api.ArtifactCircuit) {
+    api.prime = options.field;
     var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
     errdefer owned.deinit();
     const tracker: Tracker = try .init(options, null, null);
@@ -306,6 +307,7 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
 /// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from,
 /// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`.
 fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool) api.Failure!api.Owned(Compiled) {
+    api.prime = options.field;
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
     const arena = owned.arena.allocator();

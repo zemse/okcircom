@@ -519,7 +519,7 @@ enum NotNumber {
 /// `normalize`: `BigInt(n) % p`, lifted when negative.
 fn normalize(value: &Value) -> Result<Fe, NotNumber> {
     match value {
-        Value::Boolean(b) => Ok([*b as u64, 0, 0, 0]),
+        Value::Boolean(b) => Ok(field::small(*b as u64)),
         Value::Number(text) => from_number(text.parse::<f64>().map_err(|_| NotNumber::NotInteger)?),
         Value::String(text) => from_string(text),
         // Unreachable: qualification rejects null and recurses into objects and arrays.
@@ -540,9 +540,9 @@ fn from_number(x: f64) -> Result<Fe, NotNumber> {
     let mantissa = (bits & ((1 << 52) - 1)) | (1 << 52);
     let shift = exponent - 1075;
     let reduced = if shift < 0 {
-        [mantissa >> -shift, 0, 0, 0]
+        field::small(mantissa >> -shift)
     } else {
-        let mut reduced = [mantissa, 0, 0, 0];
+        let mut reduced = field::small(mantissa);
         for _ in 0..shift {
             reduced = field::add(reduced, reduced);
         }
@@ -592,7 +592,7 @@ fn from_string(raw: &str) -> Result<Fe, NotNumber> {
                 product = field::add(product, value);
             }
         }
-        value = field::add(product, [digit as u64, 0, 0, 0]);
+        value = field::add(product, field::small(digit as u64));
     }
     Ok(negate(value, negative))
 }

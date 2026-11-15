@@ -9,8 +9,9 @@ pub const ir = @import("ir.zig");
 const lowering = @import("lower.zig");
 pub const zig = @import("zig.zig");
 pub const rust = @import("rust.zig");
-/// The generated project's Montgomery field, also used here to pre-convert constants.
-pub const field = @import("runtime/field.zig");
+/// The generated project's Montgomery field for BN128, okcircom's own `prime.zig`; `Field` takes any modulus.
+pub const field = @import("runtime/field.zig").Active;
+pub const Field = @import("runtime/field.zig").Field;
 
 pub const bootstrap_stub = false;
 

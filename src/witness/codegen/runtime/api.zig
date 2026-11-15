@@ -1,7 +1,20 @@
 //! The subset of okcircom's `api` module that the copied witness io sources (`input.zig`, `wtns.zig`) use.
 const std = @import("std");
+const prime_file = @import("../prime.zig");
 
-pub const field_modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
+/// The generated field's prime; okcircom's `api.Prime` has the same `bytes`.
+pub const Prime = struct {
+    /// Bytes per `.wtns` value: the modulus rounded up to whole 64-bit words.
+    pub fn bytes(_: Prime) u32 {
+        return (256 - @as(u32, @clz(prime_file.modulus)) + 63) / 64 * 8;
+    }
+};
+
+pub const prime: Prime = .{};
+
+pub fn modulus() u256 {
+    return prime_file.modulus;
+}
 
 pub const Failure = error{ OutOfMemory, CapacityExceeded, InvalidSource, UnsupportedFeature, InvalidCircuit, NonCanonical, DivisionByZero, Io, InvalidManifest };
 
@@ -17,7 +30,7 @@ pub const FieldElement = struct {
     little_endian: [32]u8,
 
     pub fn fromCanonical(bytes: [32]u8) error{NonCanonical}!FieldElement {
-        if (std.mem.readInt(u256, &bytes, .little) >= field_modulus)
+        if (std.mem.readInt(u256, &bytes, .little) >= modulus())
             return error.NonCanonical;
         return .{ .little_endian = bytes };
     }

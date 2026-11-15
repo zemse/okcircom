@@ -50,7 +50,7 @@ pub const Opcode = enum {
     bit_and,
     bit_or,
     bit_xor,
-    /// `~`, against the 254-bit mask.
+    /// `~`, against the mask of the modulus bit length (254 bits for BN128).
     complement,
     eq,
     ne,

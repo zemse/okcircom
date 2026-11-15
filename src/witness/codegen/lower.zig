@@ -286,6 +286,7 @@ pub fn lower(allocator: std.mem.Allocator, request: Request, rejection: ?*Reject
     }
 
     owned.value = .{
+        .prime = api.prime,
         .constants = lowering.constants.items,
         .cells = plan.signal_count,
         .original = original,

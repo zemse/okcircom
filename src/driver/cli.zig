@@ -476,8 +476,8 @@ pub const extensions_help =
     \\
 ;
 
-/// `--prime` names Circom accepts (input_user.rs `get_prime`).
-pub const Prime = enum { bn128, bls12381, goldilocks, grumpkin, pallas, vesta, secq256r1, bls12377 };
+/// `--prime` names Circom accepts (input_user.rs `get_prime`), each compiled in its own field (B36).
+pub const Prime = api.Prime;
 
 /// Circom's `--prime` check: one of its curve names, spelled exactly.
 pub fn primeOf(name: []const u8) ?Prime {
@@ -519,9 +519,9 @@ pub const Command = struct {
     /// The compile options the simplification flags select.
     pub fn options(self: Command) api.CompileOptions {
         return switch (self.simplification) {
-            .O0 => .{ .optimization = .O0 },
-            .O1 => .{ .optimization = .O1 },
-            .O2 => |rounds| .{ .optimization = .O2, .rounds = rounds, .old_heuristics = self.old_heuristics },
+            .O0 => .{ .optimization = .O0, .field = self.prime },
+            .O1 => .{ .optimization = .O1, .field = self.prime },
+            .O2 => |rounds| .{ .optimization = .O2, .field = self.prime, .rounds = rounds, .old_heuristics = self.old_heuristics },
         };
     }
 };
@@ -618,7 +618,7 @@ pub const Missing = struct { flag: []const u8, bucket: []const u8 };
 /// `--wat`, `--parallel`, `--use_old_simplification_heuristics` below O2) are accepted, as the reference
 /// output is then the same without them.
 pub fn missing(command: Command) ?Missing {
-    if (command.prime != .bn128) return .{ .flag = "--prime other than bn128", .bucket = "B36" };
+    if ((command.wasm or command.wat) and command.prime != .bn128) return .{ .flag = "--wasm and --wat at a prime other than bn128", .bucket = "B39" };
     if ((command.wasm or command.wat) and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --wasm or --wat", .bucket = "B39" };
     if (command.no_init) return .{ .flag = "--no_init", .bucket = "B39" };
     if (command.c) return .{ .flag = "--c", .bucket = "B40" };
@@ -755,9 +755,11 @@ test "simplification, sanity and prime follow Circom's precedence and checks" {
     }
     try std.testing.expect((try settleTest(arena, &.{ "--O2", "--use_old_simplification_heuristics" })).command.options().old_heuristics);
     try std.testing.expect(!(try settleTest(arena, &.{ "--O1", "--use_old_simplification_heuristics" })).command.options().old_heuristics);
-    const other = (try settleTest(arena, &.{ "--prime", "vesta" })).command;
-    try std.testing.expectEqual(Prime.vesta, other.prime);
-    try std.testing.expectEqualStrings("B36", missing(other).?.bucket);
+    for (std.enums.values(Prime)) |prime| {
+        const other = (try settleTest(arena, &.{ "--prime", @tagName(prime) })).command;
+        try std.testing.expectEqual(prime, other.prime);
+        try std.testing.expectEqual(@as(?Missing, null), missing(other));
+    }
 }
 
 test "unimplemented flags name their buckets and inert flags are accepted" {
@@ -769,8 +771,8 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
         .{ &.{"--O2"}, null },                                               .{ &.{ "--O2round", "3" }, null },                                  .{ &.{"--json"}, null },
         .{ &.{"--simplification_substitution"}, null },                      .{ &.{"--wasm"}, null },                                            .{ &.{ "--wat", "--irout" }, "B39" },
         .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                                               .{ &.{"--inspect"}, null },
-        .{ &.{ "-p", "goldilocks" }, "B36" },                                .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                 .{ &.{ "--irout", "--inputs", "--parallel" }, null },
-        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, null },
+        .{ &.{ "-p", "goldilocks" }, null },                                 .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                 .{ &.{ "--irout", "--inputs", "--parallel" }, null },
+        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, null }, .{ &.{ "--wasm", "-p", "vesta" }, "B39" },
     };
     for (cases) |case| {
         const argv, const bucket = case;

@@ -1,7 +1,7 @@
 //! Circom v2.2.3 `Constraint` (`A*B-C=0`) construction and cleanup (circom_algebra/src/algebra.rs).
 const std = @import("std");
 const api = @import("api");
-const bn128 = @import("field").bn128;
+const field = @import("field");
 const expression = @import("expression.zig");
 
 const Error = expression.Error;
@@ -43,7 +43,7 @@ pub const Constraint = struct {
     pub fn isEquality(self: Constraint) bool {
         if (!self.isLinear() or self.c.contains(constant) or self.c.count() != 2) return false;
         const values = self.c.values();
-        return bn128.neg(values[1]) == values[0];
+        return field.neg(values[1]) == values[0];
     }
 
     /// `is_constant_equality`: one non-constant entry, optionally with a constant entry.
@@ -65,7 +65,7 @@ pub fn fromExpression(gpa: std.mem.Allocator, value: Expression) Error!?Constrai
     if (value == .quadratic) {
         var result = try (Constraint{ .a = value.quadratic.a, .b = value.quadratic.b, .c = value.quadratic.c }).clone(gpa);
         errdefer result.deinit(gpa);
-        try expression.scale(&result.c, expression.minus_one);
+        try expression.scale(&result.c, expression.minusOne());
         return result;
     }
     var a = try expression.initialized(gpa);
@@ -88,7 +88,7 @@ pub fn fromExpression(gpa: std.mem.Allocator, value: Expression) Error!?Constrai
         .quadratic, .non_quadratic => unreachable,
     };
     errdefer c.deinit(gpa);
-    try expression.scale(&c, expression.minus_one);
+    try expression.scale(&c, expression.minusOne());
     return .{ .a = a, .b = b, .c = c };
 }
 
@@ -97,7 +97,7 @@ pub fn fromSubstitution(gpa: std.mem.Allocator, substitution: Substitution) Erro
     var map = try substitution.to.clone(gpa);
     defer map.deinit(gpa);
     try expression.ensureConstant(gpa, &map);
-    try map.put(gpa, substitution.from, expression.minus_one);
+    try map.put(gpa, substitution.from, expression.minusOne());
     return (try fromExpression(gpa, .{ .linear = map })).?;
 }
 
@@ -135,7 +135,7 @@ fn fold(gpa: std.mem.Allocator, factor: *Map, linear: *Map, c: *Map) Error!void 
     try expression.ensureConstant(gpa, linear);
     const k = factor.get(constant).?;
     try expression.scale(linear, k);
-    try expression.scale(linear, expression.minus_one);
+    try expression.scale(linear, expression.minusOne());
     try expression.addInto(gpa, linear.*, c);
     try expression.removeZeroes(gpa, c);
     factor.clearRetainingCapacity();
@@ -164,5 +164,5 @@ pub fn clearSignalNotNormalized(gpa: std.mem.Allocator, self: Constraint, signal
     errdefer to.deinit(gpa);
     _ = to.orderedRemove(signal);
     try expression.ensureConstant(gpa, &to);
-    return .{ .coefficient = bn128.neg(coefficient), .substitution = .{ .from = signal, .to = to } };
+    return .{ .coefficient = field.neg(coefficient), .substitution = .{ .from = signal, .to = to } };
 }

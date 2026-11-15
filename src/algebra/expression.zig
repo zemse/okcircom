@@ -2,14 +2,15 @@
 const std = @import("std");
 const api = @import("api");
 const field = @import("field");
-const bn128 = field.bn128;
 
 pub const Error = error{ OutOfMemory, NonCanonical, DivisionByZero, InvalidCircuit };
 
 /// The reference's `C::default()` key; signal zero is constant one.
 pub const constant: api.SignalId = @fromBackingInt(0);
-/// The reference's `BigInt::from(-1)`, as a canonical residue.
-pub const minus_one: u256 = bn128.modulus - 1;
+/// The reference's `BigInt::from(-1)`, as a canonical residue of the active prime.
+pub fn minusOne() u256 {
+    return api.modulus() - 1;
+}
 
 /// Coefficient map. Entry order is insertion order and carries no reference meaning.
 pub const Map = std.array_hash_map.Auto(api.SignalId, u256);
@@ -68,7 +69,7 @@ pub fn ensureConstant(gpa: std.mem.Allocator, map: *Map) Error!void {
 /// Adds into an existing entry or inserts a new one; cancellation keeps the zero entry.
 pub fn addTerm(gpa: std.mem.Allocator, map: *Map, signal: api.SignalId, coefficient: u256) Error!void {
     const entry = try map.getOrPutValue(gpa, signal, 0);
-    entry.value_ptr.* = bn128.add(entry.value_ptr.*, coefficient);
+    entry.value_ptr.* = field.add(entry.value_ptr.*, coefficient);
 }
 
 /// Adds `source` entry by entry into `target`.
@@ -78,12 +79,12 @@ pub fn addInto(gpa: std.mem.Allocator, source: Map, target: *Map) Error!void {
 
 /// Scales every entry, zero entries included.
 pub fn scale(map: *Map, factor: u256) Error!void {
-    for (map.values()) |*value| value.* = try bn128.mul(value.*, factor);
+    for (map.values()) |*value| value.* = try field.mul(value.*, factor);
 }
 
 /// Multiplies by the inverse; a zero divisor fails even for an all-zero map.
 pub fn divide(map: *Map, divisor: u256) Error!void {
-    try scale(map, try bn128.div(1, divisor));
+    try scale(map, try field.div(1, divisor));
 }
 
 /// `remove_zero_value_coefficients`: drops every zero entry, the constant one included.
@@ -160,7 +161,7 @@ pub fn add(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Ex
     if (high == .non_quadratic or low == .quadratic) return .non_quadratic;
     switch (low) {
         .number => |value| switch (high) {
-            .number => |other| return .{ .number = bn128.add(value, other) },
+            .number => |other| return .{ .number = field.add(value, other) },
             .signal => |signal| {
                 var map = try initialized(gpa);
                 errdefer map.deinit(gpa);
@@ -219,7 +220,7 @@ pub fn mul(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Ex
     if (high == .non_quadratic or (high == .quadratic and low != .number)) return .non_quadratic;
     switch (low) {
         .number => |value| switch (high) {
-            .number => |other| return .{ .number = try bn128.mul(value, other) },
+            .number => |other| return .{ .number = try field.mul(value, other) },
             .signal => |signal| return .{ .linear = try single(gpa, signal, value) },
             .linear => |coefficients| return .{ .linear = try scaledClone(gpa, coefficients, value) },
             .quadratic => |q| return .{ .quadratic = try cloneQuadratic(gpa, q, value, value) },
@@ -244,13 +245,13 @@ fn product(gpa: std.mem.Allocator, a: Map, b_result: Error!Map) Error!Expression
 
 /// `left + (-1)*right`, so the subtrahend is scaled before the addition.
 pub fn sub(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Expression {
-    var negated = try mul(gpa, .{ .number = minus_one }, right);
+    var negated = try mul(gpa, .{ .number = minusOne() }, right);
     defer negated.deinit(gpa);
     return add(gpa, left, negated);
 }
 
 pub fn negate(gpa: std.mem.Allocator, value: Expression) Error!Expression {
-    return mul(gpa, value, .{ .number = minus_one });
+    return mul(gpa, value, .{ .number = minusOne() });
 }
 
 /// Field division; only a known divisor keeps the expression quadratic.
@@ -258,7 +259,7 @@ pub fn div(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Ex
     if (right != .number) return .non_quadratic;
     const divisor = right.number;
     switch (left) {
-        .number => |value| return .{ .number = try bn128.div(value, divisor) },
+        .number => |value| return .{ .number = try field.div(value, divisor) },
         .signal => |signal| {
             var map = try single(gpa, signal, 1);
             errdefer map.deinit(gpa);
@@ -272,7 +273,7 @@ pub fn div(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Ex
             return .{ .linear = map };
         },
         .quadratic => |q| {
-            const inverse = try bn128.div(1, divisor);
+            const inverse = try field.div(1, divisor);
             return .{ .quadratic = try cloneQuadratic(gpa, q, inverse, inverse) };
         },
         .non_quadratic => return .non_quadratic,
@@ -283,7 +284,7 @@ pub fn div(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Ex
 pub fn pow(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Expression {
     if (right != .number) return .non_quadratic;
     return switch (left) {
-        .number => |value| .{ .number = try bn128.pow(value, right.number) },
+        .number => |value| .{ .number = try field.pow(value, right.number) },
         .signal, .linear => if (right.number == 2) mul(gpa, left, left) else .non_quadratic,
         .quadratic, .non_quadratic => .non_quadratic,
     };
@@ -318,7 +319,7 @@ pub fn unary(gpa: std.mem.Allocator, op: api.Operator, value: Expression) api.Fa
 }
 
 pub fn element(value: u256) api.FieldElement {
-    std.debug.assert(value < bn128.modulus);
+    std.debug.assert(value < api.modulus());
     var bytes: [32]u8 = undefined;
     std.mem.writeInt(u256, &bytes, value, .little);
     return .{ .little_endian = bytes };

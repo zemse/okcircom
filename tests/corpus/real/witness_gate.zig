@@ -169,11 +169,11 @@ fn check(gpa: std.mem.Allocator, scratch: std.mem.Allocator, io: Io, cases: Dir,
     if (wtns) |reference| {
         if (reference.len != outcome.wtns_bytes or !std.mem.eql(u8, &hexDigest(reference), outcome.wtns_sha256 orelse "")) return .{ .problem = "witness.wtns does not match its outcome hash" };
         if (std.mem.eql(u8, reference, bytes)) return .{ .matched = .identical };
-        if (reference.len != bytes.len or std.mem.indexOfDiff(u8, reference, bytes).? < witness_io.header_len) return .{ .problem = "the .wtns headers differ" };
+        if (reference.len != bytes.len or std.mem.indexOfDiff(u8, reference, bytes).? < witness_io.headerLen()) return .{ .problem = "the .wtns headers differ" };
         var differing: usize = 0;
         var first: ?usize = null;
         for (0..compiled.wire_signals.len) |w| {
-            const offset = witness_io.header_len + w * 32;
+            const offset = witness_io.headerLen() + w * 32;
             if (!std.mem.eql(u8, reference[offset..][0..32], bytes[offset..][0..32])) {
                 differing += 1;
                 if (first == null) first = w;

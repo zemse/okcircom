@@ -101,5 +101,5 @@ test "boundary conversion negates only C and keeps zero entries" {
     try std.testing.expectEqualSlices(api.Term, &terms, row.value.b.terms);
     try std.testing.expectEqual(@as(usize, 2), row.value.c.terms.len);
     try std.testing.expectEqual(@as(u256, 0), expression.residue(row.value.c.terms[0].coefficient));
-    try std.testing.expectEqual(expression.minus_one - 1, expression.residue(row.value.c.terms[1].coefficient));
+    try std.testing.expectEqual(expression.minusOne() - 1, expression.residue(row.value.c.terms[1].coefficient));
 }

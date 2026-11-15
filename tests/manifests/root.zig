@@ -34,7 +34,8 @@ pub const Manifest = struct {
     schema_version: u32,
     case_id: []const u8,
     mode: enum { O0, O1 },
-    field: enum { bn128 },
+    /// The `--prime` the reference ran with, as `api.Prime` names it.
+    field: enum { bn128, bls12377, bls12381, goldilocks, grumpkin, pallas, secq256r1, vesta },
     expected: Classification,
     entry: []const u8,
     include_dirs: []const []const u8,

@@ -337,7 +337,7 @@ pub const Machine = struct {
 
     fn binary(self: *Machine, opcode: ir.Opcode, left: api.FieldElement, right: api.FieldElement, span: api.Span) Failure!api.FieldElement {
         return field.binary(opcode.operator(), left, right) catch |err| switch (err) {
-            // The reference runtime (`Fr_shl`/`Fr_shr`) yields zero for shift amounts of 254 or more either way,
+            // The reference runtime (`Fr_shl`/`Fr_shr`) yields zero for shift amounts of the modulus bit length or more either way,
             // where the compile-time evaluator reports division by zero from 2^64. Its field `/` (`Fr_div`)
             // by zero also yields zero; only `\` and `%` trap.
             error.DivisionByZero => switch (opcode) {

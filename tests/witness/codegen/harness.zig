@@ -49,7 +49,12 @@ pub const Prepared = struct {
 /// Compiles and elaborates `sources` and generates the project named `name` twice. Everything lives
 /// in `arena`.
 pub fn prepare(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode, name: []const u8, backend: Backend) !Prepared {
-    const compiled = try circom.compileSources(arena, sources, .{ .optimization = mode }, null, null);
+    return prepareAt(arena, sources, mode, .bn128, name, backend);
+}
+
+/// `prepare` at `prime`, which stays the thread's active prime for `expected`.
+pub fn prepareAt(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode, prime: api.Prime, name: []const u8, backend: Backend) !Prepared {
+    const compiled = try circom.compileSources(arena, sources, .{ .optimization = mode, .field = prime }, null, null);
     const elaborated = try circom.elaborateSourcesWith(arena, sources, null, &circom.registered_features);
     const request: lane.Request = .{ .plan = elaborated.value.witness, .signals = elaborated.value.circuit.signals, .wire_signals = compiled.value.wire_signals };
     const generate = switch (backend) {

@@ -6,6 +6,7 @@
 //! `repeat` statements whose numbers come per iteration from affine expressions or tables.
 const api = @import("api");
 const ir = api.witness;
+const field = @import("runtime/field.zig");
 
 pub const Opcode = ir.Opcode;
 pub const Trigger = ir.Trigger;
@@ -139,6 +140,8 @@ pub const Input = struct {
 };
 
 pub const Program = struct {
+    /// The prime the plan computes in; the generated field takes its modulus.
+    prime: api.Prime = .bn128,
     /// Constant pool: canonical residues, in first-use order.
     constants: []const u256,
     /// Storage cells; cell zero is constant one and belongs to no instance.
@@ -158,3 +161,10 @@ pub const Program = struct {
     sites: []const Site,
     constraint_checks: bool,
 };
+
+/// A canonical residue in the generated field's Montgomery form for `prime`.
+pub fn montgomery(prime: api.Prime, value: u256) u256 {
+    return switch (prime) {
+        inline else => |known| field.Field(known.modulus()).toMont(value),
+    };
+}

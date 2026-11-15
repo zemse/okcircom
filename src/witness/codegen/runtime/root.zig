@@ -5,7 +5,7 @@ const std = @import("std");
 const api = @import("io/api.zig");
 const input = @import("io/input.zig");
 const wtns = @import("io/wtns.zig");
-const field = @import("field.zig");
+const field = @import("field.zig").Active;
 const rt = @import("runtime.zig");
 const circuit = @import("circuit.zig");
 

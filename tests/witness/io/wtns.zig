@@ -59,7 +59,7 @@ test "the reference's bytes for a three-input circuit" {
 
 test "the encoder rejects non-canonical values and the count limit" {
     try testing.expectError(error.NonCanonical, lane.wtns(gpa, &.{number(p)}));
-    try testing.expectEqual(@as(usize, lane.header_len + 32 * @as(usize, std.math.maxInt(u32))), try lane.encodedLen(std.math.maxInt(u32)));
+    try testing.expectEqual(@as(usize, lane.headerLen() + 32 * @as(usize, std.math.maxInt(u32))), try lane.encodedLen(std.math.maxInt(u32)));
     try testing.expectError(error.CapacityExceeded, lane.encodedLen(@as(usize, std.math.maxInt(u32)) + 1));
 }
 

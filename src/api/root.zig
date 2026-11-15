@@ -267,7 +267,7 @@ pub const TypedProgram = struct { program: Program, types: []const Type, binding
 pub const Elaborated = struct { circuit: RawCircuit, witness: witness.Plan };
 pub const CompileOptions = struct {
     optimization: enum { O0, O1, O2 } = .O1,
-    field: enum { bn128 } = .bn128,
+    field: Prime = .bn128,
     observer: ?Observer = null,
     /// `--O2` rounds (`--O2round N`), the first pass included; O2 only.
     rounds: usize = std.math.maxInt(usize),
@@ -287,13 +287,62 @@ pub const DecodedRow = struct { a: []const DecodedTerm, b: []const DecodedTerm, 
 pub const DecodedR1cs = struct { header: DecodedHeader, sections: []const DecodedSection, rows: []const DecodedRow, wire_to_label: []const u64 };
 pub const Difference = struct { byte_offset: u64, section: ?u32 = null, row: ?u64 = null, term: ?u64 = null, label: ?u64 = null, symbol: ?u64 = null };
 
+/// The BN128 scalar field modulus, the default prime.
 pub const field_modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
+
+/// A prime `circom --prime` accepts (program_structure/src/utils/constants.rs), named as on its command line.
+pub const Prime = enum {
+    bn128,
+    bls12377,
+    bls12381,
+    goldilocks,
+    grumpkin,
+    pallas,
+    secq256r1,
+    vesta,
+
+    pub fn modulus(self: Prime) u256 {
+        return switch (self) {
+            .bn128 => field_modulus,
+            .bls12377 => 8444461749428370424248824938781546531375899335154063827935233455917409239041,
+            .bls12381 => 52435875175126190479447740508185965837690552500527637822603658699938581184513,
+            .goldilocks => 18446744069414584321,
+            .grumpkin => 21888242871839275222246405745257275088696311157297823662689037894645226208583,
+            .pallas => 28948022309329048855892746252171976963363056481941560715954676764349967630337,
+            .secq256r1 => 115792089210356248762697446949407573530086143415290314195533631308867097853951,
+            .vesta => 28948022309329048855892746252171976963363056481941647379679742748393362948097,
+        };
+    }
+
+    /// Bit length of the modulus.
+    pub fn bits(self: Prime) u16 {
+        return 256 - @as(u16, @clz(self.modulus()));
+    }
+
+    /// Bytes per field element in `.r1cs` and `.wtns`: the modulus rounded up to whole 64-bit words.
+    pub fn bytes(self: Prime) u32 {
+        return (@as(u32, self.bits()) + 63) / 64 * 8;
+    }
+
+    pub fn fromName(name: []const u8) ?Prime {
+        return std.meta.stringToEnum(Prime, name);
+    }
+};
+
+/// The prime of the compilation or witness run on this thread. Entry points that take `CompileOptions`
+/// set it for their duration; field arithmetic and canonical checks read it.
+pub threadlocal var prime: Prime = .bn128;
+
+/// The active prime's modulus.
+pub fn modulus() u256 {
+    return prime.modulus();
+}
 
 pub const FieldElement = struct {
     little_endian: [32]u8,
 
     pub fn fromCanonical(bytes: [32]u8) error{NonCanonical}!FieldElement {
-        if (std.mem.readInt(u256, &bytes, .little) >= field_modulus)
+        if (std.mem.readInt(u256, &bytes, .little) >= modulus())
             return error.NonCanonical;
         return .{ .little_endian = bytes };
     }
@@ -406,6 +455,16 @@ test "source spans check identity and bounds" {
     try std.testing.expectError(error.InvalidSpan, (Span{ .source = @fromBackingInt(@intCast(1)), .start = 0, .end = 1 }).bytes(source));
     try std.testing.expectError(error.InvalidSpan, (Span{ .source = source.id, .start = 2, .end = 1 }).bytes(source));
     try std.testing.expectError(error.InvalidSpan, (Span{ .source = source.id, .start = 0, .end = 4 }).bytes(source));
+}
+
+test "prime widths follow the reference r1cs writer" {
+    try std.testing.expectEqual(@as(u32, 32), Prime.bn128.bytes());
+    try std.testing.expectEqual(@as(u16, 254), Prime.bn128.bits());
+    try std.testing.expectEqual(@as(u32, 8), Prime.goldilocks.bytes());
+    try std.testing.expectEqual(@as(u16, 256), Prime.secq256r1.bits());
+    try std.testing.expectEqual(@as(u32, 32), Prime.secq256r1.bytes());
+    try std.testing.expectEqual(Prime.vesta, Prime.fromName("vesta").?);
+    try std.testing.expectEqual(@as(?Prime, null), Prime.fromName("bn254"));
 }
 
 test "field boundary rejects noncanonical residues" {

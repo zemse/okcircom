@@ -1,11 +1,12 @@
 //! The iden3 `.wtns` layout `witness_calculator.js` `calculateWTNSBin` writes: magic `wtns`, version 2,
-//! two sections. Section 1 holds n8 (32), the BN128 prime and the witness count; section 2 the witness
-//! values, each 32 bytes little-endian in standard (not Montgomery) form, in final-wire order. Integers
-//! are little-endian; section lengths are u64. A port of okcircom's `src/witness/io/wtns.zig` encoder.
+//! two sections. Section 1 holds n8 (8 bytes per limb: 32, or 8 for goldilocks), the prime and the
+//! witness count; section 2 the witness values, each n8 bytes little-endian in standard (not Montgomery)
+//! form, in final-wire order. Integers are little-endian; section lengths are u64. A port of okcircom's
+//! `src/witness/io/wtns.zig` encoder.
 use crate::field;
 use crate::FieldElement;
 
-const N8: usize = 32;
+const N8: usize = 8 * field::LIMBS;
 pub const MAGIC: &[u8; 4] = b"wtns";
 pub const VERSION: u32 = 2;
 /// Bytes before the first witness value: magic, version, section count, section 1 (id, length, n8,
@@ -41,12 +42,12 @@ pub fn encode(values: &[FieldElement]) -> Result<Vec<u8>, EncodeError> {
     bytes.extend_from_slice(&1u32.to_le_bytes());
     bytes.extend_from_slice(&((4 + N8 + 4) as u64).to_le_bytes());
     bytes.extend_from_slice(&(N8 as u32).to_le_bytes());
-    bytes.extend_from_slice(&field::to_bytes(&field::MODULUS));
+    bytes.extend_from_slice(&field::to_bytes(&field::MODULUS)[..N8]);
     bytes.extend_from_slice(&(values.len() as u32).to_le_bytes());
     bytes.extend_from_slice(&2u32.to_le_bytes());
     bytes.extend_from_slice(&((N8 * values.len()) as u64).to_le_bytes());
     for value in values {
-        bytes.extend_from_slice(&value.little_endian);
+        bytes.extend_from_slice(&value.little_endian[..N8]);
     }
     debug_assert_eq!(bytes.len(), len);
     Ok(bytes)
