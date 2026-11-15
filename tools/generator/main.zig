@@ -6,7 +6,7 @@
 //!
 //!   zig build differential -- --reference PATH [--seed N] [--cases N] [--invalid-percent P]
 //!                             [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N]
-//!                             [--reduce-per-signature N] [--dump yes]
+//!                             [--reduce-per-signature N] [--dump yes] [--prime NAME]
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
 //! Outputs: OUT/summary.json, OUT/reproducers/<seed>-<mode>.{json,circom}; OUT/work is reused scratch.
@@ -59,6 +59,8 @@ const Config = struct {
     dump: bool = false,
     /// A file whose bytes go before every generated program, to aim the campaign at one surface.
     prepend: ?[]const u8 = null,
+    /// The `--prime` both compilers run with (B36).
+    prime: []const u8 = "bn128",
 };
 
 const Runner = struct {
@@ -84,7 +86,7 @@ const Runner = struct {
             .O0 => "--O0",
             .O1 => "--O1",
             .O2 => "--O2",
-        }), "--prime", "bn128", "-o", "out" };
+        }), "--prime", self.config.prime, "-o", "out" };
         const waited = waited: {
             const stdout = try self.work.createFile(io, "stdout", .{});
             defer stdout.close(io);
@@ -194,6 +196,7 @@ fn usage() noreturn {
     std.debug.print(
         \\usage: differential OKCIRCOM --reference PATH [--seed N] [--cases N] [--invalid-percent P]
         \\       [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--dump yes]
+        \\       [--prime NAME]
         \\
     , .{});
     std.process.exit(2);
@@ -219,6 +222,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.out = value;
         } else if (std.mem.eql(u8, flag, "--timeout-ms")) {
             config.timeout_ms = try std.fmt.parseUnsigned(u64, value, 10);
+        } else if (std.mem.eql(u8, flag, "--prime")) {
+            config.prime = value;
         } else if (std.mem.eql(u8, flag, "--reduce-budget")) {
             config.reduce_budget = try std.fmt.parseUnsigned(u32, value, 10);
         } else if (std.mem.eql(u8, flag, "--max-statements")) {
