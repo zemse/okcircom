@@ -345,6 +345,8 @@ pub const Translator = struct {
             .initialization => |items| for (items) |item| try self.statement(item, out),
             .declaration => |d| try self.declaration(d, n.span, out),
             .assignment => |a| {
+                // `component_preprocess` drops tag assignments; reads of tags are constants.
+                if (try self.isTagTarget(a.target)) return;
                 if (try self.isComponentTarget(a.target)) {
                     // `produce_vcf` sees the template call before `component_preprocess` drops it.
                     try self.discover(a.value);
@@ -453,7 +455,7 @@ pub const Translator = struct {
     }
 
     fn declaration(self: *Translator, d: @FieldType(Data, "declaration"), span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
-        if (d.bus != null or d.tags.len > 0 or d.anonymous) return self.unsupported("buses, tags and anonymous components");
+        if (d.bus != null or d.anonymous) return self.unsupported("buses and anonymous components");
         switch (d.kind) {
             .component => {
                 if (d.initializer) |value| try self.discover(value);
@@ -478,8 +480,6 @@ pub const Translator = struct {
             try dims.append(self.arena, std.math.cast(usize, value) orelse return self.unsupported("a huge variable dimension"));
         }
         const size = product(dims.items);
-        // v1 does not follow how circom resolves a variable redeclared in a function's inner block.
-        if (self.function_mode and self.find(self.nameText(d.name)) != null) return self.unsupported("a shadowed variable in a function");
         const address = self.reserveVariable(size);
         try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size });
         // `split_declaration_into_single_nodes`: zero first unless initialized (scalars) or `--no_init`.
@@ -534,6 +534,14 @@ pub const Translator = struct {
         const location = try self.fold(&.{ try self.compute(.mul_address, &.{ try self.u32Value(length), index }), try self.u32Value(address) });
         const src = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(level[0]) } });
         try out.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = line_no, .message_id = self.input.message_id, .address = .variable, .location = location, .size = length, .src_size = product(level[1]), .src = src } }));
+    }
+
+    /// A store to a tag of one of the template's own signals.
+    fn isTagTarget(self: *Translator, target: api.NodeId) Error!bool {
+        if ((try self.node(target)).data != .member) return false;
+        const access = try self.accessOf(target);
+        const symbol = self.find(self.nameText(access.name)) orelse return false;
+        return symbol.kind == .signal;
     }
 
     fn isComponentTarget(self: *Translator, target: api.NodeId) Error!bool {
@@ -773,6 +781,7 @@ pub const Translator = struct {
         if (try self.expanded(value)) |expansion| switch (expansion) {
             .zero => {},
             .node => |expression_node| return self.storeValue(target, expression_node, span, out),
+            .unsound => unreachable,
         };
         const value_node = try self.node(value);
         if (self.knownValue(value) == null and !self.auto.contains(value)) switch (value_node.data) {
@@ -862,6 +871,7 @@ pub const Translator = struct {
         const target = switch (expansion) {
             .zero => return expansion,
             .node => |target| target,
+            .unsound => return self.unsupported("a function variable circom expands to another value than it holds"),
         };
         // `sugar_cleaner` would extract a call, an inline switch or an array literal at each read.
         if (!try self.plain(target)) return self.unsupported("a function constant initialized from a call, an inline switch or an array");
@@ -882,6 +892,7 @@ pub const Translator = struct {
         if (try self.expanded(id)) |expansion| switch (expansion) {
             .zero => return self.bigValue(0),
             .node => |target| return self.expression(target),
+            .unsound => unreachable,
         };
         if (self.auto.get(id)) |address| return ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
         const n = try self.node(id);
@@ -1063,7 +1074,7 @@ pub const Translator = struct {
         const n = try self.node(id);
         switch (n.data) {
             .assignment => |a| {
-                if (try self.isComponentTarget(a.target)) return;
+                if (try self.isComponentTarget(a.target) or try self.isTagTarget(a.target)) return;
                 try self.extendTop(a.value, &pending);
                 try self.extendAccess(a.target, &pending);
             },

@@ -226,8 +226,11 @@ const Inference = struct {
 };
 
 /// What a read of a constant function variable becomes (`expand_variable`): its initializer, or the zero of
-/// its zero initialization.
-pub const Expansion = union(enum) { zero, node: api.NodeId };
+/// its zero initialization. `unsound`: circom's expansion may compute another value than the variable holds,
+/// which execution (okcircom's elaboration runs the body as written) would not follow: the read resolves to
+/// an outer constant past a shadowing variable, or the initializer reads a variable the rest of its scope
+/// assigns or redeclares.
+pub const Expansion = union(enum) { zero, node: api.NodeId, unsound };
 
 pub const Expansions = std.AutoHashMapUnmanaged(api.NodeId, Expansion);
 
@@ -237,7 +240,10 @@ pub const Expansions = std.AutoHashMapUnmanaged(api.NodeId, Expansion);
 pub fn constants(arena: std.mem.Allocator, program: api.Program, root: api.NodeId, no_init: bool) Error!Expansions {
     const definition = program.nodes[root.index()].data.function;
     var pass: Constants = .{ .arena = arena, .program = program, .no_init = no_init };
-    for (definition.parameters) |parameter| try pass.flags.append(arena, .{ .name = program.names[parameter.index()], .constant = false });
+    for (definition.parameters) |parameter| {
+        try pass.flags.append(arena, .{ .name = program.names[parameter.index()], .constant = false });
+        try pass.holder.append(arena, .{ .name = program.names[parameter.index()], .value = null });
+    }
     try pass.inferBlock(program.nodes[definition.body.index()].data.block);
     try pass.expandStatement(definition.body);
     return pass.expansions;
@@ -253,12 +259,13 @@ const Constants = struct {
     flags: std.ArrayList(Flag) = .empty,
     /// Declarations by whether `apply_inference` found them constant.
     constant: std.AutoHashMapUnmanaged(api.NodeId, bool) = .empty,
-    /// `expand_statement`'s `ExpressionHolder`: constant variables only, innermost last.
+    /// `expand_statement`'s `ExpressionHolder` (constant variables) with the other variables in scope, which
+    /// hold no expansion, innermost last.
     holder: std.ArrayList(Held) = .empty,
     expansions: Expansions = .empty,
 
     const Flag = struct { name: []const u8, constant: bool };
-    const Held = struct { name: []const u8, value: Expansion };
+    const Held = struct { name: []const u8, value: ?Expansion };
 
     fn node(self: *Constants, id: api.NodeId) api.Node {
         return self.program.nodes[id.index()];
@@ -415,14 +422,17 @@ const Constants = struct {
             .for_statement => |loop| {
                 // `Block[init, While(cond, Block[body, step])]`.
                 const mark = self.holder.items.len;
-                try self.expandStatement(loop.initializer);
+                switch (self.node(loop.initializer).data) {
+                    .declaration, .initialization => try self.expandGroup(try self.group(loop.initializer), &.{ loop.body, loop.step }),
+                    else => try self.expandStatement(loop.initializer),
+                }
                 try self.expand(loop.condition);
                 try self.expandStatement(loop.body);
                 try self.expandStatement(loop.step);
                 self.holder.shrinkRetainingCapacity(mark);
             },
             .return_statement => |value| if (value) |v| try self.expand(v),
-            .declaration, .initialization => try self.expandGroup(try self.group(id)),
+            .declaration, .initialization => try self.expandGroup(try self.group(id), &.{}),
             .assignment => |assignment| {
                 try self.expandTarget(assignment.target);
                 try self.expand(assignment.value);
@@ -435,8 +445,14 @@ const Constants = struct {
             .assert_statement => |arg| try self.expand(arg),
             .block => |items| {
                 const mark = self.holder.items.len;
+                var position: usize = 0;
                 for (try self.units(items)) |unit| {
-                    if (unit.len > 1) try self.expandGroup(unit) else try self.expandStatement(unit[0]);
+                    position += unit.len;
+                    const rest = items[position..];
+                    switch (self.node(unit[0]).data) {
+                        .declaration, .initialization => try self.expandGroup(if (unit.len > 1) unit else try self.group(unit[0]), rest),
+                        else => try self.expandStatement(unit[0]),
+                    }
                 }
                 self.holder.shrinkRetainingCapacity(mark);
             },
@@ -444,8 +460,9 @@ const Constants = struct {
         }
     }
 
-    /// `expand_initialization_block`: every statement expanded, then its constants join the holder.
-    fn expandGroup(self: *Constants, items: []const api.NodeId) Error!void {
+    /// `expand_initialization_block`: every statement expanded, then its variables join the holder, the
+    /// constants with their expansions; `rest` is the remainder of their scope.
+    fn expandGroup(self: *Constants, items: []const api.NodeId, rest: []const api.NodeId) Error!void {
         for (items) |member| switch (self.node(member).data) {
             .declaration => |d| {
                 for (d.dimensions) |dim| try self.expand(dim);
@@ -459,10 +476,68 @@ const Constants = struct {
         };
         for (items) |member| {
             const n = self.node(member);
-            if (n.data != .declaration or !(self.constant.get(member) orelse false)) continue;
+            if (n.data != .declaration) continue;
             const d: Declaration = n.data.declaration;
-            try self.holder.append(self.arena, .{ .name = self.text(d.name), .value = if (d.initializer) |value| .{ .node = value } else .zero });
+            const value: ?Expansion = if (!(self.constant.get(member) orelse false)) null else if (d.initializer) |initializer| blk: {
+                var names: std.ArrayList([]const u8) = .empty;
+                try self.reads(initializer, &names);
+                for (rest) |later| if (self.touches(later, names.items)) break :blk .unsound;
+                break :blk .{ .node = initializer };
+            } else .zero;
+            try self.holder.append(self.arena, .{ .name = self.text(d.name), .value = value });
         }
+    }
+
+    /// The variables an expression reads.
+    fn reads(self: *Constants, id: api.NodeId, names: *std.ArrayList([]const u8)) Error!void {
+        switch (self.node(id).data) {
+            .name => |name| try names.append(self.arena, self.text(name)),
+            .index => |ix| {
+                try self.reads(ix.base, names);
+                try self.reads(ix.index, names);
+            },
+            .member => |m| try self.reads(m.base, names),
+            .call => |call| for (call.arguments) |argument| try self.reads(argument, names),
+            .binary => |b| {
+                try self.reads(b.left, names);
+                try self.reads(b.right, names);
+            },
+            .unary => |u| try self.reads(u.operand, names),
+            .parallel => |value| try self.reads(value, names),
+            .conditional => |c| {
+                try self.reads(c.condition, names);
+                try self.reads(c.yes, names);
+                try self.reads(c.no, names);
+            },
+            .array_literal => |items| for (items) |item| try self.reads(item, names),
+            else => {},
+        }
+    }
+
+    /// Whether a statement assigns or declares one of `names`.
+    fn touches(self: *Constants, id: api.NodeId, names: []const []const u8) bool {
+        const listed = struct {
+            fn has(list: []const []const u8, name: []const u8) bool {
+                for (list) |item| if (std.mem.eql(u8, item, name)) return true;
+                return false;
+            }
+        }.has;
+        return switch (self.node(id).data) {
+            .assignment => |assignment| blk: {
+                const target = self.node(assignment.target);
+                const targets: []const api.NodeId = if (target.data == .tuple) target.data.tuple else &.{assignment.target};
+                for (targets) |t| if (listed(names, self.targetName(t) orelse continue)) break :blk true;
+                break :blk false;
+            },
+            .declaration => |d| listed(names, self.text(d.name)),
+            .block, .initialization => |items| for (items) |item| {
+                if (self.touches(item, names)) break true;
+            } else false,
+            .if_statement => |branch| self.touches(branch.yes, names) or (if (branch.no) |no| self.touches(no, names) else false),
+            .while_statement => |loop| self.touches(loop.body, names),
+            .for_statement => |loop| self.touches(loop.initializer, names) or self.touches(loop.body, names) or self.touches(loop.step, names),
+            else => false,
+        };
     }
 
     /// The indexes of an access.
@@ -482,11 +557,17 @@ const Constants = struct {
         switch (self.node(id).data) {
             .name => |name| {
                 const wanted = self.text(name);
+                var shadowed = false;
                 var i = self.holder.items.len;
                 while (i > 0) {
                     i -= 1;
                     if (!std.mem.eql(u8, self.holder.items[i].name, wanted)) continue;
-                    try self.expansions.put(self.arena, id, self.holder.items[i].value);
+                    // The holder has constants only: a read past a variable that is not one finds an outer one.
+                    const value = self.holder.items[i].value orelse {
+                        shadowed = true;
+                        continue;
+                    };
+                    try self.expansions.put(self.arena, id, if (shadowed) .unsound else value);
                     return;
                 }
             },

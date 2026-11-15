@@ -27,7 +27,7 @@ const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetit
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest exact cases; a change that loses one fails the gate.
-const minimum_exact = 369;
+const minimum_exact = 417;
 
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
 /// A listed case fails if it starts matching or writes a file.

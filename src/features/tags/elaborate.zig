@@ -458,7 +458,11 @@ fn foreign(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
 /// Runs one statement of a body this lane runs: here when it involves tags, otherwise through the other
 /// handlers and the core.
 fn run(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.Failure!void {
-    if (try handle(lane, ex, tags, id)) return;
+    if (try handle(lane, ex, tags, id)) {
+        // `Analysis::reached` for a statement the core's walk never sees (B39).
+        if (ex.observer()) |o| try o.statement(o.context, tags.frame, id);
+        return;
+    }
     try dispatch(lane, ex, tags, id);
 }
 
@@ -1340,6 +1344,7 @@ fn instantiate(lane: *Lane, ex: *Executor, template: u32, params: []const Value,
     var frame: Frame = .{ .template = template, .params = key.items, .public = &.{}, .is_main = false };
     ex.adopt(&frame);
     defer ex.release(&frame);
+    if (ex.observer()) |o| try o.begin(o.context, ex, &frame);
     _ = try frame.emitter.block(ex.scratch);
     try frame.marks.append(ex.scratch, 0);
     for (definition.parameters, params) |name, value| {
