@@ -17,8 +17,9 @@
 //!
 //! B36: `--prime NAME` (other than bn128) runs every wrapper with `--prime NAME` against
 //! `circomlib/primes/NAME.json`, the reference outcomes at that prime by digest (`tools/reference/primes.py`).
-//! A case the reference rejects there must be rejected (exit 1); `recorded` and the BN128 `json.json`
-//! and `o2.json` runs do not apply.
+//! A case the reference rejects there must be rejected (exit 1); `recorded` does not apply. B36a: the
+//! `json.json` and `o2.json` runs take `circomlib/primes/NAME-json.json` and `NAME-o2.json` instead, the same
+//! plans captured at that prime (`PRIME=NAME tools/reference/json_capture.sh`) with stdout by digest.
 const std = @import("std");
 const manifest = @import("manifest");
 const reference = @import("reference");
@@ -122,8 +123,8 @@ const Result = enum { exact, differs, rejected, crashed, timeout };
 /// `json.json` (`tools/reference/json_capture.zig`): the reference run again with `--json` and
 /// `--simplification_substitution` on each case.
 const JsonOutput = struct { path: []const u8, sha256: []const u8, byte_length: u64, stable: bool, entries_sha256: ?[]const u8 = null, constants_sha256: ?[]const u8 = null, rows_sha256: ?[]const u8 = null };
-const JsonCase = struct { id: []const u8, args: []const []const u8, exit: u8, stdout: []const u8, outputs: []const JsonOutput };
-const JsonGoldens = struct { cases: []const JsonCase };
+const JsonCase = struct { id: []const u8, args: []const []const u8, exit: u8, stdout: ?[]const u8 = null, stdout_sha256: ?[]const u8 = null, outputs: []const JsonOutput };
+const JsonGoldens = struct { prime: []const u8 = "bn128", cases: []const JsonCase };
 
 /// Runs okcircom with the golden's arguments in `stage` and compares its stdout and every output: bytes, or
 /// for a substitution log, its entries and constant order (`json_log.sameLog`; entries only under O2), and where
@@ -148,7 +149,9 @@ fn compareJson(gpa: std.mem.Allocator, io: Io, stage: Dir, okcircom: []const u8,
     if (console) {
         const stdout = try stage.readFileAlloc(io, "json-stdout", gpa, .limited(1 << 24));
         defer gpa.free(stdout);
-        if (!std.mem.eql(u8, stdout, case.stdout)) return "stdout";
+        if (case.stdout) |expected| {
+            if (!std.mem.eql(u8, stdout, expected)) return "stdout";
+        } else if (!std.mem.eql(u8, &hexDigest(stdout), case.stdout_sha256 orelse "")) return "stdout";
     }
     for (case.outputs) |output| {
         const bytes = stage.readFileAlloc(io, output.path, gpa, .limited(1 << 31)) catch return output.path;
@@ -192,9 +195,12 @@ pub fn main(init: std.process.Init) !void {
     var corpus = try cwd.openDir(io, config.corpus, .{});
     defer corpus.close(io);
     const pin = try std.json.parseFromSliceLeaky(Pin, arena, try corpus.readFileAlloc(io, "circomlib.json", arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
-    const json_goldens = try std.json.parseFromSliceLeaky(JsonGoldens, arena, try corpus.readFileAlloc(io, "json.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
-    const o2_goldens = try std.json.parseFromSliceLeaky(JsonGoldens, arena, try corpus.readFileAlloc(io, "o2.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
     const other_prime = !std.mem.eql(u8, config.prime, "bn128");
+    const json_path = if (other_prime) try std.fmt.allocPrint(arena, "circomlib/primes/{s}-json.json", .{config.prime}) else "json.json";
+    const o2_path = if (other_prime) try std.fmt.allocPrint(arena, "circomlib/primes/{s}-o2.json", .{config.prime}) else "o2.json";
+    const json_goldens = try std.json.parseFromSliceLeaky(JsonGoldens, arena, try corpus.readFileAlloc(io, json_path, arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
+    const o2_goldens = try std.json.parseFromSliceLeaky(JsonGoldens, arena, try corpus.readFileAlloc(io, o2_path, arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
+    if (!std.mem.eql(u8, json_goldens.prime, config.prime) or !std.mem.eql(u8, o2_goldens.prime, config.prime)) return error.InvalidManifest;
     const prime_entries: []const PrimeEntry = if (other_prime) entries: {
         const path = try std.fmt.allocPrint(arena, "circomlib/primes/{s}.json", .{config.prime});
         const record = try std.json.parseFromSliceLeaky(PrimeRecord, arena, try corpus.readFileAlloc(io, path, arena, .limited(1 << 24)), .{});
@@ -353,19 +359,20 @@ pub fn main(init: std.process.Init) !void {
         const console_failed = result == .exact and (if (gap != null) console_same else !console_same);
         if (result == .exact and console_same) totals.console += 1;
         if (gap != null and !console_same) totals.console_gaps += 1;
-        // B37: the same case with `--json --simplification_substitution`, after the plain run matched.
-        // B36: json.json holds BN128 outputs, so other primes skip it.
-        const json_problem: ?[]const u8 = if (result != .exact or other_prime) null else json: {
+        // B37: the same case with `--json --simplification_substitution`, after the plain run matched. At
+        // another prime a wrapper the reference rejects has no json run.
+        const rejected_here = if (prime_entry) |entry| entry.classification != .accepted else false;
+        const json_problem: ?[]const u8 = if (result != .exact or rejected_here) null else json: {
             const id = try std.fmt.allocPrint(scratch, "circomlib/{s}", .{name});
             const json_case = for (json_goldens.cases) |entry| {
                 if (std.mem.eql(u8, entry.id, id)) break entry;
             } else break :json "no json.json golden";
             break :json try compareJson(scratch, io, stage, config.okcircom, json_case, config.timeout_ms, gap == null, &totals.json_reordered);
         };
-        if (result == .exact and json_problem == null and !other_prime) totals.json += 1;
-        // B38: the O2 variants of an O1 case; o2.json holds BN128 outputs, so other primes skip it.
+        if (result == .exact and json_problem == null and !rejected_here) totals.json += 1;
+        // B38: the O2 variants of an O1 case.
         var o2_problem: ?[]const u8 = null;
-        if (result == .exact and !other_prime) {
+        if (result == .exact and !rejected_here) {
             const prefix = try std.fmt.allocPrint(scratch, "circomlib/{s}_", .{name});
             for (o2_goldens.cases) |entry| {
                 if (!std.mem.startsWith(u8, entry.id, prefix)) continue;
