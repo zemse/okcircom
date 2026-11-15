@@ -14772,6 +14772,2566 @@
    ]
   },
   {
+   "id": "custom/custom_anonymous_o0",
+   "dir": "tests/corpus/custom/captures/custom_anonymous_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 13\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 20\nlabels: 20\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "93a5106aea23192dbdaff5278ddfd9406bb7378881ae4b3c914f2be265d20878",
+     "byte_length": 1640,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "41663352c7bff9dcca71f0255019dbabce5e47d0f3a1770dc45edba784ffef66",
+     "byte_length": 435,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "96cdb5b457d5c9719492ad7f3d21c4e4c31b564b837bcb41dba458831db7107c",
+     "byte_length": 1378,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"8\":\"1\"}],\n[{},{},{\"4\":\"1\",\"12\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"1\",\"13\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"11\":\"1\"}],\n[{},{},{\"5\":\"1\",\"15\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"1\",\"16\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"14\":\"1\"}],\n[{},{},{\"3\":\"1\",\"18\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"19\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"17\":\"1\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"6\":\"1\",\"7\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_anonymous_o1",
+   "dir": "tests/corpus/custom/captures/custom_anonymous_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 7\npublic inputs: 0\nprivate inputs: 2 (none belong to witness)\npublic outputs: 1\nwires: 14\nlabels: 20\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "a916346a5fff9b0ae20e21f5ad0fafca45a677e89c84f6bd5b0e06865981d0c3",
+     "byte_length": 1088,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "c7d05ab6bb08446506cf33aad7b75d02531145cdc6e8a3c6181e044700b6b098",
+     "byte_length": 435,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "12b42cd92094cacf4dc4a37d62218c8c2b055ae3a2b45f4f05fa697b5f4cb900",
+     "byte_length": 754,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"5\":\"1\",\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"12\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"13\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"8\":\"1\",\"11\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "c6dd84c63d62429fd6139a416141ab8e6bae1c61c4d1e7bf78c9f6b580ad2198",
+     "byte_length": 108,
+     "stable": false,
+     "entries_sha256": "dfb675807836c46feaa2647ff4adcb47df908729c32ba3798e64fe9a8f8a556a",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"6\" : {\"14\":\"1\"},\n\"7\" : {\"17\":\"1\"},\n\"4\" : {\"8\":\"1\"},\n\"5\" : {\"11\":\"1\"},\n\"3\" : {\"10\":\"1\"},\n\"2\" : {\"9\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_array_parameters_o0",
+   "dir": "tests/corpus/custom/captures/custom_array_parameters_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 9\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "17da20d42e5cf87b628581edd39b40d0820f0aa6399885fbb6d6e6ff44fa1f34",
+     "byte_length": 930,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "e23a59c7d1b372d022619a7fd21b983294374efe42ae6cd6dfa714dbc08b3049",
+     "byte_length": 120,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "7a694ac6983c756b09a513601c0c8f10a7630e21b2d6587e16018a8063268c2e",
+     "byte_length": 433,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"5\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"7\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_array_parameters_o1",
+   "dir": "tests/corpus/custom/captures/custom_array_parameters_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 8\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "f4ac6bc20377e59ea9bac82b6e82a14f7fc11fa87106fb0d626da659c531ab81",
+     "byte_length": 838,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "45d30e51caa9f98a53d80e1c391ce4d1c53c106685e0056fb25bcf43e8c49a07",
+     "byte_length": 121,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "c0ae33790deabc2546df6dd548f5970a5f91c18f9535bda6be0dd705bab8704e",
+     "byte_length": 330,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"6\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_basic_o0",
+   "dir": "tests/corpus/custom/captures/custom_basic_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 10\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "19699374b5bc71973dcbaf2ab2c5489d1cb2ca3984c1762079990646666eb4ec",
+     "byte_length": 854,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "41702199604a958ed05aed4014a94bc3ed16a29f823b80bb11178644f4e417f8",
+     "byte_length": 129,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "5491cc72b415ee74f34b1ce56fc6821d9d24c29db58e05d9578e040a5dda7c37",
+     "byte_length": 536,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"2\"}],\n[{},{},{\"1\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_basic_o1",
+   "dir": "tests/corpus/custom/captures/custom_basic_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 2 (none belong to witness)\npublic outputs: 1\nwires: 8\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "046adbc4b93e71fc667495d6f40ba2a2afa398befb7536f1a11ebfdd3f4292a7",
+     "byte_length": 670,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "c00fd2943c20a6e4d1116e6b8064342ac9668343352f922e6dd9b3464feb473e",
+     "byte_length": 131,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "a663fede2cc4242e189cc5b3b0b464211043b1d3690bd3bae7276910639e4fea",
+     "byte_length": 330,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"2\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "6c38ab3c486b4fd8707a21cf8d97976affbc34efdd31a6f307c980629b08b3aa",
+     "byte_length": 36,
+     "stable": true,
+     "entries_sha256": "6688296b49eb747eff2e4a923fe43039e0d87c3d6c56f9b7b91d65f20e1c14f7",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"5\":\"1\"},\n\"3\" : {\"6\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_buses_o0",
+   "dir": "tests/corpus/custom/captures/custom_buses_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 2\nwires: 11\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "f07dbff2c2a80ec89ada40e3ee57e7aaf7877781ded3dd808feab36e6771fc62",
+     "byte_length": 709,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "b3637b09986cc7e5aff102e48cce1b4909899c4aa34f77209fbe7ad96838696b",
+     "byte_length": 158,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "e5aa87edc5839da56cb1c7f8e638d5867196b62e5e0a26824033b90e88d5d756",
+     "byte_length": 537,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"3\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"5\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"6\":\"1\"}],\n[{},{},{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"7\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_buses_o1",
+   "dir": "tests/corpus/custom/captures/custom_buses_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 3 (none belong to witness)\npublic outputs: 2\nwires: 8\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "89375224793fba2ea55cb41ece91c2aed3961c36e5d4e9046e79aca7ae78c173",
+     "byte_length": 433,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "c0d08312f0c5d903c6f1ebbd030e71b21b5ae5900f7b88b61dbb33f808124f82",
+     "byte_length": 160,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "1b0c1f97e799a9fea73bc873a9a1dfbc170952438f87d74d67c53b9ebe2f79b2",
+     "byte_length": 227,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"1\"}],\n[{},{},{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "d56ea6ca59d836203e6eabe3cc08c0a7648686f27faca533135692b5b6757337",
+     "byte_length": 54,
+     "stable": true,
+     "entries_sha256": "34534643b66941c8dc56559e262f24fa20600ea457e9f2973065cb301f774648",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"3\" : {\"8\":\"1\"},\n\"4\" : {\"9\":\"1\"},\n\"5\" : {\"10\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_component_array_o0",
+   "dir": "tests/corpus/custom/captures/custom_component_array_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 11\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "ccabee79348c275560da614e605ec559638c6ecb617f4124cb40457f95108d99",
+     "byte_length": 830,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "afe12b5be2b3c7ac0b3c6dc28c8523bafc5a32f161234f7dfdef1d688832f0a3",
+     "byte_length": 184,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "6d991588c89d11a605e1f75ee5360913f699b74caf0f6fec66ca2c0bf78e5e58",
+     "byte_length": 537,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"5\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"7\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"9\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_component_array_o1",
+   "dir": "tests/corpus/custom/captures/custom_component_array_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 10\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "fed00a11b5331ccfe8218260e0d8f0ddea4cbc63e7ea63da93915bca68d47a9a",
+     "byte_length": 738,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "7e38104de940d4e3248049fe8a4ec7dec85a56a758f7241171eae4eb375ffa1c",
+     "byte_length": 184,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "a0614763efabff14559431487517a5c9c9a4aac5b474f0f2ea78bcf3a397383f",
+     "byte_length": 433,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"6\":\"1\",\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"8\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_constant_inputs_o0",
+   "dir": "tests/corpus/custom/captures/custom_constant_inputs_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 9\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "cc1fde0ca48cab5923880caeb6d87c240664e8b5b1426203065cf4baf4fd2480",
+     "byte_length": 708,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "f7a01fb7159cdedfc7810d88545d113e6a495aa6d6c43898004b1caf52d9f76c",
+     "byte_length": 116,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "c97b6bc654382c43c6dab0c16014855133c47fd960e1bf59e2fc9db3f977591c",
+     "byte_length": 536,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"0\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"0\":\"2\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"6\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_constant_inputs_o1",
+   "dir": "tests/corpus/custom/captures/custom_constant_inputs_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 8\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "2bc26b2abf361583ed58a55df3ed14295e348e708cab77ed3a5cba1f4bf12798",
+     "byte_length": 616,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "1ca64853d9ca5de386f1f473c641dad96b772582b8ca5e656d8babe73126e5f1",
+     "byte_length": 117,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "35dd2bd3640cb843eff0a71f8a82ab908796bdf87b67a7096a26391df81415ad",
+     "byte_length": 433,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"1\"}],\n[{},{},{\"0\":\"1\",\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"0\":\"2\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "fc99e3230308c8b319dbcb455a0c99366c718a52515d5281e8c1be67d4c2a50d",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "951d58dd475182048917eb8e76e169301b8c8a11a03c046c929e5d226029a2c1",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"8\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_extern_c_o0",
+   "dir": "tests/corpus/custom/captures/custom_extern_c_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "f3af1faf9d9b53737997bff545d65d858c12ad064503112193163c86ff791eea",
+     "byte_length": 452,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "88000fccb597453047f768aaeaaa56f4c5dfd6c37ebc1d78bf1a2fb63ec21473",
+     "byte_length": 56,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "c5e298dbf2a10e213654d0f406a66b6aa8d2d435503a48d95d540bfa4cd35fd8",
+     "byte_length": 309,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_extern_c_o1",
+   "dir": "tests/corpus/custom/captures/custom_extern_c_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "d8a3e521b1924ee182f7c2423fba0319205082cbebce9e09a9249661bef6673d",
+     "byte_length": 360,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "1c420e02833d697b996ff4231fb17be32955ad7151905104a03468e2a4191aef",
+     "byte_length": 57,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "508279774d076006d2fd05dd1d0d91fc792df67e7cf8c8527acc1a1eea9d11c5",
+     "byte_length": 206,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"3\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_intermediates_o0",
+   "dir": "tests/corpus/custom/captures/custom_intermediates_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 12\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate bus inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mPair mid\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate bus mid declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal t[n]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":19:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m19\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33msignal u\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal u declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template Gate\u001b[0m\n\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "a6a804f6827d9bc6f7e5a7dae5e0761a008d099c5e8506365ce6b7e7ccebd1e9",
+     "byte_length": 565,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "42558960b708d6d4735314496320da9dae295db89bf85d55c3aabe384e4e9456",
+     "byte_length": 179,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "c5e298dbf2a10e213654d0f406a66b6aa8d2d435503a48d95d540bfa4cd35fd8",
+     "byte_length": 309,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_intermediates_o1",
+   "dir": "tests/corpus/custom/captures/custom_intermediates_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 11\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate bus inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mPair mid\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate bus mid declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal t[n]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":19:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m19\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33msignal u\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal u declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template Gate\u001b[0m\n\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "44efb1bc301bc8a9a6aed67488d6dbe961abb209ec42357ab66456b40467d1ec",
+     "byte_length": 473,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "ad5cb46a9427c512eaefdc4ea465d58f04f5d78b72717a590fe8659d01509e56",
+     "byte_length": 179,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "508279774d076006d2fd05dd1d0d91fc792df67e7cf8c8527acc1a1eea9d11c5",
+     "byte_length": 206,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"3\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_main_o0",
+   "dir": "tests/corpus/custom/captures/custom_main_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 3\nprivate inputs: 1\npublic outputs: 1\nwires: 6\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "ee1c3c940da820bcdd4704afd85f4683354d09cd490aab161bd16445e33c939e",
+     "byte_length": 281,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "32b9a2e57a1864b02d3849219c20d0ee0fa5d7ab717e3baaca3022d48f0bd01c",
+     "byte_length": 74,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_main_o1",
+   "dir": "tests/corpus/custom/captures/custom_main_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 3\nprivate inputs: 1\npublic outputs: 1\nwires: 6\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "ee1c3c940da820bcdd4704afd85f4683354d09cd490aab161bd16445e33c939e",
+     "byte_length": 281,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "32b9a2e57a1864b02d3849219c20d0ee0fa5d7ab717e3baaca3022d48f0bd01c",
+     "byte_length": 74,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_nested_o0",
+   "dir": "tests/corpus/custom/captures/custom_nested_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 9\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 17\nlabels: 17\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "e440c9eb09c258228df856f5e4911cd238fad1c8c862ed1a7580d1c27599c9e2",
+     "byte_length": 1283,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "ae3a7ede46950441eddaf90b839ceb0ae34d133f9bd84f3019b426ddec9bb21d",
+     "byte_length": 352,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "1520ded69dce456794cb6716068d9f5aae68473cd704e00d6b74f818075b5e1c",
+     "byte_length": 1141,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"3\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"7\":\"1\"}],\n[{},{},{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"1\"}],\n[{},{},{\"10\":\"1\",\"16\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"12\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"15\":\"1\"}],\n[{},{},{\"11\":\"1\",\"14\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"13\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_nested_o1",
+   "dir": "tests/corpus/custom/captures/custom_nested_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 12\nlabels: 17\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "abb956d5343ace05f12116d55752228587d709e58622f1d5ac854741826e705c",
+     "byte_length": 823,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "6b5087cc9f0f313a93fed029e3692a5a2dea7be6a59506c5ce70c924f425a122",
+     "byte_length": 352,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "159860914cc8052893dec1516b080ad56512fe7dd1520b843cf2fb1409d3fcf4",
+     "byte_length": 620,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"1\"}],\n[{},{},{\"2\":\"1\",\"11\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"10\":\"1\"}],\n[{},{},{\"6\":\"1\",\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "cb7a816eb0eaf365e5355d3f61b309a5a78ce9fa8000548c8ea4fb69a346e158",
+     "byte_length": 89,
+     "stable": false,
+     "entries_sha256": "660e1e4261ef4f563dfda0d42bdc8d46083bac0af0099ad74b0c35e7039c3f4e",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"9\" : {\"13\":\"1\"},\n\"2\" : {\"8\":\"1\"},\n\"4\" : {\"8\":\"1\"},\n\"10\" : {\"5\":\"1\"},\n\"3\" : {\"5\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_parallel_o0",
+   "dir": "tests/corpus/custom/captures/custom_parallel_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "e79738f1bede4f7ae135cb7b3ce937617cf22003855c818aae6380dd85d53e26",
+     "byte_length": 450,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "148d3feb4b836dbb60143e73fa0fef5e0caa21957dd0400339392355ee6bb148",
+     "byte_length": 56,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "2a028d5a9bfc03e243c4da354774d86e6ccee33a27326373d482211f96fabdf7",
+     "byte_length": 235,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"1\",\"3\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_parallel_o1",
+   "dir": "tests/corpus/custom/captures/custom_parallel_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "72058aeb68034c844c439835fc0d6c2d3c670b67059abc11c20463c3a3aaf8bd",
+     "byte_length": 358,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "db908b5a56cc5aad484b9a96f58f8fa71f3ffe82aeb910ef31876c2d56de8c2d",
+     "byte_length": 57,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "dca78b13cf94dd53a57c4eb02c66f4e10861d5d3ada5b0caeccfb2c8a70cffdb",
+     "byte_length": 132,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"1\",\"3\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_parameter_modified_o0",
+   "dir": "tests/corpus/custom/captures/custom_parameter_modified_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "294c33c116e960db903b9579392840d5f728c15128cc1a2bbeed002063be59c7",
+     "byte_length": 542,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "7becc40b8920323ed93abd572cf483ddd8f4b95ef519e7a414504682a920682a",
+     "byte_length": 56,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "56a959d73a6a874ea67c2991e75742e90422267071fa2305c66bdaecf7e4e75d",
+     "byte_length": 227,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_parameter_modified_o1",
+   "dir": "tests/corpus/custom/captures/custom_parameter_modified_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "597430b380af79aa422fdab2057e48b3a089554193d653081519d98c46971eee",
+     "byte_length": 450,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "8a77d5dfcbf3a24e49020cd1d87a5873264024bed39549bdc17ab41f15f355fb",
+     "byte_length": 57,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "3e52de2c8257359739d2a3595b1174aad3aa58b70d71089480a6d514d2bd877f",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_pragma_only_o0",
+   "dir": "tests/corpus/custom/captures/custom_pragma_only_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "d4a6b935fa3663d936cfaeb9b1bcdb89f2b6dff100e7d6b303cd0e71767d02a4",
+     "byte_length": 288,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "791525c2cd0e6de01348b0e0dfcd4f3f85036f90f6d25450528eec14f64cb004",
+     "byte_length": 206,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_pragma_only_o1",
+   "dir": "tests/corpus/custom/captures/custom_pragma_only_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "d4a6b935fa3663d936cfaeb9b1bcdb89f2b6dff100e7d6b303cd0e71767d02a4",
+     "byte_length": 288,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "791525c2cd0e6de01348b0e0dfcd4f3f85036f90f6d25450528eec14f64cb004",
+     "byte_length": 206,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_reuse_o0",
+   "dir": "tests/corpus/custom/captures/custom_reuse_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 6\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 12\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "24731d41aa05e7468b4179c07027f199570217ae3fbfae89e2f4e242a79d74f3",
+     "byte_length": 930,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "a93eff1c49517bae84b96f34da7208339fb20aa9c76d63e9b642c712ecffb01e",
+     "byte_length": 171,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "ee8317cebfbbe73cfe1cf20fc7f725adeefa6737c99fd35853b1179121c99bc7",
+     "byte_length": 641,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"5\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"7\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"1\",\"11\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"9\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_reuse_o1",
+   "dir": "tests/corpus/custom/captures/custom_reuse_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 11\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "ab39f6e1e7adb6d96c59b3ea9856fe4205ce61293ffcc442bf39f48a4474fe2a",
+     "byte_length": 838,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "397bb908137b7ee2f40cb8f4d16f1d612e14e236e74c150baffa31ebac2d3b20",
+     "byte_length": 171,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "7fc36b4e45a1aacefb3dd0b1df064b5a3cc8596fb797db7dfe8cfa57a5fc7803",
+     "byte_length": 537,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"6\":\"1\",\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"8\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_simplification_o0",
+   "dir": "tests/corpus/custom/captures/custom_simplification_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 9\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "d06b9d119cad58ab4299e75e0877497c3bb12e317afe5cc98f1f2a759bbd6ebc",
+     "byte_length": 673,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "4a7577fa765e6233fdcea89be2a60693d6b6f5c7fce45247697d1a52ac2f5665",
+     "byte_length": 112,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "807f807d9b3ba6e5b75efe3e1466d55a65697057b97419f284311e0e56790369",
+     "byte_length": 449,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"0\":\"3\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"1\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"1\",\"4\":\"1\",\"6\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_simplification_o1",
+   "dir": "tests/corpus/custom/captures/custom_simplification_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 2 (1 belong to witness)\npublic outputs: 1\nwires: 7\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "bed4e04e5e0a32a63a5de946e6bd02e2fd672476cf0cf68a7d651907c2ba2d57",
+     "byte_length": 489,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "396f43970a4b7c14785bdd7cd4388c7c03fb4c65f16514ec69acd83515a5d939",
+     "byte_length": 114,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "85880d653e0314e9d2f5e6fdccb7dc66f1f1faf84722e48022ca0076aa148cbe",
+     "byte_length": 243,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"0\":\"3\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"1\",\"3\":\"1\",\"4\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "f1259e45bf0a8a2ede4b5bae342a22e04df8fa9ff6a4834faec134326c7d2966",
+     "byte_length": 36,
+     "stable": true,
+     "entries_sha256": "fc2725e94b6be06877c9eec95dca9329578c2dac7b53ea68ecda996e19ec6225",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"7\":\"1\"},\n\"4\" : {\"5\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_tags_o0",
+   "dir": "tests/corpus/custom/captures/custom_tags_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 6\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 11\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "1ea9373a3a82285b335f2a219b2b3b871d74c9e3cd335c54c4d7b8e37effdf0b",
+     "byte_length": 900,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "5a16b2290d7f60987c19195104be34f0d0170869971e635be1a986061b07088d",
+     "byte_length": 152,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "1c9b65d43859b72ad353b23180318947702fb529b42eb5ecbdbc2c2043e19853",
+     "byte_length": 656,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"1\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"1\",\"7\":\"1\",\"9\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_tags_o1",
+   "dir": "tests/corpus/custom/captures/custom_tags_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 8\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "5a5a2d2abe988dfdb3d284f30119bf9459562c66ee6e9bd8fd2487af19ffba1f",
+     "byte_length": 624,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "cb198b0342df100b9aab1068784379629be647f5709de1b3f907b867727e1422",
+     "byte_length": 154,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "7fa4620aa0e48ff249b64711aa74ae2a53dd51539cb4193815c9b6265b1567cb",
+     "byte_length": 346,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"3\":\"1\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"1\",\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"1\",\"4\":\"1\",\"6\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "9b81f4d286b87d0c21a7a37b5699b1fcb3c7ab55127716efeb2df4fea77f2da5",
+     "byte_length": 53,
+     "stable": false,
+     "entries_sha256": "14a718945beb8de0ad55b029e8bd876f904a94e61b60ef81c2aa84553bf43510",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"4\" : {\"6\":\"1\"},\n\"3\" : {\"6\":\"1\"},\n\"2\" : {\"6\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_unconstrained_outputs_o0",
+   "dir": "tests/corpus/custom/captures/custom_unconstrained_outputs_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 7\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "c719e66fcd51f2289fc3564ddffb2291a161ca1c4479454f77cd3f74efb46c80",
+     "byte_length": 416,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "675bc737891e416c44e296a5be0dcb3a95f86ad3d6f202d7e66fc514ff26ceb3",
+     "byte_length": 95,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "f53f3e6cad815ecaafa511028d8d32ff390b92d7005b202e6124309c3e61bc8b",
+     "byte_length": 227,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_unconstrained_outputs_o1",
+   "dir": "tests/corpus/custom/captures/custom_unconstrained_outputs_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 6\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "508be3bcdd14eab5a57902f099d67840c8a77156f5d43536a8f359fe74218c9c",
+     "byte_length": 324,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "f7718fc22b9aa67017deb1a8c3a75d0acd7edb3ca4d5f4fcecaee82063d80106",
+     "byte_length": 96,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "28902e7dd4b896db040ebf5b7e95cbf5f951d2d1cdcb1576feac98692ea1a104",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "24640309877412de9e12c093bb48c6d7cff7b0021270c2afa90b545e37a791a6",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "d983357e43b501366396920eff749b39e46eabc35240c0ae794e5b223861556a",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"6\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_unused_o0",
+   "dir": "tests/corpus/custom/captures/custom_unused_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "202cef308abba20e10f9d136c0282ba60e41d80e4fda54cbfdf154a25d37031a",
+     "byte_length": 385,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "7becc40b8920323ed93abd572cf483ddd8f4b95ef519e7a414504682a920682a",
+     "byte_length": 56,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "56a959d73a6a874ea67c2991e75742e90422267071fa2305c66bdaecf7e4e75d",
+     "byte_length": 227,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_unused_o1",
+   "dir": "tests/corpus/custom/captures/custom_unused_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "71c28c44556af15d806c1e667cceb88058219dbb42663375dabf44876720c219",
+     "byte_length": 293,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "8a77d5dfcbf3a24e49020cd1d87a5873264024bed39549bdc17ab41f15f355fb",
+     "byte_length": 57,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "3e52de2c8257359739d2a3595b1174aad3aa58b70d71089480a6d514d2bd877f",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "e8c62dcff42666b63d2ce4010fa320d1706446da760e442c13777aaaaf43490b",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "95fd793bd774a49144161e12a3b56c172b9b46fa3b104d1e49a724ace4716283",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"4\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_witness_o0",
+   "dir": "tests/corpus/custom/captures/custom_witness_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 7\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "01d120206f6fa11a0074e280c0e319ee88b62a8c60efe3c9df828aa28f5b255a",
+     "byte_length": 565,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "513c81aecd3250706416b773037f1e11d9b0e2bdefdc39e9620a6bf8051201cb",
+     "byte_length": 92,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "140e3ae768160cc15c1bd8c43b16031970c42a6f26c5cea0cc4b6b8c71f74451",
+     "byte_length": 412,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"3\":\"1\",\"6\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"4\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_witness_o1",
+   "dir": "tests/corpus/custom/captures/custom_witness_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 6\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "e1794a3b088449a7901d71e217433a8d7bb2134692a0e88215031ac16efea515",
+     "byte_length": 473,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "c1677b6888fb7a92b84b914a71b94a44cda87e815fda8f13ecba311b8ff438c4",
+     "byte_length": 93,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "3d280b6c7785dfe5aeb2a68dbc446160e2b475e0e8df12ad7f5bb5f9c20a8bb7",
+     "byte_length": 309,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"3\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "aa45b0bb801b029b21bc830cf3ad1f045439011f86ce777cfea34c245d1c06f8",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "778185a7e8e0214fed7a75364e791c06d8687a8610b917c2efd3f3814de22a3e",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"3\" : {\"6\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_zero_signals_o0",
+   "dir": "tests/corpus/custom/captures/custom_zero_signals_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 6\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "55d2cc1fcfaa0f78b2c4a2dfdc0fc2b7e283cac09f2565e7aefd5bc840122309",
+     "byte_length": 572,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "a118223767864d789ec774b2acd526fb1998fef0b28b197c617285d0da76c7ee",
+     "byte_length": 71,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "3415a54bca2e2f030354fdf8c49376ec5f30032df6c3a290365bfd4b2ec04ba5",
+     "byte_length": 412,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"2\":\"1\",\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"1\"}],\n[{\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_zero_signals_o1",
+   "dir": "tests/corpus/custom/captures/custom_zero_signals_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 5\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "5801a19badcef9d059a06942b6c3f25c32233fc17328ec06d625b9a7a058663c",
+     "byte_length": 480,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "a202b23db39ff7b7b2f30c538dc23ba79dd366925dcb3631478fb11d9f565aaa",
+     "byte_length": 72,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "0c0432cec34893e1be925b7cb2a01326a00c738eca9009ced116798f34348a8a",
+     "byte_length": 309,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "f64db4e91224f5ec51c4b7918bbf9832f1349df36f5498ae0909cd7c05f69c7a",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "e0f4f6b5ce97a53d52eac12916f58f7a6f8e27ec8c413666a69b72d616e679ef",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"3\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
    "id": "json-only/mixed_anonymous_loops_o0",
    "dir": "tests/corpus/mixed/captures/mixed_anonymous_loops_o0",
    "files": [],

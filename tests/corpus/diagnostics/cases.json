@@ -166,6 +166,17 @@
     {"name": "multi_template_param_collision", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "multi_t2012_and_undeclared_argument", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "multi_include_two_files", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "multi_include_symbols", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "multi_include_symbols", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "cg04_include_chain", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "cg04_main_without_pragma", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "cg04_cycle_and_link", "args": ["main.circom", "--r1cs", "--sym", "-l", "sub"]},
+    {"name": "custom_library_with_pragma", "args": ["main.circom", "--r1cs", "--sym", "--json"]},
+    {"name": "cg05_library", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "custom_no_version_pragma", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "cg01_two_templates", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "cg02_two_templates", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "bu01_extern_c_two_templates", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "inspect_custom", "args": ["main.circom", "--r1cs", "--sym", "--inspect"]},
+    {"name": "verbose_custom_log", "args": ["main.circom", "--r1cs", "--sym", "--verbose"]}
   ]
 }

@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[BU01][0m[1m: [0m
+  [0m[34m┌─[0m "sources/main.circom":5:20
+  [0m[34m│[0m
+[0m[34m5[0m [0m[34m│[0m template extern_c E[0m[31m   [0m{
+  [0m[34m│[0m                    [0m[31m^^^[0m [0m[31mThe extern_c decorator can only be used in custom templates.[0m
+
+[31mprevious errors were found[0m

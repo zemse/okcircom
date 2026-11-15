@@ -1,0 +1,9 @@
+1,1,2,main.z
+2,-1,2,main.x
+3,-1,2,main.y
+4,2,0,main.g.c
+5,3,0,main.g.a
+6,4,0,main.g.b
+7,5,1,main.h.c
+8,6,1,main.h.a
+9,7,1,main.h.b

@@ -109,7 +109,7 @@ test "the in-process run prints the reference's lines" {
 /// Rejections whose reports okcircom does not reproduce yet, and why. One that matches fails until removed.
 const report_gaps = [_]struct { []const u8, []const u8 }{};
 
-const corpora = [_][]const u8{ "tests/corpus/foundation/captures", "tests/corpus/mixed/captures", "tests/corpus/adversarial/captures" };
+const corpora = [_][]const u8{ "tests/corpus/foundation/captures", "tests/corpus/mixed/captures", "tests/corpus/adversarial/captures", "tests/corpus/custom/captures" };
 
 test "every corpus capture prints the reference's console output where the outcome matches" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);

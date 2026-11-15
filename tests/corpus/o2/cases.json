@@ -8,6 +8,8 @@
     {"name": "functions", "corpus": "tests/features/functions/captures", "suffix": "_o1", "drop": ["--O1"], "extra": ["--O2", "--json", "--simplification_substitution"]},
     {"name": "sugar", "corpus": "tests/features/sugar/captures", "suffix": "_o1", "drop": ["--O1"], "extra": ["--O2", "--json", "--simplification_substitution"]},
     {"name": "tags", "corpus": "tests/features/tags/captures", "suffix": "_o1", "drop": ["--O1"], "extra": ["--O2", "--json", "--simplification_substitution"]},
+    {"name": "custom", "corpus": "tests/corpus/custom/captures", "suffix": "_o1", "drop": ["--O1"], "extra": ["--O2", "--json", "--simplification_substitution"]},
+    {"name": "custom", "corpus": "tests/corpus/custom/captures", "suffix": "_o1", "label": "_r1", "drop": ["--O1"], "extra": ["--O2round", "1", "--json", "--simplification_substitution"]},
     {"name": "foundation", "corpus": "tests/corpus/foundation/captures", "suffix": "_o1", "label": "_r1", "drop": ["--O1"], "extra": ["--O2round", "1", "--json", "--simplification_substitution"]},
     {"name": "foundation", "corpus": "tests/corpus/foundation/captures", "suffix": "_o1", "label": "_r2", "drop": ["--O1"], "extra": ["--O2round", "2", "--json", "--simplification_substitution"]},
     {"name": "foundation", "corpus": "tests/corpus/foundation/captures", "suffix": "_o1", "label": "_old", "drop": ["--O1"], "extra": ["--O2", "--use_old_simplification_heuristics", "--json", "--simplification_substitution"]},

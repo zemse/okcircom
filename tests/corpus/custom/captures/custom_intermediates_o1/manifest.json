@@ -1,0 +1,96 @@
+{
+  "schema_version": 1,
+  "case_id": "custom_intermediates_o1",
+  "mode": "O1",
+  "field": "bn128",
+  "expected": "accepted",
+  "entry": "sources/main.circom",
+  "include_dirs": [],
+  "sources": [
+    {
+      "file": {
+        "path": "sources/main.circom",
+        "sha256": "a3cec2452f66a08d328c9a68c35f816ba7ff7d0bab31179da295eb7fb7eef7b3",
+        "byte_length": 676
+      },
+      "provenance": "Original circom-zig B42 custom template source",
+      "license": "project-original, no distribution license selected"
+    }
+  ],
+  "oracle": {
+    "release": "v2.2.3",
+    "revision": "ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+    "source_sha256": "8a1bc628c071ff8e9023fe465cd659cc5b7878d4898ad54b175462e9d3abb911",
+    "source_url": "https://github.com/iden3/circom/tree/ad44e915a12bb047b05745c2884aad9cc8326bc6",
+    "toolchains": [
+      {
+        "name": "rustc",
+        "version": "1.99.1 (58cf8f9c3 2026-10-13)"
+      },
+      {
+        "name": "cargo",
+        "version": "1.99.1 (5f94df478 2026-08-27)"
+      },
+      {
+        "name": "clang",
+        "version": "Apple clang 21.0.0 (clang-2100.4.1.1)"
+      },
+      {
+        "name": "ld",
+        "version": "ld-27106.1"
+      }
+    ],
+    "os": "macOS 27.2.1 (26B131), Darwin 27.2.0",
+    "architecture": "aarch64"
+  },
+  "argv": [
+    "circom",
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out"
+  ],
+  "environment": [],
+  "capture": {
+    "sample_id": "custom_intermediates_o1.0",
+    "repetition": 0,
+    "classification": "accepted",
+    "exit_code": 0,
+    "signal": null,
+    "stdout": {
+      "path": "capture/stdout",
+      "sha256": "2f0eadeb6c87a1ed96667af2870f9094bbd167453c1108980598292a583ff9f6",
+      "byte_length": 297
+    },
+    "stderr": {
+      "path": "capture/stderr",
+      "sha256": "90a32040f4115a9b61c4cccc6908676bd15aa7af2e22b3f76d710299ab73c746",
+      "byte_length": 1687
+    },
+    "artifacts": [
+      {
+        "kind": "r1cs",
+        "file": {
+          "path": "out/main.r1cs",
+          "sha256": "44efb1bc301bc8a9a6aed67488d6dbe961abb209ec42357ab66456b40467d1ec",
+          "byte_length": 473
+        }
+      },
+      {
+        "kind": "sym",
+        "file": {
+          "path": "out/main.sym",
+          "sha256": "ad5cb46a9427c512eaefdc4ea465d58f04f5d78b72717a590fe8659d01509e56",
+          "byte_length": 179
+        }
+      }
+    ],
+    "counts": null,
+    "timeout_ms": 60000
+  }
+}

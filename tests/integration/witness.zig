@@ -54,6 +54,16 @@ const divergent = [_]struct { name: []const u8, fault: []const u8 }{
 /// store may set the wire's signal, `name<==` otherwise (an output O1 merged with a signal a child sets by
 /// `<--`), `x[i..j]` for a run. Cases not listed have none.
 const free_wires = [_]struct { case: []const u8, free: []const u8 }{
+    // B42 custom templates: no row constrains a custom component's signals against each other, so its inputs
+    // (main's input substituted by them under O1) and its outputs no ordinary row reads are free.
+    .{ .case = "custom_array_parameters_o1", .free = "main.g1.a<==" },
+    .{ .case = "custom_basic_o1", .free = "main.g.a<== main.g.b<== main.h.c<--" },
+    .{ .case = "custom_buses_o1", .free = "main.w.p.x<== main.w.p.y<== main.w.s<==" },
+    .{ .case = "custom_main_o1", .free = "main.o<--" },
+    .{ .case = "custom_nested_o1", .free = "main.first.z.a<==" },
+    .{ .case = "custom_parameter_modified_o1", .free = "main.g.a<==" },
+    .{ .case = "custom_simplification_o1", .free = "main.g.a<==" },
+    .{ .case = "custom_witness_o1", .free = "main.g.in<==" },
     // B19/B26b/B26c/B26e/B26f fixtures that test computed values: outputs set by `<--` with no or partial constraints,
     // underconstrained by construction. `mixed_mux_witness` also has the IsZero hint below.
     .{ .case = "folded_call_logs_o0", .free = "main.o[0..19]<--" },
@@ -695,13 +705,13 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
         };
     }
     try testing.expectEqual(0, problems);
-    // As tests/witness/io/golden.zig: 98 identical, 17 input rejections, 10 run-time failures, 1 divergence.
-    try testing.expectEqual(98, tally.kinds.get(.identical));
+    // As tests/witness/io/golden.zig: 111 identical, 17 input rejections, 10 run-time failures, 1 divergence.
+    try testing.expectEqual(111, tally.kinds.get(.identical));
     try testing.expectEqual(17, tally.kinds.get(.input_rejection));
     try testing.expectEqual(10, tally.kinds.get(.runtime_rejection));
     try testing.expectEqual(divergent.len, tally.kinds.get(.divergent));
-    // Every accepted golden has a captured reference digest, so all 98 are cross-checked.
-    try testing.expectEqual(98, tally.cross);
+    // Every accepted golden has a captured reference digest, so all 111 are cross-checked.
+    try testing.expectEqual(111, tally.cross);
     std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
 }
 

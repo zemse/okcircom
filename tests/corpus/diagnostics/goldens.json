@@ -2439,6 +2439,191 @@
         "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/lib.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     y <== x + \u001b[0m\u001b[31muu\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a + \u001b[0m\u001b[31mtt\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
       ],
       "files": []
+    },
+    {
+      "name": "cg04_include_chain",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"{root}/lib1.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"{root}/lib1.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"{root}/lib2.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"{root}/lib2.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file {root}/lib1.circom because of the following chain of includes lib1.circom\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file main.circom because of the following chain of includes lib1.circom -> main.circom\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file {root}/lib2.circom because of the following chain of includes lib1.circom -> lib2.circom\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file main.circom because of the following chain of includes lib1.circom -> lib2.circom -> main.circom\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "cg04_main_without_pragma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file main.circom because of the following chain of includes lib.circom -> main.circom\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "cg04_cycle_and_link",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym",
+        "-l",
+        "sub"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file {root}/sub/b.circom because of the following chain of includes b.circom\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file {root}/sub/a.circom because of the following chain of includes b.circom -> a.circom\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG04]\u001b[0m\u001b[1m: Missing custom templates pragma in file {root}/sub/b.circom because of the following chain of includes b.circom -> a.circom -> b.circom\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "custom_library_with_pragma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym",
+        "--json"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mConstraints written in:\u001b[0m ./main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym",
+        "main_constraints.json"
+      ]
+    },
+    {
+      "name": "cg05_library",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[CG05]\u001b[0m\u001b[1m: File \"{root}/lib.circom\" requires at least version \"2.0.6\" to use custom templates (currently \"2.0.0\")\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "custom_no_version_pragma",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "cg01_two_templates",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 9\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal t\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template G\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template K\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template K\u001b[0m\n\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template K\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template K\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal t\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template G\u001b[0m\n\n"
+      ],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "cg02_two_templates",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[CG02]\u001b[0m\u001b[1m: Added constraint inside custom template\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mo <== a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mAdded constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG03]\u001b[0m\u001b[1m: Component inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent g = G()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mComponent g declared in custom template K\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[CG03]\u001b[0m\u001b[1m: Component inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent g = G()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mComponent g declared in custom template K\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[CG02]\u001b[0m\u001b[1m: Added constraint inside custom template\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mo <== a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mAdded constraint\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": []
+    },
+    {
+      "name": "bu01_extern_c_two_templates",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template extern_c E\u001b[0m\u001b[31m()\u001b[0m {\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mThe extern_c decorator can only be used in custom templates.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template extern_c F\u001b[0m\u001b[31m()\u001b[0m {\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mThe extern_c decorator can only be used in custom templates.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template extern_c F\u001b[0m\u001b[31m()\u001b[0m {\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mThe extern_c decorator can only be used in custom templates.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template extern_c E\u001b[0m\u001b[31m()\u001b[0m {\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mThe extern_c decorator can only be used in custom templates.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": []
+    },
+    {
+      "name": "inspect_custom",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym",
+        "--inspect"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 5\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n",
+        "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n",
+        "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n"
+      ],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "verbose_custom_log",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym",
+        "--verbose"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "gate 3 Unknown\n\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
     }
   ]
 }

@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_nested_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "5d6a2ee98229818d97c04daff5a649608c1b74e8b3e782d7ab39797cbe5a555c",
+  "wtns_sha256": "0a4e348ad9e33ac1cde8a50c283aa3f6979b1cfeb87785cc1d1cc42393ecfc83",
+  "wtns_bytes": 460
+}

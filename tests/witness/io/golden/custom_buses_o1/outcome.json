@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_buses_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "37c7b57bc72415edd21cfd71c0c4b36bd3c17457c6937fcfea2851ebe60dbf2a",
+  "wtns_sha256": "2043ecee197b74b489e86fe30fde6a3ae1b6750462cbcab8e93e60a18864cb55",
+  "wtns_bytes": 332
+}

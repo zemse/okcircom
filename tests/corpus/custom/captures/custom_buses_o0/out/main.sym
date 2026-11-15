@@ -1,0 +1,10 @@
+1,1,1,main.q.x
+2,2,1,main.q.y
+3,3,1,main.p.x
+4,4,1,main.p.y
+5,5,1,main.s
+6,6,0,main.w.q.x
+7,7,0,main.w.q.y
+8,8,0,main.w.p.x
+9,9,0,main.w.p.y
+10,10,0,main.w.s

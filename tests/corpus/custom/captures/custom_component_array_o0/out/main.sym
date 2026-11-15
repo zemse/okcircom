@@ -1,0 +1,10 @@
+1,1,2,main.o
+2,2,2,main.a
+3,3,0,main.s[0].out
+4,4,0,main.s[0].in
+5,5,1,main.s[1].out
+6,6,1,main.s[1].in
+7,7,0,main.s[2].out
+8,8,0,main.s[2].in
+9,9,1,main.s[3].out
+10,10,1,main.s[3].in

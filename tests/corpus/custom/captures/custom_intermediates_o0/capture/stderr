@@ -1,0 +1,30 @@
+[0m[1m[38;5;11mwarning[CG01][0m[1m: Intermediate bus inside custom template[0m
+   [0m[34m┌─[0m "sources/main.circom":13:5
+   [0m[34m│[0m
+[0m[34m13[0m [0m[34m│[0m     [0m[33mPair mid[0m;
+   [0m[34m│[0m     [0m[33m^^^^^^^^[0m [0m[33mIntermediate bus mid declared in custom template Gate[0m
+
+[0m[1m[38;5;11mwarning[CG01][0m[1m: Intermediate signal inside custom template[0m
+   [0m[34m┌─[0m "sources/main.circom":14:5
+   [0m[34m│[0m
+[0m[34m14[0m [0m[34m│[0m     [0m[33msignal t[n][0m;
+   [0m[34m│[0m     [0m[33m^^^^^^^^^^^[0m [0m[33mIntermediate signal t declared in custom template Gate[0m
+
+[0m[1m[38;5;11mwarning[CG01][0m[1m: Intermediate signal inside custom template[0m
+   [0m[34m┌─[0m "sources/main.circom":19:9
+   [0m[34m│[0m
+[0m[34m19[0m [0m[34m│[0m         [0m[33msignal u[0m;
+   [0m[34m│[0m         [0m[33m^^^^^^^^[0m [0m[33mIntermediate signal u declared in custom template Gate[0m
+
+[0m[1m[38;5;11mwarning[CG01][0m[1m: Intermediate signal inside custom template[0m
+   [0m[34m┌─[0m "sources/main.circom":24:5
+   [0m[34m│[0m
+[0m[34m24[0m [0m[34m│[0m     [0m[33msignal w, v[0m;
+   [0m[34m│[0m     [0m[33m^^^^^^^^^^^[0m [0m[33mIntermediate signal w declared in custom template Gate[0m
+
+[0m[1m[38;5;11mwarning[CG01][0m[1m: Intermediate signal inside custom template[0m
+   [0m[34m┌─[0m "sources/main.circom":24:5
+   [0m[34m│[0m
+[0m[34m24[0m [0m[34m│[0m     [0m[33msignal w, v[0m;
+   [0m[34m│[0m     [0m[33m^^^^^^^^^^^[0m [0m[33mIntermediate signal v declared in custom template Gate[0m
+

@@ -82,6 +82,71 @@
       "r1cs_bytes": 440
     },
     {
+      "case_id": "custom_anonymous_o1",
+      "r1cs_sha256": "a916346a5fff9b0ae20e21f5ad0fafca45a677e89c84f6bd5b0e06865981d0c3",
+      "r1cs_bytes": 1088
+    },
+    {
+      "case_id": "custom_array_parameters_o1",
+      "r1cs_sha256": "f4ac6bc20377e59ea9bac82b6e82a14f7fc11fa87106fb0d626da659c531ab81",
+      "r1cs_bytes": 838
+    },
+    {
+      "case_id": "custom_basic_o1",
+      "r1cs_sha256": "046adbc4b93e71fc667495d6f40ba2a2afa398befb7536f1a11ebfdd3f4292a7",
+      "r1cs_bytes": 670
+    },
+    {
+      "case_id": "custom_buses_o1",
+      "r1cs_sha256": "89375224793fba2ea55cb41ece91c2aed3961c36e5d4e9046e79aca7ae78c173",
+      "r1cs_bytes": 433
+    },
+    {
+      "case_id": "custom_component_array_o0",
+      "r1cs_sha256": "ccabee79348c275560da614e605ec559638c6ecb617f4124cb40457f95108d99",
+      "r1cs_bytes": 830
+    },
+    {
+      "case_id": "custom_extern_c_o1",
+      "r1cs_sha256": "d8a3e521b1924ee182f7c2423fba0319205082cbebce9e09a9249661bef6673d",
+      "r1cs_bytes": 360
+    },
+    {
+      "case_id": "custom_main_o1",
+      "r1cs_sha256": "ee1c3c940da820bcdd4704afd85f4683354d09cd490aab161bd16445e33c939e",
+      "r1cs_bytes": 281
+    },
+    {
+      "case_id": "custom_nested_o1",
+      "r1cs_sha256": "abb956d5343ace05f12116d55752228587d709e58622f1d5ac854741826e705c",
+      "r1cs_bytes": 823
+    },
+    {
+      "case_id": "custom_parameter_modified_o1",
+      "r1cs_sha256": "597430b380af79aa422fdab2057e48b3a089554193d653081519d98c46971eee",
+      "r1cs_bytes": 450
+    },
+    {
+      "case_id": "custom_simplification_o1",
+      "r1cs_sha256": "bed4e04e5e0a32a63a5de946e6bd02e2fd672476cf0cf68a7d651907c2ba2d57",
+      "r1cs_bytes": 489
+    },
+    {
+      "case_id": "custom_tags_o1",
+      "r1cs_sha256": "5a5a2d2abe988dfdb3d284f30119bf9459562c66ee6e9bd8fd2487af19ffba1f",
+      "r1cs_bytes": 624
+    },
+    {
+      "case_id": "custom_witness_o0",
+      "r1cs_sha256": "01d120206f6fa11a0074e280c0e319ee88b62a8c60efe3c9df828aa28f5b255a",
+      "r1cs_bytes": 565
+    },
+    {
+      "case_id": "custom_witness_o1",
+      "r1cs_sha256": "e1794a3b088449a7901d71e217433a8d7bb2134692a0e88215031ac16efea515",
+      "r1cs_bytes": 473
+    },
+    {
       "case_id": "folded_call_assert_o1",
       "r1cs_sha256": "2f2b65ff633a1afd8135ff3b66d7355aa632719b56de9d7332757b2f5622ef09",
       "r1cs_bytes": 136

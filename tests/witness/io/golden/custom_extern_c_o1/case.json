@@ -1,0 +1,5 @@
+{
+  "case_id": "custom_extern_c_o1",
+  "mode": "O1",
+  "provenance": "Copied from tests/corpus/custom/captures/custom_extern_c_o1/sources/main.circom"
+}

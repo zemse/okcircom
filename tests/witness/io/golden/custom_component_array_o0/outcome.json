@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_component_array_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "957e7e0f8a22b08ad96e42bbf35f3f4caa60533a2926e4d6f388fddab41a62f5",
+  "wtns_sha256": "6d44fb403bd209a2d13a2bd475d0e271df8d8f7110428d5c4c313d7fd24f0c94",
+  "wtns_bytes": 428
+}

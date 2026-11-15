@@ -1,0 +1,3 @@
+[0m[1m[38;5;9merror[CG04][0m[1m: Missing custom templates pragma in file sources/main.circom because of the following chain of includes main.circom[0m
+
+[31mprevious errors were found[0m

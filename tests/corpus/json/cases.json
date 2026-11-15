@@ -8,6 +8,7 @@
     {"name": "functions", "corpus": "tests/features/functions/captures", "extra": ["--json", "--simplification_substitution"]},
     {"name": "sugar", "corpus": "tests/features/sugar/captures", "extra": ["--json", "--simplification_substitution"]},
     {"name": "tags", "corpus": "tests/features/tags/captures", "extra": ["--json", "--simplification_substitution"]},
+    {"name": "custom", "corpus": "tests/corpus/custom/captures", "extra": ["--json", "--simplification_substitution"]},
     {"name": "json-only", "corpus": "tests/corpus/mixed/captures", "drop": ["--r1cs", "--sym"], "extra": ["--json"]},
     {"name": "substitution-only", "corpus": "tests/corpus/mixed/captures", "drop": ["--r1cs", "--sym"], "extra": ["--simplification_substitution"]},
     {"name": "sym-json", "corpus": "tests/corpus/foundation/captures", "cases": ["alias_cancellation_o0", "alias_cancellation_o1", "alias_cross_component_o0", "alias_cross_component_o1"], "drop": ["--r1cs"], "extra": ["--simplification_substitution", "--json"]}

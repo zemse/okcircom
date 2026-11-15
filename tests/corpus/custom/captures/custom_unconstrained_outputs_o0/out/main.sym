@@ -1,0 +1,6 @@
+1,1,1,main.o
+2,2,1,main.a
+3,3,0,main.f.o[0]
+4,4,0,main.f.o[1]
+5,5,0,main.f.o[2]
+6,6,0,main.f.a

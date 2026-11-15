@@ -1,0 +1,7 @@
+[0m[1m[38;5;9merror[CG02][0m[1m: Added constraint inside custom template[0m
+  [0m[34m┌─[0m "sources/main.circom":8:5
+  [0m[34m│[0m
+[0m[34m8[0m [0m[34m│[0m     [0m[31m_ <== a * 2[0m;
+  [0m[34m│[0m     [0m[31m^^^^^^^^^^^[0m [0m[31mAdded constraint[0m
+
+[31mprevious errors were found[0m

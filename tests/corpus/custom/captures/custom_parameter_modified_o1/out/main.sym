@@ -1,0 +1,4 @@
+1,1,1,main.o
+2,-1,1,main.a
+3,2,0,main.g.o
+4,3,0,main.g.a

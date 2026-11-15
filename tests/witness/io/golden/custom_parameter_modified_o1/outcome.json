@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_parameter_modified_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "70d4e30dabd1bfcb16d5ddf49724a5c30b885ae1c620e8e173b23d9ddb4e111f",
+  "wtns_sha256": "0a7b35bbf36eea76d71f142a53eb013a85281d48796af8a13fd61513b406ec5f",
+  "wtns_bytes": 204
+}

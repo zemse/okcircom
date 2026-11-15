@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_witness_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "da0fac44e8579f5bb6000a6956a2352666f14b7b9aa4ec0b9af6c156b27db03c",
+  "wtns_sha256": "8c9501b499287542014121498a114a90fd836829cd68bbd5335a2d241484a4ff",
+  "wtns_bytes": 300
+}
