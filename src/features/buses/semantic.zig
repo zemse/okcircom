@@ -380,13 +380,30 @@ fn typeDeclaration(analyzer: *Analyzer, state: *State, scope: *TypedScope, id: a
         .bus = index,
     });
     try analyzer.declared.put(analyzer.scratch, id, try declarationType(analyzer, index, declaration));
+    // The split substitution's `BusCall`: after an argument error it types as the bus with as many
+    // dimensions as the bus has fields, which the substitution then compares with the declaration's.
+    const fields = state.buses.items[index].body.len;
+    const folded = try analyzer.typeArguments(scope, arguments) orelse return busFallback(analyzer, item, declaration, fields);
     const dimensions = try analyzer.scratch.alloc(u32, arguments.len);
-    for (arguments, dimensions) |argument, *slot| switch (try analyzer.typeExpression(scope, argument)) {
-        .template => return analyzer.reject(.invalid_argument_in_bus_instantiation_t, (try analyzer.get(argument)).span, "BU02: components can not be passed as bus arguments"),
-        .bus => return analyzer.reject(.invalid_argument_in_bus_instantiation_b, (try analyzer.get(argument)).span, "BU03: buses can not be passed as bus arguments"),
+    var passed = true;
+    for (arguments, folded, dimensions) |argument, kind, *slot| switch (kind) {
+        .template => {
+            try analyzer.note(.invalid_argument_in_bus_instantiation_t, (try analyzer.get(argument)).span, "BU02: components can not be passed as bus arguments", .{});
+            passed = false;
+        },
+        .bus => {
+            try analyzer.note(.invalid_argument_in_bus_instantiation_b, (try analyzer.get(argument)).span, "BU03: buses can not be passed as bus arguments", .{});
+            passed = false;
+        },
         .arithmetic => |count| slot.* = count,
     };
+    if (!passed) return busFallback(analyzer, item, declaration, fields);
     try typeBus(analyzer, state, index, dimensions);
+}
+
+fn busFallback(analyzer: *Analyzer, item: api.Node, declaration: Declaration, fields: usize) api.Failure!void {
+    if (declaration.dimensions.len != fields)
+        try analyzer.note(.assign_different_dimensions, item.span, "T2061: assignee and assigned dimensions do not match", .{ .values = .{ declaration.dimensions.len, fields } });
 }
 
 fn declarationType(analyzer: *Analyzer, bus: u32, declaration: Declaration) api.Failure!api.TypeId {

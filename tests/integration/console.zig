@@ -107,12 +107,7 @@ test "the in-process run prints the reference's lines" {
 }
 
 /// Rejections whose reports okcircom does not reproduce yet, and why. One that matches fails until removed.
-const report_gaps = [_]struct { []const u8, []const u8 }{
-    // Circom keeps type checking after T2045 and reports the T2028 the bad return type causes at the call;
-    // okcircom stops at the first error.
-    .{ "reject_function_inconsistent_types_o0", "follow-on T2028 after T2045" },
-    .{ "reject_function_inconsistent_types_o1", "follow-on T2028 after T2045" },
-};
+const report_gaps = [_]struct { []const u8, []const u8 }{};
 
 const corpora = [_][]const u8{ "tests/corpus/foundation/captures", "tests/corpus/mixed/captures", "tests/corpus/adversarial/captures" };
 

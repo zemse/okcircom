@@ -411,6 +411,15 @@ pub const Folded = union(enum) {
         return self == .arithmetic and self.arithmetic == 0;
     }
 
+    /// `FoldedType::dim`: a component has none.
+    pub fn dim(self: Folded) u32 {
+        return switch (self) {
+            .arithmetic => |dimensions| dimensions,
+            .template => 0,
+            .bus => |bus| bus.dimensions,
+        };
+    }
+
     pub fn same(self: Folded, other: Folded) bool {
         return switch (self) {
             .arithmetic => |dimensions| other == .arithmetic and other.arithmetic == dimensions,
@@ -499,6 +508,12 @@ pub const Outcome = union(enum) {
 /// The check_types.rs passes a lane runs over the definitions it owns, offered by `Analyzer.run` in the
 /// reference's order. Reports collect through `Analyzer.note`; the phase fails once every lane has run.
 pub const Phase = enum {
+    /// `check_naming_correctness` after main and the templates: every function's symbols.
+    symbols,
+    /// `template_level_analyses` of one template, after its `free_of_returns`: `check_signal_correctness`.
+    template_level,
+    /// `function_level_analyses`: `free_of_template_elements` then `all_paths_with_return_check`.
+    function_level,
     /// `function_level_decorators`: constants_handler.rs on every function (T20463).
     function_decorators,
 };
@@ -509,8 +524,9 @@ pub const Handler = struct {
     /// A `function` or `bus_definition` root, or a `parallel` template, offered once during `structure`.
     /// True accepts it: the lane owns a function or bus from then on; a parallel template continues as core.
     definition: ?*const fn (?*anyopaque, *Analyzer, api.NodeId) api.Failure!bool = null,
-    /// Every lane's hook runs at each `Phase`, in lane order, with `Analyzer.note` collecting.
-    phase: ?*const fn (?*anyopaque, *Analyzer, Phase) api.Failure!void = null,
+    /// Every lane's hook runs at each `Phase`, in lane order, with `Analyzer.note` collecting; the node is
+    /// the template root of a `template_level` phase, null otherwise.
+    phase: ?*const fn (?*anyopaque, *Analyzer, Phase, ?api.NodeId) api.Failure!void = null,
     /// Offered every statement and expression node of every walk before the core handles it. Null declines.
     node: ?*const fn (?*anyopaque, *Analyzer, Visit, api.NodeId) api.Failure!?Outcome = null,
 };
@@ -596,6 +612,25 @@ pub const Analyzer = struct {
         return err;
     }
 
+    /// A block's items by source statement: a declaration statement the block spliced (its declarations
+    /// and initializing assignments, all spanning the statement) is one unit, as circom's
+    /// `InitializationBlock`; any other item is a unit of its own.
+    pub fn statements(self: *Analyzer, items: []const api.NodeId) api.Failure![]const []const api.NodeId {
+        var units: std.ArrayList([]const api.NodeId) = .empty;
+        var start: usize = 0;
+        while (start < items.len) {
+            var end = start + 1;
+            const first = try self.get(items[start]);
+            if (first.data == .declaration) while (end < items.len) : (end += 1) {
+                const next = try self.get(items[end]);
+                if ((next.data != .declaration and next.data != .assignment) or !std.meta.eql(next.span, first.span)) break;
+            };
+            try units.append(self.scratch, items[start..end]);
+            start = end;
+        }
+        return units.items;
+    }
+
     /// Ends a collecting phase: fails with every collected report when there is one, the first as the
     /// rejection and the rest as its `following` reports.
     pub fn checkpoint(self: *Analyzer) api.Failure!void {
@@ -618,11 +653,15 @@ pub const Analyzer = struct {
     /// Runs every lane's `phase` hook with reports collecting, then fails with them.
     pub fn runPhase(self: *Analyzer, phase: Phase) api.Failure!void {
         self.collecting = true;
+        try self.offerPhase(phase, null);
+        try self.checkpoint();
+    }
+
+    pub fn offerPhase(self: *Analyzer, phase: Phase, subject: ?api.NodeId) api.Failure!void {
         for (&self.extensions.values) |*handler| {
             const hook = handler.phase orelse continue;
-            try hook(handler.context, self, phase);
+            try hook(handler.context, self, phase, subject);
         }
-        try self.checkpoint();
     }
 
     /// P1002 as `produce_report_with_main_components` gives it: each main's initializer, the first primary.
@@ -998,24 +1037,43 @@ pub const Analyzer = struct {
             for (main.public_inputs) |name| {
                 const wire = target.wire(try self.canon(name, initializer.span));
                 if (wire == null or wire.?.output)
-                    return self.rejectDetail(.same_symbol_declared_twice, initializer.span, "T2008: invalid public list; a public name is not an input signal of the main template", .{ .title = "Invalid public list", .label = "{name} is not an input signal", .name = self.program.names[name.index()] });
+                    try self.note(.same_symbol_declared_twice, initializer.span, "T2008: invalid public list; a public name is not an input signal of the main template", .{ .title = "Invalid public list", .label = "{name} is not an input signal", .name = self.program.names[name.index()] });
             }
         };
         try self.symbolExpression(&scope, main.initializer);
         for (self.templates.items) |definition| {
+            if (self.copied(definition)) continue;
             scope = .{};
             try scope.push(self.scratch);
-            for (definition.parameters) |name| {
-                const canonical = try self.canon(name, definition.span);
-                if (scope.inInnermost(canonical)) return self.rejectDetail(.same_symbol_declared_twice, definition.span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
-                try scope.entries.append(self.scratch, .{ .name = canonical });
-            }
+            try self.symbolParameters(&scope, definition.parameters, definition.span);
             for (definition.body) |item| try self.symbolStatement(&scope, item);
         }
     }
 
+    /// `analyze_symbols`' parameters: one T2008 however many collide.
+    pub fn symbolParameters(self: *Analyzer, scope: *Scope(Named), parameters: []const api.NameId, span: api.Span) api.Failure!void {
+        var collision = false;
+        for (parameters) |name| {
+            const canonical = try self.canon(name, span);
+            if (scope.inInnermost(canonical)) {
+                collision = true;
+            } else try scope.entries.append(self.scratch, .{ .name = canonical });
+        }
+        if (collision) try self.note(.same_symbol_declared_twice, span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice", .span = self.parameterSpan(span) });
+    }
+
+    /// The parenthesized parameter list of a definition spanning `span`, circom's `param_location`.
+    fn parameterSpan(self: *Analyzer, span: api.Span) ?api.Span {
+        const index = span.source.index();
+        if (index >= self.program.sources.len) return null;
+        const bytes = span.bytes(self.program.sources[index]) catch return null;
+        const open = std.mem.indexOfScalar(u8, bytes, '(') orelse return null;
+        const close = std.mem.indexOfScalarPos(u8, bytes, open, ')') orelse return null;
+        return .{ .source = span.source, .start = span.start + @as(u32, @intCast(open)), .end = span.start + @as(u32, @intCast(close + 1)) };
+    }
+
     pub fn declareSymbol(self: *Analyzer, scope: *Scope(Named), name: api.NameId, span: api.Span) api.Failure!void {
-        if (scope.inInnermost(name)) return self.rejectDetail(.same_symbol_declared_twice, span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
+        if (scope.inInnermost(name)) return self.note(.same_symbol_declared_twice, span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
         try scope.entries.append(self.scratch, .{ .name = name });
     }
 
@@ -1034,12 +1092,20 @@ pub const Analyzer = struct {
             .declaration => |declaration| {
                 for (declaration.dimensions) |dimension| try self.symbolExpression(scope, dimension);
                 try self.declareSymbol(scope, try self.canon(declaration.name, node.span), node.span);
+                // A `var` array's implicit initialization to zeros: its lengths again, innermost first.
+                if (declaration.kind == .variable) {
+                    var index = declaration.dimensions.len;
+                    while (index > 0) {
+                        index -= 1;
+                        try self.symbolExpression(scope, declaration.dimensions[index]);
+                    }
+                }
                 if (declaration.initializer) |value| try self.symbolExpression(scope, value);
             },
             .assignment => |assignment| {
                 try self.symbolExpression(scope, assignment.value);
                 const access = try self.path(assignment.target);
-                if (scope.find(access.name) == null) return self.reject(.non_existent_symbol, node.span, "T2021: undeclared symbol");
+                if (scope.find(access.name) == null) try self.note(.non_existent_symbol, node.span, "T2021: undeclared symbol", .{});
                 for (access.before) |index| try self.symbolExpression(scope, index);
                 for (access.after) |index| try self.symbolExpression(scope, index);
             },
@@ -1069,7 +1135,7 @@ pub const Analyzer = struct {
         switch (node.data) {
             .number, .literal => {},
             .name => |name| if (scope.find(try self.canon(name, node.span)) == null)
-                return self.reject(.non_existent_symbol, node.span, "T2021: undeclared symbol"),
+                try self.note(.non_existent_symbol, node.span, "T2021: undeclared symbol", .{}),
             .index => |index| {
                 try self.symbolExpression(scope, index.base);
                 try self.symbolExpression(scope, index.index);
@@ -1086,9 +1152,10 @@ pub const Analyzer = struct {
                 try self.symbolExpression(scope, conditional.no);
             },
             .call => |call| {
-                const index = (try self.callee(call)) orelse return self.rejectDetail(.non_existent_symbol, node.span, "T2021: calling unknown symbol", calling);
+                // An unknown callee or a wrong argument count ends the call's analysis.
+                const index = (try self.callee(call)) orelse return self.note(.non_existent_symbol, node.span, "T2021: calling unknown symbol", calling);
                 if (call.arguments.len != self.templates.items[index].parameters.len)
-                    return self.rejectDetail(.function_wrong_number_of_arguments, node.span, "T2012: calling a template with the wrong number of arguments", .{ .values = .{ self.templates.items[index].parameters.len, call.arguments.len } });
+                    return self.note(.function_wrong_number_of_arguments, node.span, "T2012: calling a template with the wrong number of arguments", .{ .values = .{ self.templates.items[index].parameters.len, call.arguments.len } });
                 for (call.arguments) |argument| try self.symbolExpression(scope, argument);
             },
             else => return self.unhandled(node, "expected an expression"),
@@ -1108,9 +1175,183 @@ pub const Analyzer = struct {
                 try self.returns(statement.yes);
                 if (statement.no) |no| try self.returns(no);
             },
-            .return_statement => return self.reject(.template_with_return_statement, node.span, "T2024: return found in template"),
+            .return_statement => try self.note(.template_with_return_statement, node.span, "T2024: return found in template", .{}),
             else => {},
         }
+    }
+
+    // ------------------------------------------------------------------ type_reduction.rs
+
+    /// `reduce_template` over every template body, reached or not: a component's member that is neither
+    /// an input nor an output of the template last stored to it, in program order, is T2046. Its
+    /// environment has no blocks.
+    /// The arrays lowering's copy of main's template (`T$main`; `$` is no identifier character), whose
+    /// original the per-definition passes already check.
+    pub fn copied(self: *Analyzer, definition: Template) bool {
+        return std.mem.indexOfScalar(u8, self.program.names[definition.name.index()], '$') != null;
+    }
+
+    pub fn reduce(self: *Analyzer) api.Failure!void {
+        for (self.templates.items) |definition| {
+            if (self.copied(definition)) continue;
+            var scope: Scope(Reduced) = .{};
+            for (definition.parameters) |name| try scope.entries.append(self.scratch, .{ .name = try self.canon(name, definition.span), .reduction = .variable });
+            for (definition.body) |item| try self.reduceStatement(&scope, item);
+        }
+    }
+
+    pub const Reduction = union(enum) { variable, wire, component: ?u32 };
+    pub const Reduced = struct { name: api.NameId, reduction: Reduction };
+
+    fn reduceStatement(self: *Analyzer, scope: *Scope(Reduced), id: api.NodeId) api.Failure!void {
+        const node = try self.get(id);
+        try self.enter(node.span);
+        defer self.leave();
+        switch (node.data) {
+            .block, .initialization => |items| for (items) |item| try self.reduceStatement(scope, item),
+            .declaration => |declaration| {
+                const name = try self.canon(declaration.name, node.span);
+                try scope.entries.append(self.scratch, .{ .name = name, .reduction = switch (declaration.kind) {
+                    .variable => .variable,
+                    .component => .{ .component = null },
+                    else => .wire,
+                } });
+                for (declaration.dimensions) |dimension| _ = try self.reduceExpression(scope, dimension);
+                // A `var` array's implicit initialization to zeros repeats its lengths.
+                if (declaration.kind == .variable) for (declaration.dimensions) |dimension| {
+                    _ = try self.reduceExpression(scope, dimension);
+                };
+                if (declaration.initializer) |value| try self.reduceStore(scope, name, false, value);
+            },
+            .assignment => |assignment| {
+                const target = try self.get(assignment.target);
+                if (!isAccess(target.data)) {
+                    _ = try self.reduceExpression(scope, assignment.target);
+                    _ = try self.reduceExpression(scope, assignment.value);
+                    return;
+                }
+                const access = try self.reduceAccess(scope, assignment.target, node.span);
+                try self.reduceStore(scope, access.name, access.member, assignment.value);
+            },
+            .constraint => |constraint| {
+                _ = try self.reduceExpression(scope, constraint.left);
+                _ = try self.reduceExpression(scope, constraint.right);
+            },
+            .if_statement => |statement| {
+                _ = try self.reduceExpression(scope, statement.condition);
+                try self.reduceStatement(scope, statement.yes);
+                if (statement.no) |no| try self.reduceStatement(scope, no);
+            },
+            .while_statement => |loop| {
+                _ = try self.reduceExpression(scope, loop.condition);
+                try self.reduceStatement(scope, loop.body);
+            },
+            .for_statement => |loop| {
+                try self.reduceStatement(scope, loop.initializer);
+                _ = try self.reduceExpression(scope, loop.condition);
+                try self.reduceStatement(scope, loop.body);
+                try self.reduceStatement(scope, loop.step);
+            },
+            .return_statement => |value| if (value) |expression| {
+                _ = try self.reduceExpression(scope, expression);
+            },
+            .assert_statement => |value| _ = try self.reduceExpression(scope, value),
+            .log_statement => |arguments| for (arguments) |argument| {
+                if ((try self.get(argument)).data != .string) _ = try self.reduceExpression(scope, argument);
+            },
+            else => {},
+        }
+    }
+
+    /// `reduce_types_in_substitution` after the target: a store to a whole component, indexes aside, gives
+    /// it the value's reduction when the value has one.
+    fn reduceStore(self: *Analyzer, scope: *Scope(Reduced), name: api.NameId, member: bool, value: api.NodeId) api.Failure!void {
+        const reduction = try self.reduceExpression(scope, value);
+        if (member) return;
+        const entry = scope.find(name) orelse return;
+        if (entry.reduction != .component) return;
+        if (reduction) |found| entry.reduction = found;
+    }
+
+    /// The reduction an expression's meta carries: of a variable access, a call or a parallel call; null
+    /// for any other expression.
+    fn reduceExpression(self: *Analyzer, scope: *Scope(Reduced), id: api.NodeId) api.Failure!?Reduction {
+        const node = try self.get(id);
+        try self.enter(node.span);
+        defer self.leave();
+        switch (node.data) {
+            .name, .index, .member => return (try self.reduceAccess(scope, id, node.span)).reduction,
+            .unary => |unary| _ = try self.reduceExpression(scope, unary.operand),
+            .binary => |binary| {
+                _ = try self.reduceExpression(scope, binary.left);
+                _ = try self.reduceExpression(scope, binary.right);
+            },
+            .conditional => |conditional| {
+                _ = try self.reduceExpression(scope, conditional.condition);
+                _ = try self.reduceExpression(scope, conditional.yes);
+                _ = try self.reduceExpression(scope, conditional.no);
+            },
+            .call => |call| {
+                for (call.arguments) |argument| _ = try self.reduceExpression(scope, argument);
+                return .{ .component = try self.callee(call) };
+            },
+            .parallel => |value| return try self.reduceExpression(scope, value),
+            .array_literal, .tuple => |values| for (values) |value| {
+                _ = try self.reduceExpression(scope, value);
+            },
+            .anonymous_component => |anonymous| {
+                for (anonymous.arguments) |argument| _ = try self.reduceExpression(scope, argument);
+                for (anonymous.inputs) |input| _ = try self.reduceExpression(scope, input.value);
+            },
+            else => {},
+        }
+        return null;
+    }
+
+    /// `reduce_types_in_variable`: its indexes reduced in order, and T2046 at `span` for a member a
+    /// component's template lacks, after which the rest of the access is not reduced.
+    fn reduceAccess(self: *Analyzer, scope: *Scope(Reduced), id: api.NodeId, span: api.Span) api.Failure!struct { name: api.NameId, member: bool, reduction: Reduction } {
+        // Innermost first: the root name, then each index or member outwards.
+        var chain: std.ArrayList(api.NodeId) = .empty;
+        var current = id;
+        while (true) {
+            if (chain.items.len >= max_depth) return self.reject(.capacity, span, "access chain exceeds the semantic depth limit");
+            try chain.append(self.scratch, current);
+            const node = try self.get(current);
+            current = switch (node.data) {
+                .index => |index| index.base,
+                .member => |member| member.base,
+                .name => break,
+                else => return self.malformed(node.span, "expected a variable access"),
+            };
+        }
+        std.mem.reverse(api.NodeId, chain.items);
+        const root = try self.get(chain.items[0]);
+        const name = try self.canon(root.data.name, root.span);
+        var reduction: Reduction = if (scope.find(name)) |entry| entry.reduction else .variable;
+        var member = false;
+        for (chain.items[1..]) |step| switch ((try self.get(step)).data) {
+            .index => |index| _ = try self.reduceExpression(scope, index.index),
+            .member => |access| {
+                member = true;
+                switch (reduction) {
+                    .component => |known| if (known) |template_index| {
+                        const wanted = try self.canon(access.name, span);
+                        if (self.templates.items[template_index].wire(wanted) == null) {
+                            try self.note(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed", .{
+                                .title = "Bus or signal not defined in component",
+                                .label = self.reportPrint("{s} is not defined in {s}", .{ self.program.names[access.name.index()], self.program.names[root.data.name.index()] }),
+                            });
+                            return .{ .name = name, .member = member, .reduction = reduction };
+                        }
+                        reduction = .wire;
+                    },
+                    .variable, .wire => {},
+                }
+            },
+            else => {},
+        };
+        return .{ .name = name, .member = member, .reduction = reduction };
     }
 
     // ------------------------------------------------------------------ component_type_inference.rs
@@ -1239,7 +1480,27 @@ pub const Analyzer = struct {
         for (definition.body) |item| try self.typeStatement(&scope, item);
     }
 
+    /// One statement of `type_statement`: circom ends a statement at its first `add_report_and_end` and
+    /// types the next, so a collected rejection stops here.
     pub fn typeStatement(self: *Analyzer, scope: *Scope(Typed), id: api.NodeId) api.Failure!void {
+        self.typeStatementOnce(scope, id) catch |err| try self.absorb(err);
+    }
+
+    /// `typeExpression`, or null after a collected rejection (`Result::Err(())`).
+    pub fn typeOrNull(self: *Analyzer, scope: *Scope(Typed), id: api.NodeId) api.Failure!?Folded {
+        return self.typeExpression(scope, id) catch |err| {
+            try self.absorb(err);
+            return null;
+        };
+    }
+
+    /// Fails as an expression whose operand failed with a collected report, adding none.
+    pub fn failed(self: *Analyzer) api.Failure {
+        _ = self;
+        return error.InvalidSource;
+    }
+
+    fn typeStatementOnce(self: *Analyzer, scope: *Scope(Typed), id: api.NodeId) api.Failure!void {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
@@ -1252,10 +1513,18 @@ pub const Analyzer = struct {
             },
             .initialization => |items| for (items) |item| try self.typeStatement(scope, item),
             .declaration => |declaration| {
-                for (declaration.dimensions) |dimension| {
-                    const folded = try self.typeExpression(scope, dimension);
-                    if (!folded.single()) return self.rejectDetail(.invalid_array_size, (try self.get(dimension)).span, "T2033: array lengths must be single arithmetic expressions", arraySize(folded));
+                // `type_array_of_expressions`: every length typed; checked only when all typed.
+                const lengths = try self.scratch.alloc(Folded, declaration.dimensions.len);
+                var typed = true;
+                for (declaration.dimensions, lengths) |dimension, *length| {
+                    length.* = try self.typeOrNull(scope, dimension) orelse blk: {
+                        typed = false;
+                        break :blk .{ .arithmetic = 0 };
+                    };
                 }
+                if (typed) for (declaration.dimensions, lengths) |dimension, folded| {
+                    if (!folded.single()) try self.note(.invalid_array_size, (try self.get(dimension)).span, "T2033: array lengths must be single arithmetic expressions", arraySize(folded));
+                };
                 const name = try self.canon(declaration.name, node.span);
                 try scope.entries.append(self.scratch, .{
                     .name = name,
@@ -1271,38 +1540,65 @@ pub const Analyzer = struct {
                     .declaration = id,
                 });
                 if (try self.declarationType(id, declaration)) |value_type| try self.declared.put(self.scratch, id, value_type);
+                if (declaration.kind == .variable and declaration.dimensions.len > 0)
+                    self.typeZeros(scope, node.span, declaration.dimensions) catch |err| try self.absorb(err);
                 if (declaration.initializer) |value| {
+                    // The initialization block's own substitution, a statement of its own.
                     const target: Path = .{ .root = id, .name = name, .before = &.{}, .member = null, .after = &.{} };
-                    try self.typeAssignment(scope, node.span, .variable, target, value);
+                    self.typeAssignment(scope, node.span, .variable, target, value) catch |err| try self.absorb(err);
                 }
             },
             .assignment => |assignment| try self.typeAssignment(scope, node.span, assignment.kind, try self.path(assignment.target), assignment.value),
             .constraint => |constraint| {
-                const left = try self.typeExpression(scope, constraint.left);
-                const right = try self.typeExpression(scope, constraint.right);
-                if (left == .template) return self.reject(.must_be_arithmetic, (try self.get(constraint.left)).span, "T2047: constraints relate arithmetic expressions, not components");
-                if (right == .template) return self.reject(.must_be_arithmetic, (try self.get(constraint.right)).span, "T2047: constraints relate arithmetic expressions, not components");
-                if (left.arithmetic != right.arithmetic) return self.rejectDetail(.must_be_same_dimension, (try self.get(constraint.right)).span, "T2046: constrained arrays must have the same dimensions", .{ .values = .{ right.arithmetic, left.arithmetic } });
+                const left = try self.typeOrNull(scope, constraint.left);
+                const right = try self.typeOrNull(scope, constraint.right);
+                try self.typeConstraint(constraint.left, left orelse return, constraint.right, right orelse return);
             },
             .if_statement => |statement| {
-                const condition = try self.typeExpression(scope, statement.condition);
+                const condition = try self.typeOrNull(scope, statement.condition);
                 try self.typeStatement(scope, statement.yes);
                 if (statement.no) |no| try self.typeStatement(scope, no);
-                if (!condition.single()) return self.rejectDetail(.must_be_single_arithmetic, (try self.get(statement.condition)).span, "T2044: a condition must be a single arithmetic expression", singleArithmetic(condition));
+                try self.checkCondition(statement.condition, condition orelse return);
             },
             .assert_statement => |value| {
                 const folded = try self.typeExpression(scope, value);
-                if (!folded.single()) return self.rejectDetail(.must_be_single_arithmetic, node.span, "T2044: assert takes a single arithmetic expression", singleArithmetic(folded));
+                if (!folded.single()) try self.note(.must_be_single_arithmetic, node.span, "T2044: assert takes a single arithmetic expression", singleArithmetic(folded));
             },
             .log_statement => |arguments| for (arguments) |argument| {
                 if ((try self.get(argument)).data == .string) continue;
                 const folded = try self.typeExpression(scope, argument);
                 if (!folded.single())
-                    return self.rejectDetail(.must_be_single_arithmetic, (try self.get(argument)).span, "T2044: log takes single arithmetic expressions", singleArithmetic(folded));
+                    try self.note(.must_be_single_arithmetic, node.span, "T2044: log takes single arithmetic expressions", singleArithmetic(folded));
             },
             .return_statement => return self.reject(.template_with_return_statement, node.span, "T2024: return found in template"),
             else => return self.unhandled(node, "expected a statement"),
         }
+    }
+
+    /// A `var` array's implicit `x = 0` (`split_declaration_into_single_nodes`): nested `UniformArray`s, the
+    /// innermost over the last length, each length typed again and reported at the declaration.
+    fn typeZeros(self: *Analyzer, scope: *Scope(Typed), span: api.Span, dimensions: []const api.NodeId) api.Failure!void {
+        var index = dimensions.len;
+        while (index > 0) {
+            index -= 1;
+            switch (try self.typeExpression(scope, dimensions[index])) {
+                .template => try self.note(.invalid_array_type, span, "T2034: an array length is a component", .{}),
+                .bus => try self.note(.invalid_array_type, span, "T2034: an array length is a bus", .{ .label = "Buses can not be declared inside inline arrays" }),
+                .arithmetic => |count| if (count != 0) try self.note(.invalid_array_type, span, "T2034: an array length is an array", .{}),
+            }
+        }
+    }
+
+    /// The `ConstraintEquality` checks once both sides typed: T2047 for each component side, then T2046.
+    pub fn typeConstraint(self: *Analyzer, left_id: api.NodeId, left: Folded, right_id: api.NodeId, right: Folded) api.Failure!void {
+        if (left == .template) try self.note(.must_be_arithmetic, (try self.get(left_id)).span, "T2047: constraints relate arithmetic expressions, not components", .{});
+        if (right == .template) try self.note(.must_be_arithmetic, (try self.get(right_id)).span, "T2047: constraints relate arithmetic expressions, not components", .{});
+        if (left.dim() != right.dim()) try self.note(.must_be_same_dimension, (try self.get(right_id)).span, "T2046: constrained arrays must have the same dimensions", .{ .values = .{ right.dim(), left.dim() } });
+    }
+
+    /// The condition check of `IfThenElse` and `While`, after their bodies typed.
+    pub fn checkCondition(self: *Analyzer, condition_id: api.NodeId, condition: Folded) api.Failure!void {
+        if (!condition.single()) try self.note(.must_be_single_arithmetic, (try self.get(condition_id)).span, "T2044: a condition must be a single arithmetic expression", singleArithmetic(condition));
     }
 
     pub fn typeAssignment(self: *Analyzer, scope: *Scope(Typed), span: api.Span, kind: AssignmentKind, target: Path, value: api.NodeId) api.Failure!void {
@@ -1335,10 +1631,11 @@ pub const Analyzer = struct {
     }
 
     pub fn typeIndexes(self: *Analyzer, scope: *Scope(Typed), access: Path) api.Failure!void {
+        // `treat_access` never fails: an index that does not type is skipped.
         for ([_][]const api.NodeId{ access.before, access.after }) |indexes| for (indexes) |index| {
-            const folded = try self.typeExpression(scope, index);
+            const folded = try self.typeOrNull(scope, index) orelse continue;
             if (!folded.single())
-                return self.rejectDetail(.invalid_array_size, (try self.get(index)).span, "T2033: array indexes must be single arithmetic expressions", arraySize(folded));
+                try self.note(.invalid_array_size, (try self.get(index)).span, "T2033: array indexes must be single arithmetic expressions", arraySize(folded));
         };
     }
 
@@ -1355,10 +1652,7 @@ pub const Analyzer = struct {
             if (symbol.kind != .component) return self.unsupported(span, "signal tag accesses are not supported");
             const index = symbol.template orelse return self.reject(.uninitialized_component, span, "T20466: accessing a signal of a component that has not been initialized");
             const wire = self.templates.items[index].wire(member) orelse
-                return self.rejectDetail(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed", .{
-                    .title = "Bus or signal not defined in component",
-                    .label = self.reportPrint("{s} is not defined in {s}", .{ self.program.names[member.index()], self.program.names[access.name.index()] }),
-                });
+                return self.reject(.invalid_signal_access, span, "T2046: only accesses to input/output signals of a component are allowed");
             if (access.after.len > wire.dimensions)
                 return self.rejectDetail(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression", .{ .values = .{ wire.dimensions, access.after.len } });
             return .{ .signal = wire.dimensions - @as(u32, @intCast(access.after.len)) };
@@ -1392,34 +1686,76 @@ pub const Analyzer = struct {
                 return .{ .arithmetic = 0 };
             },
             .binary => |binary| {
-                const left = try self.typeExpression(scope, binary.left);
-                const right = try self.typeExpression(scope, binary.right);
-                if (!left.single()) return self.reject(.infix_operator_with_wrong_types, (try self.get(binary.left)).span, "T2028: type not allowed by the operator");
-                if (!right.single()) return self.reject(.infix_operator_with_wrong_types, (try self.get(binary.right)).span, "T2028: type not allowed by the operator");
+                // Both sides typed before either result is used, then a T2028 for each wrong side.
+                const left = try self.typeOrNull(scope, binary.left) orelse {
+                    _ = try self.typeOrNull(scope, binary.right);
+                    return self.failed();
+                };
+                const right = try self.typeOrNull(scope, binary.right) orelse return self.failed();
+                if (!left.single()) try self.note(.infix_operator_with_wrong_types, (try self.get(binary.left)).span, "T2028: type not allowed by the operator", .{});
+                if (!right.single()) try self.note(.infix_operator_with_wrong_types, (try self.get(binary.right)).span, "T2028: type not allowed by the operator", .{});
+                if (!left.single() or !right.single()) return self.failed();
                 return .{ .arithmetic = 0 };
             },
             .conditional => |conditional| {
-                const condition = try self.typeExpression(scope, conditional.condition);
-                const yes = try self.typeExpression(scope, conditional.yes);
-                const no = try self.typeExpression(scope, conditional.no);
-                if (!condition.single()) return self.rejectDetail(.must_be_single_arithmetic, (try self.get(conditional.condition)).span, "T2044: a condition must be a single arithmetic expression", singleArithmetic(condition));
-                if (!yes.same(no)) return self.reject(.non_compatible_branch_types, (try self.get(conditional.no)).span, "T2019: inline switch operator branches types are non compatible");
-                return yes;
+                // `InlineSwitchOp`: the true branch's type, whatever else failed or mismatched.
+                const condition = try self.typeOrNull(scope, conditional.condition);
+                const yes = try self.typeOrNull(scope, conditional.yes);
+                const no = try self.typeOrNull(scope, conditional.no);
+                const chosen = yes orelse return self.failed();
+                const tested = condition orelse return chosen;
+                if (!tested.single()) try self.note(.must_be_single_arithmetic, (try self.get(conditional.condition)).span, "T2044: a condition must be a single arithmetic expression", singleArithmetic(tested));
+                const other = no orelse return chosen;
+                if (!chosen.same(other)) try self.note(.non_compatible_branch_types, (try self.get(conditional.no)).span, "T2019: inline switch operator branches types are non compatible", .{});
+                return chosen;
             },
             .call => |call| {
                 const index = (try self.callee(call)) orelse return self.rejectDetail(.non_existent_symbol, node.span, "T2021: calling unknown symbol", calling);
-                for (call.arguments) |argument| switch (try self.typeExpression(scope, argument)) {
-                    .template => return self.reject(.invalid_argument_in_call, (try self.get(argument)).span, "T2029: components can not be passed as arguments"),
-                    .arithmetic => |dimensions| if (dimensions > 0) return self.unsupported((try self.get(argument)).span, "array arguments to templates are not supported"),
-                    .bus => return self.reject(.invalid_argument_in_call_bus, (try self.get(argument)).span, "T2029: buses can not be passed as arguments"),
-                };
-                if (call.arguments.len != self.templates.items[index].parameters.len)
-                    return self.rejectDetail(.wrong_number_of_arguments, node.span, "T20465: wrong number of template arguments", .{ .values = .{ self.templates.items[index].parameters.len, call.arguments.len } });
+                // A template call types as its template whatever its arguments (type_check.rs `Call`).
+                const arguments = try self.typeArguments(scope, call.arguments) orelse return .{ .template = index };
+                for (call.arguments, arguments) |argument, folded| if (folded == .arithmetic and folded.arithmetic > 0)
+                    return self.unsupported((try self.get(argument)).span, "array arguments to templates are not supported");
+                if (!try self.templateArguments(index, node.span, call.arguments, arguments)) return .{ .template = index };
                 try self.typeTemplate(index);
                 return .{ .template = index };
             },
             else => return self.unhandled(node, "expected an expression"),
         }
+    }
+
+    /// `type_array_of_expressions` over call arguments: every one typed, null when any failed.
+    pub fn typeArguments(self: *Analyzer, scope: *Scope(Typed), arguments: []const api.NodeId) api.Failure!?[]const Folded {
+        const folded = try self.scratch.alloc(Folded, arguments.len);
+        var typed = true;
+        for (arguments, folded) |argument, *slot| slot.* = try self.typeOrNull(scope, argument) orelse blk: {
+            typed = false;
+            break :blk .{ .arithmetic = 0 };
+        };
+        return if (typed) folded else null;
+    }
+
+    /// A T2029 for every component or bus argument, then T20465 for a template's argument count; false
+    /// when any was reported, where circom types the call as the template without typing its body.
+    pub fn templateArguments(self: *Analyzer, index: u32, span: api.Span, arguments: []const api.NodeId, folded: []const Folded) api.Failure!bool {
+        var passed = true;
+        for (arguments, folded) |argument, kind| switch (kind) {
+            .template => {
+                try self.note(.invalid_argument_in_call, (try self.get(argument)).span, "T2029: components can not be passed as arguments", .{});
+                passed = false;
+            },
+            .bus => {
+                try self.note(.invalid_argument_in_call_bus, (try self.get(argument)).span, "T2029: buses can not be passed as arguments", .{});
+                passed = false;
+            },
+            .arithmetic => {},
+        };
+        if (!passed) return false;
+        const expected = self.templates.items[index].parameters.len;
+        if (arguments.len != expected) {
+            try self.note(.wrong_number_of_arguments, span, "T20465: wrong number of template arguments", .{ .values = .{ expected, arguments.len } });
+            return false;
+        }
+        return true;
     }
 
     // ------------------------------------------------------------------ unknown_known_analysis.rs
@@ -1474,7 +1810,7 @@ pub const Analyzer = struct {
                 for (declaration.dimensions) |dimension| {
                     try self.recordUses(scope, dimension);
                     if (try self.tag(scope, dimension) == .unknown)
-                        return self.reject(.unknown_dimension, (try self.get(dimension)).span, "T20460: the length of every array must be known during the constraint generation phase");
+                        try self.note(.unknown_dimension, (try self.get(dimension)).span, "T20460: the length of every array must be known during the constraint generation phase", .{});
                 }
                 if (declaration.initializer) |value| {
                     try self.recordUses(scope, value);
@@ -1492,7 +1828,7 @@ pub const Analyzer = struct {
                 try self.recordUses(scope, constraint.right);
                 exit.constraints = true;
                 for ([_]api.NodeId{ constraint.left, constraint.right }) |side| if (try self.unknownIndex(scope, side))
-                    return self.reject(.non_quadratic, (try self.get(side)).span, "T20462: using an unknown index makes the constraint non-quadratic");
+                    try self.note(.non_quadratic, (try self.get(side)).span, "T20462: using an unknown index makes the constraint non-quadratic", .{});
             },
             .if_statement => |statement| {
                 try self.recordUses(scope, statement.condition);
@@ -1508,9 +1844,7 @@ pub const Analyzer = struct {
                 for (scope.entries.items, yes) |*entry, other| try self.setTag(entry, join(entry.tag, other.tag));
                 if (condition == .unknown) {
                     for (modified.items[start..]) |name| if (scope.find(name)) |entry| if (entry.kind == .variable) try self.setTag(entry, .unknown);
-                    const span = (try self.get(statement.condition)).span;
-                    if (exit.constraints) return self.reject(.unreachable_constraints, span, "T2005: there are constraints depending on the value of the condition and it can be unknown during the constraint generation phase");
-                    if (exit.signals) return self.reject(.unreachable_signals, span, "T2050: there are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase");
+                    try self.unknownCondition(exit, (try self.get(statement.condition)).span);
                 }
             },
             .assert_statement => |value| try self.recordUses(scope, value),
@@ -1539,8 +1873,8 @@ pub const Analyzer = struct {
             },
             .component => if (target.member == null) {
                 exit.constraints = true;
-                if (expression == .unknown) return self.reject(.unknown_template, value_span, "T20461: every component instantiation must be resolved during the constraint generation phase");
-                if (access == .unknown) return self.reject(.unknown_template, span, "T20461: every component instantiation must be resolved during the constraint generation phase");
+                if (expression == .unknown) try self.note(.unknown_template, value_span, "T20461: every component instantiation must be resolved during the constraint generation phase", .{});
+                if (access == .unknown) try self.note(.unknown_template, span, "T20461: every component instantiation must be resolved during the constraint generation phase", .{});
             } else try self.tagSignalAssignment(scope, &exit, span, kind, value, access, true),
             .signal_input, .signal_output, .signal_intermediate => try self.tagSignalAssignment(scope, &exit, span, kind, value, access, false),
         }
@@ -1551,11 +1885,17 @@ pub const Analyzer = struct {
         if (kind == .constrain_left or kind == .constrain_right) {
             exit.constraints = true;
             if (try self.unknownIndex(scope, value))
-                return self.reject(.non_quadratic, (try self.get(value)).span, "T20462: using an unknown index makes the constraint non-quadratic");
-            if (access == .unknown) return self.reject(.non_quadratic, span, "T20462: using an unknown index makes the constraint non-quadratic");
+                try self.note(.non_quadratic, (try self.get(value)).span, "T20462: using an unknown index makes the constraint non-quadratic", .{});
+            if (access == .unknown) try self.note(.non_quadratic, span, "T20462: using an unknown index makes the constraint non-quadratic", .{});
         } else if (component and access == .unknown) {
-            return self.reject(.unknown_template_assignment, span, "T2O461-A: assignments to signals within an unknown access to an array of components are not allowed");
+            try self.note(.unknown_template_assignment, span, "T2O461-A: assignments to signals within an unknown access to an array of components are not allowed", .{});
         }
+    }
+
+    /// The reports of an `IfThenElse` or `While` under an unknown condition, in circom's order.
+    pub fn unknownCondition(self: *Analyzer, exit: Exit, span: api.Span) api.Failure!void {
+        if (exit.constraints) try self.note(.unreachable_constraints, span, "T2005: there are constraints depending on the value of the condition and it can be unknown during the constraint generation phase", .{});
+        if (exit.signals) try self.note(.unreachable_signals, span, "T2050: there are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase", .{});
     }
 
     /// `tag` of unknown_known_analysis.rs: variable arrays are known whatever their elements hold.
@@ -1789,13 +2129,32 @@ pub const Analyzer = struct {
             if (!entry.found_existing) entry.value_ptr.* = try api.NameId.fromIndex(index);
             canonical.* = entry.value_ptr.*;
         }
+        // check_types.rs: each analysis reports every error it finds, and the next one runs only when none
+        // did. Circom walks templates, functions and buses in hash map order; these walks use root order.
         try self.structure();
+        self.collecting = true;
         try self.symbols();
-        for (self.templates.items) |definition| for (definition.body) |item| try self.returns(item);
+        try self.offerPhase(.symbols, null);
+        try self.checkpoint();
+        self.collecting = true;
+        for (self.templates.items) |definition| {
+            if (self.copied(definition)) continue;
+            for (definition.body) |item| try self.returns(item);
+            try self.offerPhase(.template_level, definition.node);
+        }
+        try self.checkpoint();
+        try self.runPhase(.function_level);
         try self.infer();
+        self.collecting = true;
+        try self.reduce();
+        try self.checkpoint();
         try self.runPhase(.function_decorators);
+        self.collecting = true;
         try self.typeMain();
+        try self.checkpoint();
+        self.collecting = true;
         try self.knownness();
+        try self.checkpoint();
         try self.executed();
         return self.finish();
     }

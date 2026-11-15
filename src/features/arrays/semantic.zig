@@ -64,38 +64,44 @@ fn arrayLiteral(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []c
 }
 
 /// `ArrayInLine` of type_check.rs: every element arithmetic of the first element's dimensions.
+/// Every element is typed first; a failed one fails the array, and each mismatched one is reported.
 fn typeArray(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []const api.NodeId) api.Failure!Folded {
+    const folded = try analyzer.scratch.alloc(Folded, elements.len);
+    var typed = true;
+    for (elements, folded) |element, *slot| {
+        const outcome = analyzer.visitExpression(visit, element) catch |err| {
+            try analyzer.absorb(err);
+            typed = false;
+            slot.* = .{ .arithmetic = 0 };
+            continue;
+        };
+        slot.* = outcome.folded;
+    }
+    if (!typed) return analyzer.failed();
     if (elements.len == 0) return analyzer.reject(.empty_array_inline_declaration, item.span, "T2026: empty inline array");
-    var first: ?u32 = null;
-    for (elements) |element| {
-        const folded = (try analyzer.visitExpression(visit, element)).folded;
+    const first = folded[0].dim();
+    for (elements, folded) |element, kind| {
         const span = (try analyzer.get(element)).span;
-        switch (folded) {
-            .template => return analyzer.reject(.invalid_array_type, span, "T2034: components can not be elements of an array"),
+        switch (kind) {
+            .template => try analyzer.note(.invalid_array_type, span, "T2034: components can not be elements of an array", .{}),
             // Inline arrays of buses belong to the buses lane, which answers for them first.
             .bus => return analyzer.unsupported(span, "inline arrays of buses are not supported"),
-            .arithmetic => |dimensions| {
-                const expected = first orelse dimensions;
-                first = expected;
-                if (dimensions != expected) return analyzer.rejectDetail(.non_homogeneous_array, span, "T2017: all the elements of an inline array must have the same dimensions", .{ .values = .{ expected, dimensions } });
-            },
+            .arithmetic => |dimensions| if (dimensions != first)
+                try analyzer.note(.non_homogeneous_array, span, "T2017: all the elements of an inline array must have the same dimensions", .{ .values = .{ first, dimensions } }),
         }
     }
-    return .{ .arithmetic = first.? + 1 };
+    return .{ .arithmetic = first + 1 };
 }
 
 /// `Call` of type_check.rs for a template: arguments typed in order, then the template body typed once per
 /// argument-dimension vector.
 fn templateCall(analyzer: *Analyzer, scope: *TypedScope, item: api.Node, call: @FieldType(Data, "call")) api.Failure!?Outcome {
     const index = (try analyzer.callee(call)) orelse return null;
+    // The call types as its template whatever its arguments; its body only when they are all fine.
+    const folded = try analyzer.typeArguments(scope, call.arguments) orelse return .{ .folded = .{ .template = index } };
+    if (!try analyzer.templateArguments(index, item.span, call.arguments, folded)) return .{ .folded = .{ .template = index } };
     const dimensions = try analyzer.scratch.alloc(u32, call.arguments.len);
-    for (call.arguments, dimensions) |argument, *slot| switch (try analyzer.typeExpression(scope, argument)) {
-        .template => return analyzer.reject(.invalid_argument_in_call, (try analyzer.get(argument)).span, "T2029: components can not be passed as arguments"),
-        .arithmetic => |count| slot.* = count,
-        .bus => return analyzer.reject(.invalid_argument_in_call_bus, (try analyzer.get(argument)).span, "T2029: buses can not be passed as arguments"),
-    };
-    if (call.arguments.len != analyzer.templates.items[index].parameters.len)
-        return analyzer.reject(.wrong_number_of_arguments, item.span, "T20465: wrong number of template arguments");
+    for (folded, dimensions) |kind, *slot| slot.* = kind.dim();
     try typeInstance(analyzer, index, dimensions);
     return .{ .folded = .{ .template = index } };
 }

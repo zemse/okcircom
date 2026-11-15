@@ -12,6 +12,7 @@ pub const Outcome = analysis.Outcome;
 pub const Handler = analysis.Handler;
 pub const Phase = analysis.Phase;
 pub const Scope = analysis.Scope;
+pub const isAccess = analysis.isAccess;
 pub const Extensions = analysis.Extensions;
 pub const no_extensions = analysis.no_extensions;
 pub const max_depth = analysis.max_depth;

@@ -92,8 +92,8 @@ fn firstFunction(analyzer: *Analyzer) api.Failure!?api.NodeId {
 
 // ------------------------------------------------------------------ definitions
 
-/// Accepts a function root and runs the reference's per-function checks on it: shape, duplicate
-/// callables, `symbol_analysis`, `free_of_template_elements` and `all_paths_with_return_check`.
+/// Accepts a function root and checks its shape and the merger's duplicate callables; its
+/// `symbol_analysis`, `free_of_template_elements` and `all_paths_with_return_check` run in `phase`.
 fn definition(_: ?*anyopaque, analyzer: *Analyzer, id: api.NodeId) api.Failure!bool {
     const root = try analyzer.get(id);
     if (root.data != .function) return false;
@@ -120,27 +120,33 @@ fn definition(_: ?*anyopaque, analyzer: *Analyzer, id: api.NodeId) api.Failure!b
         if (later.data == .template and other.index() > id.index() and try analyzer.canon(later.data.template.name, later.span) == name)
             return analyzer.rejectDetail(.same_symbol_declared_twice, later.span, "T2008: duplicated callable symbol", .{ .name = analyzer.program.names[function.name.index()] });
     }
-    var scope: Named = .{};
-    try scope.push(analyzer.scratch);
-    for (function.parameters) |parameter| {
-        const canonical = try analyzer.canon(parameter, root.span);
-        if (scope.inInnermost(canonical)) return analyzer.rejectDetail(.same_symbol_declared_twice, root.span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
-        try scope.entries.append(analyzer.scratch, .{ .name = canonical });
-    }
-    for (body.data.block) |item| try analyzer.symbolStatement(&scope, item);
-    for (body.data.block) |item| try freeStatement(analyzer, item);
-    if (!try allPathsReturn(analyzer, function.body))
-        return analyzer.rejectDetail(.function_return_error, root.span, "T2015: there are paths without return in this function", .{ .title = "In {name} there are paths without return", .name = analyzer.program.names[function.name.index()] });
     return true;
 }
 
-fn templateElement(analyzer: *Analyzer, span: api.Span) api.Failure {
-    return analyzer.reject(.undefined_function, span, "T2001: template elements and operators are not allowed inside functions");
+/// Each function's `analyze_symbols`.
+fn functionSymbols(analyzer: *Analyzer, root: api.Node) api.Failure!void {
+    const function = root.data.function;
+    var scope: Named = .{};
+    try scope.push(analyzer.scratch);
+    try analyzer.symbolParameters(&scope, function.parameters, root.span);
+    for ((try analyzer.get(function.body)).data.block) |item| try analyzer.symbolStatement(&scope, item);
+}
+
+/// `free_of_template_elements`, then `all_paths_with_return_check`.
+fn functionLevel(analyzer: *Analyzer, root: api.Node) api.Failure!void {
+    const function = root.data.function;
+    try freeStatement(analyzer, function.body);
+    if (!try allPathsReturn(analyzer, function.body))
+        try analyzer.note(.function_return_error, root.span, "T2015: there are paths without return in this function", .{ .title = "In {name} there are paths without return", .name = analyzer.program.names[function.name.index()] });
+}
+
+fn templateElement(analyzer: *Analyzer, span: api.Span) api.Failure!void {
+    return analyzer.note(.undefined_function, span, "T2001: template elements and operators are not allowed inside functions", .{});
 }
 
 /// A signal, component or bus declared in a function: T2001 with its declaration texts.
-fn templateDeclaration(analyzer: *Analyzer, span: api.Span) api.Failure {
-    return analyzer.rejectDetail(.undefined_function, span, "T2001: template elements and operators are not allowed inside functions", .{ .title = "Template elements declared inside the function", .label = "Declaring template element" });
+fn templateDeclaration(analyzer: *Analyzer, span: api.Span) api.Failure!void {
+    return analyzer.note(.undefined_function, span, "T2001: template elements and operators are not allowed inside functions", .{ .title = "Template elements declared inside the function", .label = "Declaring template element" });
 }
 
 /// `functions_free_of_template_elements.rs`.
@@ -161,18 +167,39 @@ fn freeStatement(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
             try freeStatement(analyzer, loop.body);
             if (loop.step) |step| try freeStatement(analyzer, step);
         },
-        .block, .initialization => |items| for (items) |statement| try freeStatement(analyzer, statement),
+        .block => |items| for (try analyzer.statements(items)) |unit| {
+            const first = try analyzer.get(unit[0]);
+            if (unit.len > 1 and first.data == .declaration and isSignal(first.data.declaration)) {
+                try templateDeclaration(analyzer, first.span);
+            } else for (unit) |statement| try freeStatement(analyzer, statement);
+        },
+        // A signal declaration statement is one report, whatever it declares.
+        .initialization => |items| for (items) |statement| {
+            const first = try analyzer.get(statement);
+            if (first.data == .declaration and isSignal(first.data.declaration)) return templateDeclaration(analyzer, item.span);
+            try freeStatement(analyzer, statement);
+        },
         .declaration => |declaration| {
             if (declaration.kind != .variable) return templateDeclaration(analyzer, item.span);
             for (declaration.dimensions) |dimension| try freeExpression(analyzer, dimension);
             if (declaration.initializer) |value| try freeExpression(analyzer, value);
         },
         .assignment => |assignment| {
-            if (assignment.kind != .variable) return templateElement(analyzer, item.span);
-            try freeExpression(analyzer, assignment.target);
+            if (assignment.kind != .variable) try templateElement(analyzer, item.span);
+            // `analyse_access`: a member of the target is reported at the statement.
+            if (semantic.isAccess((try analyzer.get(assignment.target)).data)) {
+                const access = try analyzer.path(assignment.target);
+                for (access.before) |index| try freeExpression(analyzer, index);
+                if (access.member != null) try analyzer.note(.undefined_function, item.span, "T2001: template elements and operators are not allowed inside functions", .{ .title = "Function uses component operators" });
+                for (access.after) |index| try freeExpression(analyzer, index);
+            } else try freeExpression(analyzer, assignment.target);
             try freeExpression(analyzer, assignment.value);
         },
-        .constraint => return templateElement(analyzer, item.span),
+        .constraint => |constraint| {
+            try templateElement(analyzer, item.span);
+            try freeExpression(analyzer, constraint.left);
+            try freeExpression(analyzer, constraint.right);
+        },
         .log_statement => |arguments| for (arguments) |argument| {
             if ((try analyzer.get(argument)).data != .string) try freeExpression(analyzer, argument);
         },
@@ -193,7 +220,10 @@ fn freeExpression(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
             try freeExpression(analyzer, index.base);
             try freeExpression(analyzer, index.index);
         },
-        .member => return analyzer.rejectDetail(.undefined_function, item.span, "T2001: template elements and operators are not allowed inside functions", .{ .title = "Function uses component operators" }),
+        .member => |member| {
+            try freeExpression(analyzer, member.base);
+            try analyzer.note(.undefined_function, item.span, "T2001: template elements and operators are not allowed inside functions", .{ .title = "Function uses component operators" });
+        },
         .unary => |unary| try freeExpression(analyzer, unary.operand),
         .binary => |binary| {
             try freeExpression(analyzer, binary.left);
@@ -207,7 +237,7 @@ fn freeExpression(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
         .call => |call| {
             const callee = try analyzer.get(call.callee);
             if (callee.data != .name or try functionNamed(analyzer, try analyzer.canon(callee.data.name, callee.span)) == null)
-                return analyzer.rejectDetail(.undefined_function, item.span, "T2001: unknown call in function; it is not a function call", .{ .title = "Unknown call in function", .label = "Is not a function call" });
+                try analyzer.note(.undefined_function, item.span, "T2001: unknown call in function; it is not a function call", .{ .title = "Unknown call in function", .label = "Is not a function call" });
             for (call.arguments) |argument| try freeExpression(analyzer, argument);
         },
         .array_literal, .tuple => |values| for (values) |value| try freeExpression(analyzer, value),
@@ -236,14 +266,56 @@ fn allPathsReturn(analyzer: *Analyzer, id: api.NodeId) api.Failure!bool {
 // ------------------------------------------------------------------ constants_handler.rs
 
 /// Functions in root order; the reference walks a hash map, so its order among functions is random.
-fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase) api.Failure!void {
-    switch (which) {
-        .function_decorators => for (analyzer.program.roots) |root| {
-            const item = try analyzer.get(root);
-            if (item.data != .function) continue;
-            var constants: Constants = .{ .analyzer = analyzer };
-            try constants.function(item);
+fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase, subject: ?api.NodeId) api.Failure!void {
+    if (which == .template_level) {
+        for ((try analyzer.get((try analyzer.get(subject.?)).data.template.body)).data.block) |item| try signalsOutsideScope(analyzer, item, true);
+        return;
+    }
+    for (analyzer.program.roots) |root| {
+        const item = try analyzer.get(root);
+        if (item.data != .function) continue;
+        switch (which) {
+            .symbols => try functionSymbols(analyzer, item),
+            .function_level => try functionLevel(analyzer, item),
+            .function_decorators => {
+                var constants: Constants = .{ .analyzer = analyzer };
+                try constants.function(item);
+            },
+            .template_level => unreachable,
+        }
+    }
+}
+
+fn isSignal(declaration: @FieldType(Data, "declaration")) bool {
+    return declaration.kind != .variable and declaration.kind != .component and declaration.bus == null;
+}
+
+/// `check_signal_correctness`: T2011 for each signal, bus or component declaration statement in a loop.
+fn signalsOutsideScope(analyzer: *Analyzer, id: api.NodeId, allowed: bool) api.Failure!void {
+    const item = try analyzer.get(id);
+    try analyzer.enter(item.span);
+    defer analyzer.leave();
+    switch (item.data) {
+        .if_statement => |branch| {
+            try signalsOutsideScope(analyzer, branch.yes, allowed);
+            if (branch.no) |no| try signalsOutsideScope(analyzer, no, allowed);
         },
+        .while_statement => |loop| try signalsOutsideScope(analyzer, loop.body, false),
+        .for_statement => |loop| {
+            try signalsOutsideScope(analyzer, loop.initializer, allowed);
+            try signalsOutsideScope(analyzer, loop.body, false);
+            try signalsOutsideScope(analyzer, loop.step, false);
+        },
+        .block => |items| for (try analyzer.statements(items)) |unit| try signalsOutsideScope(analyzer, unit[0], allowed),
+        .declaration, .initialization => {
+            if (allowed) return;
+            const first = try analyzer.get(if (item.data == .initialization) (if (item.data.initialization.len > 0) item.data.initialization[0] else return) else id);
+            if (first.data != .declaration) return;
+            const declaration = first.data.declaration;
+            if (declaration.kind == .variable or declaration.anonymous) return;
+            try analyzer.note(.signal_outside_original_scope, item.span, "T2011: signal, bus or component declaration inside a loop; these can only be declared in the initial scope or in if scopes with a known condition", .{});
+        },
+        else => {},
     }
 }
 
@@ -302,10 +374,12 @@ const Constants = struct {
         };
     }
 
+    /// A block's statements: a declaration statement a block splices is one unit.
     fn inferBlock(self: *Constants, items: []const api.NodeId) api.Failure!void {
+        const units = try self.analyzer.statements(items);
         try self.scope.push(self.analyzer.scratch);
-        for (items) |item| try self.infer(item);
-        for (items) |item| try self.apply(item);
+        for (units) |unit| if (unit.len > 1) try self.declareGroup(unit) else try self.infer(unit[0]);
+        for (units) |unit| try self.applyGroup(if (unit.len > 1) unit else try self.group(unit[0]));
         self.scope.pop();
     }
 
@@ -322,27 +396,13 @@ const Constants = struct {
                 const name = try self.targetName(target) orelse continue;
                 if (self.scope.find(name)) |entry| entry.constant = false;
             },
-            .declaration, .initialization => {
-                // Every scalar `var` is initialized in its block (to 0 without an initializer), except by a
-                // tuple initializer, which is no `Substitution`.
-                const items = try self.group(id);
-                const tuple = for (items) |other| {
-                    const assigned = try self.analyzer.get(other);
-                    if (assigned.data == .assignment and (try self.analyzer.get(assigned.data.assignment.target)).data == .tuple) break true;
-                } else false;
-                for (items) |declared| {
-                    const declaration_node = try self.analyzer.get(declared);
-                    if (declaration_node.data != .declaration) continue;
-                    const declaration = declaration_node.data.declaration;
-                    try self.declare(try self.analyzer.canon(declaration.name, declaration_node.span), declaration.dimensions.len == 0 and declaration.kind == .variable and !tuple);
-                }
-            },
+            .declaration, .initialization => try self.declareGroup(try self.group(id)),
             .while_statement => |loop| try self.infer(loop.body),
             .for_statement => |loop| {
                 try self.scope.push(self.analyzer.scratch);
                 try self.infer(loop.initializer);
                 try self.inferBlock(&.{ loop.body, loop.step });
-                try self.apply(loop.initializer);
+                try self.applyGroup(try self.group(loop.initializer));
                 self.scope.pop();
             },
             .block => |items| try self.inferBlock(items),
@@ -350,9 +410,23 @@ const Constants = struct {
         }
     }
 
+    /// Every scalar `var` is initialized in its block (to 0 without an initializer), except by a tuple
+    /// initializer, which is no `Substitution`.
+    fn declareGroup(self: *Constants, items: []const api.NodeId) api.Failure!void {
+        const tuple = for (items) |other| {
+            const assigned = try self.analyzer.get(other);
+            if (assigned.data == .assignment and (try self.analyzer.get(assigned.data.assignment.target)).data == .tuple) break true;
+        } else false;
+        for (items) |declared| {
+            const declaration_node = try self.analyzer.get(declared);
+            if (declaration_node.data != .declaration) continue;
+            const declaration = declaration_node.data.declaration;
+            try self.declare(try self.analyzer.canon(declaration.name, declaration_node.span), declaration.dimensions.len == 0 and declaration.kind == .variable and !tuple);
+        }
+    }
+
     /// `apply_inference` on a declaration statement of a block, once the whole block was inferred.
-    fn apply(self: *Constants, id: api.NodeId) api.Failure!void {
-        const items = try self.group(id);
+    fn applyGroup(self: *Constants, items: []const api.NodeId) api.Failure!void {
         for (items) |member| {
             const item = try self.analyzer.get(member);
             switch (item.data) {
@@ -378,7 +452,7 @@ const Constants = struct {
 
     fn checkBlock(self: *Constants, items: []const api.NodeId) api.Failure!void {
         try self.scope.push(self.analyzer.scratch);
-        for (items) |item| try self.check(item);
+        for (try self.analyzer.statements(items)) |unit| if (unit.len > 1) try self.checkGroup(unit) else try self.check(unit[0]);
         self.scope.pop();
     }
 
@@ -387,20 +461,7 @@ const Constants = struct {
         try self.analyzer.enter(item.span);
         defer self.analyzer.leave();
         switch (item.data) {
-            .declaration, .initialization => {
-                const items = try self.group(id);
-                for (items) |member| {
-                    const declared = try self.analyzer.get(member);
-                    if (declared.data != .declaration) continue;
-                    for (declared.data.declaration.dimensions) |dimension| if (!try self.constantValue(dimension))
-                        try self.analyzer.note(.non_constant_array_length, (try self.analyzer.get(dimension)).span, "T20463: array lengths in functions must be constant expressions", .{});
-                }
-                for (items) |member| {
-                    const declared = try self.analyzer.get(member);
-                    if (declared.data != .declaration) continue;
-                    try self.declare(try self.analyzer.canon(declared.data.declaration.name, declared.span), self.constant.get(member) orelse true);
-                }
-            },
+            .declaration, .initialization => try self.checkGroup(try self.group(id)),
             .if_statement => |branch| {
                 try self.check(branch.yes);
                 if (branch.no) |no| try self.check(no);
@@ -414,6 +475,20 @@ const Constants = struct {
             },
             .block => |items| try self.checkBlock(items),
             else => {},
+        }
+    }
+
+    fn checkGroup(self: *Constants, items: []const api.NodeId) api.Failure!void {
+        for (items) |member| {
+            const declared = try self.analyzer.get(member);
+            if (declared.data != .declaration) continue;
+            for (declared.data.declaration.dimensions) |dimension| if (!try self.constantValue(dimension))
+                try self.analyzer.note(.non_constant_array_length, (try self.analyzer.get(dimension)).span, "T20463: array lengths in functions must be constant expressions", .{});
+        }
+        for (items) |member| {
+            const declared = try self.analyzer.get(member);
+            if (declared.data != .declaration) continue;
+            try self.declare(try self.analyzer.canon(declared.data.declaration.name, declared.span), self.constant.get(member) orelse true);
         }
     }
 
@@ -470,12 +545,22 @@ fn callExpression(analyzer: *Analyzer, visit: Visit, item: api.Node, call: @Fiel
             return .none;
         },
         .types => |scope| {
+            // Every argument typed, then a T2029 for each component or bus one; either fails the call.
+            const folded = try analyzer.typeArguments(scope, call.arguments) orelse return analyzer.failed();
             const dimensions = try analyzer.scratch.alloc(u32, call.arguments.len);
-            for (call.arguments, dimensions) |argument, *slot| switch (try analyzer.typeExpression(scope, argument)) {
-                .template => return analyzer.reject(.invalid_argument_in_call, (try analyzer.get(argument)).span, "T2029: components can not be passed as arguments"),
+            var passed = true;
+            for (call.arguments, folded, dimensions) |argument, kind, *slot| switch (kind) {
+                .template => {
+                    try analyzer.note(.invalid_argument_in_call, (try analyzer.get(argument)).span, "T2029: components can not be passed as arguments", .{});
+                    passed = false;
+                },
                 .arithmetic => |count| slot.* = count,
-                .bus => return analyzer.reject(.invalid_argument_in_call_bus, (try analyzer.get(argument)).span, "T2029: buses can not be passed as arguments"),
+                .bus => {
+                    try analyzer.note(.invalid_argument_in_call_bus, (try analyzer.get(argument)).span, "T2029: buses can not be passed as arguments", .{});
+                    passed = false;
+                },
             };
+            if (!passed) return analyzer.failed();
             return .{ .folded = .{ .arithmetic = try typeFunction(analyzer, function, dimensions, item.span) } };
         },
         // Every other walk treats a function call like the core treats any call.
@@ -631,7 +716,6 @@ fn loopStatement(analyzer: *Analyzer, visit: Visit, loop: Loop) api.Failure!?Out
             try analyzer.expressionShape(loop.condition);
             if (loop.step) |step| try analyzer.statementShape(step);
             try analyzer.statementShape(loop.body);
-            try declarationsOutsideScope(analyzer, loop.body);
             return .none;
         },
         .wires => |wires| {
@@ -675,14 +759,14 @@ fn loopStatement(analyzer: *Analyzer, visit: Visit, loop: Loop) api.Failure!?Out
                 try scope.push(analyzer.scratch);
                 try analyzer.typeStatement(scope, initializer);
             }
-            const condition = try analyzer.typeExpression(scope, loop.condition);
+            const condition = try analyzer.typeOrNull(scope, loop.condition);
             if (loop.step) |step| {
                 try scope.push(analyzer.scratch);
                 try analyzer.typeStatement(scope, loop.body);
                 try analyzer.typeStatement(scope, step);
                 scope.pop();
             } else try analyzer.typeStatement(scope, loop.body);
-            if (!condition.single()) return analyzer.reject(.must_be_single_arithmetic, (try analyzer.get(loop.condition)).span, "T2044: a condition must be a single arithmetic expression");
+            if (condition) |folded| try analyzer.checkCondition(loop.condition, folded);
             if (loop.initializer != null) scope.pop();
             return .none;
         },
@@ -699,28 +783,6 @@ fn loopStatement(analyzer: *Analyzer, visit: Visit, loop: Loop) api.Failure!?Out
         // Statements inside loops may run any number of times; elaboration reports their errors.
         .execution => return .none,
         .inference, .tag, .unknown_index, .uses, .constant => return null,
-    }
-}
-
-/// `signal_declaration_analysis.rs`: no signal, bus or component declaration inside a loop body.
-fn declarationsOutsideScope(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
-    const item = try analyzer.get(id);
-    try analyzer.enter(item.span);
-    defer analyzer.leave();
-    switch (item.data) {
-        .declaration => |declaration| if (declaration.kind != .variable)
-            return analyzer.reject(.signal_outside_original_scope, item.span, "T2011: signal, bus or component declaration inside a loop; these can only be declared in the initial scope or in if scopes with a known condition"),
-        .block, .initialization => |items| for (items) |statement| try declarationsOutsideScope(analyzer, statement),
-        .if_statement => |branch| {
-            try declarationsOutsideScope(analyzer, branch.yes);
-            if (branch.no) |no| try declarationsOutsideScope(analyzer, no);
-        },
-        .while_statement, .for_statement => {
-            const loop = Loop.of(item.data).?;
-            if (loop.initializer) |initializer| try declarationsOutsideScope(analyzer, initializer);
-            try declarationsOutsideScope(analyzer, loop.body);
-        },
-        else => {},
     }
 }
 
@@ -742,9 +804,12 @@ fn knownBody(analyzer: *Analyzer, walk: KnownnessState, loop: Loop) api.Failure!
 /// variables are not passed on to an enclosing statement.
 fn knownWhile(analyzer: *Analyzer, walk: KnownnessState, loop: Loop) api.Failure!Exit {
     const start = walk.modified.items.len;
+    // Only the last pass's reports count (`exit` is replaced each pass).
+    const reported = analyzer.collected.items.len;
     var exit: Exit = undefined;
     while (true) {
         walk.modified.shrinkRetainingCapacity(start);
+        analyzer.collected.shrinkRetainingCapacity(reported);
         const before = try analyzer.scratch.dupe(TaggedEntry, walk.scope.entries.items);
         exit = try knownBody(analyzer, walk, loop);
         if (!try checkModified(analyzer, before, walk.scope, walk.modified.items[start..])) break;
@@ -754,11 +819,7 @@ fn knownWhile(analyzer: *Analyzer, walk: KnownnessState, loop: Loop) api.Failure
         for (walk.modified.items[start..]) |name| if (walk.scope.find(name)) |entry| if (entry.kind == .variable) try analyzer.setTag(entry, .unknown);
     }
     walk.modified.shrinkRetainingCapacity(start);
-    if (condition == .unknown) {
-        const span = (try analyzer.get(loop.condition)).span;
-        if (exit.constraints) return analyzer.reject(.unreachable_constraints, span, "T2005: there are constraints depending on the value of the condition and it can be unknown during the constraint generation phase");
-        if (exit.signals) return analyzer.reject(.unreachable_signals, span, "T2050: there are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase");
-    }
+    if (condition == .unknown) try analyzer.unknownCondition(exit, (try analyzer.get(loop.condition)).span);
     return exit;
 }
 
