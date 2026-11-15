@@ -15,7 +15,7 @@ const Outcome = struct { case_id: []const u8, mode: []const u8, exit_code: u8, @
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 545;
+const minimum_exact = 556;
 
 const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", "tests/features/arrays/witness" };
 
