@@ -295,6 +295,7 @@
     {"name": "t2053_bus_array_size", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "bu03_bus_argument_bus", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "bu01_bus_wrong_arguments", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "t2058_bus_assign_other_bus", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "t2058_bus_assign_other_bus", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2021_variable_with_accesses", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }

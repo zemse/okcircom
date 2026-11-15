@@ -4294,6 +4294,20 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mq <== p\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 0, found 1\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "t2021_variable_with_accesses",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     out <== (\u001b[0m\u001b[31ms2\u001b[0m) * (sa9[0] + (9 / 9)) + u11 * (0xa499 ? 12 : 9) + (0 & 16);\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:21\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     out <== (s2) * (\u001b[0m\u001b[31msa9[0]\u001b[0m + (9 / 9)) + u11 * (0xa499 ? 12 : 9) + (0 & 16);\n  \u001b[0m\u001b[34m│\u001b[0m                     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:41\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     out <== (s2) * (sa9[0] + (9 / 9)) + \u001b[0m\u001b[31mu11\u001b[0m * (0xa499 ? 12 : 9) + (0 & 16);\n  \u001b[0m\u001b[34m│\u001b[0m                                         \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mout <== (s2) * (sa9[0] + (9 / 9)) + u11 * (0xa499 ? 12 : 9) + (0 & 16)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }

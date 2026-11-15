@@ -563,6 +563,8 @@ pub const Analyzer = struct {
     report: ?*Report,
     extensions: *const Extensions = &no_extensions,
     depth: u32 = 0,
+    /// The whole `Variable` (name and accesses) whose name symbol analysis is checking: its T2021 span.
+    variable_span: ?api.Span = null,
     canonical: []api.NameId = &.{},
     templates: std.ArrayList(Template) = .empty,
     by_name: std.AutoHashMapUnmanaged(api.NameId, u32) = .empty,
@@ -1155,12 +1157,21 @@ pub const Analyzer = struct {
         switch (node.data) {
             .number, .literal => {},
             .name => |name| if (scope.find(try self.canon(name, node.span)) == null)
-                try self.note(.non_existent_symbol, node.span, "T2021: undeclared symbol", .{}),
+                try self.note(.non_existent_symbol, self.variable_span orelse node.span, "T2021: undeclared symbol", .{}),
             .index => |index| {
+                const outer = self.variable_span;
+                if (outer == null) self.variable_span = node.span;
                 try self.symbolExpression(scope, index.base);
+                self.variable_span = null;
                 try self.symbolExpression(scope, index.index);
+                self.variable_span = outer;
             },
-            .member => |member| try self.symbolExpression(scope, member.base),
+            .member => |member| {
+                const outer = self.variable_span;
+                if (outer == null) self.variable_span = node.span;
+                defer self.variable_span = outer;
+                try self.symbolExpression(scope, member.base);
+            },
             .unary => |unary| try self.symbolExpression(scope, unary.operand),
             .binary => |binary| {
                 try self.symbolExpression(scope, binary.left);
