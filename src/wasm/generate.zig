@@ -45,12 +45,15 @@ pub const Generator = struct {
 
     /// Program the observed frames run, set by `begin`.
     program: ?api.Program = null,
-    /// `log` statements run and `assert`s over unknown values, in any frame: circom does not fold a call
-    /// whose execution saw one (`can_be_simplified`).
-    effects: usize = 0,
+    /// `assert` arguments, to tell an `assert` over an unknown value.
     asserted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
-    /// `effects` when each template-frame call under evaluation began.
-    calls: std.ArrayList(usize) = .empty,
+    /// Template-frame calls under evaluation, innermost last.
+    calls: std.ArrayList(Call) = .empty,
+
+    /// `can_be_simplified` of a call (execute.rs `execute_function_call`): false once its body itself, not
+    /// a function it calls, runs a `log` or an `assert` over an unknown value. `body` is the frame of the
+    /// first statement run while the call is innermost: arguments' calls are closed by then.
+    const Call = struct { body: ?*Frame = null, dirty: bool = false };
 
     pub fn observer(self: *Generator) elaborate.execute.Observer {
         return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
@@ -64,7 +67,15 @@ pub const Generator = struct {
     fn enter(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
         if (!self.frames.contains(frame) or !self.isCall(id)) return;
-        try self.calls.append(self.arena, self.effects);
+        try self.calls.append(self.arena, .{});
+    }
+
+    /// The innermost template-frame call whose body `frame` runs, if any.
+    fn ownCall(self: *Generator, frame: *Frame) ?*Call {
+        if (self.frames.contains(frame) or self.calls.items.len == 0) return null;
+        const call = &self.calls.items[self.calls.items.len - 1];
+        if (call.body == null) call.body = frame;
+        return if (call.body == frame) call else null;
     }
 
     fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
@@ -78,8 +89,11 @@ pub const Generator = struct {
 
     fn statement(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
+        const own = self.ownCall(frame);
         if (self.program) |program| switch (program.nodes[id.index()].data) {
-            .log_statement => self.effects += 1,
+            .log_statement => if (own) |call| {
+                call.dirty = true;
+            },
             .assert_statement => |argument| try self.asserted.put(self.arena, argument, {}),
             else => {},
         };
@@ -90,12 +104,14 @@ pub const Generator = struct {
     /// `Analysis::computed`: a single known number joins the values seen, anything else is top.
     fn expression(raw: *anyopaque, frame: *Frame, id: api.NodeId, value: Value) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
-        if (self.asserted.contains(id) and (value.cells.len != 1 or value.cells[0].value != .number)) self.effects += 1;
+        if (self.asserted.contains(id) and (value.cells.len != 1 or value.cells[0].value != .number)) if (self.ownCall(frame)) |call| {
+            call.dirty = true;
+        };
         const analysis = self.frames.get(frame) orelse return;
         var simplifiable = true;
         if (self.isCall(id)) {
-            const before = self.calls.pop() orelse return;
-            simplifiable = before == self.effects;
+            const call = self.calls.pop() orelse return;
+            simplifiable = !call.dirty;
         }
         if (value.dims.len != 0 or value.cells.len != 1) return;
         const new: translate.Computed = if (!simplifiable) .top else switch (value.cells[0].value) {
