@@ -125,6 +125,21 @@ pub const Report = struct {
     logs: std.ArrayList(u8) = .empty,
     /// `--inspect`: T3002 warnings for `<--` assignments that fit R1CS, and the CA01/CA02 signal analysis.
     inspect: bool = false,
+    /// `--wasm`/`--wat` (B39): sees every template body circom's `Analysis` records.
+    observer: ?Observer = null,
+};
+
+/// What circom's `Analysis` records while it executes a template body (execute.rs `Analysis::reached` and
+/// `Analysis::computed`): `begin` and `finish` bracket the body of each new node, `statement` sees every
+/// statement run and `expression` every value computed, in any frame; the observer keeps the frames it began.
+pub const Observer = struct {
+    context: *anyopaque,
+    begin: *const fn (*anyopaque, *Executor, *Frame) error{OutOfMemory}!void,
+    finish: *const fn (*anyopaque, *Executor, *Frame, u32) error{OutOfMemory}!void,
+    statement: *const fn (*anyopaque, *Frame, api.NodeId) error{OutOfMemory}!void,
+    /// Before an expression is evaluated; `expression` follows unless evaluation fails.
+    enter: *const fn (*anyopaque, *Frame, api.NodeId) error{OutOfMemory}!void,
+    expression: *const fn (*anyopaque, *Frame, api.NodeId, Value) error{OutOfMemory}!void,
 };
 
 /// What circom formats into a T3001 report beyond the code's message: a signal or component name, the expected
@@ -938,6 +953,7 @@ pub const Executor = struct {
         frame.emitter.deferring = self.deferring;
         self.adopt(&frame);
         defer self.release(&frame);
+        if (self.observer()) |o| try o.begin(o.context, self, &frame);
         _ = try frame.emitter.block(self.scratch);
         try frame.marks.append(self.scratch, 0);
         for (definition.parameters, params) |name, value| {
@@ -959,12 +975,20 @@ pub const Executor = struct {
                 if (cell.node != null and cell.remaining != 0) return self.failDetail(.unassigned_component_inputs, cell.span, .{ .name = self.program.names[component.name.index()] });
             }
         }
-        return self.finish(&frame);
+        const index = try self.finish(&frame);
+        if (self.observer()) |o| try o.finish(o.context, self, &frame, index);
+        return index;
+    }
+
+    pub fn observer(self: *const Executor) ?Observer {
+        const report = self.report orelse return null;
+        return report.observer;
     }
 
     // ------------------------------------------------------------------ statements
 
     pub fn statement(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!void {
+        if (self.observer()) |o| try o.statement(o.context, frame, id);
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
@@ -1420,6 +1444,13 @@ pub const Executor = struct {
     }
 
     pub fn eval(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Value {
+        if (self.observer()) |o| if (frame.speculative == 0) try o.enter(o.context, frame, id);
+        const value = try self.evalNode(frame, id);
+        if (self.observer()) |o| if (frame.speculative == 0) try o.expression(o.context, frame, id, value);
+        return value;
+    }
+
+    fn evalNode(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Value {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();

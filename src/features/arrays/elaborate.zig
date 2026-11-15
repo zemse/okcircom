@@ -1484,6 +1484,7 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
     frame.emitter.deferring = ex.deferring;
     ex.adopt(&frame);
     defer ex.release(&frame);
+    if (ex.observer()) |o| try o.begin(o.context, ex, &frame);
     _ = try frame.emitter.block(ex.scratch);
     try frame.marks.append(ex.scratch, 0);
     for (definition.parameters, values) |name, value| {
@@ -1506,7 +1507,9 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
             if (cell.node != null and cell.remaining != 0) return ex.fail(.unassigned_component_inputs, cell.span);
         }
     }
-    return ex.finish(&frame);
+    const index = try ex.finish(&frame);
+    if (ex.observer()) |o| try o.finish(o.context, ex, &frame, index);
+    return index;
 }
 
 fn expectPlan(dims: []const usize, access: []const usize, given: []const usize, fit: Fit, expected: []const [2]usize) !void {
