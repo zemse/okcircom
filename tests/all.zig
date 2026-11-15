@@ -29,6 +29,7 @@ const modules = .{
     @import("witness_reference"),
     @import("witness_lower"),
     @import("witness_codegen"),
+    @import("wasm"),
     @import("bench"),
     @import("profile"),
     @import("foundation"),
