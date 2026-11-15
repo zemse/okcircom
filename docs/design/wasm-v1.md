@@ -23,8 +23,8 @@
 
 ## Scope of v1
 
-Templates with signals and variables of constant shape, arithmetic, constraints, `if`, loops and subcomponents of one instance per array (uniform clusters), bn128 and the field constants as a parameter of the prime. A circuit with any other construct (functions, buses, tags, logs, asserts, anonymous components, mixed component arrays, multidimensional variable initializers) fails before writing anything, naming B39, so the gate can count it as a gap.
+Templates with signals and variables (nested zero arrays included), arithmetic, constraints, `if`, loops, `log`, `assert`, array literals and inline switches, array template arguments, functions (instances per argument shape, nested calls moved into fresh variables, results returned in place) and subcomponents, uniform arrays and mixed ones (io tables, `call_indirect`); bn128, with the field constants a parameter of the prime. A call is folded only when no `log` or unknown `assert` ran under it, as `can_be_simplified`. A circuit with buses, tagged inputs, anonymous components, tuples or a variable shadowed in a function fails before writing anything, naming B39, and counts as a gap.
 
 ## Gate
 
-`zig build wasm` runs okcircom on every case of `tests/corpus/wasm/goldens.json` and `tests/corpus/real/wasm.json` and compares exit code, console and every file by SHA-256: `cases=N exact=M gaps=K failures=0`, where a gap is a B39 rejection and a failure is any accepted case whose bytes differ.
+`zig build wasm` runs okcircom on every case of `tests/corpus/wasm/goldens.json` and `tests/corpus/real/wasm.json` and compares exit code, console and every file by SHA-256: `cases=N exact=M gaps=K listed=L failures=0`, where a gap is a rejection naming a bucket, a listed case is generated but known to differ (with its reason), and a failure is anything else that differs.
