@@ -2,6 +2,10 @@ const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
 
+test {
+    _ = @import("primes.zig");
+}
+
 // Independent oracle: std.math.big.int transcriptions of circom_algebra/src/modular_arithmetic.rs at the pinned revision.
 const Big = std.math.big.int.Managed;
 const p_decimal = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
@@ -13,12 +17,22 @@ const Oracle = struct {
     // Scratch is reset per checked operation; the leak-checked backing allocator owns only the modulus and arena pages.
     arena: std.heap.ArenaAllocator,
     p: Big,
+    /// `p` as a native integer.
+    modulus: u256 = p,
 
     fn init(backing: std.mem.Allocator) !Oracle {
         var modulus = try Big.init(backing);
         errdefer modulus.deinit();
         try modulus.setString(10, p_decimal);
         return .{ .arena = .init(backing), .p = modulus };
+    }
+
+    /// The oracle modulo another of Circom's primes, from its decimal spelling in program_structure/src/utils/constants.rs.
+    fn initPrime(backing: std.mem.Allocator, decimal: []const u8) !Oracle {
+        var modulus = try Big.init(backing);
+        errdefer modulus.deinit();
+        try modulus.setString(10, decimal);
+        return .{ .arena = .init(backing), .p = modulus, .modulus = try modulus.toInt(u256) };
     }
 
     fn deinit(self: *Oracle) void {
@@ -123,11 +137,11 @@ const Oracle = struct {
     }
 
     fn shift(self: *Oracle, left: bool, a: *const Big, amount: u256) !Big {
-        var top = try self.big(half);
+        var top = try self.big(self.modulus / 2);
         defer top.deinit();
         var r = try self.big(amount);
         defer r.deinit();
-        if (r.order(top) == .gt) return self.shift(!left, a, p - amount);
+        if (r.order(top) == .gt) return self.shift(!left, a, self.modulus - amount);
         const bits = r.toInt(u64) catch return error.DivisionByZero;
         var out = try self.big(0);
         errdefer out.deinit();
@@ -474,6 +488,54 @@ test "boundary is allocation-free" {
     inline for (.{ lane.parse, lane.encode, lane.unary, lane.binary }) |function| {
         inline for (@typeInfo(@TypeOf(function)).@"fn".param_types) |param| {
             try std.testing.expect(param.? != std.mem.Allocator);
+        }
+    }
+}
+
+/// Every other prime's decimal spelling, as the reference's constants.rs writes it.
+const other_primes = [_]struct { api.Prime, []const u8 }{
+    .{ .bls12377, "8444461749428370424248824938781546531375899335154063827935233455917409239041" },
+    .{ .bls12381, "52435875175126190479447740508185965837690552500527637822603658699938581184513" },
+    .{ .goldilocks, "18446744069414584321" },
+    .{ .grumpkin, "21888242871839275222246405745257275088696311157297823662689037894645226208583" },
+    .{ .pallas, "28948022309329048855892746252171976963363056481941560715954676764349967630337" },
+    .{ .secq256r1, "115792089210356248762697446949407573530086143415290314195533631308867097853951" },
+    .{ .vesta, "28948022309329048855892746252171976963363056481941647379679742748393362948097" },
+};
+
+test "every other prime agrees with the big-integer oracle" {
+    const previous = api.prime;
+    defer api.prime = previous;
+    var prng = std.Random.DefaultPrng.init(seed ^ 3);
+    const random = prng.random();
+    for (other_primes) |entry| {
+        const prime, const decimal = entry;
+        api.prime = prime;
+        var oracle = try Oracle.initPrime(std.testing.allocator, decimal);
+        defer oracle.deinit();
+        const q = oracle.modulus;
+        try std.testing.expectEqual(prime.modulus(), q);
+        const bits = prime.bits();
+        const mask = @as(u256, std.math.maxInt(u256)) >> @as(u8, @intCast(256 - bits));
+        const wide = [_]u256{ 0, 1, 2, 3, q / 2 - 1, q / 2, q / 2 + 1, q - 2, q - 1, (1 << 64) - 1, 1 << 64, (1 << 128) + 1, 1 << 253, bits - 1, bits, bits + 1, 255, 256, q - bits, q - bits - 1, q - 256, q -% ((1 << 64) - 1), (q - 1) / 3, mask - q, mask >> 1 };
+        var values: [wide.len + 8]u256 = undefined;
+        for (values[0..wide.len], wide) |*value, edge| value.* = edge % q;
+        for (values[wide.len..]) |*value| value.* = random.uintLessThan(u256, q);
+        for (values) |x| {
+            for (unary_ops) |op| try checkUnary(&oracle, op, x);
+            for (values) |y| {
+                for (binary_ops) |op| try checkBinary(&oracle, op, x, y);
+            }
+        }
+        var buffer: [120]u8 = undefined;
+        for (0..100) |_| {
+            const spelling = buffer[0 .. 1 + random.uintLessThan(usize, buffer.len)];
+            for (spelling) |*byte| byte.* = std.fmt.digitToChar(random.uintLessThan(u8, 16), .lower);
+            var expected = try Big.init(std.testing.allocator);
+            defer expected.deinit();
+            try expected.setString(16, spelling);
+            try oracle.reduce(&expected);
+            try std.testing.expectEqual(try expected.toInt(u256), residue(try lane.parse(spelling, 16)));
         }
     }
 }
