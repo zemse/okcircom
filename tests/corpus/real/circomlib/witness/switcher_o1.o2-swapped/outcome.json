@@ -1,0 +1,10 @@
+{
+  "case_id": "switcher_o1.o2-swapped",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "2419a6e87f7b35001d4824b1dae262a17a72a1f3be6ac4c76b53ff27f76547b5",
+  "wtns_sha256": "e94d6a738ccaccc12fd10f9ee7a8c2010df3f00db84411ce48ef1f32c7ca99ce",
+  "wtns_bytes": 236
+}

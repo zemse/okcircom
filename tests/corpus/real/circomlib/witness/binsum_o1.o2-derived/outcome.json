@@ -1,0 +1,10 @@
+{
+  "case_id": "binsum_o1.o2-derived",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "e1351b59e58880f7f828b556eefaf3bdabc7890127cc0ad2178d894946ecd49b",
+  "wtns_sha256": "882a38495ba121686dd090db8a3d7bbbfe2b38cd7f80296c77b30ee329e7257c",
+  "wtns_bytes": 428
+}

@@ -1,0 +1,5 @@
+{
+  "case_id": "eddsa_o1.o2-bad_msg",
+  "mode": "O2",
+  "provenance": "Signature over a different message; the eddsa_o1.bad_msg input set under --O2"
+}

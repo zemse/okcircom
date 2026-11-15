@@ -1,0 +1,5 @@
+{
+  "case_id": "aliascheck_o1.o2-p",
+  "mode": "O2",
+  "provenance": "p itself, rejected (circomlib aliascheck test); the aliascheck_o1.p input set under --O2"
+}

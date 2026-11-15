@@ -1,0 +1,5 @@
+{
+  "case_id": "sign_o1.o2-derived",
+  "mode": "O2",
+  "provenance": "Bits of a field element; the sign_o1.derived input set under --O2"
+}

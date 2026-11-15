@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_bits2num_strict_o1.o2-p",
+  "mode": "O2",
+  "provenance": "Bits of p, rejected by the alias check; the bitify_bits2num_strict_o1.p input set under --O2"
+}

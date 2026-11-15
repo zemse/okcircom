@@ -1,7 +1,7 @@
 //! Differential runner (B22): generates seeded programs with `language_audit.generate`, compiles each at
-//! O0 and O1 with okcircom and the pinned reference, and compares their outcomes and artifacts: `.r1cs`, `.sym`,
+//! O0, O1 and O2 (B38) with okcircom and the pinned reference, and compares their outcomes and artifacts: `.r1cs`, `.sym`,
 //! the `--json` constraints and the `--simplification_substitution` log (B37), whose entry order the reference
-//! varies under O1, so it compares as `json_log.sameLog` does. A mismatch
+//! varies under O1, so it compares as `json_log.sameLog` does (by its entries alone under O2). A mismatch
 //! is delta-reduced while the same mismatch persists and written as a reproducer manifest.
 //!
 //!   zig build differential -- --reference PATH [--seed N] [--cases N] [--invalid-percent P]
@@ -17,7 +17,7 @@ const reference = @import("reference");
 const Io = std.Io;
 const Dir = Io.Dir;
 
-const Mode = enum { O0, O1 };
+const Mode = enum { O0, O1, O2 };
 
 const Class = enum { accepted, rejected, crash, timeout };
 
@@ -80,7 +80,11 @@ const Runner = struct {
                 else => return err,
             };
         }
-        const argv = [_][]const u8{ tool, "main.circom", "--r1cs", "--sym", "--json", "--simplification_substitution", if (mode == .O0) "--O0" else "--O1", "--prime", "bn128", "-o", "out" };
+        const argv = [_][]const u8{ tool, "main.circom", "--r1cs", "--sym", "--json", "--simplification_substitution", @as([]const u8, switch (mode) {
+            .O0 => "--O0",
+            .O1 => "--O1",
+            .O2 => "--O2",
+        }), "--prime", "bn128", "-o", "out" };
         const waited = waited: {
             const stdout = try self.work.createFile(io, "stdout", .{});
             defer stdout.close(io);
@@ -140,8 +144,16 @@ fn errorTag(stderr: []const u8) []const u8 {
     return stderr[start..end];
 }
 
+/// `json_log.sameLog`; under O2, whose linear passes also log constants in thread order, the entries alone.
+fn sameLog(arena: std.mem.Allocator, ours: []const u8, theirs: []const u8, mode: Mode) !bool {
+    if (mode != .O2) return reference.json_log.sameLog(arena, ours, theirs);
+    if (std.mem.eql(u8, ours, theirs)) return true;
+    const digest = try reference.json_log.entriesDigest(arena, theirs) orelse return false;
+    return reference.json_log.matchesDigests(arena, ours, &digest, null);
+}
+
 /// Null when the pair agrees, or when the reference itself crashed or timed out (counted separately).
-fn compare(arena: std.mem.Allocator, pair: Runner.Pair) !?Mismatch {
+fn compare(arena: std.mem.Allocator, pair: Runner.Pair, mode: Mode) !?Mismatch {
     const ours = pair.ours;
     const theirs = pair.theirs;
     if (theirs.class == .crash or theirs.class == .timeout) return null;
@@ -157,7 +169,7 @@ fn compare(arena: std.mem.Allocator, pair: Runner.Pair) !?Mismatch {
         .sym
     else if (ours.class == .accepted and !std.mem.eql(u8, ours.constraints, theirs.constraints))
         .json_constraints
-    else if (ours.class == .accepted and !try reference.json_log.sameLog(arena, ours.substitutions, theirs.substitutions))
+    else if (ours.class == .accepted and !try sameLog(arena, ours.substitutions, theirs.substitutions, mode))
         .json_substitutions
     else
         return null;
@@ -173,7 +185,7 @@ const Reduction = struct {
         var arena_state: std.heap.ArenaAllocator = .init(self.runner.gpa);
         defer arena_state.deinit();
         const arena = arena_state.allocator();
-        const mismatch = (try compare(arena, try self.runner.pair(arena, source, self.mode))) orelse return false;
+        const mismatch = (try compare(arena, try self.runner.pair(arena, source, self.mode), self.mode)) orelse return false;
         return std.mem.eql(u8, mismatch.signature, self.signature);
     }
 };
@@ -329,13 +341,13 @@ pub fn main(init: std.process.Init) !void {
             var name_buffer: [64]u8 = undefined;
             try out.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "programs/{d}.circom", .{seed}), .data = program.source });
         }
-        for ([_]Mode{ .O0, .O1 }) |mode| {
+        for ([_]Mode{ .O0, .O1, .O2 }) |mode| {
             var case_arena: std.heap.ArenaAllocator = .init(gpa);
             defer case_arena.deinit();
             const scratch = case_arena.allocator();
             const result = try runner.pair(scratch, program.source, mode);
             totals.compared += 1;
-            const mismatch = (try compare(scratch, result)) orelse {
+            const mismatch = (try compare(scratch, result, mode)) orelse {
                 if (result.theirs.class == .crash or result.theirs.class == .timeout) {
                     totals.reference_failures += 1;
                 } else if (result.theirs.class == .accepted) {

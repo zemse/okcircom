@@ -1,0 +1,5 @@
+{
+  "case_id": "escalarmulany_o1.o2-one",
+  "mode": "O2",
+  "provenance": "1 times the generator (circomlib test); the escalarmulany_o1.one input set under --O2"
+}

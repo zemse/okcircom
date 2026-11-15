@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_num2bits_o1.o2-overflow",
+  "mode": "O2",
+  "provenance": "2^16, rejected; the bitify_num2bits_o1.overflow input set under --O2"
+}

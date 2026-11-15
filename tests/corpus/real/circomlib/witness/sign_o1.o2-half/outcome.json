@@ -1,0 +1,10 @@
+{
+  "case_id": "sign_o1.o2-half",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "6050b2e14c80a7aebc26637962667115470ebecf12ff5e658a157cf4b5d3da07",
+  "wtns_sha256": "2228b4b5c72aeb2f898c61576aeb407a2612594fb45eb6c263107632852dc730",
+  "wtns_bytes": 16588
+}

@@ -1,0 +1,5 @@
+{
+  "case_id": "comparators_lesseqthan_o1.o2-max",
+  "mode": "O2",
+  "provenance": "2^16 - 1 and 0; the comparators_lesseqthan_o1.max input set under --O2"
+}

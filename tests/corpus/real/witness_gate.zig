@@ -10,6 +10,8 @@
 //! the digest is committed (witnesses above 64 KiB), when the SHA-256 and length equal `outcome.json`'s. A
 //! rejected golden matches on the same input error line, or on `Assert Failed` for a run-time check.
 //! `divergences` pins every known mismatch with its exact problem; one that changes or disappears fails.
+//! B38: a `<fixture>.o2-<set>` golden runs under `--O2`; its fixture compiles again at O2 and its `.r1cs` must be
+//! `o2.json`'s for `circomlib/<fixture>_o2`.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -85,7 +87,18 @@ const Fixture = struct {
     }
 };
 
-fn load(gpa: std.mem.Allocator, scratch: std.mem.Allocator, io: Io, corpus: Dir, library: Dir, fixture: []const u8) !Fixture {
+const O2Goldens = struct { cases: []const struct { id: []const u8, outputs: []const struct { path: []const u8, sha256: []const u8 } } };
+
+/// The `.r1cs` digest `o2.json` records for `id`.
+fn o2R1cs(goldens: O2Goldens, id: []const u8) ?[]const u8 {
+    for (goldens.cases) |case| {
+        if (!std.mem.eql(u8, case.id, id)) continue;
+        for (case.outputs) |output| if (std.mem.endsWith(u8, output.path, ".r1cs")) return output.sha256;
+    }
+    return null;
+}
+
+fn load(gpa: std.mem.Allocator, scratch: std.mem.Allocator, io: Io, corpus: Dir, library: Dir, fixture: []const u8, o2: ?O2Goldens) !Fixture {
     const plan = (try manifest.parse(scratch, try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/fixtures/{s}/manifest.json", .{fixture}), scratch, .limited(1 << 22)))).value;
     // Sources in plan order: the wrapper is main, and include paths resolve against the staged tree's paths.
     const sources = try scratch.alloc(api.Source, plan.sources.len);
@@ -97,8 +110,13 @@ fn load(gpa: std.mem.Allocator, scratch: std.mem.Allocator, io: Io, corpus: Dir,
         if (bytes.len != planned.file.byte_length or !std.mem.eql(u8, &hexDigest(bytes), planned.file.sha256)) return error.InvalidManifest;
         source.* = .{ .id = try api.SourceId.fromIndex(index), .path = planned.file.path, .bytes = bytes };
     }
-    var compiled = try circom.compileSources(gpa, sources, .{ .optimization = if (plan.mode == .O0) .O0 else .O1 }, null, null);
+    var compiled = try circom.compileSources(gpa, sources, .{ .optimization = if (o2 != null) .O2 else if (plan.mode == .O0) .O0 else .O1 }, null, null);
     errdefer compiled.deinit();
+    if (o2) |goldens| {
+        const expected = o2R1cs(goldens, try std.fmt.allocPrint(scratch, "circomlib/{s}_o2", .{fixture})) orelse return error.InvalidManifest;
+        if (!std.mem.eql(u8, &hexDigest(compiled.value.r1cs), expected)) return error.R1csDiffers;
+        return .{ .compiled = compiled, .elaborated = try circom.elaborateSourcesWith(gpa, sources, null, &circom.registered_features) };
+    }
     // The wires are the captured R1CS's: its digest must be the B24 capture's.
     const golden = (try manifest.parse(scratch, try corpus.readFileAlloc(io, try std.fmt.allocPrint(scratch, "circomlib/captures/{s}/manifest.json", .{fixture}), scratch, .limited(1 << 22)))).value;
     for (golden.capture.?.artifacts) |artifact| {
@@ -183,6 +201,7 @@ pub fn main(init: std.process.Init) !void {
     defer library.close(io);
     var corpus = try cwd.openDir(io, config.corpus, .{});
     defer corpus.close(io);
+    const o2_goldens = try std.json.parseFromSliceLeaky(O2Goldens, arena, try corpus.readFileAlloc(io, "o2.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
     var cases = try corpus.openDir(io, "circomlib/witness", .{ .iterate = true });
     defer cases.close(io);
 
@@ -206,16 +225,19 @@ pub fn main(init: std.process.Init) !void {
     var witness_ms: i64 = 0;
     var index: usize = 0;
     while (index < names.items.len) {
-        // Cases are sorted, so one fixture's input sets are adjacent.
+        // Cases are sorted, so one fixture's input sets are adjacent, its O2 sets (`.o2-`) among them; a run
+        // takes one fixture's sets of one mode.
         const fixture_name = names.items[index][0 .. std.mem.indexOfScalar(u8, names.items[index], '.') orelse return error.InvalidManifest];
+        const o2 = std.mem.startsWith(u8, names.items[index][fixture_name.len..], ".o2-");
         var end = index;
-        while (end < names.items.len and std.mem.startsWith(u8, names.items[end], fixture_name) and names.items[end][fixture_name.len] == '.') end += 1;
+        while (end < names.items.len and std.mem.startsWith(u8, names.items[end], fixture_name) and names.items[end][fixture_name.len] == '.' and
+            std.mem.startsWith(u8, names.items[end][fixture_name.len..], ".o2-") == o2) end += 1;
 
         var fixture_arena: std.heap.ArenaAllocator = .init(gpa);
         defer fixture_arena.deinit();
         const start = Io.Timestamp.now(io, .awake);
-        var fixture = load(gpa, fixture_arena.allocator(), io, corpus, library, fixture_name) catch |err| {
-            std.debug.print("{s}: okcircom cannot compile the fixture: {t} FAIL\n", .{ fixture_name, err });
+        var fixture = load(gpa, fixture_arena.allocator(), io, corpus, library, fixture_name, if (o2) o2_goldens else null) catch |err| {
+            std.debug.print("{s}{s}: okcircom cannot compile the fixture: {t} FAIL\n", .{ fixture_name, if (o2) " (O2)" else "", err });
             failures += @intCast(end - index);
             index = end;
             continue;
@@ -253,7 +275,7 @@ pub fn main(init: std.process.Init) !void {
                 },
             }
         }
-        std.debug.print("  {s}: compile and elaborate {d}ms\n", .{ fixture_name, compiled_ms });
+        std.debug.print("  {s}{s}: compile and elaborate {d}ms\n", .{ fixture_name, if (o2) " (O2)" else "", compiled_ms });
         index = end;
     }
     // A pinned case that no longer exists is stale.

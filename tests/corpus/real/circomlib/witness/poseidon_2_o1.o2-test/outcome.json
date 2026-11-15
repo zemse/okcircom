@@ -1,0 +1,10 @@
+{
+  "case_id": "poseidon_2_o1.o2-test",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "27a7a348945c36ce0785a443de785d144158a0a1413a1da37103c3cff0a849f1",
+  "wtns_sha256": "0fe3bc30d4aacd87f7a11488b07c854eda1ad5c3b087c48577e16309d1fbf733",
+  "wtns_bytes": 7852
+}

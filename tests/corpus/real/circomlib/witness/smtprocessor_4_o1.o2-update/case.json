@@ -1,0 +1,5 @@
+{
+  "case_id": "smtprocessor_4_o1.o2-update",
+  "mode": "O2",
+  "provenance": "Update a leaf of a two-leaf tree; the smtprocessor_4_o1.update input set under --O2"
+}

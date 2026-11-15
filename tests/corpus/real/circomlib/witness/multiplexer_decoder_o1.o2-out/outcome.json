@@ -1,0 +1,10 @@
+{
+  "case_id": "multiplexer_decoder_o1.o2-out",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "098b2440a517a9b948b003c67c635ac38495c8e3b44bc8d4b8950de5382ede4a",
+  "wtns_sha256": "2e73d5103f0d230d557a4699c1632eb2ddf8976803b71e31534b37e002ca9702",
+  "wtns_bytes": 300
+}

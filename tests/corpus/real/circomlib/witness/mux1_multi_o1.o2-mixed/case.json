@@ -1,0 +1,5 @@
+{
+  "case_id": "mux1_multi_o1.o2-mixed",
+  "mode": "O2",
+  "provenance": "Derived constants; the mux1_multi_o1.mixed input set under --O2"
+}

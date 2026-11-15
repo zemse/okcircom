@@ -1,0 +1,10 @@
+{
+  "case_id": "binsub_o1.o2-derived",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "eaffee458d0062da4526f22284d3355f4dcb28b9369a8ff43bc4fe3c38c7436c",
+  "wtns_sha256": "f37b83cb29244cacfc115fc81ef4f8637d34639b7a929d7669ffd433e47204ed",
+  "wtns_bytes": 876
+}

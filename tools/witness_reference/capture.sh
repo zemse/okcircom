@@ -3,7 +3,7 @@
 #
 #   tools/witness_reference/capture.sh OUT_DIR REPETITIONS -- CASE_DIR...
 #
-# Each CASE_DIR holds case.json (case_id, mode O0 or O1), sources/main.circom and input.json.
+# Each CASE_DIR holds case.json (case_id, mode O0, O1 or O2), sources/main.circom and input.json.
 # Every repetition copies them into a fresh OUT_DIR/runs/<case>/<n>, compiles there with the argv
 # in reference.json, deletes any witness.wtns, then runs generate_witness.js. The repetitions must
 # agree on the wasm, the exit status, the error line and the wtns hash. The agreed outcome is then
@@ -38,8 +38,8 @@ mkdir -p "$out/runs"
 for dir in "$@"; do
   dir=$(cd "$dir" && pwd)
   name=$(basename "$dir")
-  mode=$(sed -n 's/.*"mode": *"\(O[01]\)".*/\1/p' "$dir/case.json")
-  case $mode in O0 | O1) ;; *) echo "$name: case.json has no mode" >&2; exit 2 ;; esac
+  mode=$(sed -n 's/.*"mode": *"\(O[012]\)".*/\1/p' "$dir/case.json")
+  case $mode in O0 | O1 | O2) ;; *) echo "$name: case.json has no mode" >&2; exit 2 ;; esac
   agreed=""
   n=0
   while [ "$n" -lt "$repetitions" ]; do

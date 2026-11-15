@@ -4,6 +4,10 @@
 //! them byte for byte, except that a substitution log, whose order the reference varies under O1, must hold
 //! the same entries with its constant substitutions in the same order (`json_log.sameLog`). Rejections keep
 //! the reference's exit code, stdout and last stderr line and write nothing. `gaps` lists cases outside B37.
+//! B38: `tests/corpus/o2/goldens.json` holds the same for `--O2`, `--O2round N` and
+//! `--use_old_simplification_heuristics` (`tests/corpus/o2/cases.json`). An O2 log matches by its entries
+//! alone, and where a bounded `--O2round N > 1` leaves rows in the reference's varying order
+//! (`json_log.rowOrderVaries`), `.r1cs` and `--json` match by their sorted rows (`rows_sha256`).
 const std = @import("std");
 const reference = @import("reference");
 const build_options = @import("build_options");
@@ -14,7 +18,7 @@ const Dir = std.Io.Dir;
 const trailer = "\x1b[31mprevious errors were found\x1b[0m\n";
 
 const File = struct { path: []const u8, bytes: []const u8 };
-const Output = struct { path: []const u8, sha256: []const u8, byte_length: u64, stable: bool, entries_sha256: ?[]const u8 = null, constants_sha256: ?[]const u8 = null, bytes: ?[]const u8 = null };
+const Output = struct { path: []const u8, sha256: []const u8, byte_length: u64, stable: bool, entries_sha256: ?[]const u8 = null, constants_sha256: ?[]const u8 = null, rows_sha256: ?[]const u8 = null, bytes: ?[]const u8 = null };
 
 /// Cases okcircom does not reproduce for reasons outside B37, by owner. A listed case that matches fails
 /// until it is removed.
@@ -89,7 +93,7 @@ fn created(arena: std.mem.Allocator, dir: Dir, case: Case) ![]const File {
 }
 
 /// Null when `files` match the golden outputs, else why not.
-fn compareOutputs(arena: std.mem.Allocator, files: []const File, outputs: []const Output, reordered: *u32) !?[]const u8 {
+fn compareOutputs(arena: std.mem.Allocator, args: []const []const u8, files: []const File, outputs: []const Output, reordered: *u32, rows: *u32) !?[]const u8 {
     if (files.len != outputs.len) return try std.fmt.allocPrint(arena, "{d} files written, the reference wrote {d}", .{ files.len, outputs.len });
     for (files, outputs) |file, output| {
         if (!std.mem.eql(u8, file.path, output.path)) return try std.fmt.allocPrint(arena, "wrote {s}, the reference wrote {s}", .{ file.path, output.path });
@@ -97,24 +101,38 @@ fn compareOutputs(arena: std.mem.Allocator, files: []const File, outputs: []cons
         // A log matches in another order even where three reference runs agreed: a two-signal cluster's
         // hash-set order repeats by chance.
         if (output.entries_sha256) |entries| {
-            if (try reference.json_log.matchesDigests(arena, file.bytes, entries, output.constants_sha256 orelse "")) {
+            if (try reference.json_log.matchesDigests(arena, file.bytes, entries, output.constants_sha256)) {
                 reordered.* += 1;
                 continue;
             }
         }
+        if (output.rows_sha256) |expected| if (reference.json_log.rowOrderVaries(args)) {
+            if (try reference.json_log.rowsDigest(arena, file.path, file.bytes)) |digest| if (std.mem.eql(u8, &digest, expected)) {
+                rows.* += 1;
+                continue;
+            };
+        };
         return try std.fmt.allocPrint(arena, "{s} differs ({d} bytes, the reference wrote {d}){s}{s}", .{ file.path, file.bytes.len, output.byte_length, if (output.bytes != null) "\nreference:\n" else "", output.bytes orelse "" });
     }
     return null;
 }
 
 test "--json and --simplification_substitution match the reference's goldens through the executable" {
+    try checkGoldens("json", @embedFile("../corpus/json/goldens.json"), 60);
+}
+
+test "--O2, --O2round and the old heuristics match the reference's goldens through the executable" {
+    try checkGoldens("o2", @embedFile("../corpus/o2/goldens.json"), 200);
+}
+
+fn checkGoldens(label: []const u8, golden_bytes: []const u8, minimum: u32) !void {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/json/goldens.json"), .{});
+    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, golden_bytes, .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
     const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
-    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, files: u32 = 0, reordered: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
+    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, files: u32 = 0, reordered: u32 = 0, rows: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
     for (goldens.cases) |case| {
         var case_arena: std.heap.ArenaAllocator = .init(testing.allocator);
         defer case_arena.deinit();
@@ -140,13 +158,14 @@ test "--json and --simplification_substitution match the reference's goldens thr
             if (gap != null and gap.?[1] == .outcome) break :problem "the outcome now matches; remove it from gaps";
             if (!std.mem.eql(u8, result.stdout, case.stdout)) break :problem try std.fmt.allocPrint(scratch, "stdout:\n{s}\nreference stdout:\n{s}", .{ result.stdout, case.stdout });
             if (case.exit != 0) {
-                if (!std.mem.endsWith(u8, result.stderr, trailer) or files.len != 0) break :problem try std.fmt.allocPrint(scratch, "rejection wrote {d} files; stderr:\n{s}", .{ files.len, result.stderr });
+                // Circom's own rejections end with its trailer; clap's usage errors match byte for byte.
+                if (!(std.mem.endsWith(u8, result.stderr, trailer) or std.mem.eql(u8, result.stderr, case.stderr)) or files.len != 0) break :problem try std.fmt.allocPrint(scratch, "rejection wrote {d} files; stderr:\n{s}", .{ files.len, result.stderr });
                 break :problem null;
             }
             const same_stderr = std.mem.eql(u8, result.stderr, case.stderr);
             if (gap != null and same_stderr) break :problem "stderr now matches; remove it from gaps";
             if (gap == null and !same_stderr) break :problem try std.fmt.allocPrint(scratch, "stderr:\n{s}\nreference stderr:\n{s}", .{ result.stderr, case.stderr });
-            break :problem try compareOutputs(scratch, files, case.outputs, &totals.reordered);
+            break :problem try compareOutputs(scratch, case.args, files, case.outputs, &totals.reordered, &totals.rows);
         };
         if (gap != null) totals.gaps += 1 else if (case.exit == 0) totals.accepted += 1 else totals.rejected += 1;
         if (gap == null and case.exit == 0) totals.files += @intCast(case.outputs.len);
@@ -155,7 +174,7 @@ test "--json and --simplification_substitution match the reference's goldens thr
             std.debug.print("{s} [{s}]: {s}\n", .{ case.id, try std.mem.join(scratch, " ", case.args), why });
         }
     }
-    std.debug.print("json: accepted={d} rejected={d} files={d} (substitution logs in another order: {d}) gaps={d} failures={d}\n", .{ totals.accepted, totals.rejected, totals.files, totals.reordered, totals.gaps, totals.failures });
+    std.debug.print("{s}: accepted={d} rejected={d} files={d} (substitution logs in another order: {d}, rows in another order: {d}) gaps={d} failures={d}\n", .{ label, totals.accepted, totals.rejected, totals.files, totals.reordered, totals.rows, totals.gaps, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
-    try testing.expect(totals.accepted >= 60);
+    try testing.expect(totals.accepted >= minimum);
 }

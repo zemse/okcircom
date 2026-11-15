@@ -1,0 +1,10 @@
+{
+  "case_id": "eddsa_256_o1.o2-signed",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "c01fcb2bc6cd38c79a866aaed703195a0f5ac7ceac20c5041a7947d4cb934cea",
+  "wtns_sha256": "e99647352c16cc58314dbc1374add08dc48bb8f08412545b98dd37eec1b3c962",
+  "wtns_bytes": 283916
+}

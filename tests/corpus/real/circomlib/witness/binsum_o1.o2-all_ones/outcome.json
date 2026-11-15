@@ -1,0 +1,10 @@
+{
+  "case_id": "binsum_o1.o2-all_ones",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "e1351b59e58880f7f828b556eefaf3bdabc7890127cc0ad2178d894946ecd49b",
+  "wtns_sha256": "794c634b2a0c5e8cf7fbda53a297bc9671cf15f705518668a6468ad1c875c261",
+  "wtns_bytes": 428
+}

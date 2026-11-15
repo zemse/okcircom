@@ -1,0 +1,5 @@
+{
+  "case_id": "babyjub_pbk_o1.o2-key",
+  "mode": "O2",
+  "provenance": "Derived private key below 2^253; the babyjub_pbk_o1.key input set under --O2"
+}

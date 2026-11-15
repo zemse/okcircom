@@ -1,0 +1,5 @@
+{
+  "case_id": "comparators_forceequal_o1.o2-disabled",
+  "mode": "O2",
+  "provenance": "Disabled, unequal; the comparators_forceequal_o1.disabled input set under --O2"
+}

@@ -1,0 +1,5 @@
+{
+  "case_id": "compconstant_o1.o2-below",
+  "mode": "O2",
+  "provenance": "Below the constant; the compconstant_o1.below input set under --O2"
+}

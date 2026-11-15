@@ -1,0 +1,10 @@
+{
+  "case_id": "multiplexer_o1.o2-sel_two",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "4cad9b338370bc962d70f78d3ef1594a30dba36fa1a25257dd1aa17497281888",
+  "wtns_sha256": "82db9d7eb70a7c38690dac656b3b3d7d73ead62984a0c49e867d2be08ebe514e",
+  "wtns_bytes": 588
+}

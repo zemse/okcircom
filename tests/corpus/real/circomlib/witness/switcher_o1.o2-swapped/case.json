@@ -1,0 +1,5 @@
+{
+  "case_id": "switcher_o1.o2-swapped",
+  "mode": "O2",
+  "provenance": "sel = 1; the switcher_o1.swapped input set under --O2"
+}

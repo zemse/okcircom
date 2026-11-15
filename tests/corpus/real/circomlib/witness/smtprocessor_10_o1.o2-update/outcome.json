@@ -1,0 +1,10 @@
+{
+  "case_id": "smtprocessor_10_o1.o2-update",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "8bc8ccd587dbbf32b830c182b70a033f5649ce4ad1b2ce892969faba0220e6a3",
+  "wtns_sha256": "10ab78c953e929c52d495e1d05ba15761ee31109e81f90328ce9903fe4e969b0",
+  "wtns_bytes": 209868
+}

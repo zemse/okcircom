@@ -1,0 +1,10 @@
+{
+  "case_id": "bitify_num2bitsneg_o1.o2-five",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "643dbd57826df3ff2ea6e6f79c6fc4268f2456e12e7abc4cc9d87ebefc1bf68b",
+  "wtns_sha256": "a1ead8d5144f741effdd3e7d861ec0382fda6f6f469f29c1bffa974e5b58dcd2",
+  "wtns_bytes": 428
+}

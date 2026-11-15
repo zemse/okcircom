@@ -1,0 +1,10 @@
+{
+  "case_id": "comparators_iszero_o1.o2-nonzero",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "a043e4cb7b2e3fc5421fcf34dd75e018a453c147d414e2661366314e9b40a71e",
+  "wtns_sha256": "a984c957f123b64f03792246c7f3c77419c3ed820d2d81ce08cfbe50a79abbd7",
+  "wtns_bytes": 204
+}

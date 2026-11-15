@@ -1,0 +1,5 @@
+{
+  "case_id": "eddsa_256_o1.o2-signed",
+  "mode": "O2",
+  "provenance": "Valid signature computed with the pinned Pedersen; the eddsa_256_o1.signed input set under --O2"
+}

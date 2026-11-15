@@ -1,0 +1,5 @@
+{
+  "case_id": "poseidon_ex_o1.o2-derived",
+  "mode": "O2",
+  "provenance": "Derived field elements; the poseidon_ex_o1.derived input set under --O2"
+}

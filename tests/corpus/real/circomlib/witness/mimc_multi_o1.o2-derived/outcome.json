@@ -1,0 +1,10 @@
+{
+  "case_id": "mimc_multi_o1.o2-derived",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "9c46713a68d582907b4033b349e121b12dbdc4ffe1f51dfe75db94cb0757bb4a",
+  "wtns_sha256": "6cbfa95b0ec2e4fcce64d8cf96a079f99c3bb44722819df1c7932ab5192946c4",
+  "wtns_bytes": 23500
+}

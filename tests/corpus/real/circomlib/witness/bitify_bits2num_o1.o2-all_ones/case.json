@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_bits2num_o1.o2-all_ones",
+  "mode": "O2",
+  "provenance": "2^16 - 1; the bitify_bits2num_o1.all_ones input set under --O2"
+}

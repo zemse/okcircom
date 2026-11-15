@@ -26,7 +26,8 @@ const golden_root = "tests/witness/io/golden";
 const circomlib_root = "tests/corpus/real/circomlib";
 const p: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
 
-/// B24 circomlib wrappers run through the CLI with every committed input set, at O0 and O1.
+/// B24 circomlib wrappers run through the CLI with every committed input set, at O0, O1 and (B38, the
+/// `<fixture>_o1.o2-<set>` goldens) O2.
 const circomlib_sample = [_][]const u8{
     "aliascheck",
     "babyjub_add",
@@ -131,6 +132,16 @@ const free_wires = [_]struct { case: []const u8, free: []const u8 }{
     .{ .case = "smtverifier_4_o1.disabled", .free = "main.smtLevIns.isZero[0..3].inv<--" },
     .{ .case = "smtverifier_4_o1.exclusion_empty", .free = "main.checkRoot.isz.inv<-- main.smtLevIns.isZero[0..3].inv<--" },
     .{ .case = "smtverifier_4_o1.inclusion", .free = "main.checkRoot.isz.inv<-- main.smtLevIns.isZero[1..3].inv<--" },
+    // B38: the same under `--O2`, plus wires the reference's O2 rows leave free for these inputs (its `.r1cs`,
+    // which okcircom reproduces byte for byte, keeps no row that notices them alone).
+    .{ .case = "binsum_o1.o2-all_ones", .free = "main.out[1]<-- main.out[8]<--" },
+    .{ .case = "binsum_o1.o2-derived", .free = "main.out[0]<-- main.out[2..3]<-- main.out[5..6]<-- main.out[8..9]<--" },
+    .{ .case = "switcher_o1.o2-straight", .free = "main.outR<==" },
+    .{ .case = "switcher_o1.o2-swapped", .free = "main.outL<==" },
+    .{ .case = "comparators_iszero_o1.o2-zero", .free = "main.inv<--" },
+    .{ .case = "smtverifier_4_o1.o2-disabled", .free = "main.smtLevIns.isZero[0..3].inv<--" },
+    .{ .case = "smtverifier_4_o1.o2-exclusion_empty", .free = "main.checkRoot.isz.inv<-- main.smtLevIns.isZero[0..3].inv<--" },
+    .{ .case = "smtverifier_4_o1.o2-inclusion", .free = "main.checkRoot.isz.inv<-- main.smtLevIns.isZero[1..3].inv<--" },
 };
 
 /// The repository root: the nearest ancestor of the working directory holding `build.zig` and the goldens.
@@ -236,7 +247,7 @@ fn goldenCase(arena: std.mem.Allocator, root: Dir, references: []const Reference
     }
     var case: Case = .{
         .name = name,
-        .optimization = if (std.mem.eql(u8, outcome.mode, "O0")) .O0 else .O1,
+        .optimization = modeOf(outcome.mode),
         .sources = sources.items,
         .input = try read(arena, root, try std.fs.path.join(arena, &.{ dir, "input.json" })),
         .outcome = outcome,
@@ -251,8 +262,24 @@ fn goldenCase(arena: std.mem.Allocator, root: Dir, references: []const Reference
     return case;
 }
 
-/// The committed witness sets of one circomlib fixture, compiled against the clone at `library`.
-fn circomlibCases(arena: std.mem.Allocator, root: Dir, library: []const u8, fixture: []const u8) ![]const Case {
+fn modeOf(mode: []const u8) @FieldType(api.CompileOptions, "optimization") {
+    return if (std.mem.eql(u8, mode, "O0")) .O0 else if (std.mem.eql(u8, mode, "O2")) .O2 else .O1;
+}
+
+/// The `.r1cs` digest and length `tests/corpus/real/o2.json` records for `id`.
+fn o2R1cs(arena: std.mem.Allocator, root: Dir, id: []const u8) !struct { []const u8, u64 } {
+    const Goldens = struct { cases: []const struct { id: []const u8, outputs: []const struct { path: []const u8, sha256: []const u8, byte_length: u64 } } };
+    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try read(arena, root, "tests/corpus/real/o2.json"), .{ .ignore_unknown_fields = true });
+    for (goldens.cases) |case| {
+        if (!std.mem.eql(u8, case.id, id)) continue;
+        for (case.outputs) |output| if (std.mem.endsWith(u8, output.path, ".r1cs")) return .{ output.sha256, output.byte_length };
+    }
+    return error.InvalidManifest;
+}
+
+/// The committed witness sets of one circomlib fixture, compiled against the clone at `library`; with `o2`, its
+/// `.o2-` sets, compiled under `--O2`.
+fn circomlibCases(arena: std.mem.Allocator, root: Dir, library: []const u8, fixture: []const u8, o2: bool) ![]const Case {
     const capture = try std.fmt.allocPrint(arena, "{s}/captures/{s}/manifest.json", .{ circomlib_root, fixture });
     const Artifact = struct { kind: []const u8, file: struct { path: []const u8, sha256: []const u8, byte_length: u64 } };
     const Capture = struct { capture: struct { artifacts: []const Artifact } };
@@ -267,11 +294,12 @@ fn circomlibCases(arena: std.mem.Allocator, root: Dir, library: []const u8, fixt
     const witness = try std.fmt.allocPrint(arena, "{s}/witness", .{circomlib_root});
     for (try children(arena, root, witness, .directory)) |name| {
         if (!std.mem.startsWith(u8, name, fixture) or name.len <= fixture.len or name[fixture.len] != '.') continue;
+        if (std.mem.startsWith(u8, name[fixture.len..], ".o2-") != o2) continue;
         const dir = try std.fs.path.join(arena, &.{ witness, name });
         const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(arena, root, try std.fs.path.join(arena, &.{ dir, "outcome.json" })), .{});
         try cases.append(arena, .{
             .name = name,
-            .optimization = if (std.mem.eql(u8, outcome.mode, "O0")) .O0 else .O1,
+            .optimization = modeOf(outcome.mode),
             .sources = sources,
             .include = library,
             .input = try read(arena, root, try std.fs.path.join(arena, &.{ dir, "input.json" })),
@@ -281,6 +309,11 @@ fn circomlibCases(arena: std.mem.Allocator, root: Dir, library: []const u8, fixt
             .r1cs_sha256 = (r1cs orelse return error.InvalidManifest).file.sha256,
             .r1cs_bytes = r1cs.?.file.byte_length,
         });
+        if (o2) {
+            const digest, const bytes = try o2R1cs(arena, root, try std.fmt.allocPrint(arena, "circomlib/{s}_o2", .{fixture}));
+            cases.items[cases.items.len - 1].r1cs_sha256 = digest;
+            cases.items[cases.items.len - 1].r1cs_bytes = bytes;
+        }
     }
     if (cases.items.len == 0) return error.FileNotFound;
     return cases.items;
@@ -301,7 +334,11 @@ fn executable(arena: std.mem.Allocator) ![]const u8 {
 
 fn invoke(arena: std.mem.Allocator, exe: []const u8, dir: Dir, case: Case, extra: []const []const u8) !std.process.RunResult {
     var argv: std.ArrayList([]const u8) = .empty;
-    try argv.appendSlice(arena, &.{ exe, "sources/main.circom", "--wtns", "input.json", if (case.optimization == .O0) "--O0" else "--O1", "-o", "out" });
+    try argv.appendSlice(arena, &.{ exe, "sources/main.circom", "--wtns", "input.json", @as([]const u8, switch (case.optimization) {
+        .O0 => "--O0",
+        .O1 => "--O1",
+        .O2 => "--O2",
+    }), "-o", "out" });
     if (case.include) |include| try argv.appendSlice(arena, &.{ "-l", include });
     try argv.appendSlice(arena, extra);
     return std.process.run(arena, testing.io, .{ .argv = argv.items, .cwd = .{ .dir = dir } });
@@ -682,9 +719,9 @@ test "okcircom --wtns reproduces sampled circomlib witness goldens and both witn
     var tally: Tally = .{};
     var problems: usize = 0;
     var total: usize = 0;
-    for (circomlib_sample) |base| for ([_][]const u8{ "_o0", "_o1" }) |mode| {
-        const fixture = try std.mem.concat(arena, u8, &.{ base, mode });
-        for (try circomlibCases(arena, root, library, fixture)) |case| {
+    for (circomlib_sample) |base| for ([_]struct { []const u8, bool }{ .{ "_o0", false }, .{ "_o1", false }, .{ "_o1", true } }) |mode| {
+        const fixture = try std.mem.concat(arena, u8, &.{ base, mode[0] });
+        for (try circomlibCases(arena, root, library, fixture, mode[1])) |case| {
             total += 1;
             check(testing.allocator, arena, exe, case, &tally) catch |err| {
                 std.debug.print("circomlib witness {s}: {t}\n", .{ case.name, err });
@@ -732,7 +769,11 @@ test "a failed --wtns run leaves no witness and the prior artifacts as they were
         const case = try stageStale(arena, root, tmp.dir, failure.name);
         if (failure.source) |bytes| try tmp.dir.writeFile(testing.io, .{ .sub_path = "sources/main.circom", .data = bytes });
         var argv: std.ArrayList([]const u8) = .empty;
-        try argv.appendSlice(arena, &.{ exe, "sources/main.circom", "--r1cs", "--sym", "--wtns", failure.input, if (case.optimization == .O0) "--O0" else "--O1", "-o", "out" });
+        try argv.appendSlice(arena, &.{ exe, "sources/main.circom", "--r1cs", "--sym", "--wtns", failure.input, @as([]const u8, switch (case.optimization) {
+            .O0 => "--O0",
+            .O1 => "--O1",
+            .O2 => "--O2",
+        }), "-o", "out" });
         if (failure.strict) try argv.append(arena, "--strict-witness");
         const result = try std.process.run(arena, testing.io, .{ .argv = argv.items, .cwd = .{ .dir = tmp.dir } });
         try testing.expectEqual(std.process.Child.Term{ .exited = core.exit_failure }, result.term);

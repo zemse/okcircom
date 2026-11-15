@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_num2bits_strict_o1.o2-p_minus_1",
+  "mode": "O2",
+  "provenance": "p - 1; the bitify_num2bits_strict_o1.p_minus_1 input set under --O2"
+}

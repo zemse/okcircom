@@ -1,0 +1,10 @@
+{
+  "case_id": "binsub_o1.o2-underflow",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "eaffee458d0062da4526f22284d3355f4dcb28b9369a8ff43bc4fe3c38c7436c",
+  "wtns_sha256": "b8d4272351723775d8d054d376d757108474ed71bf6b126e264855184f00ce34",
+  "wtns_bytes": 876
+}

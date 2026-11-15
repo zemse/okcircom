@@ -1,0 +1,5 @@
+{
+  "case_id": "mux3_o1.o2-first",
+  "mode": "O2",
+  "provenance": "Selector 0; the mux3_o1.first input set under --O2"
+}

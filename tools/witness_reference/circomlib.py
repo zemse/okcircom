@@ -3,6 +3,7 @@
 
   tools/witness_reference/circomlib.py inputs SCRATCH
   tools/witness_reference/circomlib.py capture SCRATCH [CASE...]
+  tools/witness_reference/circomlib.py o2 SCRATCH
 
 `inputs` writes case.json and input.json for every case into tests/corpus/real/circomlib/witness/<fixture>.<set>.
 Inputs are fixed values or derived from labels by SHA-256; values that must satisfy the circuit (curve points,
@@ -10,7 +11,8 @@ EdDSA signatures, sparse Merkle tree roots) are computed here, with the hashes e
 --wasm output under node in SCRATCH/helpers. `capture` stages each case (the wrapper plus the clone's circuits/
 tree under sources/, where the wrapper's `circuits/...` includes resolve without -l) and runs capture.sh with
 three repetitions, then keeps outcome.json and, when it is at most WTNS_LIMIT bytes, witness.wtns.
-CIRCOMLIB (default tools/local/circomlib) is the pinned clone; nothing is installed.
+`o2` (B38) adds `<fixture>.o2-<set>` beside every O1 case, the same input set with mode O2 (`--O2`), and
+captures those. CIRCOMLIB (default tools/local/circomlib) is the pinned clone; nothing is installed.
 """
 import hashlib, json, os, shutil, subprocess, sys
 
@@ -341,9 +343,30 @@ def capture(scratch, only):
             shutil.copy(produced, target)
 
 
+def o2(scratch):
+    created = []
+    for case in sorted(os.listdir(GOLDEN)):
+        if ".o2-" in case:
+            continue
+        spec = json.load(open(os.path.join(GOLDEN, case, "case.json")))
+        if spec["mode"] != "O1":
+            continue
+        fixture, label = case.split(".", 1)
+        name = f"{fixture}.o2-{label}"
+        directory = os.path.join(GOLDEN, name)
+        os.makedirs(directory, exist_ok=True)
+        shutil.copy(os.path.join(GOLDEN, case, "input.json"), os.path.join(directory, "input.json"))
+        with open(os.path.join(directory, "case.json"), "w") as out:
+            out.write(json.dumps({"case_id": name, "mode": "O2", "provenance": f"{spec['provenance']}; the {case} input set under --O2"}, indent=2) + "\n")
+        created.append(name)
+    capture(scratch, set(created))
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "inputs":
         write_inputs(sys.argv[2])
+    elif len(sys.argv) == 3 and sys.argv[1] == "o2":
+        o2(sys.argv[2])
     elif len(sys.argv) >= 3 and sys.argv[1] == "capture":
         capture(sys.argv[2], set(sys.argv[3:]))
     else:

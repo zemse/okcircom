@@ -1,0 +1,10 @@
+{
+  "case_id": "smtverifier_4_o1.o2-disabled",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "57efb689d35b6c2d23e4b6764e3b257e2bcdcfd8ae01811f3acffc1b11d72aea",
+  "wtns_sha256": "b3026b86ce178c16088f8b9f5d1db17c370c755f32d35f95543968620e9df441",
+  "wtns_bytes": 82060
+}

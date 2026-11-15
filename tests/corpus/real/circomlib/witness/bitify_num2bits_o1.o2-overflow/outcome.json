@@ -1,0 +1,10 @@
+{
+  "case_id": "bitify_num2bits_o1.o2-overflow",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "44d5e2482599170d46ec7d8ff5f00af151a979bc5bc3eed07e25fffe7414c170",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

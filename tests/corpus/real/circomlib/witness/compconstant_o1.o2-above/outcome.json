@@ -1,0 +1,10 @@
+{
+  "case_id": "compconstant_o1.o2-above",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "3df16c407923f7a351a0445da43d1d03b700e9533f4a6fad4eebbffc9d6479c9",
+  "wtns_sha256": "53f2d1baf5870afc5ffd06b21c73d9a7840c9e9ee314826d9225e620e69d8715",
+  "wtns_bytes": 16588
+}

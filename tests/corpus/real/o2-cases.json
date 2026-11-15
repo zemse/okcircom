@@ -1,0 +1,8 @@
+{
+  "sets": [
+    {"name": "circomlib", "corpus": "tests/corpus/real/circomlib/fixtures", "suffix": "_o1", "label": "_o2", "drop": ["--O1"], "extra": ["--O2", "--json", "--simplification_substitution"]},
+    {"name": "circomlib", "corpus": "tests/corpus/real/circomlib/fixtures", "suffix": "_o1", "label": "_o2old", "drop": ["--O1"], "extra": ["--O2", "--use_old_simplification_heuristics", "--json", "--simplification_substitution"]},
+    {"name": "circomlib", "corpus": "tests/corpus/real/circomlib/fixtures", "suffix": "_o1", "label": "_o2r1", "drop": ["--O1"], "extra": ["--O2round", "1", "--json", "--simplification_substitution"]},
+    {"name": "circomlib", "corpus": "tests/corpus/real/circomlib/fixtures", "suffix": "_o1", "label": "_o2r2", "drop": ["--O1"], "extra": ["--O2round", "2", "--json", "--simplification_substitution"]}
+  ]
+}

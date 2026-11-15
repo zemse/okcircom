@@ -1,0 +1,10 @@
+{
+  "case_id": "bitify_bits2num_strict_o1.o2-p",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "cdc4facbfcf7028124d413706339f6174410efdad8cad3e5668b42e92730809b",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

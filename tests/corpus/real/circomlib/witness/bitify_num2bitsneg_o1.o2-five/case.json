@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_num2bitsneg_o1.o2-five",
+  "mode": "O2",
+  "provenance": "5; the bitify_num2bitsneg_o1.five input set under --O2"
+}

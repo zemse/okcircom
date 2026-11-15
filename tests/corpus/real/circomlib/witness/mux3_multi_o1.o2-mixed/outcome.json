@@ -1,0 +1,10 @@
+{
+  "case_id": "mux3_multi_o1.o2-mixed",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "faf2bac6d839bb2b53e471e13cccc66310012f67b7c0a7aecd88999007e11239",
+  "wtns_sha256": "81dbf85b0e418f6df30da45c4e32b9896c89fd6613a00d255d8f5f91087ada14",
+  "wtns_bytes": 1196
+}

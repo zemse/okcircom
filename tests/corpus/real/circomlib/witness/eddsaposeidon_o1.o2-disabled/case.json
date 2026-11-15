@@ -1,0 +1,5 @@
+{
+  "case_id": "eddsaposeidon_o1.o2-disabled",
+  "mode": "O2",
+  "provenance": "enabled 0 with a signature over another message; the eddsaposeidon_o1.disabled input set under --O2"
+}

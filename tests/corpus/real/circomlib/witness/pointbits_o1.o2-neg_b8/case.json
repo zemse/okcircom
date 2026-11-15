@@ -1,0 +1,5 @@
+{
+  "case_id": "pointbits_o1.o2-neg_b8",
+  "mode": "O2",
+  "provenance": "-Base8, sign bit set; the pointbits_o1.neg_b8 input set under --O2"
+}

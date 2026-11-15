@@ -1,0 +1,5 @@
+{
+  "case_id": "gates_multiand_o1.o2-one_zero",
+  "mode": "O2",
+  "provenance": "One zero; the gates_multiand_o1.one_zero input set under --O2"
+}

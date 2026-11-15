@@ -222,7 +222,7 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
         wtns_sha256: ?[]const u8,
         wtns_bytes: u64,
     };
-    var totals = struct { cases: u32 = 0, accepted: u32 = 0, by_digest: u32 = 0, rejected: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, o2: u32 = 0, accepted: u32 = 0, by_digest: u32 = 0, rejected: u32 = 0 }{};
     var covered: [cases.len]bool = @splat(false);
     var iterator = goldens.iterate();
     while (try iterator.next(testing.io)) |entry| {
@@ -241,9 +241,13 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
         const index = for (cases, 0..) |known, at| {
             if (std.mem.eql(u8, known.id, fixture)) break at;
         } else return error.TestUnexpectedResult;
-        try testing.expectEqualStrings(if (cases[index].mode == .O0) "O0" else "O1", case.mode);
+        // B38: `<fixture>.o2-<set>` runs an O1 fixture's input set under `--O2`.
+        const o2 = std.mem.indexOf(u8, entry.name, ".o2-") != null;
+        try testing.expectEqualStrings(if (o2) "O2" else if (cases[index].mode == .O0) "O0" else "O1", case.mode);
+        if (o2) try testing.expect(cases[index].mode == .O1);
         covered[index] = true;
         totals.cases += 1;
+        if (o2) totals.o2 += 1;
 
         const wtns: ?[]const u8 = dir.readFileAlloc(testing.io, "witness.wtns", arena, .limited(witness_byte_limit + 1)) catch |err| switch (err) {
             error.FileNotFound => null,
@@ -272,8 +276,9 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
         errdefer std.debug.print("no witness golden for {s}\n", .{case.id});
         try testing.expect(seen);
     }
-    try testing.expectEqual(@as(u32, 290), totals.cases);
-    try testing.expectEqual(@as(u32, 175), totals.accepted);
-    try testing.expectEqual(@as(u32, 89), totals.by_digest);
-    try testing.expectEqual(@as(u32, 26), totals.rejected);
+    try testing.expectEqual(@as(u32, 435), totals.cases);
+    try testing.expectEqual(@as(u32, 145), totals.o2);
+    try testing.expectEqual(@as(u32, 270), totals.accepted);
+    try testing.expectEqual(@as(u32, 126), totals.by_digest);
+    try testing.expectEqual(@as(u32, 39), totals.rejected);
 }

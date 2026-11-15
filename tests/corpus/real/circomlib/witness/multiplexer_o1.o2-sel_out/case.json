@@ -1,0 +1,5 @@
+{
+  "case_id": "multiplexer_o1.o2-sel_out",
+  "mode": "O2",
+  "provenance": "Selector out of range, rejected; the multiplexer_o1.sel_out input set under --O2"
+}

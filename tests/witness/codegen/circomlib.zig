@@ -4,7 +4,8 @@
 //! also linted) and run on every input set of the fixture. Every run must match the interpreter exactly (the
 //! same `.wtns` bytes, input rejection line or fault, and `log` output) and the reference capture: the same
 //! witness bytes or digest where it accepts, a rejection where it rejects. Every input set also runs with
-//! `--strict` against the interpreter under `strict` (`strict_runs`).
+//! `--strict` against the interpreter under `strict` (`strict_runs`). B38: the `<fixture>.o2-<set>` goldens form
+//! a fixture of their own, `<fixture>.o2`, compiled under `--O2`.
 //!
 //!   zig build codegen-circomlib [-- --backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N]
 //!                                  [--circomlib PATH] [--out DIR]
@@ -102,7 +103,9 @@ const Fixture = struct {
 
 /// The fixture's sources in plan order: the wrapper is main and the circomlib files come from the clone,
 /// checked against their digests.
-fn stage(io: Io, arena: std.mem.Allocator, corpus: Dir, library: Dir, fixture: []const u8) !struct { sources: []const api.Source, mode: harness.Mode } {
+fn stage(io: Io, arena: std.mem.Allocator, corpus: Dir, library: Dir, key: []const u8) !struct { sources: []const api.Source, mode: harness.Mode } {
+    const o2 = std.mem.endsWith(u8, key, o2_suffix);
+    const fixture = if (o2) key[0 .. key.len - o2_suffix.len] else key;
     const plan = (try manifest.parse(arena, try corpus.readFileAlloc(io, try std.fmt.allocPrint(arena, "circomlib/fixtures/{s}/manifest.json", .{fixture}), arena, .limited(1 << 22)))).value;
     const sources = try arena.alloc(api.Source, plan.sources.len);
     for (plan.sources, sources, 0..) |planned, *source, index| {
@@ -113,7 +116,16 @@ fn stage(io: Io, arena: std.mem.Allocator, corpus: Dir, library: Dir, fixture: [
         if (bytes.len != planned.file.byte_length or !std.mem.eql(u8, &hexDigest(bytes), planned.file.sha256)) return error.InvalidManifest;
         source.* = .{ .id = try api.SourceId.fromIndex(index), .path = planned.file.path, .bytes = bytes };
     }
-    return .{ .sources = sources, .mode = if (plan.mode == .O0) .O0 else .O1 };
+    return .{ .sources = sources, .mode = if (o2) .O2 else if (plan.mode == .O0) .O0 else .O1 };
+}
+
+/// The fixture key of the O2 input sets `<fixture>.o2-<set>`.
+const o2_suffix = ".o2";
+
+/// The fixture key of golden directory `name`: its fixture, plus `o2_suffix` for an O2 set.
+fn fixtureKey(name: []const u8) []const u8 {
+    const dot = std.mem.indexOfScalar(u8, name, '.') orelse return name;
+    return if (std.mem.startsWith(u8, name[dot..], o2_suffix ++ "-")) name[0 .. dot + o2_suffix.len] else name[0..dot];
 }
 
 fn loadSet(io: Io, arena: std.mem.Allocator, cases: Dir, name: []const u8) !Set {
@@ -202,10 +214,22 @@ pub fn main(init: std.process.Init) !void {
     }.less);
     var fixtures: std.ArrayList([]const u8) = .empty;
     for (names.items) |name| {
-        const fixture = name[0 .. std.mem.indexOfScalar(u8, name, '.') orelse name.len];
+        const fixture = fixtureKey(name);
         if (fixtures.items.len == 0 or !std.mem.eql(u8, fixtures.items[fixtures.items.len - 1], fixture)) try fixtures.append(arena, fixture);
     }
     var selected: std.ArrayList([]const u8) = .empty;
+    std.mem.sortUnstable([]const u8, fixtures.items, {}, struct {
+        fn less(_: void, a: []const u8, b: []const u8) bool {
+            return std.mem.lessThan(u8, a, b);
+        }
+    }.less);
+    var unique: usize = 0;
+    for (fixtures.items) |fixture| {
+        if (unique > 0 and std.mem.eql(u8, fixtures.items[unique - 1], fixture)) continue;
+        fixtures.items[unique] = fixture;
+        unique += 1;
+    }
+    fixtures.shrinkRetainingCapacity(unique);
     for (fixtures.items, 0..) |fixture, position| {
         if (position % config.shards == config.shard and std.mem.indexOf(u8, fixture, config.only) != null) try selected.append(arena, fixture);
     }
@@ -218,10 +242,9 @@ pub fn main(init: std.process.Init) !void {
     var pending: std.ArrayList(Job) = .empty;
     var fixture_list: std.ArrayList(Fixture) = .empty;
     for (selected.items) |fixture| {
-        const prefix = try std.fmt.allocPrint(arena, "{s}.", .{fixture});
         var sets: std.ArrayList(Set) = .empty;
         for (names.items) |name| {
-            if (std.mem.startsWith(u8, name, prefix)) try sets.append(arena, try loadSet(io, arena, cases, name));
+            if (std.mem.eql(u8, fixtureKey(name), fixture)) try sets.append(arena, try loadSet(io, arena, cases, name));
         }
         const staged = try stage(io, arena, corpus, library, fixture);
         try fixture_list.append(arena, .{ .name = fixture, .sources = staged.sources, .mode = staged.mode, .sets = sets.items });

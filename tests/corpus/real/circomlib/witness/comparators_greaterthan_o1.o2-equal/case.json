@@ -1,0 +1,5 @@
+{
+  "case_id": "comparators_greaterthan_o1.o2-equal",
+  "mode": "O2",
+  "provenance": "Equal values; the comparators_greaterthan_o1.equal input set under --O2"
+}

@@ -1,0 +1,5 @@
+{
+  "case_id": "bitify_num2bits_strict_o1.o2-derived",
+  "mode": "O2",
+  "provenance": "Derived field element; the bitify_num2bits_strict_o1.derived input set under --O2"
+}

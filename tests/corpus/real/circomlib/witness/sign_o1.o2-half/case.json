@@ -1,0 +1,5 @@
+{
+  "case_id": "sign_o1.o2-half",
+  "mode": "O2",
+  "provenance": "(p-1)/2 + 1, negative; the sign_o1.half input set under --O2"
+}

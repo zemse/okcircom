@@ -1,0 +1,10 @@
+{
+  "case_id": "comparators_forceequal_o1.o2-unequal",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "fc4ee622ca02830923cc710d7e25250ed01b744de1179e29cad3156238f29eb9",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

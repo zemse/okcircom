@@ -5,8 +5,9 @@
 //! For every case of the plan (schema `Plan`, e.g. `tests/corpus/json/cases.json`) runs the pinned reference
 //! REPETITIONS times, each in a fresh staging directory, and writes OUT_JSON: per case its arguments, exit
 //! code, stdout, stderr and every file the run created, by SHA-256 and length, with whether the repetitions
-//! agreed byte for byte. A substitution log also records `entries_sha256` and `constants_sha256` (`json_log`),
-//! which repetitions must agree on even where the reference's order varies. Small files are inlined. A corpus case
+//! agreed byte for byte. A substitution log also records `entries_sha256` and, below O2, `constants_sha256`
+//! (`json_log`), and under O2 `.r1cs` and `_constraints.json` record `rows_sha256`; repetitions must agree on
+//! these even where the reference's order varies. Small files are inlined. A corpus case
 //! takes a committed manifest's argv, without `drop`, plus `extra`; its sources come from the case directory,
 //! and `circomlib/` paths from CIRCOMLIB. Never builds the reference.
 const std = @import("std");
@@ -24,6 +25,10 @@ pub const Plan = struct {
         corpus: []const u8,
         /// Case directory names; empty means every one whose manifest expects acceptance.
         cases: []const []const u8 = &.{},
+        /// With `cases` empty: only directories whose name ends with this.
+        suffix: []const u8 = "",
+        /// Appended to the case directory name in the case ID.
+        label: []const u8 = "",
         drop: []const []const u8 = &.{},
         extra: []const []const u8,
     } = &.{},
@@ -43,8 +48,12 @@ pub const Output = struct {
     stable: bool,
     /// Substitution logs only: the order-insensitive digest, equal in every repetition.
     entries_sha256: ?[]const u8 = null,
-    /// Substitution logs only: the constant substitutions in order, equal in every repetition.
+    /// Substitution logs only: the constant substitutions in order, equal in every repetition. Null under O2,
+    /// whose linear passes log constants in thread order too (`json_log.matchesDigests`).
     constants_sha256: ?[]const u8 = null,
+    /// O2 `.r1cs` and `_constraints.json` only: the order-insensitive row digest (`json_log.rowsDigest`), equal
+    /// in every repetition.
+    rows_sha256: ?[]const u8 = null,
     /// The first repetition's bytes of a `.json` output at most `inline_limit` long.
     bytes: ?[]const u8 = null,
 };
@@ -126,6 +135,7 @@ fn runOnce(arena: std.mem.Allocator, io: std.Io, work: Dir, circom: []const u8, 
 }
 
 fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: Dir, circom: []const u8, repetitions: u32, staged: Staged, args: []const []const u8) !struct { Run, bool, []const Output } {
+    const o2 = json_log.level(args) == .O2;
     var first: ?Run = null;
     var console_stable = true;
     var outputs: []Output = &.{};
@@ -142,7 +152,13 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
                 if (output.entries_sha256) |expected| {
                     const digest = (try json_log.entriesDigest(scratch.allocator(), file.bytes)) orelse return error.MalformedLog;
                     if (!std.mem.eql(u8, &digest, expected)) return error.UnstableLogEntries;
-                    if (!std.mem.eql(u8, &json_log.constantsDigest(file.bytes), output.constants_sha256.?)) return error.UnstableLogConstants;
+                    if (output.constants_sha256) |constants| {
+                        if (!std.mem.eql(u8, &json_log.constantsDigest(file.bytes), constants)) return error.UnstableLogConstants;
+                    }
+                }
+                if (output.rows_sha256) |expected| {
+                    const digest = (try json_log.rowsDigest(scratch.allocator(), file.path, file.bytes)) orelse return error.MalformedRows;
+                    if (!std.mem.eql(u8, &digest, expected)) return error.UnstableRows;
                 }
             }
         } else {
@@ -159,8 +175,11 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
                 if (isLog(file.path)) {
                     const digest = (try json_log.entriesDigest(scratch.allocator(), file.bytes)) orelse return error.MalformedLog;
                     output.entries_sha256 = try arena.dupe(u8, &digest);
-                    output.constants_sha256 = try arena.dupe(u8, &json_log.constantsDigest(file.bytes));
+                    if (!o2) output.constants_sha256 = try arena.dupe(u8, &json_log.constantsDigest(file.bytes));
                 }
+                if (o2) if (try json_log.rowsDigest(scratch.allocator(), file.path, file.bytes)) |digest| {
+                    output.rows_sha256 = try arena.dupe(u8, &digest);
+                };
             }
         }
     }
@@ -213,7 +232,7 @@ pub fn main(init: std.process.Init) !void {
         } else {
             var iterator = corpus.iterate();
             while (try iterator.next(io)) |entry| {
-                if (entry.kind == .directory) try names.append(arena, try arena.dupe(u8, entry.name));
+                if (entry.kind == .directory and std.mem.endsWith(u8, entry.name, set.suffix)) try names.append(arena, try arena.dupe(u8, entry.name));
             }
             std.mem.sort([]const u8, names.items, {}, struct {
                 fn less(_: void, a: []const u8, b: []const u8) bool {
@@ -249,7 +268,7 @@ pub fn main(init: std.process.Init) !void {
             for (outputs) |output| if (!output.stable) {
                 unstable += 1;
             };
-            const id = try std.fmt.allocPrint(arena, "{s}/{s}", .{ set.name, name });
+            const id = try std.fmt.allocPrint(arena, "{s}/{s}{s}", .{ set.name, name, set.label });
             try cases.append(arena, .{ .id = id, .dir = try std.fs.path.join(arena, &.{ set.corpus, name }), .args = case_args.items, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs });
             std.debug.print("{s} exit={d} outputs={d}{s}\n", .{ id, run.exit, outputs.len, if (console_stable) "" else " console-unstable" });
         }

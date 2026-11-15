@@ -1,0 +1,5 @@
+{
+  "case_id": "mimc_o1.o2-test",
+  "mode": "O2",
+  "provenance": "circomlib mimccircuit test; the mimc_o1.test input set under --O2"
+}
