@@ -8,6 +8,9 @@
 //! `--use_old_simplification_heuristics` (`tests/corpus/o2/cases.json`). An O2 log matches by its entries
 //! alone, and where a bounded `--O2round N > 1` leaves rows in the reference's varying order
 //! (`json_log.rowOrderVaries`), `.r1cs` and `--json` match by their sorted rows (`rows_sha256`).
+//! B36a: `tests/corpus/json/primes/<prime>.json` and `tests/corpus/o2/primes/<prime>.json` hold the same plans
+//! captured at every other prime (`PRIME=<prime> tools/reference/json_capture.sh`), with stdout and stderr by
+//! digest; they are checked the same way.
 const std = @import("std");
 const reference = @import("reference");
 const build_options = @import("build_options");
@@ -30,12 +33,23 @@ const Case = struct {
     directories: []const []const u8 = &.{},
     args: []const []const u8,
     exit: u8,
-    stdout: []const u8,
-    stderr: []const u8,
+    /// BN128 goldens hold the console; the records of other primes hold its digest.
+    stdout: ?[]const u8 = null,
+    stderr: ?[]const u8 = null,
+    stdout_sha256: ?[]const u8 = null,
+    stderr_sha256: ?[]const u8 = null,
     console_stable: bool,
     outputs: []const Output,
 };
-const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetitions: u32, cases: []const Case };
+const Goldens = struct { binary_sha256: []const u8, version: []const u8, prime: []const u8 = "bn128", repetitions: u32, cases: []const Case };
+
+const other_primes = [_][]const u8{ "bls12377", "bls12381", "goldilocks", "grumpkin", "pallas", "secq256r1", "vesta" };
+
+/// Whether `bytes` are the golden's text, or have its digest.
+fn sameText(bytes: []const u8, text: ?[]const u8, digest: ?[]const u8) bool {
+    if (text) |expected| return std.mem.eql(u8, bytes, expected);
+    return std.mem.eql(u8, &hexDigest(bytes), digest orelse return false);
+}
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 fn hexDigest(bytes: []const u8) [64]u8 {
@@ -122,12 +136,29 @@ test "--O2, --O2round and the old heuristics match the reference's goldens throu
     try checkGoldens("o2", @embedFile("../corpus/o2/goldens.json"), 200);
 }
 
+test "--json, the substitution log and O2 match the reference's records at every other prime" {
+    for ([_]struct { []const u8, u32 }{ .{ "json", 60 }, .{ "o2", 200 } }) |set| for (other_primes) |prime| {
+        var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+        defer arena_state.deinit();
+        const arena = arena_state.allocator();
+        const path = try std.fmt.allocPrint(arena, "tests/corpus/{s}/primes/{s}.json", .{ set[0], prime });
+        const bytes = try Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 26));
+        const label = try std.fmt.allocPrint(arena, "{s} {s}", .{ set[0], prime });
+        try checkGoldensAt(label, bytes, prime, set[1]);
+    };
+}
+
 fn checkGoldens(label: []const u8, golden_bytes: []const u8, minimum: u32) !void {
+    try checkGoldensAt(label, golden_bytes, "bn128", minimum);
+}
+
+fn checkGoldensAt(label: []const u8, golden_bytes: []const u8, prime: []const u8, minimum: u32) !void {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, golden_bytes, .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
+    try testing.expectEqualStrings(prime, goldens.prime);
     const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
     var totals = struct { accepted: u32 = 0, rejected: u32 = 0, files: u32 = 0, reordered: u32 = 0, rows: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
     for (goldens.cases) |case| {
@@ -153,15 +184,15 @@ fn checkGoldens(label: []const u8, golden_bytes: []const u8, minimum: u32) !void
                 break :problem try std.fmt.allocPrint(scratch, "exit {d}, the reference exited {d}", .{ exit, case.exit });
             }
             if (gap != null and gap.?[1] == .outcome) break :problem "the outcome now matches; remove it from gaps";
-            if (!std.mem.eql(u8, result.stdout, case.stdout)) break :problem try std.fmt.allocPrint(scratch, "stdout:\n{s}\nreference stdout:\n{s}", .{ result.stdout, case.stdout });
+            if (!sameText(result.stdout, case.stdout, case.stdout_sha256)) break :problem try std.fmt.allocPrint(scratch, "stdout:\n{s}\nreference stdout:\n{s}", .{ result.stdout, case.stdout orelse "(by digest)" });
             if (case.exit != 0) {
                 // Circom's own rejections end with its trailer; clap's usage errors match byte for byte.
-                if (!(std.mem.endsWith(u8, result.stderr, trailer) or std.mem.eql(u8, result.stderr, case.stderr)) or files.len != 0) break :problem try std.fmt.allocPrint(scratch, "rejection wrote {d} files; stderr:\n{s}", .{ files.len, result.stderr });
+                if (!(std.mem.endsWith(u8, result.stderr, trailer) or sameText(result.stderr, case.stderr, case.stderr_sha256)) or files.len != 0) break :problem try std.fmt.allocPrint(scratch, "rejection wrote {d} files; stderr:\n{s}", .{ files.len, result.stderr });
                 break :problem null;
             }
-            const same_stderr = std.mem.eql(u8, result.stderr, case.stderr);
+            const same_stderr = sameText(result.stderr, case.stderr, case.stderr_sha256);
             if (gap != null and same_stderr) break :problem "stderr now matches; remove it from gaps";
-            if (gap == null and !same_stderr) break :problem try std.fmt.allocPrint(scratch, "stderr:\n{s}\nreference stderr:\n{s}", .{ result.stderr, case.stderr });
+            if (gap == null and !same_stderr) break :problem try std.fmt.allocPrint(scratch, "stderr:\n{s}\nreference stderr:\n{s}", .{ result.stderr, case.stderr orelse "(by digest)" });
             break :problem try compareOutputs(scratch, case.args, files, case.outputs, &totals.reordered, &totals.rows);
         };
         if (gap != null) totals.gaps += 1 else if (case.exit == 0) totals.accepted += 1 else totals.rejected += 1;
