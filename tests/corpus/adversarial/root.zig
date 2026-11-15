@@ -339,7 +339,8 @@ test "gap cases: exact artifacts, the reference's rejections and every recorded 
 // Inventory schema (`inventory.json`, version 1):
 //   owners: bucket -> description; statuses: status -> meaning.
 //   features[]: id (unique), area, construct, source (where the reference defines it), owner (an owners key),
-//     status (covered | gap | defect | out_of_scope), cases (fixture paths without the `_o0`/`_o1` suffix),
+//     status (covered | gap | defect | out_of_scope | unreachable), cases (fixture paths without the `_o0`/`_o1`
+//     suffix, or `tests/corpus/diagnostics/cases/<name>` read through that corpus's goldens),
 //     codes (reference diagnostics some listed case's captured stderr must contain), note.
 //   defects[]: id, case (fixture path without suffix), features, reference, okcircom, owner, kind
 //     (defect | contract), found_by.
@@ -387,8 +388,23 @@ fn readRepo(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
     return error.FileNotFound;
 }
 
+const diagnostics_cases = "tests/corpus/diagnostics/cases/";
+
+/// A `tests/corpus/diagnostics` case's golden stderr and every variant of it, concatenated (B41c).
+fn diagnosticsStderr(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
+    const Captured = struct { name: []const u8, stderr: []const u8, variants: []const []const u8 = &.{} };
+    const goldens = try std.json.parseFromSliceLeaky(struct { cases: []const Captured }, arena, try readRepo(arena, "tests/corpus/diagnostics/goldens.json"), .{ .ignore_unknown_fields = true });
+    for (goldens.cases) |case| if (std.mem.eql(u8, case.name, name)) {
+        return std.mem.concat(arena, u8, &.{ case.stderr, try std.mem.concat(arena, u8, case.variants) });
+    };
+    std.debug.print("inventory: missing diagnostics case {s}\n", .{name});
+    return error.TestUnexpectedResult;
+}
+
 /// The captured stderr of a fixture path's O0 and O1 cases, concatenated; fails if either case is missing.
+/// A `tests/corpus/diagnostics/cases/<name>` path gives that case's golden stderr.
 fn caseStderr(arena: std.mem.Allocator, path: []const u8) ![]const u8 {
+    if (std.mem.startsWith(u8, path, diagnostics_cases)) return diagnosticsStderr(arena, path[diagnostics_cases.len..]);
     const at = std.mem.indexOf(u8, path, "/fixtures/") orelse return error.TestUnexpectedResult;
     var streams: [2][]const u8 = undefined;
     for ([_][]const u8{ "_o0", "_o1" }, &streams) |mode, *stream| {
@@ -415,7 +431,7 @@ test "inventory: schema, owners, every referenced case exists and every claimed 
     const arena = arena_state.allocator();
     const parsed = try std.json.parseFromSliceLeaky(Inventory, arena, inventory_json, .{});
     try testing.expectEqual(@as(u32, 1), parsed.schema_version);
-    for ([_][]const u8{ "covered", "gap", "defect", "out_of_scope" }) |status| try testing.expect(parsed.statuses.map.contains(status));
+    for ([_][]const u8{ "covered", "gap", "defect", "out_of_scope", "unreachable" }) |status| try testing.expect(parsed.statuses.map.contains(status));
 
     var ids: std.StringHashMapUnmanaged(void) = .empty;
     for (parsed.features) |feature| {
@@ -426,8 +442,8 @@ test "inventory: schema, owners, every referenced case exists and every claimed 
         try testing.expect(feature.construct.len > 0 and feature.source.len > 0 and feature.area.len > 0);
         const status = feature.status;
         if (std.mem.eql(u8, status, "covered") or std.mem.eql(u8, status, "defect")) try testing.expect(feature.cases.len > 0);
-        if (std.mem.eql(u8, status, "gap") or std.mem.eql(u8, status, "out_of_scope")) try testing.expect(feature.note.len > 0);
-        if (std.mem.eql(u8, status, "gap")) try testing.expectEqual(@as(usize, 0), feature.cases.len);
+        if (std.mem.eql(u8, status, "gap") or std.mem.eql(u8, status, "out_of_scope") or std.mem.eql(u8, status, "unreachable")) try testing.expect(feature.note.len > 0);
+        if (std.mem.eql(u8, status, "gap") or std.mem.eql(u8, status, "unreachable")) try testing.expectEqual(@as(usize, 0), feature.cases.len);
         if (std.mem.eql(u8, status, "defect")) {
             const listed = for (parsed.defects) |defect| {
                 if (contains(defect.features, feature.id)) break true;
