@@ -69,6 +69,7 @@ pub const Generator = struct {
 
     fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
+        if (self.program == null and customTemplates(executor.program)) self.fail("custom templates");
         self.program = executor.program;
         const analysis = try self.arena.create(translate.Analysis);
         analysis.* = .{};
@@ -137,7 +138,10 @@ pub const Generator = struct {
         const a = self.arena;
         const node = executor.nodes.items[index];
         const definition = executor.templates.items[frame.template];
-        const name = executor.nameText(definition.name);
+        // The arrays lane runs a main with inline-array arguments as a copy `T$main` whose array parameters
+        // are variables declared first in its body; circom's instance is `T`, those arrays its parameters.
+        const source = originalOf(executor, definition);
+        const name = executor.nameText(source.name);
         const header = try std.fmt.allocPrint(a, "{s}_{d}", .{ name, index });
         var placeholder: Instance = .{ .template = try a.dupe(u8, name), .header = header, .wires = &.{}, .inputs = node.inputs, .outputs = node.outputs, .number_of_components = 0, .created = 1, .needed_indexes = 0, .total = node.total };
         // Keep the instance list aligned with the nodes even when this one is outside the subset.
@@ -148,7 +152,7 @@ pub const Generator = struct {
             self.fail("buses");
             return error.Unsupported;
         };
-        if (frame.symbols.items.len < definition.parameters.len) {
+        if (frame.symbols.items.len < source.parameters.len) {
             self.fail("malformed template frame");
             return error.Unsupported;
         }
@@ -266,7 +270,13 @@ pub const Generator = struct {
 
         var parameters: std.ArrayList(translate.Parameter) = .empty;
         // The parameters are the frame's first variables, shapes included (array arguments).
-        for (definition.parameters, frame.symbols.items[0..definition.parameters.len]) |parameter, symbol| {
+        for (source.parameters) |parameter| {
+            const symbol = for (frame.symbols.items) |symbol| {
+                if (std.mem.eql(u8, executor.nameText(symbol.name), executor.nameText(parameter))) break symbol;
+            } else {
+                self.fail("malformed template frame");
+                return error.Unsupported;
+            };
             if (symbol.data != .variable) {
                 self.fail("malformed template frame");
                 return error.Unsupported;
@@ -300,7 +310,7 @@ pub const Generator = struct {
             .reason = &reason,
             .input = .{
                 .program = executor.program,
-                .body = definition.body,
+                .body = source.body,
                 .parameters = parameters.items,
                 .wires = wires.items,
                 .components = components.items,
@@ -441,6 +451,30 @@ pub const Generator = struct {
 };
 
 const field_modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
+
+/// Whether the program declares `pragma custom_templates`: circom's code for custom templates is outside v1.
+fn customTemplates(program: api.Program) bool {
+    for (program.roots) |root| {
+        const n = program.nodes[root.index()];
+        if (n.data != .pragma) continue;
+        const source = for (program.sources) |s| {
+            if (s.id == n.data.pragma.source) break s;
+        } else continue;
+        const text = n.data.pragma.bytes(source) catch continue;
+        if (std.mem.indexOf(u8, text, "custom_templates") != null) return true;
+    }
+    return false;
+}
+
+/// The template a frame's definition was copied from (`T` for the arrays lane's `T$main`), else itself.
+fn originalOf(executor: *Executor, definition: elaborate.execute.Template) elaborate.execute.Template {
+    const name = executor.nameText(definition.name);
+    if (!std.mem.endsWith(u8, name, "$main")) return definition;
+    for (executor.templates.items) |other| {
+        if (std.mem.eql(u8, executor.nameText(other.name), name[0 .. name.len - "$main".len])) return other;
+    }
+    return definition;
+}
 
 fn linkOfEdge(executor: *Executor, frame: *Frame, edge: elaborate.execute.Edge) ?elaborate.execute.Link {
     _ = executor;

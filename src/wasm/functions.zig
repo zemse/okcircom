@@ -224,3 +224,287 @@ const Inference = struct {
         }
     }
 };
+
+/// What a read of a constant function variable becomes (`expand_variable`): its initializer, or the zero of
+/// its zero initialization.
+pub const Expansion = union(enum) { zero, node: api.NodeId };
+
+pub const Expansions = std.AutoHashMapUnmanaged(api.NodeId, Expansion);
+
+/// `handle_function_constants` (constants_handler.rs) on a function body: a scalar `var` initialized where it
+/// is declared (to 0 without an initializer unless `--no_init`), never assigned again and initialized from
+/// constants is constant, and every read of it without an access becomes its initializer. Keyed by read.
+pub fn constants(arena: std.mem.Allocator, program: api.Program, root: api.NodeId, no_init: bool) Error!Expansions {
+    const definition = program.nodes[root.index()].data.function;
+    var pass: Constants = .{ .arena = arena, .program = program, .no_init = no_init };
+    for (definition.parameters) |parameter| try pass.flags.append(arena, .{ .name = program.names[parameter.index()], .constant = false });
+    try pass.inferBlock(program.nodes[definition.body.index()].data.block);
+    try pass.expandStatement(definition.body);
+    return pass.expansions;
+}
+
+const Declaration = @FieldType(@FieldType(api.Node, "data"), "declaration");
+
+const Constants = struct {
+    arena: std.mem.Allocator,
+    program: api.Program,
+    no_init: bool,
+    /// `statement_constant_inference`'s environment, innermost last.
+    flags: std.ArrayList(Flag) = .empty,
+    /// Declarations by whether `apply_inference` found them constant.
+    constant: std.AutoHashMapUnmanaged(api.NodeId, bool) = .empty,
+    /// `expand_statement`'s `ExpressionHolder`: constant variables only, innermost last.
+    holder: std.ArrayList(Held) = .empty,
+    expansions: Expansions = .empty,
+
+    const Flag = struct { name: []const u8, constant: bool };
+    const Held = struct { name: []const u8, value: Expansion };
+
+    fn node(self: *Constants, id: api.NodeId) api.Node {
+        return self.program.nodes[id.index()];
+    }
+
+    fn text(self: *Constants, name: api.NameId) []const u8 {
+        return self.program.names[name.index()];
+    }
+
+    fn findFlag(self: *Constants, name: []const u8) ?*Flag {
+        var i = self.flags.items.len;
+        while (i > 0) {
+            i -= 1;
+            if (std.mem.eql(u8, self.flags.items[i].name, name)) return &self.flags.items[i];
+        }
+        return null;
+    }
+
+    /// A block's statements: a declaration and the declarations and assignments with its span that follow
+    /// it are one declaration statement.
+    fn units(self: *Constants, items: []const api.NodeId) Error![]const []const api.NodeId {
+        var list: std.ArrayList([]const api.NodeId) = .empty;
+        var start: usize = 0;
+        while (start < items.len) {
+            var end = start + 1;
+            const first = self.node(items[start]);
+            if (first.data == .declaration) while (end < items.len) : (end += 1) {
+                const next = self.node(items[end]);
+                if ((next.data != .declaration and next.data != .assignment) or !std.meta.eql(next.span, first.span)) break;
+            };
+            try list.append(self.arena, items[start..end]);
+            start = end;
+        }
+        return list.items;
+    }
+
+    fn group(self: *Constants, id: api.NodeId) Error![]const api.NodeId {
+        return switch (self.node(id).data) {
+            .initialization => |items| items,
+            .declaration => try self.arena.dupe(api.NodeId, &.{id}),
+            else => &.{},
+        };
+    }
+
+    fn targetName(self: *Constants, target: api.NodeId) ?[]const u8 {
+        var current = target;
+        while (true) switch (self.node(current).data) {
+            .name => |name| return self.text(name),
+            .index => |ix| current = ix.base,
+            .member => |m| current = m.base,
+            else => return null,
+        };
+    }
+
+    fn declareGroup(self: *Constants, items: []const api.NodeId) Error!void {
+        const tuple = for (items) |other| {
+            const n = self.node(other);
+            if (n.data == .assignment and self.node(n.data.assignment.target).data == .tuple) break true;
+        } else false;
+        for (items) |declared| {
+            const n = self.node(declared);
+            if (n.data != .declaration) continue;
+            const d: Declaration = n.data.declaration;
+            // Only a declaration its statement initializes (`initialized_signals`) can be constant.
+            const initialized = d.initializer != null or !self.no_init;
+            try self.flags.append(self.arena, .{ .name = self.text(d.name), .constant = d.dimensions.len == 0 and d.kind == .variable and !tuple and initialized });
+        }
+    }
+
+    fn inferBlock(self: *Constants, items: []const api.NodeId) Error!void {
+        const all = try self.units(items);
+        const mark = self.flags.items.len;
+        for (all) |unit| if (unit.len > 1) try self.declareGroup(unit) else try self.infer(unit[0]);
+        for (all) |unit| try self.applyGroup(if (unit.len > 1) unit else try self.group(unit[0]));
+        self.flags.shrinkRetainingCapacity(mark);
+    }
+
+    fn infer(self: *Constants, id: api.NodeId) Error!void {
+        switch (self.node(id).data) {
+            .if_statement => |branch| {
+                try self.infer(branch.yes);
+                if (branch.no) |no| try self.infer(no);
+            },
+            .assignment => |assignment| {
+                const target = self.node(assignment.target);
+                const targets: []const api.NodeId = if (target.data == .tuple) target.data.tuple else &.{assignment.target};
+                for (targets) |t| {
+                    const name = self.targetName(t) orelse continue;
+                    if (self.findFlag(name)) |flag| flag.constant = false;
+                }
+            },
+            .declaration, .initialization => try self.declareGroup(try self.group(id)),
+            .while_statement => |loop| try self.infer(loop.body),
+            .for_statement => |loop| {
+                const mark = self.flags.items.len;
+                try self.infer(loop.initializer);
+                try self.inferBlock(&.{ loop.body, loop.step });
+                try self.applyGroup(try self.group(loop.initializer));
+                self.flags.shrinkRetainingCapacity(mark);
+            },
+            .block => |items| try self.inferBlock(items),
+            else => {},
+        }
+    }
+
+    /// `apply_inference` on a declaration statement once its block was inferred.
+    fn applyGroup(self: *Constants, items: []const api.NodeId) Error!void {
+        for (items) |member| switch (self.node(member).data) {
+            .declaration => |d| if (d.initializer) |value| {
+                const flag = self.findFlag(self.text(d.name)) orelse continue;
+                flag.constant = flag.constant and self.constantValue(value);
+            },
+            .assignment => |assignment| {
+                const flag = self.findFlag(self.targetName(assignment.target) orelse continue) orelse continue;
+                flag.constant = flag.constant and self.constantValue(assignment.value);
+            },
+            else => {},
+        };
+        for (items) |member| {
+            const n = self.node(member);
+            if (n.data != .declaration) continue;
+            const flag = self.findFlag(self.text(n.data.declaration.name)) orelse continue;
+            try self.constant.put(self.arena, member, flag.constant);
+        }
+    }
+
+    /// `has_constant_value`.
+    fn constantValue(self: *Constants, id: api.NodeId) bool {
+        return switch (self.node(id).data) {
+            .number, .literal => true,
+            .call => |call| for (call.arguments) |argument| {
+                if (!self.constantValue(argument)) break false;
+            } else true,
+            .binary => |b| self.constantValue(b.left) and self.constantValue(b.right),
+            .unary => |u| self.constantValue(u.operand),
+            .parallel => |value| self.constantValue(value),
+            .conditional => |c| self.constantValue(c.condition) and self.constantValue(c.yes) and self.constantValue(c.no),
+            .name, .index, .member => if (self.findFlag(self.targetName(id) orelse return false)) |flag| flag.constant else false,
+            else => false,
+        };
+    }
+
+    fn expandStatement(self: *Constants, id: api.NodeId) Error!void {
+        switch (self.node(id).data) {
+            .if_statement => |branch| {
+                try self.expand(branch.condition);
+                try self.expandStatement(branch.yes);
+                if (branch.no) |no| try self.expandStatement(no);
+            },
+            .while_statement => |loop| {
+                try self.expand(loop.condition);
+                try self.expandStatement(loop.body);
+            },
+            .for_statement => |loop| {
+                // `Block[init, While(cond, Block[body, step])]`.
+                const mark = self.holder.items.len;
+                try self.expandStatement(loop.initializer);
+                try self.expand(loop.condition);
+                try self.expandStatement(loop.body);
+                try self.expandStatement(loop.step);
+                self.holder.shrinkRetainingCapacity(mark);
+            },
+            .return_statement => |value| if (value) |v| try self.expand(v),
+            .declaration, .initialization => try self.expandGroup(try self.group(id)),
+            .assignment => |assignment| {
+                try self.expandTarget(assignment.target);
+                try self.expand(assignment.value);
+            },
+            .constraint => |c| {
+                try self.expand(c.left);
+                try self.expand(c.right);
+            },
+            .log_statement => |args| for (args) |arg| try self.expand(arg),
+            .assert_statement => |arg| try self.expand(arg),
+            .block => |items| {
+                const mark = self.holder.items.len;
+                for (try self.units(items)) |unit| {
+                    if (unit.len > 1) try self.expandGroup(unit) else try self.expandStatement(unit[0]);
+                }
+                self.holder.shrinkRetainingCapacity(mark);
+            },
+            else => {},
+        }
+    }
+
+    /// `expand_initialization_block`: every statement expanded, then its constants join the holder.
+    fn expandGroup(self: *Constants, items: []const api.NodeId) Error!void {
+        for (items) |member| switch (self.node(member).data) {
+            .declaration => |d| {
+                for (d.dimensions) |dim| try self.expand(dim);
+                if (d.initializer) |value| try self.expand(value);
+            },
+            .assignment => |assignment| {
+                try self.expandTarget(assignment.target);
+                try self.expand(assignment.value);
+            },
+            else => {},
+        };
+        for (items) |member| {
+            const n = self.node(member);
+            if (n.data != .declaration or !(self.constant.get(member) orelse false)) continue;
+            const d: Declaration = n.data.declaration;
+            try self.holder.append(self.arena, .{ .name = self.text(d.name), .value = if (d.initializer) |value| .{ .node = value } else .zero });
+        }
+    }
+
+    /// The indexes of an access.
+    fn expandTarget(self: *Constants, id: api.NodeId) Error!void {
+        switch (self.node(id).data) {
+            .index => |ix| {
+                try self.expandTarget(ix.base);
+                try self.expand(ix.index);
+            },
+            .member => |m| try self.expandTarget(m.base),
+            .tuple => |items| for (items) |item| try self.expandTarget(item),
+            else => {},
+        }
+    }
+
+    fn expand(self: *Constants, id: api.NodeId) Error!void {
+        switch (self.node(id).data) {
+            .name => |name| {
+                const wanted = self.text(name);
+                var i = self.holder.items.len;
+                while (i > 0) {
+                    i -= 1;
+                    if (!std.mem.eql(u8, self.holder.items[i].name, wanted)) continue;
+                    try self.expansions.put(self.arena, id, self.holder.items[i].value);
+                    return;
+                }
+            },
+            .index, .member => try self.expandTarget(id),
+            .call => |call| for (call.arguments) |argument| try self.expand(argument),
+            .binary => |b| {
+                try self.expand(b.left);
+                try self.expand(b.right);
+            },
+            .unary => |u| try self.expand(u.operand),
+            .parallel => |value| try self.expand(value),
+            .conditional => |c| {
+                try self.expand(c.condition);
+                try self.expand(c.yes);
+                try self.expand(c.no);
+            },
+            .array_literal => |items| for (items) |item| try self.expand(item),
+            else => {},
+        }
+    }
+};

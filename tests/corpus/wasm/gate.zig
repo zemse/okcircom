@@ -27,18 +27,11 @@ const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetit
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest exact cases; a change that loses one fails the gate.
-const minimum_exact = 313;
+const minimum_exact = 325;
 
-/// Gaps okcircom does not reject before generating, with the owner. B39: a read circom's analysis folds
-/// that okcircom's sees as unknown (`EscalarMulW4Table` reassigns `dbl` from a folded `pointAdd` in a loop;
-/// the arrays lane keeps its cells stale, so later reads stay loads where circom has constants), and array
-/// stores the arrays lane lowers differently (arguments of `main`, stores of a shorter array). A listed case
-/// fails if it starts matching.
-const known_gaps = [_][]const u8{
-    "circomlib/escalarmul_old_o0",   "circomlib/escalarmul_old_o1",   "circomlib/escalarmulw4table_o0", "circomlib/escalarmulw4table_o1",
-    "circomlib/pedersen_old_500_o0", "circomlib/pedersen_old_500_o1", "circomlib/pedersen_old_o0",      "circomlib/pedersen_old_o1",
-    "arrays/array_main_args_o0",     "arrays/array_main_args_o1",     "arrays/array_weak_stores_o0",    "arrays/array_weak_stores_o1",
-};
+/// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
+/// A listed case fails if it starts matching or writes a file.
+const known_gaps = [_][]const u8{};
 
 /// Cases whose reference output cannot be reproduced, with why. A listed case fails if it starts matching.
 const deliberate = [_]struct { []const u8, []const u8 }{
@@ -46,9 +39,8 @@ const deliberate = [_]struct { []const u8, []const u8 }{
     .{ "buses/bus_edges_o1", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
 };
 
-/// Cases whose stderr differs for reasons the console gates own (B41: T3001 run-time warnings); their files
-/// are still compared.
-const console_gaps = [_][]const u8{ "arrays/array_main_args_o0", "arrays/array_main_args_o1", "arrays/array_weak_stores_o0", "arrays/array_weak_stores_o1" };
+/// Cases whose stderr differs for reasons the console gates own; their files are still compared.
+const console_gaps = [_][]const u8{};
 
 /// Reports name an included file by its canonical path: the staging directory differs between the capture
 /// and this run, so everything up to `/stage/` is dropped.
@@ -165,6 +157,7 @@ pub fn main(init: std.process.Init) !void {
     defer work.close(io);
     const filter: ?[]const u8 = if (args.len == 6) args[5] else null;
 
+    var reasons: std.StringArrayHashMapUnmanaged(u32) = .empty;
     var totals = struct { cases: u32 = 0, exact: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, deliberate: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
     for ([_][]const u8{ "tests/corpus/wasm/goldens.json", "tests/corpus/real/wasm.json" }) |golden_path| {
         const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try repo.readFileAlloc(io, golden_path, arena, .limited(1 << 28)), .{});
@@ -191,9 +184,10 @@ pub fn main(init: std.process.Init) !void {
             };
             const files = try created(scratch, io, dir, known);
             const verdict = try judge(scratch, case, exit, result.stdout, result.stderr, files);
-            const listed = for (deliberate) |entry| {
+            const is_deliberate = for (deliberate) |entry| {
                 if (std.mem.eql(u8, entry[0], case.id)) break true;
-            } else for (known_gaps) |id| {
+            } else false;
+            const listed = is_deliberate or for (known_gaps) |id| {
                 if (std.mem.eql(u8, id, case.id)) break true;
             } else false;
             if (listed and verdict == .exact) {
@@ -204,9 +198,16 @@ pub fn main(init: std.process.Init) !void {
             switch (verdict) {
                 .exact => totals.exact += 1,
                 .rejected => totals.rejected += 1,
-                .gap => totals.gaps += 1,
+                .gap => {
+                    totals.gaps += 1;
+                    const at = std.mem.indexOf(u8, result.stderr, "error[") orelse 0;
+                    const line = result.stderr[at .. std.mem.indexOfScalarPos(u8, result.stderr, at, '\n') orelse result.stderr.len];
+                    const reason = try arena.dupe(u8, line[0 .. std.mem.indexOf(u8, line, " at ") orelse line.len]);
+                    const entry = try reasons.getOrPut(arena, reason);
+                    entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* + 1 else 1;
+                },
                 .failure => |why| {
-                    if (listed) {
+                    if (listed and (is_deliberate or files.len == 0)) {
                         totals.deliberate += 1;
                         continue;
                     }
@@ -216,6 +217,7 @@ pub fn main(init: std.process.Init) !void {
             }
         }
     }
+    for (reasons.keys(), reasons.values()) |reason, count| std.debug.print("gap {d}: {s}\n", .{ count, reason });
     std.debug.print("wasm: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
     if (totals.failures != 0) std.process.exit(1);
     if (filter == null and totals.exact < minimum_exact) {

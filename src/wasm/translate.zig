@@ -123,6 +123,11 @@ pub const Translator = struct {
     function_mode: bool = false,
     /// Calls `sugar_cleaner` moves into a fresh variable before their statement, by node.
     auto: std.AutoHashMapUnmanaged(api.NodeId, usize) = .empty,
+    /// Nested array literals by the shape their enclosing literal gives them (type inference's concrete
+    /// dimensions), which `extend_array` pads them to.
+    literal_dims: std.AutoHashMapUnmanaged(api.NodeId, []const usize) = .empty,
+    /// A function body's reads of constant variables, as `handle_function_constants` expands them.
+    expansions: functions.Expansions = .empty,
     /// Set with `error.Unsupported`.
     reason: *[]const u8,
     symbols: std.ArrayList(Symbol) = .empty,
@@ -259,6 +264,7 @@ pub const Translator = struct {
     /// `translate_code` of a function instance: parameters take the first variables.
     pub fn runFunction(self: *Translator, instance: functions.Instance) Error!Output {
         self.function_mode = true;
+        self.expansions = try functions.constants(self.arena, self.input.program, instance.node, self.input.no_init);
         for (instance.params) |p| {
             const size = product(p.dims);
             const address = self.reserveVariable(size);
@@ -764,6 +770,10 @@ pub const Translator = struct {
     /// `into_single_substitution`: an array literal stores element by element, an inline switch becomes a
     /// branch with one store in each arm, a call writes its result in place.
     fn storeValue(self: *Translator, target: Dest, value: api.NodeId, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
+        if (try self.expanded(value)) |expansion| switch (expansion) {
+            .zero => {},
+            .node => |expression_node| return self.storeValue(target, expression_node, span, out),
+        };
         const value_node = try self.node(value);
         if (self.knownValue(value) == null and !self.auto.contains(value)) switch (value_node.data) {
             .array_literal => |elements| {
@@ -771,6 +781,23 @@ pub const Translator = struct {
                     const e = try self.node(element);
                     if (self.knownValue(element) == null and (e.data == .array_literal or e.data == .conditional) and !self.auto.contains(element)) return self.unsupported("a nested array literal");
                     try self.storeValue(try target.with(self.arena, k), element, span, out);
+                }
+                // `extend_array`: a nested literal shorter than its shape gets zero elements.
+                const dims = try self.typeOf(value);
+                if (elements.len < dims[0]) {
+                    if (dims.len > 1) return self.unsupported("a short nested array literal of arrays");
+                    for (elements.len..dims[0]) |k| {
+                        const dest = try self.processDest(try target.with(self.arena, k));
+                        try out.append(self.arena, try ir.new(self.arena, .{ .store = .{
+                            .line = try self.line(span),
+                            .message_id = self.input.message_id,
+                            .address = dest.address,
+                            .location = dest.location,
+                            .size = dest.length,
+                            .src_size = 1,
+                            .src = try self.bigValue(0),
+                        } }));
+                    }
                 }
                 return;
             },
@@ -829,8 +856,33 @@ pub const Translator = struct {
 
     // ---------------------------------------------------------------- expressions
 
+    /// What a read of a constant function variable becomes, if it is one.
+    fn expanded(self: *Translator, id: api.NodeId) Error!?functions.Expansion {
+        const expansion = self.expansions.get(id) orelse return null;
+        const target = switch (expansion) {
+            .zero => return expansion,
+            .node => |target| target,
+        };
+        // `sugar_cleaner` would extract a call, an inline switch or an array literal at each read.
+        if (!try self.plain(target)) return self.unsupported("a function constant initialized from a call, an inline switch or an array");
+        return expansion;
+    }
+
+    fn plain(self: *Translator, id: api.NodeId) Error!bool {
+        return switch ((try self.node(id)).data) {
+            .number, .literal, .name => true,
+            .unary => |u| try self.plain(u.operand),
+            .binary => |b| try self.plain(b.left) and try self.plain(b.right),
+            else => false,
+        };
+    }
+
     fn expression(self: *Translator, id: api.NodeId) Error!*Inst {
         if (self.knownValue(id)) |value| return self.bigValue(value);
+        if (try self.expanded(id)) |expansion| switch (expansion) {
+            .zero => return self.bigValue(0),
+            .node => |target| return self.expression(target),
+        };
         if (self.auto.get(id)) |address| return ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
         const n = try self.node(id);
         switch (n.data) {
@@ -987,6 +1039,7 @@ pub const Translator = struct {
                 return self.functions.list.items[index].returns;
             },
             .array_literal => |elements| {
+                if (self.literal_dims.get(id)) |dims| return dims;
                 var inner: std.ArrayList(usize) = .empty;
                 for (elements, 0..) |element, k| {
                     const t = try self.typeOf(element);
@@ -1080,6 +1133,10 @@ pub const Translator = struct {
                 try self.filter(choice.no, pending);
             },
             .array_literal => |elements| {
+                const dims = try self.typeOf(id);
+                for (elements) |element| {
+                    if ((try self.node(element)).data == .array_literal) try self.literal_dims.put(self.arena, element, dims[1..]);
+                }
                 for (elements) |element| try self.extendTop(element, pending);
                 for (elements) |element| try self.filter(element, pending);
             },
