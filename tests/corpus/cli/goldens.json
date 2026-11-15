@@ -18,6 +18,10 @@
       {
         "path": "bad.circom",
         "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a * a; }\ncomponent main = T();\n"
+      },
+      {
+        "path": "warn.circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; signal e; c <-- a * a; d <== a * a - 1; e <== d * 3; }\ncomponent main = T();\n"
       }
     ],
     "directories": [
@@ -1711,7 +1715,7 @@
       "bucket": "",
       "exit": 1,
       "stdout": "",
-      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "files": []
     },
     {
@@ -1803,7 +1807,7 @@
         "--wasm"
       ],
       "expect": "exact",
-      "bucket": "B39",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -1821,7 +1825,7 @@
         "--wat"
       ],
       "expect": "exact",
-      "bucket": "B39",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -1914,6 +1918,1287 @@
       "files": [
         "o/c.r1cs"
       ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--O2",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--O2round",
+        "1",
+        "--use_old_simplification_heuristics",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--O0",
+        "--simplification_substitution",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/warn.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--verbose",
+        "--O2",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn.sym\n\u001b[32mConstraints written in:\u001b[0m o/warn_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/warn.sym",
+        "o/warn_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--verbose",
+        "--inspect",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--O2round",
+        "2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mConstraints written in:\u001b[0m o/nopragma_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--json",
+        "--inspect"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--O2",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--O2round",
+        "1",
+        "--use_old_simplification_heuristics",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--O0",
+        "--simplification_substitution",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/warn.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--verbose",
+        "--O2",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn.sym\n\u001b[32mConstraints written in:\u001b[0m o/warn_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/warn.sym",
+        "o/warn_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--verbose",
+        "--inspect",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--O2round",
+        "2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mConstraints written in:\u001b[0m o/nopragma_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--json",
+        "--inspect"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--O2",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--O2round",
+        "1",
+        "--use_old_simplification_heuristics",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--O0",
+        "--simplification_substitution",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/warn.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--verbose",
+        "--O2",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn.sym\n\u001b[32mConstraints written in:\u001b[0m o/warn_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/warn.sym",
+        "o/warn_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--verbose",
+        "--inspect",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--O2round",
+        "2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mConstraints written in:\u001b[0m o/nopragma_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--json",
+        "--inspect"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--O2",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--O2round",
+        "1",
+        "--use_old_simplification_heuristics",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--O0",
+        "--simplification_substitution",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/warn.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--verbose",
+        "--O2",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn.sym\n\u001b[32mConstraints written in:\u001b[0m o/warn_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/warn.sym",
+        "o/warn_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--verbose",
+        "--inspect",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--O2round",
+        "2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mConstraints written in:\u001b[0m o/nopragma_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--json",
+        "--inspect"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--O2",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--O2round",
+        "1",
+        "--use_old_simplification_heuristics",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--O0",
+        "--simplification_substitution",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/warn.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--verbose",
+        "--O2",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn.sym\n\u001b[32mConstraints written in:\u001b[0m o/warn_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/warn.sym",
+        "o/warn_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--verbose",
+        "--inspect",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--O2round",
+        "2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mConstraints written in:\u001b[0m o/nopragma_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--json",
+        "--inspect"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--O2",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--O2round",
+        "1",
+        "--use_old_simplification_heuristics",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--O0",
+        "--simplification_substitution",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/warn.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--verbose",
+        "--O2",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn.sym\n\u001b[32mConstraints written in:\u001b[0m o/warn_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/warn.sym",
+        "o/warn_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--verbose",
+        "--inspect",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--O2round",
+        "2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mConstraints written in:\u001b[0m o/nopragma_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--json",
+        "--inspect"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--r1cs",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--O2",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--O2round",
+        "1",
+        "--use_old_simplification_heuristics",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--O0",
+        "--simplification_substitution",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--inspect",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/warn.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--verbose",
+        "--O2",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn.sym\n\u001b[32mConstraints written in:\u001b[0m o/warn_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/warn.sym",
+        "o/warn_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "warn.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--verbose",
+        "--inspect",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/warn_substitutions.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"warn.circom\":2:76\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; signal output d; signal e; \u001b[0m\u001b[33mc <-- a * a\u001b[0m; d <== a * a - 1; e <== d * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T()\": Local signal c does not appear in any constraint\u001b[0m\n\n",
+      "files": [
+        "o/warn_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "nopragma.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--O2round",
+        "2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mConstraints written in:\u001b[0m o/nopragma_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"nopragma.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"nopragma.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+      "files": [
+        "o/nopragma_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "bad.circom",
+        "-o",
+        "o",
+        "--prime",
+        "vesta",
+        "--json",
+        "--inspect"
+      ],
+      "expect": "rejected",
+      "bucket": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
     }
   ]
 }
