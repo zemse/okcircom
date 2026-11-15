@@ -27,7 +27,7 @@ const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetit
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest exact cases; a change that loses one fails the gate.
-const minimum_exact = 325;
+const minimum_exact = 369;
 
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
 /// A listed case fails if it starts matching or writes a file.
@@ -159,8 +159,8 @@ pub fn main(init: std.process.Init) !void {
 
     var reasons: std.StringArrayHashMapUnmanaged(u32) = .empty;
     var totals = struct { cases: u32 = 0, exact: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, deliberate: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
-    for ([_][]const u8{ "tests/corpus/wasm/goldens.json", "tests/corpus/real/wasm.json" }) |golden_path| {
-        const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try repo.readFileAlloc(io, golden_path, arena, .limited(1 << 28)), .{});
+    for ([_][]const u8{ "tests/corpus/wasm/goldens.json", "tests/corpus/wasm/extra.json", "tests/corpus/real/wasm.json" }) |golden_path| {
+        const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try repo.readFileAlloc(io, golden_path, arena, .limited(1 << 28)), .{ .ignore_unknown_fields = true });
         for (goldens.cases) |case| {
             if (filter) |f| if (std.mem.indexOf(u8, case.id, f) == null) continue;
             if (std.mem.startsWith(u8, case.dir, "tests/corpus/real/") and library == null) {
