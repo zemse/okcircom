@@ -32,14 +32,12 @@ const minimum_exact = 313;
 /// Gaps okcircom does not reject before generating, with the owner. B39: a read circom's analysis folds
 /// that okcircom's sees as unknown (`EscalarMulW4Table` reassigns `dbl` from a folded `pointAdd` in a loop;
 /// the arrays lane keeps its cells stale, so later reads stay loads where circom has constants), and array
-/// stores the arrays lane lowers differently (arguments of `main`, stores of a shorter array). B42: custom
-/// templates, which okcircom rejects while the reference compiles them. A listed case fails if it starts
-/// matching.
+/// stores the arrays lane lowers differently (arguments of `main`, stores of a shorter array). A listed case
+/// fails if it starts matching.
 const known_gaps = [_][]const u8{
-    "circomlib/escalarmul_old_o0",     "circomlib/escalarmul_old_o1",     "circomlib/escalarmulw4table_o0", "circomlib/escalarmulw4table_o1",
-    "circomlib/pedersen_old_500_o0",   "circomlib/pedersen_old_500_o1",   "circomlib/pedersen_old_o0",      "circomlib/pedersen_old_o1",
-    "arrays/array_main_args_o0",       "arrays/array_main_args_o1",       "arrays/array_weak_stores_o0",    "arrays/array_weak_stores_o1",
-    "adversarial/custom_templates_o0", "adversarial/custom_templates_o1",
+    "circomlib/escalarmul_old_o0",   "circomlib/escalarmul_old_o1",   "circomlib/escalarmulw4table_o0", "circomlib/escalarmulw4table_o1",
+    "circomlib/pedersen_old_500_o0", "circomlib/pedersen_old_500_o1", "circomlib/pedersen_old_o0",      "circomlib/pedersen_old_o1",
+    "arrays/array_main_args_o0",     "arrays/array_main_args_o1",     "arrays/array_weak_stores_o0",    "arrays/array_weak_stores_o1",
 };
 
 /// Cases whose reference output cannot be reproduced, with why. A listed case fails if it starts matching.
