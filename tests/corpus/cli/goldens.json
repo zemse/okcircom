@@ -1106,6 +1106,139 @@
     {
       "args": [
         "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12381",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "-p",
+        "vesta"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "bls12377",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "goldilocks",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "grumpkin",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "pallas",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--prime",
+        "secq256r1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
         "-pbn128",
         "-o",
         "o",
@@ -1661,39 +1794,6 @@
       "files": [
         "o/c_substitutions.json"
       ]
-    },
-    {
-      "args": [
-        "c.circom",
-        "-o",
-        "o",
-        "--prime",
-        "bls12381",
-        "--r1cs"
-      ],
-      "expect": "unsupported",
-      "bucket": "B36",
-      "exit": 0,
-      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
-      "stderr": "",
-      "files": [
-        "o/c.r1cs"
-      ]
-    },
-    {
-      "args": [
-        "c.circom",
-        "-o",
-        "o",
-        "-p",
-        "vesta"
-      ],
-      "expect": "unsupported",
-      "bucket": "B36",
-      "exit": 0,
-      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mEverything went okay\u001b[0m\n",
-      "stderr": "",
-      "files": []
     },
     {
       "args": [
