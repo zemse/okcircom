@@ -1,0 +1,26 @@
+# B40 C++ output, v1
+
+`okcircom --c` writes `<stem>_cpp/` as pinned Circom 2.2.3 does, `--no_asm` and `--sanity_check` included. Circom's C producer consumes the same intermediate representation as its wasm producer, so okcircom reuses B39's lowering ([wasm design](wasm-v1.md)) read-only and adds only what the C text needs.
+
+## Reference pipeline and okcircom stages
+
+| Circom stage (pinned source) | What it decides in the output | okcircom |
+| --- | --- | --- |
+| `ir_processing/build_inputs_info.rs`, before `reduce_stack` | per store into a subcomponent input: last, not last or unknown, and whether the input counter is decremented | `ir.inputsInfo`, run by B39's `Translator.run` |
+| `translate.rs` meta | the line of every field operation (`// line circom N`), `===` versus `assert` | `compute.line`, `assert.constraint` in `src/wasm/ir.zig` |
+| `create_components`, DAG `add_edge` | `name_subcomponent`, dimensions, component offset and jump | `Create.name`, `dims`, `component_offset`, `component_offset_jump`, set in `src/wasm/generate.zig` |
+| bucket `produce_c`, `template.rs`, `function.rs`, `circuit.rs` `write_c` | `<stem>.cpp` | `src/cpp/code.zig` |
+| `generate_dat_file` | `<stem>.dat`: input hash table (FNV-1a), witness list, constants (short and Montgomery forms), io map | `src/cpp/dat.zig` |
+| `generate_*_file`, handlebars 4.3.3 | support files, `--no_asm` `fr.hpp`/`fr.cpp`, `Makefile` | `src/cpp/root.zig`, `src/cpp/template.zig` |
+
+## Support files
+
+`main.cpp`, `circom.hpp`, `calcwit.hpp`, `calcwit.cpp`, the bn128 `fr.hpp`, `fr.cpp`, `fr.asm`, the generic `fr.hpp`/`fr.cpp` templates and both makefile templates are GPL-3.0 files of the pinned checkout. They are not committed: okcircom reads them at run time from `code_producers/src/c_elements` of the checkout named by `-Dcircom_source`, checks each SHA-256 against the pinned digest and fails `--c` naming B40 when one is missing or differs. Verbatim files are copied as `lines()` joined by newlines; templates are rendered by a handlebars subset (standalone block lines removed, `inc`, `dec`, `elements`).
+
+## Scope of v1
+
+The B39 subset, sequential circuits at bn128. Anything B39 refuses, `parallel` templates or components, `--c` at another prime (B39's lowering reduces literals modulo BN128), `--c` with `--irout` or `--inputs`, and three constructs where B39's IR is known to differ from circom's (array arguments of `main`, nested array literals with rows of different lengths, a function array variable reassigned from a call in a loop) fail before writing anything, naming B40, and count as gaps. With `--c` the stems `main`, `fr` and `calcwit` take `_c` for every output, as Circom renames them.
+
+## Gate
+
+`zig build cpp` runs okcircom on every case of `tests/corpus/cpp/goldens.json` and `tests/corpus/real/cpp.json` and compares exit code, console and every file by SHA-256: `cases=N exact=M rejected=R gaps=K listed=0 failures=0`. A gap is a rejection naming a bucket that writes nothing; `listed` (written but known to differ) stays empty.

@@ -203,6 +203,11 @@ pub const Translator = struct {
         return ir.new(self.arena, .{ .compute = .{ .op = op, .stack = try self.arena.dupe(*Inst, stack) } });
     }
 
+    /// A field operation of the expression at `span`, with its line.
+    fn lineCompute(self: *Translator, op: ir.Op, stack: []const *Inst, span: api.Span) Error!*Inst {
+        return ir.new(self.arena, .{ .compute = .{ .op = op, .line = try self.line(span), .stack = try self.arena.dupe(*Inst, stack) } });
+    }
+
     pub fn run(self: *Translator) Error!Output {
         // `initialize_components`, `initialize_signals`, `initialize_constants`: components and signals
         // take their own stacks, template arguments the first variables, stored in name order.
@@ -245,6 +250,7 @@ pub const Translator = struct {
 
         try self.block(body.data.block, &self.code);
         const code = self.code.items;
+        try ir.inputsInfo(self.arena, code);
         ir.reduceList(code);
         const depth = ir.buildList(code, 0);
         return .{ .code = code, .var_stack_depth = self.max_var_stack, .expression_depth = depth };
@@ -599,7 +605,7 @@ pub const Translator = struct {
             for (0..second.items.len) |k| length /= wire.dims[k];
             const location = try self.fullAddress(wire.local_id, wire.dims, wire.size, second.items);
             const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first.items);
-            return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = child.header } }, .location = location, .length = length };
+            return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = child.header, .name = component.name, .input = wire.kind == .input } }, .location = location, .length = length };
         }
         if (symbol.kind == .component) return self.unsupported("a component used as a value");
         var length = symbol.size;
@@ -641,7 +647,7 @@ pub const Translator = struct {
         for (access.after) |index| try indexes.append(self.arena, try self.toUsize(try self.expression(index)));
         const location = try ir.new(self.arena, .{ .mapped = .{ .signal_code = code, .indexes = indexes.items, .symbol_dim = symbol_dim } });
         const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first);
-        return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = "" } }, .location = location, .length = length orelse 1 };
+        return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = "", .name = component.name, .input = db.wires[code].kind == .input } }, .location = location, .length = length orelse 1 };
     }
 
     /// `compute_full_address` without bus accesses.
@@ -817,8 +823,8 @@ pub const Translator = struct {
             1;
         const lhe = try self.expression(left);
         const rhe = try self.expression(right);
-        const equality = try ir.new(self.arena, .{ .compute = .{ .op = .eq, .eq_size = length, .stack = try self.arena.dupe(*Inst, &.{ lhe, rhe }) } });
-        try out.append(self.arena, try ir.new(self.arena, .{ .assert = .{ .line = line_no, .message_id = self.input.message_id, .evaluate = equality } }));
+        const equality = try ir.new(self.arena, .{ .compute = .{ .op = .eq, .eq_size = length, .line = line_no, .stack = try self.arena.dupe(*Inst, &.{ lhe, rhe }) } });
+        try out.append(self.arena, try ir.new(self.arena, .{ .assert = .{ .line = line_no, .message_id = self.input.message_id, .evaluate = equality, .constraint = true } }));
     }
 
     // ---------------------------------------------------------------- expressions
@@ -847,7 +853,7 @@ pub const Translator = struct {
                     else => return self.unsupported("an operator outside the subset"),
                 };
                 const operand = try self.expression(u.operand);
-                return self.compute(op, &.{operand});
+                return self.lineCompute(op, &.{operand}, n.span);
             },
             .binary => |b| {
                 const op = try binaryOp(self, b.op);
@@ -856,11 +862,11 @@ pub const Translator = struct {
                 if (op == .pow and try self.sameOperands(b.left, b.right)) {
                     // sugar_cleaner `extend_infix`: `x ** x` becomes `x ** (0 + x)`.
                     const zero = try self.bigValue(0);
-                    rhe = try self.compute(.add, &.{ zero, try self.expression(b.right) });
+                    rhe = try self.lineCompute(.add, &.{ zero, try self.expression(b.right) }, n.span);
                 } else {
                     rhe = try self.expression(b.right);
                 }
-                return self.compute(op, &.{ lhe, rhe });
+                return self.lineCompute(op, &.{ lhe, rhe }, n.span);
             },
             else => return self.unsupported("an expression outside the v1 wasm subset"),
         }

@@ -136,8 +136,8 @@
     {"args": ["c.circom", "-o", "o", "--wasm"], "expect": "exact"},
     {"args": ["c.circom", "-o", "o", "--wat"], "expect": "exact"},
     {"args": ["c.circom", "-o", "o", "--no_init", "--r1cs"], "expect": "unsupported", "bucket": "B39"},
-    {"args": ["c.circom", "-o", "o", "-c"], "expect": "unsupported", "bucket": "B40"},
-    {"args": ["main.circom", "-o", "o", "--c"], "expect": "unsupported", "bucket": "B40"},
+    {"args": ["c.circom", "-o", "o", "-c"], "expect": "exact"},
+    {"args": ["main.circom", "-o", "o", "--c"], "expect": "exact"},
     {"args": ["c.circom", "-o", "o", "--inspect", "--r1cs"], "expect": "exact"}
   ]
 }

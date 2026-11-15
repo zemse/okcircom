@@ -1,0 +1,593 @@
+//! The `<stem>.cpp` text: each bucket's `produce_c` (compiler/src/intermediate_representation), the template
+//! and function bodies (circuit_design/template.rs, function.rs) and `Circuit::write_c` (circuit.rs), over
+//! B39's IR. Only the sequential case: no template or component of the circuit is `parallel`.
+const std = @import("std");
+const wasm = @import("wasm");
+
+const ir = wasm.ir;
+const Inst = ir.Inst;
+const Allocator = std.mem.Allocator;
+const Lines = std.ArrayList([]const u8);
+
+pub const Error = error{OutOfMemory};
+
+pub const Template = struct {
+    header: []const u8,
+    name: []const u8,
+    id: usize,
+    inputs: usize,
+    number_of_components: usize,
+    var_stack_depth: usize,
+    expression_depth: usize,
+    code: []const *Inst,
+};
+
+pub const Function = struct {
+    header: []const u8,
+    name: []const u8,
+    var_stack_depth: usize,
+    expression_depth: usize,
+    code: []const *Inst,
+};
+
+pub const Circuit = struct {
+    main_header: []const u8,
+    main_inputs: usize,
+    main_outputs: usize,
+    total_signals: usize,
+    number_of_components: usize,
+    input_hashmap_size: usize,
+    witness_size: usize,
+    constants: usize,
+    io_map_size: usize,
+    /// `size_32_bit <= 2` includes `fr.hpp` in the circuit file.
+    small_field: bool,
+    sanity_check: u2,
+    strings: []const []const u8,
+    templates: []const Template,
+    functions: []const Function,
+};
+
+/// `merge_code`: the lines joined by newlines, plus one.
+fn merge(a: Allocator, lines: []const []const u8) Error![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (lines, 0..) |line, k| {
+        if (k > 0) try out.append(a, '\n');
+        try out.appendSlice(a, line);
+    }
+    try out.append(a, '\n');
+    return out.items;
+}
+
+/// `build_callable`.
+fn callable(a: Allocator, header: []const u8, params: []const []const u8, body: []const []const u8) Error![]const u8 {
+    return std.fmt.allocPrint(a, "{s}({s}){{\n{s}}}\n", .{ header, try std.mem.join(a, ",", params), try merge(a, body) });
+}
+
+/// `build_conditional` without an else branch.
+fn conditional(a: Allocator, cond: []const u8, body: []const []const u8) Error![]const u8 {
+    return std.fmt.allocPrint(a, "if({s}){{\n{s}\n}}", .{ cond, try merge(a, body) });
+}
+
+fn setList(a: Allocator, items: []const usize) Error![]const u8 {
+    if (items.len == 0) return "{}";
+    var out: std.ArrayList(u8) = .empty;
+    try out.append(a, '{');
+    for (items, 0..) |item, k| {
+        if (k > 0) try out.append(a, ',');
+        try out.print(a, "{d}", .{item});
+    }
+    try out.append(a, '}');
+    return out.items;
+}
+
+fn frOp(op: ir.Op) []const u8 {
+    return switch (op) {
+        .add => "Fr_add",
+        .div => "Fr_div",
+        .mul => "Fr_mul",
+        .sub => "Fr_sub",
+        .pow => "Fr_pow",
+        .int_div => "Fr_idiv",
+        .mod => "Fr_mod",
+        .shift_l => "Fr_shl",
+        .shift_r => "Fr_shr",
+        .lesser_eq => "Fr_leq",
+        .greater_eq => "Fr_geq",
+        .lesser => "Fr_lt",
+        .greater => "Fr_gt",
+        .eq => "Fr_eq",
+        .not_eq => "Fr_neq",
+        .bool_or => "Fr_lor",
+        .bool_and => "Fr_land",
+        .bit_or => "Fr_bor",
+        .bit_and => "Fr_band",
+        .bit_xor => "Fr_bxor",
+        .prefix_sub => "Fr_neg",
+        .bool_not => "Fr_lnot",
+        .complement => "Fr_bnot",
+        .to_address, .mul_address, .add_address => unreachable,
+    };
+}
+
+const subcomponent_counter = "ctx->componentMemory[mySubcomponents[cmp_index_ref]].inputCounter";
+
+const Producer = struct {
+    a: Allocator,
+    circuit: *const Circuit,
+
+    fn print(self: *Producer, out: *Lines, comptime fmt: []const u8, args: anytype) Error!void {
+        try out.append(self.a, try std.fmt.allocPrint(self.a, fmt, args));
+    }
+
+    fn push(self: *Producer, out: *Lines, line: []const u8) Error!void {
+        try out.append(self.a, line);
+    }
+
+    fn arenaSize(self: *Producer, symbol: []const u8) usize {
+        for (self.circuit.functions) |f| if (std.mem.eql(u8, f.header, symbol)) return f.var_stack_depth;
+        return 0;
+    }
+
+    /// `produce_c`: appends the prologue to `out` and returns the result expression.
+    fn produce(self: *Producer, out: *Lines, inst: *const Inst) Error![]const u8 {
+        const a = self.a;
+        switch (inst.*) {
+            .value => |v| return switch (v.parse_as) {
+                .u32 => std.fmt.allocPrint(a, "{d}", .{v.value}),
+                .bigint => std.fmt.allocPrint(a, "&circuitConstants[{d}]", .{v.value}),
+            },
+            .mapped => unreachable,
+            .compute => |c| return self.compute(out, c),
+            .load => |l| return self.load(out, l),
+            .store => |s| {
+                try self.store(out, s);
+                return "";
+            },
+            .branch => |b| {
+                const cond = try self.produce(out, b.cond);
+                var yes: Lines = .empty;
+                for (b.yes) |i| _ = try self.produce(&yes, i);
+                var no: Lines = .empty;
+                for (b.no) |i| _ = try self.produce(&no, i);
+                var text = try std.fmt.allocPrint(a, "if(Fr_isTrue({s})){{\n{s}}}", .{ cond, try merge(a, yes.items) });
+                if (no.items.len > 0) text = try std.fmt.allocPrint(a, "{s}else{{\n{s}}}", .{ text, try merge(a, no.items) });
+                try self.push(out, text);
+                return "";
+            },
+            .loop => |l| {
+                var cond_code: Lines = .empty;
+                const cond = try self.produce(&cond_code, l.cond);
+                var body: Lines = .empty;
+                for (l.body) |i| _ = try self.produce(&body, i);
+                try body.appendSlice(a, cond_code.items);
+                try out.appendSlice(a, cond_code.items);
+                try self.print(out, "while(Fr_isTrue({s})){{\n{s}}}", .{ cond, try merge(a, body.items) });
+                return "";
+            },
+            .assert => |s| {
+                if (s.constraint and self.circuit.sanity_check < 1) return "";
+                try self.push(out, "{");
+                const value = try self.produce(out, s.evaluate);
+                try self.print(out, "if (!Fr_isTrue({s})) std::cout << \"Failed assert in template/function \" << myTemplateName << \" line {d}. \" <<  \"Followed trace of components: \" << ctx->getTrace(myId) << std::endl;", .{ value, s.line });
+                try self.print(out, "assert(Fr_isTrue({s}));", .{value});
+                try self.push(out, "}");
+                return "";
+            },
+            .log => |args| {
+                for (args, 0..) |arg, k| {
+                    switch (arg) {
+                        .exp => |e| {
+                            const value = try self.produce(out, e);
+                            try self.push(out, "{");
+                            try self.print(out, "char* temp = Fr_element2str({s});", .{value});
+                            try self.push(out, "printf(\"%s\",temp);");
+                            try self.push(out, "delete [] temp;");
+                            try self.push(out, "}");
+                        },
+                        .string => |id| {
+                            try self.push(out, "{");
+                            try self.print(out, "printf(\"{s}\");", .{self.circuit.strings[id]});
+                            try self.push(out, "}");
+                        },
+                    }
+                    if (k != args.len - 1) {
+                        try self.push(out, "{");
+                        try self.push(out, "printf(\" \");");
+                        try self.push(out, "}");
+                    }
+                }
+                try self.push(out, "{");
+                try self.push(out, "printf(\"\\n\");");
+                try self.push(out, "}");
+                return "";
+            },
+            .create => |c| {
+                try self.create(out, c);
+                return "";
+            },
+            .call => |c| return self.call(out, c),
+            .@"return" => |r| {
+                try self.push(out, "// return bucket");
+                const src = try self.produce(out, r.value);
+                if (r.size > 1) {
+                    try self.print(out, "Fr_copyn(destination,{s},std::min({d},destination_size));", .{ src, r.size });
+                } else try self.print(out, "Fr_copy(destination,{s});", .{src});
+                try self.push(out, "return;");
+                return "";
+            },
+        }
+    }
+
+    fn compute(self: *Producer, out: *Lines, c: anytype) Error![]const u8 {
+        const a = self.a;
+        var operands: std.ArrayList([]const u8) = .empty;
+        for (c.stack) |s| try operands.append(a, try self.produce(out, s));
+        switch (c.op) {
+            .add_address => return std.fmt.allocPrint(a, "({s} + {s})", .{ operands.items[0], operands.items[1] }),
+            .mul_address => return std.fmt.allocPrint(a, "({s} * {s})", .{ operands.items[0], operands.items[1] }),
+            .to_address => return std.fmt.allocPrint(a, "Fr_toInt({s})", .{try std.mem.join(a, ",", operands.items)}),
+            .eq => {
+                const result = try std.fmt.allocPrint(a, "&expaux[{d}]", .{c.op_aux_no});
+                try self.push(out, "{{");
+                try self.print(out, "Fr_eq({s},{s}); // line circom {d}", .{ result, try std.mem.join(a, ",", operands.items), c.line });
+                if (c.eq_size != 1) {
+                    try self.push(out, "index_multiple_eq = 1;");
+                    try self.print(out, "while(index_multiple_eq < {d} && Fr_isTrue({s})) {{", .{ c.eq_size, result });
+                    var shifted: std.ArrayList([]const u8) = .empty;
+                    for (operands.items) |o| try shifted.append(a, try std.fmt.allocPrint(a, "{s} + index_multiple_eq", .{o}));
+                    try self.print(out, "Fr_eq({s},{s}); // line circom {d}", .{ result, try std.mem.join(a, ",", shifted.items), c.line });
+                    try self.push(out, "index_multiple_eq++;");
+                    try self.push(out, "}");
+                }
+                try self.push(out, "}}");
+                return result;
+            },
+            else => {
+                const result = try std.fmt.allocPrint(a, "&expaux[{d}]", .{c.op_aux_no});
+                try self.print(out, "{s}({s},{s}); // line circom {d}", .{ frOp(c.op), result, try std.mem.join(a, ",", operands.items), c.line });
+                return result;
+            },
+        }
+    }
+
+    fn load(self: *Producer, out: *Lines, l: anytype) Error![]const u8 {
+        const a = self.a;
+        var cmp: []const u8 = "";
+        if (l.address == .subcmp) cmp = try self.produce(out, l.address.subcmp.cmp);
+        const src = if (l.location.* == .mapped) blk: {
+            const m = l.location.mapped;
+            const def = try std.fmt.allocPrint(a, "ctx->templateInsId2IOSignalInfo[ctx->componentMemory[mySubcomponents[{s}]].templateId].defs[{d}]", .{ cmp, m.signal_code });
+            var access = try std.fmt.allocPrint(a, "{s}.offset", .{def});
+            if (m.indexes.len > 0) {
+                var index = try self.produce(out, m.indexes[0]);
+                for (m.indexes[1..], 1..) |i, k| {
+                    const next = try self.produce(out, i);
+                    index = try std.fmt.allocPrint(a, "({s})*({s}.lengths[{d}])+{s}", .{ index, def, k - 1, next });
+                }
+                if (m.symbol_dim > m.indexes.len) {
+                    try self.print(out, "//There is a difference {d};", .{m.symbol_dim - m.indexes.len});
+                    for (m.indexes.len..m.symbol_dim) |k| index = try std.fmt.allocPrint(a, "{s}*{s}.lengths[{d}]", .{ index, def, k - 1 });
+                }
+                access = try std.fmt.allocPrint(a, "{s}+({s})*{s}.size", .{ access, index, def });
+            }
+            break :blk access;
+        } else try self.produce(out, l.location);
+        return switch (l.address) {
+            .variable => std.fmt.allocPrint(a, "&lvar[{s}]", .{src}),
+            .signal => std.fmt.allocPrint(a, "&signalValues[mySignalStart + {s}]", .{src}),
+            .subcmp => blk: {
+                try self.print(out, "cmp_index_ref_load = {s};", .{cmp});
+                try self.print(out, "cmp_index_ref_load = {s};", .{cmp});
+                break :blk std.fmt.allocPrint(a, "&ctx->signalValues[ctx->componentMemory[mySubcomponents[{s}]].signalStart + {s}]", .{ cmp, src });
+            },
+        };
+    }
+
+    /// The destination of a store or call: its prologue goes to `out`; returns the index and, for a
+    /// subcomponent, the template header expression `_run` is called by.
+    fn destination(self: *Producer, out: *Lines, location: *const Inst) Error!struct { []const u8, ?[]const u8 } {
+        const a = self.a;
+        if (location.* != .mapped) return .{ try self.produce(out, location), null };
+        const m = location.mapped;
+        const template_id = "ctx->componentMemory[mySubcomponents[cmp_index_ref]].templateId";
+        var access = try std.fmt.allocPrint(a, "ctx->templateInsId2IOSignalInfo[{s}].defs[{d}].offset", .{ template_id, m.signal_code });
+        if (m.indexes.len > 0) {
+            try self.push(out, "{");
+            try self.push(out, "uint map_accesses_aux[1];");
+            try self.push(out, "{");
+            try self.print(out, "IOFieldDef *cur_def = &(ctx->templateInsId2IOSignalInfo[{s}].defs[{d}]);", .{ template_id, m.signal_code });
+            try self.push(out, "{");
+            try self.print(out, "uint map_index_aux[{d}];", .{m.indexes.len});
+            const first = try self.produce(out, m.indexes[0]);
+            try self.print(out, "map_index_aux[0]={s};", .{first});
+            var index: []const u8 = "map_index_aux[0]";
+            for (m.indexes[1..], 1..) |i, k| {
+                const next = try self.produce(out, i);
+                try self.print(out, "map_index_aux[{d}]={s};", .{ k, next });
+                index = try std.fmt.allocPrint(a, "({s})*cur_def->lengths[{d}]+map_index_aux[{d}]", .{ index, k - 1, k });
+            }
+            if (m.symbol_dim > m.indexes.len) {
+                try self.print(out, "//There is a difference {d};", .{m.symbol_dim - m.indexes.len});
+                for (m.indexes.len..m.symbol_dim) |k| index = try std.fmt.allocPrint(a, "{s}*cur_def->lengths[{d}]", .{ index, k - 1 });
+            }
+            try self.print(out, "map_accesses_aux[0] = {s}*cur_def->size;", .{index});
+            try self.push(out, "}");
+            access = try std.fmt.allocPrint(a, "{s}+map_accesses_aux[0]", .{access});
+            try self.push(out, "}");
+        }
+        return .{ access, template_id };
+    }
+
+    fn target(self: *Producer, address: ir.Address, index: []const u8) Error![]const u8 {
+        return switch (address) {
+            .variable => std.fmt.allocPrint(self.a, "&lvar[{s}]", .{index}),
+            .signal => std.fmt.allocPrint(self.a, "&signalValues[mySignalStart + {s}]", .{index}),
+            .subcmp => std.fmt.allocPrint(self.a, "&ctx->signalValues[ctx->componentMemory[mySubcomponents[cmp_index_ref]].signalStart + {s}]", .{index}),
+        };
+    }
+
+    /// After a store into a subcomponent input: the counter update and, on the last input, the run.
+    fn runSubcomponent(self: *Producer, out: *Lines, address: ir.Address, size: []const u8, mapped: ?[]const u8) Error!void {
+        if (address != .subcmp or !address.subcmp.input) return;
+        const sub = address.subcmp;
+        const sanity = self.circuit.sanity_check;
+        if (sub.status == .no_last) {
+            if (sub.needs_decrement or sanity >= 2) {
+                try self.push(out, "// no need to run sub component");
+                try self.print(out, "{s} -= {s};", .{ subcomponent_counter, size });
+                if (sanity >= 2) try self.print(out, "assert({s} > 0);", .{subcomponent_counter});
+            }
+            return;
+        }
+        const run = if (mapped) |id|
+            try std.fmt.allocPrint(self.a, "(*_functionTable[{s}])(mySubcomponents[cmp_index_ref],ctx);", .{id})
+        else
+            try std.fmt.allocPrint(self.a, "{s}_run(mySubcomponents[cmp_index_ref],ctx);", .{sub.header});
+        if (sub.status == .unknown) {
+            try self.push(out, "// run sub component if needed");
+            try self.push(out, try conditional(self.a, try std.fmt.allocPrint(self.a, "!({s} -= {s})", .{ subcomponent_counter, size }), &.{run}));
+            return;
+        }
+        try self.push(out, "// need to run sub component");
+        if (sanity >= 2) {
+            try self.print(out, "{s} -= {s};", .{ subcomponent_counter, size });
+            try self.print(out, "assert(!({s}));", .{subcomponent_counter});
+        }
+        try self.push(out, run);
+    }
+
+    fn store(self: *Producer, out: *Lines, s: anytype) Error!void {
+        const a = self.a;
+        if (s.address == .subcmp) {
+            const cmp = try self.produce(out, s.address.subcmp.cmp);
+            try self.push(out, "{");
+            try self.print(out, "uint cmp_index_ref = {s};", .{cmp});
+        }
+        const size = try std.fmt.allocPrint(a, "{d}", .{@min(s.size, s.src_size)});
+        const index, const mapped = try self.destination(out, s.location);
+        const dest = try self.target(s.address, index);
+        try self.push(out, "{");
+        try self.print(out, "PFrElement aux_dest = {s};", .{dest});
+        try self.push(out, "// load src");
+        const src = try self.produce(out, s.src);
+        try self.push(out, "// end load src");
+        if (!std.mem.eql(u8, size, "1") and !std.mem.eql(u8, size, "0")) {
+            try self.print(out, "Fr_copyn(aux_dest,{s},{s});", .{ src, size });
+        } else try self.print(out, "Fr_copy(aux_dest,{s});", .{src});
+        try self.push(out, "}");
+        try self.runSubcomponent(out, s.address, size, mapped);
+        if (s.location.* == .mapped and s.location.mapped.indexes.len > 0) try self.push(out, "}");
+        if (s.address == .subcmp) try self.push(out, "}");
+    }
+
+    fn call(self: *Producer, out: *Lines, c: Inst.Call) Error![]const u8 {
+        const a = self.a;
+        try self.push(out, "{\n");
+        try self.push(out, "// start of call bucket");
+        try self.print(out, "FrElement lvarcall[{d}];", .{self.arenaSize(c.symbol)});
+        var count: usize = 0;
+        for (c.arguments, c.argument_sizes, 0..) |argument, size, k| {
+            try self.print(out, "// copying argument {d}", .{k});
+            const src = try self.produce(out, argument);
+            if (size > 1) {
+                try self.print(out, "Fr_copyn(&lvarcall[{d}],{s},{d});", .{ count, src, size });
+            } else try self.print(out, "Fr_copy(&lvarcall[{d}],{s});", .{ count, src });
+            try self.print(out, "// end copying argument {d}", .{k});
+            count += size;
+        }
+        var result: []const u8 = "";
+        if (c.final) |f| {
+            if (f.address == .subcmp) {
+                const cmp = try self.produce(out, f.address.subcmp.cmp);
+                try self.push(out, "{");
+                try self.print(out, "uint cmp_index_ref = {s};", .{cmp});
+            }
+            const size = try std.fmt.allocPrint(a, "{d}", .{f.size});
+            const index, const mapped = try self.destination(out, f.location);
+            const dest = try self.target(f.address, index);
+            try self.print(out, "{s}(ctx,lvarcall,myId,{s},{s});", .{ c.symbol, dest, size });
+            if (f.location.* == .mapped and f.location.mapped.indexes.len > 0) try self.push(out, "}");
+            try self.runSubcomponent(out, f.address, size, mapped);
+            if (f.address == .subcmp) try self.push(out, "}");
+        } else {
+            result = try std.fmt.allocPrint(a, "&expaux[{d}]", .{c.op_aux_no});
+            try self.print(out, "{s}(ctx,lvarcall,myId,{s},1);", .{ c.symbol, result });
+        }
+        try self.push(out, "// end call bucket");
+        try self.push(out, "}\n");
+        return result;
+    }
+
+    fn create(self: *Producer, out: *Lines, c: Inst.Create) Error!void {
+        const a = self.a;
+        const complete = c.defined_positions.len == c.number_of_cmp;
+        const index = try self.produce(out, c.cmp);
+        try self.push(out, "{");
+        var aux_create: []const u8 = index;
+        var aux_cmp_num: []const u8 = try std.fmt.allocPrint(a, "{d}+ctx_index+1", .{c.component_offset});
+        var csoffset: []const u8 = try std.fmt.allocPrint(a, "mySignalStart+{d}", .{c.signal_offset});
+        var offset: []const u8 = "";
+        if (c.number_of_cmp > 1) {
+            try self.print(out, "uint aux_create = {s};", .{index});
+            try self.print(out, "int aux_cmp_num = {s};", .{aux_cmp_num});
+            try self.print(out, "uint csoffset = {s};", .{csoffset});
+            try self.print(out, "uint aux_dimensions[{d}] = {s};", .{ c.dims.len, try setList(a, c.dims) });
+            aux_create = "aux_create";
+            aux_cmp_num = "aux_cmp_num";
+            csoffset = "csoffset";
+            offset = "+ i";
+        }
+        if (complete) {
+            if (c.number_of_cmp != 1) try self.print(out, "for (uint i = 0; i < {d}; i++) {{", .{c.number_of_cmp});
+        } else {
+            try self.print(out, "uint aux_positions [{d}]= {s};", .{ c.defined_positions.len, try setList(a, c.defined_positions) });
+            if (c.number_of_cmp != 1) {
+                try self.print(out, "for (uint i_aux = 0; i_aux < {d}; i_aux++) {{", .{c.defined_positions.len});
+                try self.push(out, "uint i = aux_positions[i_aux];");
+            } else try self.push(out, "uint i = aux_positions[0];");
+        }
+        if (c.number_of_cmp > 1) {
+            try self.print(out, "std::string new_cmp_name = \"{s}\"+ctx->generate_position_array(aux_dimensions, {d}, i);", .{ c.name, c.dims.len });
+        } else try self.print(out, "std::string new_cmp_name = \"{s}\";", .{c.name});
+        try self.print(out, "{s}_create({s},{s},ctx,new_cmp_name,myId);", .{ c.symbol, csoffset, aux_cmp_num });
+        try self.print(out, "mySubcomponents[{s}{s}] = {s};", .{ aux_create, offset, aux_cmp_num });
+        if (c.number_of_cmp != 1) {
+            try self.print(out, "csoffset += {d} ;", .{c.signal_offset_jump});
+            try self.print(out, "aux_cmp_num += {d};", .{c.component_offset_jump});
+            try self.push(out, "}");
+        }
+        try self.push(out, "}");
+    }
+
+    fn template(self: *Producer, t: Template) Error![2][]const u8 {
+        const a = self.a;
+        var create_body: Lines = .empty;
+        try self.print(&create_body, "ctx->componentMemory[coffset].templateId = {d};", .{t.id});
+        try self.print(&create_body, "ctx->componentMemory[coffset].templateName = \"{s}\";", .{t.name});
+        try self.push(&create_body, "ctx->componentMemory[coffset].signalStart = soffset;");
+        try self.print(&create_body, "ctx->componentMemory[coffset].inputCounter = {d};", .{t.inputs});
+        try self.push(&create_body, "ctx->componentMemory[coffset].componentName = componentName;");
+        try self.push(&create_body, "ctx->componentMemory[coffset].idFather = componentFather;");
+        if (t.number_of_components > 0) {
+            try self.print(&create_body, "ctx->componentMemory[coffset].subcomponents = new uint[{d}]{{0}};", .{t.number_of_components});
+        } else try self.push(&create_body, "ctx->componentMemory[coffset].subcomponents = new uint[0];");
+        if (t.inputs == 0) try self.print(&create_body, "{s}_run(coffset,ctx);", .{t.header});
+        const create_fn = try callable(a, try std.fmt.allocPrint(a, "void {s}_create", .{t.header}), &create_params, create_body.items);
+
+        var body: Lines = .empty;
+        try self.push(&body, "FrElement* circuitConstants = ctx->circuitConstants;");
+        try self.push(&body, "FrElement* signalValues = ctx->signalValues;");
+        try self.print(&body, "FrElement expaux[{d}];", .{t.expression_depth});
+        try self.print(&body, "FrElement lvar[{d}];", .{t.var_stack_depth});
+        try body.appendSlice(a, &.{
+            "u64 mySignalStart = ctx->componentMemory[ctx_index].signalStart;",
+            "std::string myTemplateName = ctx->componentMemory[ctx_index].templateName;",
+            "std::string myComponentName = ctx->componentMemory[ctx_index].componentName;",
+            "u64 myFather = ctx->componentMemory[ctx_index].idFather;",
+            "u64 myId = ctx_index;",
+            "u32* mySubcomponents = ctx->componentMemory[ctx_index].subcomponents;",
+            "bool* mySubcomponentsParallel = ctx->componentMemory[ctx_index].subcomponentsParallel;",
+            "std::string* listOfTemplateMessages = ctx->listOfTemplateMessages;",
+            "uint sub_component_aux;",
+            "uint index_multiple_eq;",
+            "int cmp_index_ref_load = -1;",
+        });
+        for (t.code) |i| _ = try self.produce(&body, i);
+        try self.print(&body, "for (uint i = 0; i < {d}; i++){{", .{t.number_of_components});
+        try self.push(&body, "uint index_subc = ctx->componentMemory[ctx_index].subcomponents[i];");
+        try self.push(&body, "if (index_subc != 0){");
+        if (self.circuit.sanity_check >= 2) try self.push(&body, "assert(!(ctx->componentMemory[index_subc].inputCounter));");
+        try self.push(&body, "release_memory_component(ctx,index_subc);");
+        try self.push(&body, "}");
+        try self.push(&body, "}");
+        const run_fn = try callable(a, try std.fmt.allocPrint(a, "void {s}_run", .{t.header}), &run_params, body.items);
+        return .{ create_fn, run_fn };
+    }
+
+    fn function(self: *Producer, f: Function) Error![]const u8 {
+        var body: Lines = .empty;
+        try self.push(&body, "FrElement* circuitConstants = ctx->circuitConstants;");
+        try self.print(&body, "FrElement expaux[{d}];", .{f.expression_depth});
+        try self.print(&body, "std::string myTemplateName = \"{s}\";", .{f.name});
+        try self.push(&body, "u64 myId = componentFather;");
+        for (f.code) |i| _ = try self.produce(&body, i);
+        return callable(self.a, try std.fmt.allocPrint(self.a, "void {s}", .{f.header}), &function_params, body.items);
+    }
+};
+
+const create_params = [_][]const u8{ "uint soffset", "uint coffset", "Circom_CalcWit* ctx", "std::string componentName", "uint componentFather" };
+const run_params = [_][]const u8{ "uint ctx_index", "Circom_CalcWit* ctx" };
+const function_params = [_][]const u8{ "Circom_CalcWit* ctx", "FrElement* lvar", "uint componentFather", "FrElement* destination", "int destination_size" };
+
+const release_memory_component = [_][]const u8{
+    "void release_memory_component(Circom_CalcWit* ctx, uint pos) {{\n",
+    "if (pos != 0){{\n",
+    "if(ctx->componentMemory[pos].subcomponents)",
+    "delete []ctx->componentMemory[pos].subcomponents;\n",
+    "if(ctx->componentMemory[pos].subcomponentsParallel)",
+    "delete []ctx->componentMemory[pos].subcomponentsParallel;\n",
+    "if(ctx->componentMemory[pos].outputIsSet)",
+    "delete []ctx->componentMemory[pos].outputIsSet;\n",
+    "if(ctx->componentMemory[pos].mutexes)",
+    "delete []ctx->componentMemory[pos].mutexes;\n",
+    "if(ctx->componentMemory[pos].cvs)",
+    "delete []ctx->componentMemory[pos].cvs;\n",
+    "if(ctx->componentMemory[pos].sbct)",
+    "delete []ctx->componentMemory[pos].sbct;\n",
+    "}}\n\n",
+    "}}\n\n",
+};
+
+/// `Circuit::write_c`: the whole `<stem>.cpp`.
+pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
+    var producer: Producer = .{ .a = a, .circuit = circuit };
+    var code: Lines = .empty;
+    try code.appendSlice(a, &.{ "#include <stdio.h>", "#include <iostream>", "#include <assert.h>", "#include \"circom.hpp\"", "#include \"calcwit.hpp\"" });
+    if (circuit.small_field) try code.append(a, "#include \"fr.hpp\"");
+    for (circuit.templates) |t| {
+        try producer.print(&code, "void {s}_create(uint soffset,uint coffset,Circom_CalcWit* ctx,std::string componentName,uint componentFather);", .{t.header});
+        try producer.print(&code, "void {s}_run(uint ctx_index,Circom_CalcWit* ctx);", .{t.header});
+    }
+    for (circuit.functions) |f| {
+        try producer.print(&code, "void {s}(Circom_CalcWit* ctx,FrElement* lvar,uint componentFather,FrElement* destination,int destination_size);", .{f.header});
+    }
+    var table: std.ArrayList(u8) = .empty;
+    var parallel_table: std.ArrayList(u8) = .empty;
+    for (circuit.templates, 0..) |t, k| {
+        try table.print(a, "{s}\n{s}_run", .{ if (k > 0) "," else "", t.header });
+        try parallel_table.print(a, "{s}\nNULL", .{if (k > 0) "," else ""});
+    }
+    try producer.print(&code, "Circom_TemplateFunction _functionTable[{d}] = {{ {s} }};", .{ circuit.templates.len, table.items });
+    try producer.print(&code, "Circom_TemplateFunction _functionTableParallel[{d}] = {{ {s} }};", .{ circuit.templates.len, parallel_table.items });
+    try producer.print(&code, "uint get_main_input_signal_start() {{return {d};}}\n", .{circuit.main_outputs + 1});
+    try producer.print(&code, "uint get_main_input_signal_no() {{return {d};}}\n", .{circuit.main_inputs});
+    try producer.print(&code, "uint get_total_signal_no() {{return {d};}}\n", .{circuit.total_signals});
+    try producer.print(&code, "uint get_number_of_components() {{return {d};}}\n", .{circuit.number_of_components});
+    try producer.print(&code, "uint get_size_of_input_hashmap() {{return {d};}}\n", .{circuit.input_hashmap_size});
+    try producer.print(&code, "uint get_size_of_witness() {{return {d};}}\n", .{circuit.witness_size});
+    try producer.print(&code, "uint get_size_of_constants() {{return {d};}}\n", .{circuit.constants});
+    try producer.print(&code, "uint get_size_of_io_map() {{return {d};}}\n", .{circuit.io_map_size});
+    try producer.print(&code, "uint get_size_of_bus_field_map() {{return {d};}}\n", .{0});
+    try code.appendSlice(a, &release_memory_component);
+
+    var out: std.ArrayList(u8) = .empty;
+    try out.appendSlice(a, try merge(a, code.items));
+    try out.appendSlice(a, "// function declarations\n");
+    for (circuit.functions) |f| {
+        try out.appendSlice(a, try merge(a, &.{try producer.function(f)}));
+    }
+    try out.appendSlice(a, "// template declarations\n");
+    for (circuit.templates) |t| {
+        const pair = try producer.template(t);
+        try out.appendSlice(a, try merge(a, &pair));
+    }
+    const create_call = try std.fmt.allocPrint(a, "{s}_create(1,0,ctx,\"main\",0);", .{circuit.main_header});
+    const run_call = if (circuit.main_inputs > 0)
+        try std.fmt.allocPrint(a, "{s}_run(0,ctx);", .{circuit.main_header})
+    else
+        "// no input signals, the creation will automatically execute";
+    try out.appendSlice(a, try callable(a, "void run", &.{"Circom_CalcWit* ctx"}, &.{ create_call, run_call }));
+    try out.append(a, '\n');
+    return out.items;
+}

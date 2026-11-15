@@ -195,10 +195,13 @@ pub const Generator = struct {
             if (mixed) {
                 var cells: std.ArrayList(ir.Inst.Create) = .empty;
                 var kinds: std.ArrayList(usize) = .empty;
-                for (node.edges) |edge| {
+                for (node.edges, 0..) |edge, edge_index| {
                     const link = linkOfEdge(executor, frame, edge) orelse continue;
                     if (link.component != component) continue;
                     const sub = &self.instances.items[edge.child];
+                    var cell_name: std.ArrayList(u8) = .empty;
+                    try cell_name.appendSlice(a, executor.nameText(component.name));
+                    for (link.indexes) |i| try cell_name.print(a, "[{d}]", .{i});
                     sub.in_mixed = true;
                     if (std.mem.indexOfScalar(usize, kinds.items, edge.child) == null) try kinds.append(a, edge.child);
                     try cells.append(a, .{
@@ -211,6 +214,9 @@ pub const Generator = struct {
                         // The cell's offset in the array, until translation builds its slot.
                         .signal_offset_jump = flatten(component.dims, link.indexes),
                         .has_inputs = sub.inputs > 0,
+                        .name = cell_name.items,
+                        .dims = try a.dupe(usize, component.dims),
+                        .component_offset = self.componentOffset(node.edges[0..edge_index]),
                     });
                 }
                 try components.append(a, .{
@@ -241,6 +247,10 @@ pub const Generator = struct {
                     .defined_positions = positions.items,
                     .signal_offset_jump = sub.total,
                     .has_inputs = sub.inputs > 0,
+                    .name = try a.dupe(u8, executor.nameText(component.name)),
+                    .dims = try a.dupe(usize, component.dims),
+                    .component_offset = self.componentOffset(node.edges[0..first_edge.?]),
+                    .component_offset_jump = sub.created,
                 },
             });
             placeholder.number_of_components += count;
@@ -307,6 +317,13 @@ pub const Generator = struct {
         slot.code = out.code;
         slot.var_stack_depth = out.var_stack_depth;
         slot.expression_depth = out.expression_depth;
+    }
+
+    /// The DAG component offset after `edges`: every subtree's component count (`add_edge`).
+    fn componentOffset(self: *Generator, edges: []const elaborate.execute.Edge) usize {
+        var offset: usize = 0;
+        for (edges) |edge| offset += self.instances.items[edge.child].created;
+        return offset;
     }
 
     /// `build_function_instances`: each instance's body, in creation order; bodies may add instances.

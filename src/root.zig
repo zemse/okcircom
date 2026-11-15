@@ -21,6 +21,7 @@ const witness_codegen = @import("witness_codegen");
 const witness_runtime = @import("witness_runtime");
 const witness_io = @import("witness_io");
 const wasm = @import("wasm");
+const cpp = @import("cpp/root.zig");
 
 const Lane = api.features.Lane;
 
@@ -418,6 +419,51 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     return out;
 }
 
+/// B40: `<stem>_cpp/` as `circom --c` writes it, for an already compiled request, from the same observed
+/// elaboration as `generateWasm`; `error.UnsupportedFeature` with `reason` set outside the C subset.
+pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, options: cpp.Options, no_init: bool, reason: *[]const u8) api.Failure!cpp.Output {
+    const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MissingSupport => {
+            reason.* = "Circom's C support files (build option circom_source)";
+            return error.UnsupportedFeature;
+        },
+    };
+    var sources = try resolveSources(allocator, io, request, null);
+    defer sources.deinit();
+    var tracker: Tracker = try .init(.{}, null, null);
+    tracker.sources = sources.value;
+    var program = try parse(allocator, &tracker, sources.value);
+    defer program.deinit();
+    var generator: wasm.Generator = .{ .arena = arena, .no_init = no_init };
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
+    defer elaborated.deinit();
+    var checked = options;
+    checked.refused = cpp.refusal(program.value);
+    return cpp.generate(arena, &generator, wire_signals, support, checked, reason) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.Unsupported => {
+            if (reason.len == 0) reason.* = "this circuit";
+            return error.UnsupportedFeature;
+        },
+    };
+}
+
+/// Writes `<stem>_cpp/` as `write_c` does: an existing folder is removed first.
+fn writeCpp(io: std.Io, c_folder: []const u8, stem: []const u8, files: cpp.Output) !void {
+    const cwd = std.Io.Dir.cwd();
+    if (cwd.statFile(io, c_folder, .{})) |stat| {
+        if (stat.kind == .directory) try cwd.deleteTree(io, c_folder);
+    } else |_| {}
+    try cwd.createDir(io, c_folder, .default_dir);
+    var dir = try cwd.openDir(io, c_folder, .{});
+    defer dir.close(io);
+    var name_buffer: [std.fs.max_name_bytes]u8 = undefined;
+    for (files.support) |file| try dir.writeFile(io, .{ .sub_path = file.name, .data = file.bytes });
+    try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.dat", .{stem}), .data = files.data });
+    try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.cpp", .{stem}), .data = files.circuit });
+}
+
 /// Writes `<stem>_js/` as `write_wasm` does: an existing folder is removed first, then the JS files and the
 /// requested modules.
 fn writeWasm(io: std.Io, js_folder: []const u8, stem: []const u8, files: WasmFiles) !void {
@@ -690,6 +736,18 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return reportFailure(out, err, cmd, &report, e);
         };
     }
+    var cpp_files: ?cpp.Output = null;
+    if (cmd.c) {
+        var reason: []const u8 = "";
+        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm }, cmd.no_init, &reason) catch |e| {
+            if (e == error.OutOfMemory) return error.OutOfMemory;
+            if (e == error.UnsupportedFeature) {
+                err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
+                return failedRun(err);
+            }
+            return reportFailure(out, err, cmd, &report, e);
+        };
+    }
     out.writeAll(compiled.stdout) catch {};
     err.writeAll(compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};
@@ -727,25 +785,36 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         return failedRun(err);
     };
     // Circom writes the substitution log during simplification, before every other output.
-    if (cmd.simplification_substitution) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, substitutions_suffix))) catch {};
+    if (cmd.simplification_substitution) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, substitutions_suffix))) catch {};
     if (cmd.r1cs) {
         console.Summary.of(compiled.circuit).write(out) catch {};
-        console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".r1cs"))) catch {};
+        console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".r1cs"))) catch {};
     }
-    if (cmd.sym) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".sym"))) catch {};
-    if (cmd.json) console.constraintsWritten(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, constraints_suffix))) catch {};
+    if (cmd.sym) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".sym"))) catch {};
+    if (cmd.json) console.constraintsWritten(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, constraints_suffix))) catch {};
+    if (cpp_files) |files| {
+        const c_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ cmd.stem, "_cpp" }));
+        writeCpp(io, c_folder, cmd.stem, files) catch |e| {
+            complain(err, @errorName(e), "cannot write the C++ files into", c_folder);
+            return failedRun(err);
+        };
+        const c_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".cpp"));
+        const dat_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".dat"));
+        console.written(out, try std.fmt.allocPrint(arena, "{s} and {s}", .{ c_file, dat_file })) catch {};
+        console.written(out, try std.fmt.allocPrint(arena, "{s}/{s}", .{ c_folder, cpp.supportLine(cmd.no_asm) })) catch {};
+    }
     if (wasm_files) |files| {
-        const stem = std.fs.path.stem(cmd.entry);
+        const stem = cmd.stem;
         const js_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ stem, "_js" }));
         writeWasm(io, js_folder, stem, files) catch |e| {
             complain(err, @errorName(e), "cannot write the wasm files into", js_folder);
             return failedRun(err);
         };
-        if (files.wat != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.artifactName(arena, cmd.entry, ".wat"))) catch {};
-        if (files.wasm != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.artifactName(arena, cmd.entry, ".wasm"))) catch {};
+        if (files.wat != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wat"))) catch {};
+        if (files.wasm != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wasm"))) catch {};
     }
     // Extensions, after Circom's own lines.
-    if (witness_bytes != null) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.artifactName(arena, cmd.entry, ".wtns"))) catch {};
+    if (witness_bytes != null) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".wtns"))) catch {};
     for (projects) |project| {
         const directory = project orelse continue;
         console.written(out, try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ directory, "/" }))) catch {};
@@ -823,7 +892,7 @@ fn removeStaleWitness(allocator: std.mem.Allocator, io: std.Io, command: cli.Com
         else => return e,
     };
     defer dir.close(io);
-    const name = try cli.artifactName(allocator, command.entry, ".wtns");
+    const name = try cli.stemName(allocator, command.stem, ".wtns");
     defer allocator.free(name);
     const stat = dir.statFile(io, name, .{ .follow_symlinks = false }) catch |e| switch (e) {
         error.FileNotFound => return,
@@ -883,7 +952,7 @@ fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled
     for (requested) |entry| {
         const wanted, const kind, const extension, const bytes = entry;
         if (!wanted) continue;
-        names[count] = try cli.artifactName(allocator, command.entry, extension);
+        names[count] = try cli.stemName(allocator, command.stem, extension);
         var digest: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
         artifacts[count] = .{ .metadata = .{ .kind = kind, .path = names[count], .sha256 = digest, .byte_length = bytes.len }, .bytes = bytes };
@@ -891,6 +960,10 @@ fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled
     }
     var directory: driver.files.Directory = .init(io, dir);
     try driver.publish(directory.publication(), artifacts[0..count]);
+}
+
+test {
+    _ = cpp;
 }
 
 test "an empty program is rejected rather than compiled" {

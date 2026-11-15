@@ -1855,8 +1855,8 @@
         "o",
         "-c"
       ],
-      "expect": "unsupported",
-      "bucket": "B40",
+      "expect": "exact",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -1880,8 +1880,8 @@
         "o",
         "--c"
       ],
-      "expect": "unsupported",
-      "bucket": "B40",
+      "expect": "exact",
+      "bucket": "",
       "exit": 0,
       "stdout": "\u001b[33mThe name main is reserved in Circom when using de --c flag. The files generated for your circuit will use the name main_c instead of main.\u001b[0m\n\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/main_c_cpp/main_c.cpp and o/main_c_cpp/main_c.dat\n\u001b[32mWritten successfully:\u001b[0m o/main_c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",

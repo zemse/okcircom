@@ -105,20 +105,26 @@ pub const Address = union(enum) {
     signal,
     /// A subcomponent's signal: the component's slot, and the header of its instance (unused for a mixed
     /// array, whose location is `mapped`).
-    subcmp: struct { cmp: *Inst, header: []const u8 },
+    /// B40: the component's name, whether the signal is an input, and `build_inputs_info`'s status.
+    subcmp: struct { cmp: *Inst, header: []const u8, name: []const u8 = "", input: bool = false, status: Status = .unknown, needs_decrement: bool = true },
 };
+
+/// `StatusInput`: whether a store into a subcomponent input is the last one before it runs.
+pub const Status = enum { last, no_last, unknown };
 
 pub const Inst = union(enum) {
     value: struct { parse_as: ValueType, value: usize, op_aux_no: usize = 0 },
     /// `LocationRule::Mapped` of a mixed component array's signal, used as a location.
     mapped: struct { signal_code: usize, indexes: []*Inst, symbol_dim: usize },
     /// `eq_size` is `Eq(SizeOption::Single(n))` for `.eq`.
-    compute: struct { op: Op, eq_size: usize = 1, op_aux_no: usize = 0, stack: []*Inst },
+    /// `line` is the expression's, which the C producer prints.
+    compute: struct { op: Op, eq_size: usize = 1, op_aux_no: usize = 0, line: usize = 0, stack: []*Inst },
     load: struct { address: Address, location: *Inst },
     store: struct { line: usize, message_id: usize, address: Address, location: *Inst, size: usize, src_size: usize, src: *Inst },
     branch: struct { cond: *Inst, yes: []*Inst, no: []*Inst },
     loop: struct { line: usize, cond: *Inst, body: []*Inst },
-    assert: struct { line: usize, message_id: usize, evaluate: *Inst },
+    /// `constraint` is `is_constraint_equality` (a `===`), which the C producer drops at `--sanity_check 0`.
+    assert: struct { line: usize, message_id: usize, evaluate: *Inst, constraint: bool = false },
     log: []const LogArg,
     create: Create,
     call: Call,
@@ -148,6 +154,11 @@ pub const Inst = union(enum) {
         defined_positions: []const usize,
         signal_offset_jump: usize,
         has_inputs: bool,
+        /// B40: `name_subcomponent`, `dimensions`, and the cluster's DAG component offset and jump.
+        name: []const u8 = "",
+        dims: []const usize = &.{},
+        component_offset: usize = 0,
+        component_offset_jump: usize = 0,
     };
 };
 
@@ -156,6 +167,77 @@ pub fn new(arena: std.mem.Allocator, inst: Inst) error{OutOfMemory}!*Inst {
     slot.* = inst;
     return slot;
 }
+
+/// `build_inputs_info::visit_list`, run before `reduce`: marks each store or call into a subcomponent input
+/// as the last before the component runs, not the last, or unknown, and whether it decrements the input
+/// counter. Instructions are visited last first; a slot is known when it is a plain number.
+pub fn inputsInfo(arena: std.mem.Allocator, list: []*Inst) error{OutOfMemory}!void {
+    var info: Inputs = .{ .arena = arena };
+    try info.visitList(list, false);
+}
+
+const Inputs = struct {
+    arena: std.mem.Allocator,
+    /// `LastInfoMap` by slot: needs_decrement and found_last.
+    status: std.AutoHashMapUnmanaged(usize, struct { decrement: bool, found_last: bool }) = .empty,
+    /// Components a store reached through an unknown slot.
+    unknown: std.StringHashMapUnmanaged(void) = .empty,
+
+    fn visitList(self: *Inputs, list: []*Inst, inside_loop: bool) error{OutOfMemory}!void {
+        var level: std.AutoHashMapUnmanaged(usize, void) = .empty;
+        var k = list.len;
+        while (k > 0) {
+            k -= 1;
+            switch (list[k].*) {
+                .branch => |b| {
+                    try self.visitList(b.yes, true);
+                    try self.visitList(b.no, true);
+                },
+                .loop => |l| try self.visitList(l.body, true),
+                .store => |*s| if (s.size != 0) try self.visitAddress(&s.address, &level, inside_loop),
+                .call => |*c| if (c.final) |*f| if (f.size != 0) try self.visitAddress(&f.address, &level, inside_loop),
+                else => {},
+            }
+        }
+    }
+
+    fn visitAddress(self: *Inputs, address: *Address, level: *std.AutoHashMapUnmanaged(usize, void), inside_loop: bool) error{OutOfMemory}!void {
+        if (address.* != .subcmp or !address.subcmp.input) return;
+        const sub = &address.subcmp;
+        if (sub.cmp.* != .value) {
+            sub.status = .unknown;
+            sub.needs_decrement = true;
+            try self.unknown.put(self.arena, sub.name, {});
+            return;
+        }
+        const slot = sub.cmp.value.value;
+        if (self.status.getPtr(slot)) |last| {
+            if (last.found_last) {
+                sub.status = .no_last;
+                sub.needs_decrement = last.decrement;
+            } else if (level.contains(slot)) {
+                sub.status = .no_last;
+                sub.needs_decrement = true;
+            } else {
+                sub.status = .unknown;
+                sub.needs_decrement = true;
+                if (inside_loop) try level.put(self.arena, slot, {}) else last.found_last = true;
+            }
+            return;
+        }
+        if (inside_loop) {
+            sub.status = .unknown;
+            sub.needs_decrement = true;
+            try self.status.put(self.arena, slot, .{ .decrement = true, .found_last = false });
+            try level.put(self.arena, slot, {});
+            return;
+        }
+        const known = !self.unknown.contains(sub.name);
+        sub.status = if (known) .last else .unknown;
+        sub.needs_decrement = !known;
+        try self.status.put(self.arena, slot, .{ .decrement = !known, .found_last = true });
+    }
+};
 
 /// `reduce_stack::reduce_instruction`, in place.
 pub fn reduce(inst: *Inst) void {

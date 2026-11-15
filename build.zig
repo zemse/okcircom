@@ -164,6 +164,21 @@ pub fn build(b: *std.Build) void {
     run_wasm.addPassthruArgs();
     b.step("wasm", "Compare okcircom's --wasm/--wat output with the captured reference (needs circom_source; circomlib cases need the clone)").dependOn(&run_wasm.step);
 
+    // B40 C++ gate: needs Circom's C support files (`circom_source`) and, for circomlib, the clone.
+    const cpp_gate = b.addExecutable(.{ .name = "cpp-gate", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/corpus/cpp/gate.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const run_cpp = b.addRunArtifact(cpp_gate);
+    run_cpp.addFileArg(exe.getEmittedBin());
+    run_cpp.addArg(b.root.joinString(b.graph.arena, "") catch @panic("OOM"));
+    run_cpp.addArg(circomlib_clone);
+    run_cpp.addArg(std.fs.path.join(b.graph.arena, &.{ root_path, ".zig-cache/cpp-gate" }) catch @panic("OOM"));
+    run_cpp.has_side_effects = true;
+    run_cpp.addPassthruArgs();
+    b.step("cpp", "Compare okcircom's --c output with the captured reference (needs circom_source; circomlib cases need the clone)").dependOn(&run_cpp.step);
+
     // B26a circomlib witness gate: the same clone, okcircom's witness interpreter in process, no node.
     const circomlib_witness = b.addExecutable(.{ .name = "circomlib-witness", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/corpus/real/witness_gate.zig"),

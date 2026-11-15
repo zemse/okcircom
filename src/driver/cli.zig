@@ -621,7 +621,8 @@ pub fn missing(command: Command) ?Missing {
     if ((command.wasm or command.wat) and command.prime != .bn128) return .{ .flag = "--wasm and --wat at a prime other than bn128", .bucket = "B39" };
     if ((command.wasm or command.wat) and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --wasm or --wat", .bucket = "B39" };
     if (command.no_init) return .{ .flag = "--no_init", .bucket = "B39" };
-    if (command.c) return .{ .flag = "--c", .bucket = "B40" };
+    if (command.c and command.prime != .bn128) return .{ .flag = "--c at a prime other than bn128", .bucket = "B40" };
+    if (command.c and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --c", .bucket = "B40" };
     if (command.strict_witness and command.wtns == null) return .{ .flag = "--strict-witness without --wtns", .bucket = "okcircom extensions" };
     return null;
 }
@@ -629,6 +630,11 @@ pub fn missing(command: Command) ?Missing {
 /// Artifact file name: the output stem plus `extension`, as Circom names its outputs.
 pub fn artifactName(allocator: std.mem.Allocator, entry: []const u8, extension: []const u8) error{OutOfMemory}![]u8 {
     return std.mem.concat(allocator, u8, &.{ std.fs.path.stem(entry), extension });
+}
+
+/// Artifact file name: the output stem `Command.stem` plus `extension`.
+pub fn stemName(allocator: std.mem.Allocator, stem: []const u8, extension: []const u8) error{OutOfMemory}![]u8 {
+    return std.mem.concat(allocator, u8, &.{ stem, extension });
 }
 
 /// The path Circom prints for an output: `PathBuf::push` of `name` onto the output directory.
@@ -770,7 +776,7 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
     const cases = [_]Case{
         .{ &.{"--O2"}, null },                                               .{ &.{ "--O2round", "3" }, null },                                  .{ &.{"--json"}, null },
         .{ &.{"--simplification_substitution"}, null },                      .{ &.{"--wasm"}, null },                                            .{ &.{ "--wat", "--irout" }, "B39" },
-        .{ &.{"--no_init"}, "B39" },                                         .{ &.{"-c"}, "B40" },                                               .{ &.{"--inspect"}, null },
+        .{ &.{"--no_init"}, "B39" },                                         .{ &.{ "-c", "-p", "vesta" }, "B40" },                              .{ &.{"--inspect"}, null },
         .{ &.{ "-p", "goldilocks" }, null },                                 .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                 .{ &.{ "--irout", "--inputs", "--parallel" }, null },
         .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, null }, .{ &.{ "--wasm", "-p", "vesta" }, "B39" },
     };
