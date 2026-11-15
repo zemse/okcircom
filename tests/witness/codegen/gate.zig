@@ -30,7 +30,7 @@ const golden_root = "tests/witness/io/golden";
 const recorded = [_][]const u8{};
 
 /// Captures okcircom rejects by design (the B23 sweep's `uncompiled`), by base name.
-const uncompiled = [_][]const u8{"custom_templates"};
+const uncompiled = [_][]const u8{};
 
 /// Cases whose generated main source exceeds `--max-source` (the Rust gate's default 8 MiB), which are
 /// generated and checked for determinism but not built: rustc takes too long on them. B33a's rolled

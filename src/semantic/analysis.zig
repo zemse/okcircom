@@ -1,6 +1,7 @@
 const std = @import("std");
 const api = @import("api");
 const field = @import("field");
+const custom = @import("custom.zig");
 
 // Passes follow type_analysis/src/check_types.rs at the pinned revision, restricted to the core subset:
 // program structure (parser/src/lib.rs, program_merger.rs), symbol_analysis.rs, no_returns_in_template.rs,
@@ -88,6 +89,11 @@ pub const Code = enum {
     invalid_signal_access_in_bus,
     must_be_same_bus,
     must_be_bus,
+    // Custom templates (B42).
+    extern_c_outside_custom,
+    custom_gate_constraint,
+    custom_gate_subcomponent,
+    custom_gates_pragma,
 
     pub const Stage = enum { none, parse, type_analysis, constraint_generation };
 
@@ -158,6 +164,10 @@ pub const Code = enum {
             .invalid_signal_access_in_bus => "BU04",
             .must_be_same_bus => "BU05",
             .must_be_bus => "BU06",
+            .extern_c_outside_custom => "BU01",
+            .custom_gate_constraint => "CG02",
+            .custom_gate_subcomponent => "CG03",
+            .custom_gates_pragma => "CG04",
         };
     }
 
@@ -165,7 +175,7 @@ pub const Code = enum {
     pub fn stage(self: Code) Stage {
         return switch (self) {
             .capacity, .malformed_program, .unsupported_feature => .none,
-            .syntax, .no_main, .multiple_main => .parse,
+            .syntax, .no_main, .multiple_main, .custom_gates_pragma => .parse,
             .assignment_input, .assignment_output, .signal_assigned_twice => .constraint_generation,
             else => .type_analysis,
         };
@@ -174,7 +184,8 @@ pub const Code = enum {
 
 /// A rejection: its kind and the diagnostic with the offending span. With `arena`, the diagnostic also carries
 /// circom's report, allocated there (B41).
-pub const Report = struct { code: Code, diagnostic: api.Diagnostic, arena: ?std.mem.Allocator = null };
+/// `warnings` receives, with `arena`, the warnings circom prints after a successful type analysis (B42's CG01).
+pub const Report = struct { code: Code, diagnostic: api.Diagnostic, arena: ?std.mem.Allocator = null, warnings: std.ArrayList(api.Reference) = .empty };
 
 /// A rejection a collecting phase kept (B41b).
 pub const Collected = struct { code: Code, diagnostic: api.Diagnostic };
@@ -264,6 +275,10 @@ pub fn circomText(code: Code) struct { []const u8, []const u8 } {
         .invalid_signal_access_in_bus => .{ typing, "Field not defined in bus" },
         .must_be_same_bus => .{ typing, "Both kind of buses must be equals" },
         .must_be_bus => .{ typing, "Expected to be a bus" },
+        .extern_c_outside_custom => .{ "", "The extern_c decorator can only be used in custom templates." },
+        .custom_gate_constraint => .{ "Added constraint inside custom template", "Added constraint" },
+        .custom_gate_subcomponent => .{ "Component inside custom template", "Component {name} declared in custom template" },
+        .custom_gates_pragma => .{ "", "" },
     };
 }
 
@@ -895,6 +910,7 @@ pub const Analyzer = struct {
         }
         if (mains == 0) return self.reject(.no_main, null, "P1001: no main specified in the project structure");
         if (mains > 1) return self.multipleMain();
+        try custom.pragmaChains(self);
         for (self.program.roots) |id| {
             const node = try self.get(id);
             if (node.data != .template) continue;
@@ -1769,6 +1785,7 @@ pub const Analyzer = struct {
                 try scope.entries.append(self.scratch, .{ .name = try self.canon(name, definition.span), .kind = .parameter, .tag = .known, .array = true, .declaration = definition.node });
             var modified: std.ArrayList(api.NameId) = .empty;
             for (definition.body) |item| _ = try self.tagStatement(&scope, &modified, item);
+            try custom.analyse(self, definition);
         }
     }
 
@@ -2076,6 +2093,8 @@ pub const Analyzer = struct {
             },
             .assignment => |assignment| {
                 const target = try self.path(assignment.target);
+                // A template parameter is a variable the body may assign; the scope holds only declarations.
+                if (assignment.kind == .variable and scope.find(target.name) == null) return;
                 const symbol = (scope.find(target.name) orelse return self.malformed(node.span, "assignment to an unresolved symbol")).*;
                 if (assignment.kind == .variable) {
                     if (symbol.kind == .component and target.member == null) try self.instantiate(pending, assignment.value);
@@ -2139,6 +2158,7 @@ pub const Analyzer = struct {
         self.collecting = true;
         for (self.templates.items) |definition| {
             if (self.copied(definition)) continue;
+            try custom.externCheck(self, definition);
             for (definition.body) |item| try self.returns(item);
             try self.offerPhase(.template_level, definition.node);
         }

@@ -33,8 +33,8 @@ fn sectionTable(allocator: std.mem.Allocator, bytes: []const u8) api.Failure![]a
         if (length > bytes.len - position) return error.InvalidSource;
         for (sections[0..index]) |prior| if (prior.kind == kind) return error.InvalidSource;
         switch (kind) {
-            header_kind, constraints_kind, wire_to_label_kind => {},
-            4, 5 => return error.UnsupportedFeature,
+            // 4 and 5: custom gates used and applied (B42), kept undecoded.
+            header_kind, constraints_kind, wire_to_label_kind, 4, 5 => {},
             else => return error.InvalidSource,
         }
         section.* = .{ .kind = kind, .offset = position, .length = length };

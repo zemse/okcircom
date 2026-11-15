@@ -141,7 +141,23 @@ fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Con
         .public_inputs = raw.public_inputs,
         .private_inputs = raw.private_inputs,
         .label_count = raw.label_count,
+        .custom_gates = if (raw.custom_gates) |custom| try copyCustomGates(arena, custom, signal_to_wire) else null,
     };
+}
+
+/// Copies the custom gates into `arena`; every custom component signal is protected, so each keeps a wire.
+fn copyCustomGates(arena: std.mem.Allocator, custom: api.CustomGates, signal_to_wire: []const ?api.WireId) api.Failure!api.CustomGates {
+    const gates = try arena.alloc(api.CustomGates.Gate, custom.gates.len);
+    for (gates, custom.gates) |*copy, gate| copy.* = .{ .name = try arena.dupe(u8, gate.name), .parameters = try arena.dupe(api.FieldElement, gate.parameters) };
+    const uses = try arena.alloc(api.CustomGates.Use, custom.uses.len);
+    for (uses, custom.uses) |*copy, use| {
+        if (use.gate >= gates.len) return error.InvalidCircuit;
+        for (use.signals) |signal| {
+            if (signal.index() >= signal_to_wire.len or signal_to_wire[signal.index()] == null) return error.InvalidCircuit;
+        }
+        copy.* = .{ .gate = use.gate, .signals = try arena.dupe(api.SignalId, use.signals) };
+    }
+    return .{ .gates = gates, .uses = uses };
 }
 
 test "lane root" {

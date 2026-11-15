@@ -50,7 +50,7 @@ pub fn lower(_: ?*anyopaque, allocator: std.mem.Allocator, program: api.Program,
     const block = try nextId(api.NodeId, nodes.items.len);
     try nodes.append(arena, .{ .span = body.span, .data = .{ .block = items.items } });
     const root = try nextId(api.NodeId, nodes.items.len);
-    try nodes.append(arena, .{ .span = program.nodes[site.template.index()].span, .data = .{ .template = .{ .name = name, .parameters = parameters.items, .body = block, .parallel = template.parallel } } });
+    try nodes.append(arena, .{ .span = program.nodes[site.template.index()].span, .data = .{ .template = .{ .name = name, .parameters = parameters.items, .body = block, .parallel = template.parallel, .custom = template.custom, .extern_c = template.extern_c, .parameter_span = template.parameter_span } } });
     const callee = try nextId(api.NodeId, nodes.items.len);
     try nodes.append(arena, .{ .span = program.nodes[call.callee.index()].span, .data = .{ .name = name } });
     const initializer = try nextId(api.NodeId, nodes.items.len);

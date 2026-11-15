@@ -53,8 +53,6 @@ const specials = [_]struct { base: []const u8, special: Special }{
     .{ .base = "output_unassigned", .special = .unassigned },
     // `o[i] <-- a` and `p[i] <-- ...` assign one cell each; the `===` reads both o[0] and p[1][1].
     .{ .base = "unknown_index_writes", .special = .{ .fault = .uninitialized_signal } },
-    // Custom gates stay parser rejections (features-v1).
-    .{ .base = "custom_templates", .special = .uncompiled },
 };
 
 fn special(id: []const u8) ?Special {

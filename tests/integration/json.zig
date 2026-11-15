@@ -22,10 +22,7 @@ const Output = struct { path: []const u8, sha256: []const u8, byte_length: u64, 
 
 /// Cases okcircom does not reproduce for reasons outside B37, by owner. A listed case that matches fails
 /// until it is removed.
-const gaps = [_]struct { []const u8, enum { outcome, stderr }, []const u8 }{
-    .{ "adversarial/custom_templates_o0", .outcome, "B42: custom templates" },
-    .{ "adversarial/custom_templates_o1", .outcome, "B42: custom templates" },
-};
+const gaps = [_]struct { []const u8, enum { outcome, stderr }, []const u8 }{};
 const Case = struct {
     id: []const u8,
     dir: []const u8 = "",

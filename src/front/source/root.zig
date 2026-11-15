@@ -12,7 +12,8 @@ pub fn checkSupport() api.Failure!void {}
 /// unless already loaded. Includes search the including file's directory, then `include_dirs` in order, taking
 /// the first canonical regular file. The entry keeps its spelling as its identity, so a later include of the
 /// entry by canonical path loads it again, as the reference does. Relative paths resolve against the
-/// process working directory. `max_bytes` bounds the total of all source bytes.
+/// process working directory. `max_bytes` bounds the total of all source bytes. Each source lists the sources
+/// its includes resolved to in `includes`.
 pub fn resolve(allocator: std.mem.Allocator, io: std.Io, request: api.SourceRequest) api.Failure!api.Owned([]const api.Source) {
     return resolveNaming(allocator, io, request, null);
 }
@@ -36,12 +37,14 @@ pub fn resolveNaming(allocator: std.mem.Allocator, io: std.Io, request: api.Sour
 
     var sources: std.ArrayList(api.Source) = .empty;
     var stack: std.ArrayList([]const u8) = .empty;
-    var loaded: std.StringHashMapUnmanaged(void) = .empty;
+    // Stack path to its source; each source's includes as the stack paths they resolved to.
+    var loaded: std.StringHashMapUnmanaged(api.SourceId) = .empty;
+    var included: std.ArrayList([]const []const u8) = .empty;
     var total: u64 = 0;
     try stack.append(scratch, request.entry);
     while (stack.pop()) |path| {
         if (loaded.contains(path)) continue;
-        try loaded.put(scratch, path, {});
+        try loaded.put(scratch, path, try api.SourceId.fromIndex(sources.items.len));
         if (sources.items.len >= request.max_files) return error.CapacityExceeded;
         const id = try api.SourceId.fromIndex(sources.items.len);
         const file = load(retained, scratch, io, path, request.include_dirs, request.max_bytes - total) catch |err| {
@@ -57,6 +60,7 @@ pub fn resolveNaming(allocator: std.mem.Allocator, io: std.Io, request: api.Sour
 
         const directory = include.parent(path);
         var directives: include.Directives = .{ .bytes = file.bytes };
+        var targets: std.ArrayList([]const u8) = .empty;
         while (directives.next()) |quote| {
             const name = lexical.stringValue(scratch, file.bytes, quote) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
@@ -66,8 +70,16 @@ pub fn resolveNaming(allocator: std.mem.Allocator, io: std.Io, request: api.Sour
                 if (missing) |out| out.name = try out.arena.dupe(u8, name);
                 return error.InvalidSource;
             };
+            try targets.append(scratch, found);
             if (!loaded.contains(found)) try stack.append(scratch, found);
         }
+        try included.append(scratch, targets.items);
+    }
+    // Every include target was loaded, so each resolves to a source.
+    for (sources.items, included.items) |*src, targets| {
+        const ids = try retained.alloc(api.SourceId, targets.len);
+        for (ids, targets) |*id, target| id.* = loaded.get(target).?;
+        src.includes = ids;
     }
     owned.value = sources.items;
     return owned;

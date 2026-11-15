@@ -59,7 +59,7 @@ pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, re
     const main = try executor.prepare();
     const root = try executor.run(main);
     if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
-    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root);
+    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root, executor.custom_gates);
     const functions = try owned.arena.allocator().alloc(ir.Function, executor.functions.items.len);
     for (functions, executor.functions.items) |*copy, function| {
         copy.* = function;
@@ -77,6 +77,11 @@ const Assembly = struct {
     signals: []api.Signal,
     rows: std.ArrayList(api.Constraint) = .empty,
     instances: std.ArrayList(ir.Instance) = .empty,
+    /// B42: per node, its custom gate's index (`find_indexes`; empty without custom nodes), the custom
+    /// components met so far and their signals, protected past main's.
+    gates: []const ?u32 = &.{},
+    uses: std.ArrayList(api.CustomGates.Use) = .empty,
+    protected: std.ArrayList(api.SignalId) = .empty,
 
     /// Visits one component subtree at `offset`; returns its witness instance.
     fn visit(self: *Assembly, node_index: u32, offset: u32, path: []const u8) api.Failure!api.InstanceId {
@@ -99,6 +104,14 @@ const Assembly = struct {
                     .intermediate => .internal,
                 },
             };
+        }
+        // A custom component's signals are never simplified away (`map_tree`'s `forbidden`); its use lists
+        // them in declaration order.
+        if (node.custom) |custom| {
+            try self.protected.appendSlice(self.arena, owned);
+            const signals = try self.arena.alloc(api.SignalId, custom.ordered.len);
+            for (signals, custom.ordered) |*signal, local| signal.* = @fromBackingInt(offset + local);
+            if (self.gates[node_index]) |gate| try self.uses.append(self.arena, .{ .gate = gate, .signals = signals });
         }
         for (node.rows, node.spans) |row, span| try self.rows.append(self.arena, .{
             .a = try shifted(self.arena, row.a, offset),
@@ -128,17 +141,53 @@ fn shifted(arena: std.mem.Allocator, map: algebra.Map, offset: u32) error{OutOfM
     return .{ .terms = terms };
 }
 
-fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32) api.Failure!api.Elaborated {
+/// B42 `r1cs_porting.rs`: the custom gates of `nodes` in node order, and per node its gate's index, the first
+/// gate with the same instantiation name (template, each argument's cells, input tag values).
+fn customGates(arena: std.mem.Allocator, nodes: []const execute.Node) error{OutOfMemory}!struct { []const api.CustomGates.Gate, []const ?u32 } {
+    for (nodes) |node| {
+        if (node.custom != null) break;
+    } else return .{ &.{}, &.{} };
+    var gates: std.ArrayList(api.CustomGates.Gate) = .empty;
+    var first: std.ArrayList(u32) = .empty;
+    const indexes = try arena.alloc(?u32, nodes.len);
+    for (nodes, indexes, 0..) |node, *slot, index| {
+        slot.* = null;
+        const custom = node.custom orelse continue;
+        const position: u32 = @intCast(gates.items.len);
+        const name = node.name[0 .. std.mem.indexOfScalar(u8, node.name, '$') orelse node.name.len];
+        const parameters = try arena.alloc(api.FieldElement, custom.parameters.len);
+        for (parameters, custom.parameters) |*parameter, value| parameter.* = algebra.expression.element(value);
+        try gates.append(arena, .{ .name = try arena.dupe(u8, name), .parameters = parameters });
+        try first.append(arena, @intCast(index));
+        slot.* = for (first.items, 0..) |earlier, gate| {
+            if (sameInstantiation(nodes[earlier], node)) break @as(u32, @intCast(gate));
+        } else position;
+    }
+    return .{ gates.items, indexes };
+}
+
+fn sameInstantiation(left: execute.Node, right: execute.Node) bool {
+    const a = left.custom.?;
+    const b = right.custom.?;
+    if (left.template != right.template or a.arguments.len != b.arguments.len or !std.mem.eql(u256, a.tags, b.tags)) return false;
+    for (a.arguments, b.arguments) |x, y| if (!std.mem.eql(u256, x, y)) return false;
+    return true;
+}
+
+fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool) api.Failure!api.Elaborated {
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
     _ = try api.SignalId.fromIndex(count);
     const signals = try arena.alloc(api.Signal, count);
     signals[0] = .{ .id = @fromBackingInt(0), .label = 0, .instance = @fromBackingInt(0), .name = "", .kind = .constant };
-    var assembly: Assembly = .{ .arena = arena, .nodes = nodes, .root = root, .signals = signals };
+    const gates, const gate_indexes = try customGates(arena, nodes);
+    var assembly: Assembly = .{ .arena = arena, .nodes = nodes, .root = root, .signals = signals, .gates = gate_indexes };
     const main_instance = try assembly.visit(root, 0, "main");
 
-    const protected = try arena.alloc(api.SignalId, 1 + main.outputs + main.public_inputs);
-    for (protected, 0..) |*signal, index| signal.* = @fromBackingInt(@as(u32, @intCast(index)));
+    const base = 1 + main.outputs + main.public_inputs;
+    const protected = try arena.alloc(api.SignalId, base + assembly.protected.items.len);
+    for (protected[0..base], 0..) |*signal, index| signal.* = @fromBackingInt(@as(u32, @intCast(index)));
+    @memcpy(protected[base..], assembly.protected.items);
     const inputs = try arena.alloc(api.SignalId, main.inputs);
     var position: usize = 0;
     for (main.locals, 1..) |local, id| {
@@ -157,6 +206,7 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32) ap
             .public_inputs = main.public_inputs,
             .private_inputs = main.inputs - main.public_inputs,
             .label_count = count,
+            .custom_gates = if (custom_gates) .{ .gates = gates, .uses = assembly.uses.items } else null,
         },
         .witness = .{
             .bodies = bodies,

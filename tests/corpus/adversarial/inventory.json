@@ -6,7 +6,7 @@
     "grammar": "parser/src/lang.lalrpop",
     "codes": "program_structure/src/program_library/error_code.rs",
     "docs": "mkdocs/docs/circom-language",
-    "scope": "ordinary R1CS and .sym output at BN128, --O0 and --O1; witness generators, --inspect warnings (CA01 to CA04), PLONK custom gates output and other primes are outside it"
+    "scope": "ordinary R1CS and .sym output at BN128, --O0 and --O1; witness generators, --inspect warnings (CA01 to CA04) and other primes are outside it"
   },
   "statuses": {
     "covered": "at least one listed reference case exercises the feature and okcircom matches it",
@@ -30,6 +30,7 @@
     "B21": "buses lane (src/features/buses)",
     "B22": "language audit: this inventory and the differential generator",
     "B24": "circomlib acceptance corpus (tests/corpus/real)",
+    "B42": "custom templates: parsing, CG checks (src/semantic/custom.zig) and the custom gates sections (src/output/r1cs.zig)",
     "contract": "scope decisions in docs/contracts/features-v1.md"
   },
   "features": [
@@ -39,9 +40,11 @@
     {"id": "directive.pragma_multiple", "area": "directive", "construct": "two pragma circom directives in one file are rejected", "source": "error_code.rs MultiplePragma", "owner": "B08", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_pragma_twice"], "codes": ["P1013"]},
     {"id": "directive.pragma_bad_version", "area": "directive", "construct": "pragma circom with a non-numeric version", "source": "lang.lalrpop ParsePragma, UnrecognizedVersion", "owner": "B08", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_pragma_bad_version"], "codes": ["P1010"]},
     {"id": "directive.pragma_unrecognized", "area": "directive", "construct": "unknown pragma name", "source": "lang.lalrpop ParsePragma, UnrecognizedPragma", "owner": "B08", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_pragma_unrecognized"], "codes": ["P1011"]},
-    {"id": "directive.custom_templates", "area": "extension", "construct": "pragma custom_templates with template custom", "source": "lang.lalrpop ParsePragma, ParseDefinition custom", "owner": "contract", "status": "out_of_scope", "cases": ["tests/corpus/adversarial/fixtures/custom_templates"], "note": "The reference accepts it under --r1cs and writes a custom gates section; features-v1 keeps custom gates parser rejections, so okcircom reports UnsupportedFeature (defect C01, kind contract)."},
-    {"id": "directive.custom_without_pragma", "area": "extension", "construct": "template custom without pragma custom_templates", "source": "error_code.rs CustomGatesPragmaError", "owner": "B08", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_custom_without_pragma"], "codes": ["CG04"]},
-    {"id": "directive.extern_c", "area": "extension", "construct": "template extern_c", "source": "lang.lalrpop ParseDefinition extern_c", "owner": "B08", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_extern_c"], "codes": ["BU01"], "note": "The reference rejects an extern_c main with BU01; okcircom rejects every extern_c template at parse time."},
+    {"id": "directive.custom_templates", "area": "extension", "construct": "pragma custom_templates with template custom", "source": "lang.lalrpop ParsePragma, ParseDefinition custom", "owner": "B42", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/custom_templates", "tests/corpus/custom/fixtures/custom_basic", "tests/corpus/custom/fixtures/custom_intermediates"], "codes": ["CG01"], "note": "The .r1cs carries the custom gates used and applied sections when the main file has the pragma."},
+    {"id": "directive.custom_without_pragma", "area": "extension", "construct": "template custom without pragma custom_templates", "source": "error_code.rs CustomGatesPragmaError", "owner": "B42", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_custom_without_pragma", "tests/corpus/custom/fixtures/reject_custom_no_pragma"], "codes": ["CG04"]},
+    {"id": "directive.custom_body", "area": "extension", "construct": "constraints and components inside a custom template", "source": "custom_gate_analysis.rs", "owner": "B42", "status": "covered", "cases": ["tests/corpus/custom/fixtures/reject_custom_constraint", "tests/corpus/custom/fixtures/reject_custom_component"], "codes": ["CG02", "CG03"]},
+    {"id": "directive.custom_version", "area": "extension", "construct": "pragma custom_templates under pragma circom below 2.0.6", "source": "parser/src/lib.rs check_custom_gates_version", "owner": "B42", "status": "covered", "cases": ["tests/corpus/custom/fixtures/reject_custom_version"], "codes": ["CG05"]},
+    {"id": "directive.extern_c", "area": "extension", "construct": "template extern_c", "source": "lang.lalrpop ParseDefinition extern_c", "owner": "B42", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_extern_c", "tests/corpus/custom/fixtures/reject_extern_c_outside_custom", "tests/corpus/custom/fixtures/custom_extern_c"], "codes": ["BU01"], "note": "BU01 for extern_c on a template that is not custom; on a custom template it only changes C code."},
     {"id": "directive.include", "area": "directive", "construct": "include \"path\"; through relative paths and -l directories", "source": "lang.lalrpop ParseInclude", "owner": "B05", "status": "covered", "cases": ["tests/corpus/foundation/fixtures/components_nested", "tests/corpus/adversarial/fixtures/include_twice", "tests/corpus/real/circomlib/fixtures/smtverifier_4", "tests/corpus/real/circomlib/fixtures/poseidon_2"]},
     {"id": "directive.include_missing", "area": "directive", "construct": "include of a file that does not exist", "source": "error_code.rs IncludeNotFound", "owner": "B05", "status": "covered", "cases": ["tests/corpus/foundation/fixtures/reject_missing_include"], "codes": ["P1014"]},
     {"id": "directive.include_malformed", "area": "directive", "construct": "include without a string", "source": "lang.lalrpop ParseInclude, UnrecognizedInclude", "owner": "B08", "status": "covered", "cases": ["tests/corpus/adversarial/fixtures/reject_bad_include"], "codes": ["P1009"]},
@@ -160,9 +163,7 @@
     {"id": "code.P1006_P1015", "area": "diagnostic", "construct": "FileOs, ExpectedIdentifier", "source": "error_code.rs P1006, P1015", "owner": "B05", "status": "gap", "note": "Host file errors and P1015 are not reproduced by any case."},
     {"id": "code.internal", "area": "diagnostic", "construct": "UnableToTypeFunction, StaticInfoWasOverwritten, FunctionInconsistentTyping, FunctionPathWithoutReturn, NonBooleanCondition, NonCompatibleBranchTypes, NonEqualTypesInExpression, TemplateCallAsArgument, TypeCantBeUseAsCondition, InconsistentReturnTypesInBlock, InconsistentStaticInformation, UnknownIndex", "source": "error_code.rs T2004, T2009, T2013, T2014, T2018, T2019, T2020, T2022, T2025, T2030, T2031, T2042", "owner": "B10", "status": "gap", "note": "Typing codes the cases tried never reach (their neighbours report T2044, T2045, T2015 or T2029); kept as one gap entry until a reproducer exists."},
     {"id": "out.inspect_warnings", "area": "diagnostic", "construct": "UnconstrainedSignal, UnconstrainedIOSignal, UnusedInput, UnusedOutput", "source": "error_code.rs CA01 to CA04", "owner": "contract", "status": "out_of_scope", "note": "Reported only under --inspect, which the R1CS contract does not model."},
-    {"id": "out.witness_and_plonk", "area": "diagnostic", "construct": "ErrorWat2Wasm and custom gate checks", "source": "error_code.rs W01, CG01, CG02, CG03, CG05", "owner": "contract", "status": "out_of_scope", "note": "WebAssembly generation and PLONK custom gates are outside the R1CS contract."}
+    {"id": "out.witness_and_plonk", "area": "diagnostic", "construct": "ErrorWat2Wasm", "source": "error_code.rs W01", "owner": "contract", "status": "out_of_scope", "note": "WebAssembly generation is outside the R1CS contract."}
   ],
-  "defects": [
-    {"id": "C01", "case": "tests/corpus/adversarial/fixtures/custom_templates", "features": ["directive.custom_templates"], "reference": "accepted under --r1cs, the .r1cs carrying a custom gates section", "okcircom": "UnsupportedFeature at parse: custom templates are not supported", "owner": "contract", "kind": "contract", "found_by": "B22 inventory gap case"}
-  ]
+  "defects": []
 }

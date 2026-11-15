@@ -194,6 +194,8 @@ pub const Node = struct {
     slot_edges: []const u32,
     /// Node-local IDs of the signals `_ <== value` uses (`underscored_signals`), for `--inspect`.
     underscored: []const u32 = &.{},
+    /// Set for a custom template's node (B42).
+    custom: ?Custom = null,
 
     pub fn find(self: Node, name: api.NameId) ?Declared {
         for (self.declared) |declared| if (declared.name == name) return declared;
@@ -267,7 +269,19 @@ pub const Symbol = struct {
 /// `Connexion`: one initialized component cell.
 pub const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
 
-pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId };
+pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId, custom: bool = false };
+
+/// B42: what the `.r1cs` custom gates sections need of a custom template's node.
+pub const Custom = struct {
+    /// Per parameter in declaration order, its value's cells (`args_to_values` at the call).
+    arguments: []const []const u256,
+    /// Every argument's cells, parameters in name order (the custom gates used section).
+    parameters: []const u256,
+    /// The instance key past the first lane marker (input tag values), part of the reference's report name.
+    tags: []const u256,
+    /// Node-local IDs of the signals in declaration order (`ordered_signals`).
+    ordered: []const u32,
+};
 
 /// A `constant` kept out of the blocks until an instruction reads it. Its register is virtual until then:
 /// a known value takes a register only once it is placed.
@@ -612,6 +626,8 @@ pub const Executor = struct {
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
     /// Condition states lent to the next template body, see `lend`.
     inherited: std.ArrayList(Condition) = .empty,
+    /// The main component's file has `pragma custom_templates`, so `.r1cs` gets the custom gates sections (B42).
+    custom_gates: bool = false,
 
     // ------------------------------------------------------------------ support
 
@@ -795,7 +811,7 @@ pub const Executor = struct {
     fn inspectWitness(self: *Executor, frame: *Frame, access: Path, data: @FieldType(Symbol, "data"), before: []const usize, after: []const usize, value: Value, span: api.Span) api.Failure!void {
         const out = self.report orelse return;
         const arena = out.arena orelse return;
-        if (!out.inspect or frame.speculative != 0 or frame.runtime) return;
+        if (!out.inspect or frame.speculative != 0 or frame.runtime or self.templates.items[frame.template].custom) return;
         var fitting: std.ArrayList([]const u8) = .empty;
         for (value.cells, 0..) |cell, position| {
             if (cell.value == .non_quadratic) continue;
@@ -854,6 +870,7 @@ pub const Executor = struct {
         }
         self.canonical = canonical;
         var main: ?@FieldType(Data, "main") = null;
+        var main_source: ?api.SourceId = null;
         for (self.program.roots) |root| {
             const node = try self.get(root);
             switch (node.data) {
@@ -862,13 +879,25 @@ pub const Executor = struct {
                     .name = try self.canon(template.name, node.span),
                     .parameters = template.parameters,
                     .body = template.body,
+                    .custom = template.custom,
                 }),
-                .main => |declaration| main = declaration,
+                .main => |declaration| {
+                    main = declaration;
+                    main_source = node.span.source;
+                },
                 .function, .bus_definition => if (!try self.offerDefinition(root)) return self.unhandled(node),
                 .include, .pragma => {},
                 else => return self.malformed(node.span),
             }
         }
+        // `program_archive.custom_gates`: the main component's file has `pragma custom_templates`.
+        if (main_source) |main_file| for (self.program.roots) |root| {
+            const node = try self.get(root);
+            if (node.data != .pragma or node.span.source != main_file) continue;
+            const src = self.sourceOf(node.data.pragma) orelse return self.malformed(node.span);
+            const text = node.data.pragma.bytes(src) catch return self.malformed(node.span);
+            if (std.mem.eql(u8, text, "custom_templates")) self.custom_gates = true;
+        };
         return main orelse self.malformed(null);
     }
 
@@ -1734,8 +1763,56 @@ pub const Executor = struct {
                 for (ids, frame.underscored.items) |*id, key| id.* = correspondence[key];
                 break :underscored ids;
             },
+            .custom = if (definition.custom) try self.customNode(frame, correspondence) else null,
         });
         return index;
+    }
+
+    /// `Custom` of the frame of a custom template. Its arguments come from the instance key, whose prefix
+    /// before the first lane marker is the core's (one scalar per parameter) or the arrays lane's (per
+    /// parameter its dimension count, lengths and cells).
+    fn customNode(self: *Executor, frame: *Frame, correspondence: []const u32) api.Failure!Custom {
+        const count = self.templates.items[frame.template].parameters.len;
+        const marker = std.mem.indexOfScalar(u256, frame.params, std.math.maxInt(u256)) orelse frame.params.len;
+        const key = frame.params[0..marker];
+        const arguments = try self.scratch.alloc([]const u256, count);
+        if (key.len == count) {
+            for (arguments, key) |*argument, *value| argument.* = value[0..1];
+        } else {
+            var at: usize = 0;
+            for (arguments) |*argument| {
+                if (at >= key.len) return self.malformed(null);
+                const dims = std.math.cast(usize, key[at]) orelse return self.malformed(null);
+                if (key.len - at - 1 < dims) return self.malformed(null);
+                var cells: usize = 1;
+                for (key[at + 1 ..][0..dims]) |length| cells = std.math.mul(usize, cells, std.math.cast(usize, length) orelse return error.CapacityExceeded) catch return error.CapacityExceeded;
+                at += 1 + dims;
+                if (key.len - at < cells) return self.malformed(null);
+                argument.* = key[at..][0..cells];
+                at += cells;
+            }
+            if (at != key.len) return self.malformed(null);
+        }
+        // `parameter_instances` is a `BTreeMap` by parameter name.
+        const names = self.templates.items[frame.template].parameters;
+        const order = try self.scratch.alloc(u32, count);
+        for (order, 0..) |*slot, index| slot.* = @intCast(index);
+        const Less = struct {
+            executor: *Executor,
+            names: []const api.NameId,
+            fn less(context: @This(), left: u32, right: u32) bool {
+                return std.mem.lessThan(u8, context.executor.nameText(context.names[left]), context.executor.nameText(context.names[right]));
+            }
+        };
+        std.mem.sort(u32, order, Less{ .executor = self, .names = names }, Less.less);
+        var parameters: std.ArrayList(u256) = .empty;
+        for (order) |index| try parameters.appendSlice(self.scratch, arguments[index]);
+        var ordered: std.ArrayList(u32) = .empty;
+        for (frame.signals.items) |signal| {
+            const cells = if (signal.layout) |layout| layout.len else try cellCount(signal.dims);
+            for (0..cells) |index| try ordered.append(self.scratch, correspondence[signal.first_key + index]);
+        }
+        return .{ .arguments = arguments, .parameters = parameters.items, .tags = frame.params[marker..], .ordered = ordered.items };
     }
 
     pub fn cellName(self: *Executor, base: []const u8, dims: []const usize, index: usize) api.Failure![]const u8 {

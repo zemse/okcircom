@@ -1,5 +1,6 @@
 //! B41: `--inspect`'s signal analysis, dag/src/constraint_correctness_analysis.rs at the pinned revision. For the
-//! first node of each template instantiation (name and parameters), in DAG order, every signal the node can reach (its own and its subcomponents'
+//! first node of each template instantiation (name and parameters) that is not a custom template's, in DAG
+//! order, every signal the node can reach (its own and its subcomponents'
 //! inputs and outputs) that no cleaned constraint and no `_ <==` uses gets a CA01 (own) or CA02 (subcomponent)
 //! warning, one per signal or per array. The reference walks a `HashMap` to emit a node's warnings, so their
 //! order varies between its runs when a template has several; here they follow the sorted signal names.
@@ -13,6 +14,8 @@ const Node = execute.Node;
 pub fn analyse(arena: std.mem.Allocator, nodes: []const Node, warnings: *std.ArrayList(api.Reference)) error{OutOfMemory}!void {
     var visited: std.StringHashMapUnmanaged(void) = .empty;
     for (nodes) |node| {
+        // `analyse` skips custom templates' nodes (B42).
+        if (node.custom != null) continue;
         // `instantiation_name`: the template with its parameter values.
         var name: std.ArrayList(u8) = .empty;
         try name.print(arena, "{s}(", .{node.name});

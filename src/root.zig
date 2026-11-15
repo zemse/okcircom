@@ -347,14 +347,16 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     return owned;
 }
 
-/// What the console needs from the parsed program: the sources without a version pragma (root `pragma`
-/// nodes are only `pragma circom`), copied into `arena`, and whether any `log` statement exists.
+/// What the console needs from the parsed program: the sources without a version pragma (a root `pragma`
+/// other than `pragma custom_templates`), copied into `arena`, and whether any `log` statement exists.
 fn consoleFacts(arena: std.mem.Allocator, program: api.Program) error{OutOfMemory}!struct { []const []const u8, bool } {
     const versioned = try arena.alloc(bool, program.sources.len);
     @memset(versioned, false);
     for (program.roots) |root| {
         const node = program.nodes[root.index()];
-        if (node.data == .pragma and node.span.source.index() < versioned.len) versioned[node.span.source.index()] = true;
+        if (node.data != .pragma or node.span.source.index() >= versioned.len) continue;
+        const text = node.data.pragma.bytes(program.sources[node.span.source.index()]) catch continue;
+        if (!std.mem.eql(u8, text, "custom_templates")) versioned[node.span.source.index()] = true;
     }
     var unversioned: std.ArrayList([]const u8) = .empty;
     for (program.sources, versioned) |src, found| {
@@ -501,7 +503,8 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
-    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = observer };
+    // Circom prints the type analysis warnings (CG01) before constraint generation runs.
+    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = observer, .warnings = checked.warnings };
     const elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| {
         // The logs live in the compilation's arena, freed with the failure.
         if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
@@ -935,10 +938,10 @@ test "stages report begin and end in pipeline order" {
 }
 
 test "failures report their stage and location" {
-    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "custom.circom", .bytes = "pragma custom_templates;\ntemplate custom T() { signal input a; } component main = T();" };
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "custom.circom", .bytes = "pragma custom_templates;\ntemplate custom T() { signal input a; a === 1; } component main = T();" };
     var report: Report = .{};
-    try std.testing.expectError(error.UnsupportedFeature, compileSources(std.testing.allocator, &.{src}, .{}, null, &report));
-    try std.testing.expect(report.stage == .semantic or report.stage == .parse);
-    try std.testing.expectEqualStrings("unsupported_feature", report.code);
-    try std.testing.expect(std.mem.startsWith(u8, report.location(), "custom.circom:"));
+    try std.testing.expectError(error.InvalidSource, compileSources(std.testing.allocator, &.{src}, .{}, null, &report));
+    try std.testing.expectEqual(api.Stage.semantic, report.stage);
+    try std.testing.expectEqualStrings("custom_gate_constraint", report.code);
+    try std.testing.expect(std.mem.startsWith(u8, report.location(), "custom.circom:2:"));
 }

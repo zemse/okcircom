@@ -7,6 +7,9 @@ pub const format_version: u32 = 1;
 pub const header_kind: u32 = 1;
 pub const constraints_kind: u32 = 2;
 pub const wire_to_label_kind: u32 = 3;
+/// B42: written after the others when the main file has `pragma custom_templates`.
+pub const custom_gates_used_kind: u32 = 4;
+pub const custom_gates_applied_kind: u32 = 5;
 
 /// Coefficient width: the active prime's modulus rounded up to whole 64-bit words, as the reference's
 /// `port_r1cs` computes it.
@@ -90,7 +93,9 @@ pub const Encoder = struct {
             }
         }
         const labels = @as(u64, wires) * 8;
-        return std.math.add(u64, preamble_length + 3 * section_record_length + headerLength() + labels, constraints) catch error.CapacityExceeded;
+        const custom = try customLengths(circuit);
+        const sections = if (circuit.custom_gates != null) 2 * section_record_length + custom[0] + custom[1] else 0;
+        return std.math.add(u64, preamble_length + 3 * section_record_length + headerLength() + labels + sections, constraints) catch error.CapacityExceeded;
     }
 
     /// Writes the complete file; on error the writer may hold a partial prefix that the caller must discard.
@@ -98,17 +103,20 @@ pub const Encoder = struct {
         const length = try self.check(circuit);
         const wires = try wireCount(circuit);
         const labels = @as(u64, wires) * 8;
-        const constraints = length - preamble_length - 3 * section_record_length - headerLength() - labels;
-        self.emit(circuit, writer, wires, constraints) catch |err| return switch (err) {
+        const custom = try customLengths(circuit);
+        const sections = if (circuit.custom_gates != null) 2 * section_record_length + custom[0] + custom[1] else 0;
+        const constraints = length - preamble_length - 3 * section_record_length - headerLength() - labels - sections;
+        self.emit(circuit, writer, wires, constraints, custom) catch |err| return switch (err) {
             error.WriteFailed => error.Io,
             error.OutOfMemory => error.OutOfMemory,
         };
     }
 
-    fn emit(self: *Encoder, circuit: api.ArtifactCircuit, writer: *std.Io.Writer, wires: u32, constraints: u64) (std.Io.Writer.Error || error{OutOfMemory})!void {
+    fn emit(self: *Encoder, circuit: api.ArtifactCircuit, writer: *std.Io.Writer, wires: u32, constraints: u64, custom: [2]u64) (std.Io.Writer.Error || error{OutOfMemory})!void {
         try writer.writeAll(magic);
         try writer.writeInt(u32, format_version, .little);
-        try writer.writeInt(u32, section_order.len, .little);
+        const sections: u32 = if (circuit.custom_gates != null) section_order.len + 2 else section_order.len;
+        try writer.writeInt(u32, sections, .little);
         for (section_order) |kind| {
             try writer.writeInt(u32, kind, .little);
             switch (kind) {
@@ -140,6 +148,26 @@ pub const Encoder = struct {
                 else => unreachable,
             }
         }
+        const gates = circuit.custom_gates orelse return;
+        // `write_custom_gates_usages`: each gate's name, NUL, parameter count and parameters.
+        try writer.writeInt(u32, custom_gates_used_kind, .little);
+        try writer.writeInt(u64, custom[0], .little);
+        try writer.writeInt(u32, @intCast(gates.gates.len), .little);
+        for (gates.gates) |gate| {
+            try writer.writeAll(gate.name);
+            try writer.writeByte(0);
+            try writer.writeInt(u32, @intCast(gate.parameters.len), .little);
+            for (gate.parameters) |parameter| try writer.writeAll(parameter.little_endian[0..fieldBytes()]);
+        }
+        // `write_custom_gates_applications`: each use's gate index, signal count and wires.
+        try writer.writeInt(u32, custom_gates_applied_kind, .little);
+        try writer.writeInt(u64, custom[1], .little);
+        try writer.writeInt(u32, @intCast(gates.uses.len), .little);
+        for (gates.uses) |use| {
+            try writer.writeInt(u32, use.gate, .little);
+            try writer.writeInt(u32, @intCast(use.signals.len), .little);
+            for (use.signals) |signal| try writer.writeInt(u64, @intCast(circuit.signal_to_wire[signal.index()].?.index()), .little);
+        }
     }
 
     fn writeCombination(self: *Encoder, circuit: api.ArtifactCircuit, writer: *std.Io.Writer, value: api.LinearCombination) (std.Io.Writer.Error || error{OutOfMemory})!void {
@@ -157,6 +185,28 @@ pub const Encoder = struct {
         }
     }
 };
+
+/// Lengths of the custom gates used and applied sections, validating every use's gate and wires.
+fn customLengths(circuit: api.ArtifactCircuit) api.Failure![2]u64 {
+    const gates = circuit.custom_gates orelse return .{ 0, 0 };
+    _ = std.math.cast(u32, gates.gates.len) orelse return error.CapacityExceeded;
+    _ = std.math.cast(u32, gates.uses.len) orelse return error.CapacityExceeded;
+    var used: u64 = 4;
+    for (gates.gates) |gate| {
+        if (std.mem.indexOfScalar(u8, gate.name, 0) != null) return error.InvalidCircuit;
+        _ = std.math.cast(u32, gate.parameters.len) orelse return error.CapacityExceeded;
+        for (gate.parameters) |parameter| _ = try field.encode(parameter);
+        used = std.math.add(u64, used, gate.name.len + 1 + 4 + gate.parameters.len * @as(u64, fieldBytes())) catch return error.CapacityExceeded;
+    }
+    var applied: u64 = 4;
+    for (gates.uses) |use| {
+        if (use.gate >= gates.gates.len) return error.InvalidCircuit;
+        _ = std.math.cast(u32, use.signals.len) orelse return error.CapacityExceeded;
+        for (use.signals) |signal| _ = try resolve(circuit, signal);
+        applied = std.math.add(u64, applied, 8 + use.signals.len * 8) catch return error.CapacityExceeded;
+    }
+    return .{ used, applied };
+}
 
 fn wireCount(circuit: api.ArtifactCircuit) api.Failure!u32 {
     return std.math.cast(u32, circuit.wire_to_label.len) orelse error.CapacityExceeded;

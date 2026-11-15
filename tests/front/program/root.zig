@@ -303,7 +303,7 @@ const Fixture = struct {
             .assert_statement => |value| try self.list(out, "assert", &.{value}),
             .log_statement => |arguments| try self.list(out, "log", arguments),
             .template => |template| {
-                try out.print(gpa, "(template {s}{s} ", .{ if (template.parallel) "parallel " else "", self.pool.name(template.name) });
+                try out.print(gpa, "(template {s}{s}{s}{s} ", .{ if (template.custom) "custom " else "", if (template.extern_c) "extern_c " else "", if (template.parallel) "parallel " else "", self.pool.name(template.name) });
                 try self.names(out, template.parameters);
                 try out.append(gpa, ' ');
                 try self.render(out, template.body);
@@ -755,10 +755,30 @@ test "circom quirk: a for step is a substitution and the header needs both semic
     try expectBodyFailure("for (i = 0; i < 2; i === 1) {}", error.InvalidSource, .invalid_source, "===");
 }
 
-test "unsupported constructs fail explicitly" {
-    try expectFailure("pragma custom_templates;", error.UnsupportedFeature, .unsupported, "pragma custom_templates;");
-    try expectFailure("template custom T() {}", error.UnsupportedFeature, .unsupported, "custom");
-    try expectFailure("template extern_c T() {}", error.UnsupportedFeature, .unsupported, "extern_c");
+test "custom templates parse with their pragma and modifiers in grammar order" {
+    // lang.lalrpop:55 and :129 (B42); the semantic stage checks the pragma chain and the body.
+    try expectProgram("pragma custom_templates;", "(pragma custom_templates)");
+    try expectProgram("template custom T() {}", "(template custom T () (block))");
+    try expectProgram("template extern_c T() {}", "(template extern_c T () (block))");
+    try expectProgram("template custom extern_c parallel T(a) {}", "(template custom extern_c parallel T (a) (block))");
+    try expectFailure("template parallel custom T() {}", error.InvalidSource, .invalid_source, "custom");
+    try expectFailure("template extern_c custom T() {}", error.InvalidSource, .invalid_source, "custom");
+    try expectFailure("pragma custom_templates; pragma custom_templates;", error.InvalidSource, .invalid_source, "pragma");
+    try expectFailure("pragma circom 2.0.5; pragma custom_templates;", error.InvalidSource, .invalid_source, "2.0.5");
+}
+
+test "a template's parameter span is its parentheses, or the gap before its body" {
+    var fixture: Fixture = undefined;
+    const bytes = "template T  { } template U( a ) { }";
+    try fixture.init(std.testing.allocator, bytes);
+    defer fixture.deinit();
+    var context = fixture.context(std.testing.allocator);
+    var roots = try lane.parseProgram(std.testing.allocator, &context);
+    defer roots.deinit();
+    const first = fixture.pool.node(roots.value[0]).data.template.parameter_span.?;
+    const second = fixture.pool.node(roots.value[1]).data.template.parameter_span.?;
+    try std.testing.expectEqualStrings("  ", bytes[first.start..first.end]);
+    try std.testing.expectEqualStrings("( a )", bytes[second.start..second.end]);
 }
 
 test "bus definitions and every BusHeader form parse into bus nodes" {

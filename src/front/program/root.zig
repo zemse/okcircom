@@ -271,6 +271,7 @@ const Parser = struct {
         const Phase = enum { pragma, include, definition, main };
         var phase: Phase = .pragma;
         var version: ?Version = null;
+        var custom = false;
         var main_semicolon: usize = 0;
         while (true) {
             const at = try self.current();
@@ -286,6 +287,17 @@ const Parser = struct {
                     out.reference = .{ .code = "P1003", .message = try std.fmt.allocPrint(arena, "File \"{s}\" requires pragma version {d}.{d}.{d} that is not supported by the compiler (version 2.2.3)", .{ path, v[0], v[1], v[2] }) };
                     return err;
                 };
+                // `check_custom_gates_version`: custom templates need 2.0.6; without `pragma circom` the
+                // compiler's 2.2.3 is checked, which passes.
+                if (custom) if (version) |found| if (std.mem.order(u64, &found.value, &.{ 2, 0, 6 }) == .lt) {
+                    const err = self.fail(.invalid_source, found.span, "custom templates need pragma version 2.0.6", error.InvalidSource);
+                    const out = self.report orelse return err;
+                    const arena = out.arena orelse return err;
+                    const path = self.context.sources[found.span.source.index()].path;
+                    const v = found.value;
+                    out.reference = .{ .code = "CG05", .message = try std.fmt.allocPrint(arena, "File \"{s}\" requires at least version \"2.0.6\" to use custom templates (currently \"{d}.{d}.{d}\")", .{ path, v[0], v[1], v[2] }) };
+                    return err;
+                };
                 return;
             }
             if (phase == .main) return self.trailing(at.span, main_semicolon);
@@ -295,13 +307,12 @@ const Parser = struct {
                 .pragma => blk: {
                     if (phase != .pragma) return self.fail(.invalid_source, at.span, "pragmas must precede includes and definitions", error.InvalidSource);
                     const parsed = try self.pragma();
-                    if (parsed.version) |found| {
-                        if (version != null) {
-                            const whole = try self.span(parsed.root.first, parsed.root.last);
-                            return self.failCircom(at.span, "multiple pragma directives", "P1013", "Multiple pragma directives", whole, "here");
-                        }
-                        version = found;
+                    const repeated = if (parsed.version != null) version != null else custom;
+                    if (repeated) {
+                        const whole = try self.span(parsed.root.first, parsed.root.last);
+                        return self.failCircom(at.span, "multiple pragma directives", "P1013", "Multiple pragma directives", whole, "here");
                     }
+                    if (parsed.version) |found| version = found else custom = true;
                     break :blk parsed.root;
                 },
                 .include => blk: {
@@ -326,14 +337,16 @@ const Parser = struct {
         }
     }
 
-    /// `ParsePragma`: `pragma circom Version;` yields the version span; `pragma custom_templates;` is unsupported.
+    /// `ParsePragma`: `pragma circom Version;` yields the version span, `pragma custom_templates;` (B42) the
+    /// `custom_templates` token.
     fn pragma(self: *Parser) api.ParseError!struct { root: Parsed, version: ?Version } {
         const first = self.context.cursor.position;
         self.advance();
         if (try self.peek() == .custom_templates) {
+            const keyword = (try self.current()).span;
             self.advance();
             const semicolon = try self.expect(.@";", "expected ';' after pragma");
-            return self.unsupported(first, semicolon, "custom templates are not supported");
+            return .{ .root = try self.append(first, semicolon, .{ .pragma = keyword }), .version = null };
         }
         if (try self.peek() != .circom) return self.failCircom((try self.current()).span, "unrecognized pragma", "P1011", "unrecognized argument in pragma directive", (try self.current()).span, "this argument");
         self.advance();
@@ -376,60 +389,37 @@ const Parser = struct {
         return self.append(first, semicolon, .{ .include = literal.span });
     }
 
-    /// `template custom`, which needs `pragma custom_templates` (B42): circom's CG04 report for the file that
-    /// declares it, as `IncludesGraph` names a file that is its own include chain.
-    fn customTemplate(self: *Parser, modifier: usize) api.ParseError {
-        const err = self.unsupported(modifier, modifier, "custom and extern_c templates are not supported");
-        const out = self.report orelse return err;
-        const arena = out.arena orelse return err;
-        const path = self.context.sources[(try self.token(modifier)).span.source.index()].path;
-        const base = if (std.mem.lastIndexOfScalar(u8, path, '/')) |slash| path[slash + 1 ..] else path;
-        out.kind = .invalid_source;
-        out.reference = .{ .code = "CG04", .message = try std.fmt.allocPrint(arena, "Missing custom templates pragma in file {s} because of the following chain of includes {s}", .{ path, base }) };
-        return error.InvalidSource;
+    /// Takes the next token when it is `value`.
+    fn optional(self: *Parser, value: Spelling) api.ParseError!bool {
+        if (try self.peek() != value) return false;
+        self.advance();
+        return true;
     }
 
-    /// `template extern_c` without `custom`: the type checker's BU01 report on the parameter parentheses.
-    fn externTemplate(self: *Parser, modifier: usize) api.ParseError {
-        const err = self.unsupported(modifier, modifier, "custom and extern_c templates are not supported");
-        const tokens = self.context.cursor.tokens;
-        var open = modifier;
-        while (open + 1 < tokens.len and try self.spellingAt(open) != .@"(") open += 1;
-        var close = open;
-        while (close + 1 < tokens.len and try self.spellingAt(close) != .@")") close += 1;
-        if (try self.spellingAt(open) != .@"(" or try self.spellingAt(close) != .@")") return err;
-        const out = self.report orelse return err;
-        // Only a caller collecting circom's reports sees the rejection; the library keeps `UnsupportedFeature`.
-        if (out.arena == null) return err;
-        out.kind = .invalid_source;
-        out.reference = .{ .code = "BU01", .message = "", .first = .{ .span = try self.span(open, close), .message = "The extern_c decorator can only be used in custom templates." } };
-        return error.InvalidSource;
-    }
-
-    /// `ParseDefinition`. Template and bus parentheses are optional; function parentheses are not.
+    /// `ParseDefinition`. Template and bus parentheses are optional; function parentheses are not. A template
+    /// takes `custom`, `extern_c` and `parallel` in that order.
     fn definition(self: *Parser) api.ParseError!Parsed {
         const scratch = self.context.scratch_allocator;
         const first = self.context.cursor.position;
         const value = (try self.peek()).?;
         self.advance();
-        const modifier = self.context.cursor.position;
-        var parallel = false;
-        if (value == .template) switch ((try self.peek()) orelse .template) {
-            .custom => return self.customTemplate(modifier),
-            .extern_c => return self.externTemplate(modifier),
-            .parallel => {
-                parallel = true;
-                self.advance();
-            },
-            else => {},
-        };
-        const name = try self.intern(try self.identifier("expected a definition name"));
+        const custom = value == .template and try self.optional(.custom);
+        const extern_c = value == .template and try self.optional(.extern_c);
+        const parallel = value == .template and try self.optional(.parallel);
+        const name_token = try self.identifier("expected a definition name");
+        const name = try self.intern(name_token);
         var parameters: std.ArrayList(api.NameId) = .empty;
         defer parameters.deinit(scratch);
         if (value == .function or try self.peek() == .@"(") try self.parameterList(&parameters);
+        // `arg_location`: the parentheses, or the gap between the name and the body without them.
+        const after = self.context.cursor.position;
+        const parameter_span: api.Span = if (after > name_token + 1) try self.span(name_token + 1, after - 1) else gap: {
+            const end = (try self.token(name_token)).span.end;
+            break :gap .{ .source = (try self.current()).span.source, .start = end, .end = @max(end, (try self.current()).span.start) };
+        };
         const body = try self.block();
         return self.append(first, body.last, switch (value) {
-            .template => .{ .template = .{ .name = name, .parameters = parameters.items, .body = body.node, .parallel = parallel } },
+            .template => .{ .template = .{ .name = name, .parameters = parameters.items, .body = body.node, .parallel = parallel, .custom = custom, .extern_c = extern_c, .parameter_span = parameter_span } },
             .bus => .{ .bus_definition = .{ .name = name, .parameters = parameters.items, .body = body.node } },
             else => .{ .function = .{ .name = name, .parameters = parameters.items, .body = body.node } },
         });

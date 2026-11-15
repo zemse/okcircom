@@ -280,7 +280,7 @@ test "invalid lengths, indexes and sections are rejected" {
         .{ .offset = 8, .width = 4, .value = 2, .failure = error.InvalidSource },
         .{ .offset = 8, .width = 4, .value = std.math.maxInt(u32), .failure = error.InvalidSource },
         .{ .offset = 12, .width = 4, .value = 9, .failure = error.InvalidSource },
-        .{ .offset = 12, .width = 4, .value = 4, .failure = error.UnsupportedFeature },
+        .{ .offset = 12, .width = 4, .value = 4, .failure = error.InvalidSource },
         .{ .offset = 12, .width = 4, .value = 1, .failure = error.InvalidSource },
         .{ .offset = labels.offset - 12, .width = 4, .value = 2, .failure = error.InvalidSource },
         .{ .offset = 16, .width = 8, .value = constraints.length + 1, .failure = error.InvalidSource },

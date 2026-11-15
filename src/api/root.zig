@@ -48,6 +48,9 @@ pub const Source = struct {
     id: SourceId,
     path: []const u8,
     bytes: []const u8,
+    /// The source each `include` of this file resolved to, in source order (B42: circom's `IncludesGraph`
+    /// edges). Null when the caller did not resolve includes.
+    includes: ?[]const SourceId = null,
 };
 
 pub const Diagnostic = struct {
@@ -116,8 +119,8 @@ pub const AssignmentKind = enum { variable, witness_left, witness_right, constra
 /// One input of an anonymous component: `name op value` when named, else positional with a null name.
 pub const ComponentInput = struct { name: ?NameId, kind: AssignmentKind, value: NodeId };
 
-/// Syntax tree node. Every pinned v2.2.3 construct outside custom gates has a variant; a variant existing
-/// does not mean any stage supports it (see docs/contracts/features-v1.md for owners and dispatch).
+/// Syntax tree node. Every pinned v2.2.3 construct has a variant; a variant existing does not mean any stage
+/// supports it (see docs/contracts/features-v1.md for owners and dispatch).
 pub const Node = struct {
     span: Span,
     data: union(enum) {
@@ -127,6 +130,7 @@ pub const Node = struct {
         /// A whole `log` string argument; the span includes the quotes.
         string: Span,
         include: Span,
+        /// `pragma circom V;` holds the version span, `pragma custom_templates;` its `custom_templates` token.
         pragma: Span,
         name: NameId,
         unary: struct { op: Operator, operand: NodeId },
@@ -181,7 +185,9 @@ pub const Node = struct {
         assert_statement: NodeId,
         /// Expression or `string` arguments.
         log_statement: []const NodeId,
-        template: struct { name: NameId, parameters: []const NameId, body: NodeId, parallel: bool = false },
+        /// `template custom? extern_c? parallel? Name`; `custom` declares a custom template (B42).
+        /// `parameter_span` is circom's `arg_location`: the parentheses, or the gap between name and body.
+        template: struct { name: NameId, parameters: []const NameId, body: NodeId, parallel: bool = false, custom: bool = false, extern_c: bool = false, parameter_span: ?Span = null },
         function: struct { name: NameId, parameters: []const NameId, body: NodeId },
         bus_definition: struct { name: NameId, parameters: []const NameId, body: NodeId },
         main: struct { public_inputs: []const NameId, initializer: NodeId },
@@ -390,14 +396,29 @@ pub const Signal = struct {
     kind: enum { constant, public_output, public_input, private_input, internal },
 };
 
+/// B42: the custom gates sections circom writes to `.r1cs` when the main file has `pragma custom_templates`.
+/// `gates` are the custom template specializations in DAG node order, each its template name with its
+/// parameter values flattened in parameter name order; `uses` are the custom components in tree order, each
+/// its gate's index and its signals in declaration order, over original signal IDs.
+pub const CustomGates = struct {
+    pub const Gate = struct { name: []const u8, parameters: []const FieldElement };
+    pub const Use = struct { gate: u32, signals: []const SignalId };
+
+    gates: []const Gate,
+    uses: []const Use,
+};
+
 pub const RawCircuit = struct {
     signals: []const Signal,
     constraints: []const Constraint,
+    /// Signals no simplification removes: constant one, the outputs, the public inputs and, B42, every signal
+    /// of a custom component.
     protected_signals: []const SignalId,
     public_outputs: u32,
     public_inputs: u32,
     private_inputs: u32,
     label_count: u64,
+    custom_gates: ?CustomGates = null,
 };
 
 pub const Substitution = struct {
@@ -427,6 +448,8 @@ pub const ArtifactCircuit = struct {
     public_inputs: u32,
     private_inputs: u32,
     label_count: u64,
+    /// The raw circuit's, over original signal IDs; the writer maps them to wires.
+    custom_gates: ?CustomGates = null,
 };
 
 pub const SignalValue = struct { signal: SignalId, value: FieldElement };

@@ -52,7 +52,7 @@ const bases = [_]Base{
     exact("component_uninitialized"),
     exact("constant_signals"),
     exact("constraint_false_known"),
-    .{ .name = "custom_templates", .expect = .defect, .reference = .accepted, .ours = .unsupported },
+    exact("custom_templates"),
     exact("deep_parentheses"),
     exact("empty_template"),
     exact("forward_assignments"),

@@ -18,7 +18,7 @@ A node no handler accepts fails as `UnsupportedFeature` with `api.features.unsup
 
 ## AST
 
-`api.Node` declares every pinned v2.2.3 construct except custom gates (`pragma custom_templates`, `custom`, `extern_c`), which stay parser rejections. B07/B08 parse the whole grammar into these variants, so lanes never parse:
+`api.Node` declares every pinned v2.2.3 construct. B07/B08 parse the whole grammar into these variants, so lanes never parse. Custom templates (B42) are core, not a lane: `pragma custom_templates` is a `pragma` holding its token, `template.custom`, `template.extern_c` and `template.parameter_span` (circom's `arg_location`) are defaulted fields, and `src/semantic/custom.zig` and the core stages own the rest:
 
 - `literal: FieldElement`: a parser-synthesized constant. `x++`/`x--` are `x = x + 1`/`x = x - 1` with a literal one, as `ast_shortcuts::plusplus`/`subsub`.
 - `string: Span`: a whole `log` string argument, quotes included.

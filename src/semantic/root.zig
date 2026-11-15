@@ -80,7 +80,7 @@ pub fn parseReport(allocator: std.mem.Allocator, sources: []const api.Source, to
             if (report) |out| out.* = .{ .kind = .invalid_source, .span = null, .message = "source IDs must index the source list" };
             return error.InvalidSource;
         }
-        copy.* = .{ .id = src.id, .path = try retained.dupe(u8, src.path), .bytes = try retained.dupe(u8, src.bytes) };
+        copy.* = try copySource(retained, src);
     }
     var pool: Pool = .{ .retained = retained };
     var scratch = std.heap.ArenaAllocator.init(allocator);
@@ -184,10 +184,20 @@ pub fn copyNode(allocator: std.mem.Allocator, value: api.Node) error{OutOfMemory
     return copy;
 }
 
+/// Copies a source, its include list included, into `allocator`.
+pub fn copySource(allocator: std.mem.Allocator, src: api.Source) error{OutOfMemory}!api.Source {
+    return .{
+        .id = src.id,
+        .path = try allocator.dupe(u8, src.path),
+        .bytes = try allocator.dupe(u8, src.bytes),
+        .includes = if (src.includes) |ids| try allocator.dupe(api.SourceId, ids) else null,
+    };
+}
+
 /// Copies a program, sources and names included, into `allocator`.
 pub fn copyProgram(allocator: std.mem.Allocator, input: api.Program) error{OutOfMemory}!api.Program {
     const sources = try allocator.alloc(api.Source, input.sources.len);
-    for (input.sources, sources) |src, *copy| copy.* = .{ .id = src.id, .path = try allocator.dupe(u8, src.path), .bytes = try allocator.dupe(u8, src.bytes) };
+    for (input.sources, sources) |src, *copy| copy.* = try copySource(allocator, src);
     const names = try allocator.alloc([]const u8, input.names.len);
     for (input.names, names) |name, *copy| copy.* = try allocator.dupe(u8, name);
     const nodes = try allocator.alloc(api.Node, input.nodes.len);
