@@ -48,7 +48,7 @@ Status: design, not implemented. Base `e33b343`. Hard rule: artifacts, stdout, s
 | Codegen | Two-phase table/constant/site numbering, then per-body parallel lowering, rolling, emission; per-body modules so downstream builds parallelise (deterministic bytes) | generation time; downstream build 2 to 4x |
 | Distinct template instances | Speculative elaboration on cloned executors with read-only node snapshot, lazy component cells, stitch all pending children in creation order with dedupe and id remap, earliest-created failure wins; opt-in only when deferring and core-keyed | 1.3 to 2x on eddsa/pedersen after the inverse fix, 0 elsewhere; gated by B29 |
 
-Reference note for B37/B38: circom's O2 `linear_simplification` and the `--simplification_substitution` log append in thread completion order; measure the reference's own stability before fixing a byte target.
+Reference note for B37/B38: circom's O2 `linear_simplification` and the `--simplification_substitution` log append in thread completion order; measure the reference's own stability before fixing a byte target. B37 measured it: already at O1 the log varies from run to run (larger equality clusters in thread completion and hash-set order); okcircom pins an order and the gates compare the log by entries ([COMPATIBILITY.md §9](../../COMPATIBILITY.md#9-drop-in-command-line)). Parallelising O1 must keep that pinned order.
 
 ## Determinism tests
 
