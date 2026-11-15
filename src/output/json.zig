@@ -24,9 +24,41 @@ fn writeObject(writer: *Writer, entries: []Entry) (api.Failure || Writer.Error)!
     try writer.writeByte('{');
     for (entries, 0..) |entry, index| {
         if (index > 0) try writer.writeByte(',');
-        try writer.print("\"{d}\":\"{d}\"", .{ entry.key, entry.value });
+        try writer.print("\"{d}\":\"", .{entry.key});
+        try writeDecimal(writer, entry.value);
+        try writer.writeByte('"');
     }
     try writer.writeByte('}');
+}
+
+/// `value` in decimal, as `{d}` prints it, from at most four `u256` divisions: base 10^19 limbs printed as `u64`.
+fn writeDecimal(writer: *Writer, value: u256) Writer.Error!void {
+    const base: u256 = 10_000_000_000_000_000_000;
+    var limbs: [5]u64 = undefined;
+    var count: usize = 0;
+    var rest = value;
+    while (true) {
+        limbs[count] = @intCast(rest % base);
+        count += 1;
+        rest /= base;
+        if (rest == 0) break;
+    }
+    try writer.print("{d}", .{limbs[count - 1]});
+    var index = count - 1;
+    while (index > 0) {
+        index -= 1;
+        try writer.print("{d:0>19}", .{limbs[index]});
+    }
+}
+
+test "decimal limbs print as {d} does" {
+    var buffer: [128]u8 = undefined;
+    for ([_]u256{ 0, 1, 9, 10, 10_000_000_000_000_000_000, 10_000_000_000_000_000_001, 9_999_999_999_999_999_999, api.field_modulus - 1, std.math.maxInt(u256) }) |value| {
+        var writer: Writer = .fixed(&buffer);
+        try writeDecimal(&writer, value);
+        var expected: [128]u8 = undefined;
+        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&expected, "{d}", .{value}), writer.buffered());
+    }
 }
 
 fn residue(coefficient: api.FieldElement) u256 {
