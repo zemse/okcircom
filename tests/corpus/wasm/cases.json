@@ -1,0 +1,28 @@
+{
+  "sets": [
+    {"name": "foundation", "corpus": "tests/corpus/foundation/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "mixed", "corpus": "tests/corpus/mixed/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "adversarial", "corpus": "tests/corpus/adversarial/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "arrays", "corpus": "tests/features/arrays/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "buses", "corpus": "tests/features/buses/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "functions", "corpus": "tests/features/functions/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "sugar", "corpus": "tests/features/sugar/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "tags", "corpus": "tests/features/tags/captures", "extra": ["--wasm", "--wat"]},
+    {"name": "wasm-only", "corpus": "tests/corpus/mixed/captures", "drop": ["--r1cs", "--sym"], "extra": ["--wasm"]},
+    {"name": "wat-only", "corpus": "tests/corpus/mixed/captures", "drop": ["--r1cs", "--sym"], "extra": ["--wat"]}
+  ],
+  "inline_cases": [
+    {"id": "inline/mul_o1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main = M();\n"}], "directories": ["o"], "args": ["c.circom", "--wasm", "--wat", "-o", "o"]},
+    {"id": "inline/mul_o0", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main = M();\n"}], "directories": ["o"], "args": ["c.circom", "--wasm", "--O0", "-o", "o"]},
+    {"id": "inline/mul_default_dir", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main = M();\n"}], "args": ["c.circom", "--wat", "--wasm"]},
+    {"id": "inline/mul_sanity_0", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main = M();\n"}], "directories": ["o"], "args": ["c.circom", "--wat", "--sanity_check", "0", "-o", "o"]},
+    {"id": "inline/mul_sanity_1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main = M();\n"}], "directories": ["o"], "args": ["c.circom", "--wat", "--sanity_check", "1", "-o", "o"]},
+    {"id": "inline/mul_sanity_3", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main = M();\n"}], "directories": ["o"], "args": ["c.circom", "--wat", "--sanity_check", "3", "-o", "o"]},
+    {"id": "inline/public_inputs_o1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate T(n) { signal input a[n]; signal input b; signal output c; signal m[n]; for (var i = 0; i < n; i++) { m[i] <== a[i] * b; } c <== m[0] + m[n-1]; }\ncomponent main {public [b]} = T(3);\n"}], "directories": ["o"], "args": ["c.circom", "--wasm", "--wat", "-o", "o"]},
+    {"id": "inline/no_init_o1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; var y[2]; x = 3; y[0] = 1; y[1] = 2; c <== a * (x + y[0] + y[1]); }\ncomponent main = T();\n"}], "directories": ["o"], "args": ["c.circom", "--r1cs", "--sym", "--wasm", "--wat", "--no_init", "-o", "o"]},
+    {"id": "inline/no_init_unset_o1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <== a * x; }\ncomponent main = T();\n"}], "directories": ["o"], "args": ["c.circom", "--r1cs", "--no_init", "-o", "o"]},
+    {"id": "inline/no_init_unset_witness_o1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <-- a * x; }\ncomponent main = T();\n"}], "directories": ["o"], "args": ["c.circom", "--r1cs", "--sym", "--no_init", "-o", "o"]},
+    {"id": "inline/no_init_array_o1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var y[2]; y[0] = 5; c <== a * y[0]; }\ncomponent main = T();\n"}], "directories": ["o"], "args": ["c.circom", "--r1cs", "--sym", "--no_init", "-o", "o"]},
+    {"id": "inline/no_init_function_o1", "files": [{"path": "c.circom", "bytes": "pragma circom 2.0.0;\nfunction f(n) { var r; var i; for (i = 0; i < n; i++) { r = i; } return r; }\ntemplate T() { signal input a; signal output c; c <== a * f(3); }\ncomponent main = T();\n"}], "directories": ["o"], "args": ["c.circom", "--r1cs", "--sym", "--no_init", "-o", "o"]}
+  ]
+}

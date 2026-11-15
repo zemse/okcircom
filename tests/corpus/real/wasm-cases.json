@@ -1,0 +1,5 @@
+{
+  "sets": [
+    {"name": "circomlib", "corpus": "tests/corpus/real/circomlib/fixtures", "extra": ["--wasm", "--wat"]}
+  ]
+}
