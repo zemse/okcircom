@@ -52,7 +52,7 @@ pub fn prepare(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode
     return prepareAt(arena, sources, mode, .bn128, name, backend);
 }
 
-/// `prepare` at `prime`, which stays the thread's active prime for `expected`.
+/// `prepare` at `prime`, which stays the active prime for `expected`.
 pub fn prepareAt(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode, prime: api.Prime, name: []const u8, backend: Backend) !Prepared {
     const compiled = try circom.compileSources(arena, sources, .{ .optimization = mode, .field = prime }, null, null);
     const elaborated = try circom.elaborateSourcesWith(arena, sources, null, &circom.registered_features);

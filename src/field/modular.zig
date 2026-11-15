@@ -4,9 +4,10 @@ const api = @import("api");
 /// Arithmetic modulo one of Circom's primes on canonical `u256` residues.
 // Backend: add/sub inline, mul/pow through std.crypto.ff (portable Zig, allocation-free, constant
 // time). ReleaseFast canonical-to-canonical `ff.mul` measured ~0.2 us against ~1.6 us for `u512 % p`
-// on aarch64-macos. `ff` has no inverse (Fermat via pow) and returns `NullExponent` for zero
-// exponents, adapted below to Circom's `x ** 0 == 1`. A modulus below 2^64 (goldilocks) multiplies
-// in `u128` instead.
+// on aarch64-macos. `ff` has no inverse, so `inverse` is a binary extended Euclid (B36: Fermat through
+// `ff.pow` made division-heavy circomlib compiles twice as slow). `ff` returns `NullExponent` for zero
+// exponents, adapted below to Circom's `x ** 0 == 1`. A modulus below 2^64 (goldilocks) multiplies in
+// `u128` instead.
 pub fn Modular(comptime prime: api.Prime) type {
     return struct {
         pub const modulus: u256 = prime.modulus();
@@ -20,10 +21,18 @@ pub fn Modular(comptime prime: api.Prime) type {
 
         pub const Error = error{ NonCanonical, DivisionByZero };
 
+        /// A sum of two residues fits `u256`: the top bit of the modulus is clear.
+        const roomy = modulus < 1 << 255;
+
         /// `a + b mod p`; the sum only carries out of 2^256 for a modulus above 2^255.
         pub fn add(a: u256, b: u256) u256 {
-            const sum, const carry = @addWithOverflow(a, b);
-            return if (carry != 0 or sum >= modulus) sum -% modulus else sum;
+            if (roomy) {
+                const sum = a + b;
+                return if (sum >= modulus) sum - modulus else sum;
+            } else {
+                const sum, const carry = @addWithOverflow(a, b);
+                return if (carry != 0 or sum >= modulus) sum -% modulus else sum;
+            }
         }
 
         pub fn sub(a: u256, b: u256) u256 {
@@ -86,9 +95,37 @@ pub fn Modular(comptime prime: api.Prime) type {
             }
         }
 
+        /// `(x + p) / 2` for an odd `x < p`; the sum needs a 257th bit for a modulus above 2^255.
+        fn halve(x: u256) u256 {
+            return @intCast((@as(u257, x) + modulus) >> 1);
+        }
+
+        /// Binary extended Euclid, several times faster than Fermat's `a^(p-2)` through `ff`.
         pub fn inverse(a: u256) Error!u256 {
             if (a == 0) return error.DivisionByZero;
-            return pow(a, modulus - 2);
+            if (a >= modulus) return error.NonCanonical;
+            var u = a;
+            var v: u256 = modulus;
+            var x1: u256 = 1;
+            var x2: u256 = 0;
+            while (u != 1 and v != 1) {
+                while (u & 1 == 0) {
+                    u >>= 1;
+                    x1 = if (x1 & 1 == 0) x1 >> 1 else halve(x1);
+                }
+                while (v & 1 == 0) {
+                    v >>= 1;
+                    x2 = if (x2 & 1 == 0) x2 >> 1 else halve(x2);
+                }
+                if (u >= v) {
+                    u -= v;
+                    x1 = sub(x1, x2);
+                } else {
+                    v -= u;
+                    x2 = sub(x2, x1);
+                }
+            }
+            return if (u == 1) x1 else x2;
         }
 
         pub fn div(a: u256, b: u256) Error!u256 {

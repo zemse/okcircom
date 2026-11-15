@@ -14,41 +14,93 @@ pub fn checkSupport() api.Failure!void {}
 pub const Error = error{ NonCanonical, DivisionByZero };
 
 // Residue operations in the active prime (`api.prime`), each specialised per prime at compile time.
+// BN128 takes an inlined fast path; the other primes dispatch out of line, so the BN128 code stays as
+// small as a single-prime build.
 
-pub fn add(a: u256, b: u256) u256 {
+/// Calls `function(prime, args)` for a non-BN128 active prime.
+fn other(comptime function: anytype, args: anytype) @typeInfo(@TypeOf(function)).@"fn".return_type.? {
     return switch (api.prime) {
-        inline else => |prime| Modular(prime).add(a, b),
+        .bn128 => unreachable,
+        inline else => |prime| @call(.auto, function, .{prime} ++ args),
     };
 }
 
-pub fn sub(a: u256, b: u256) u256 {
-    return switch (api.prime) {
-        inline else => |prime| Modular(prime).sub(a, b),
-    };
+pub inline fn add(a: u256, b: u256) u256 {
+    if (api.prime == .bn128) return Modular(.bn128).add(a, b);
+    return addOther(a, b);
 }
 
-pub fn neg(a: u256) u256 {
-    return switch (api.prime) {
-        inline else => |prime| Modular(prime).neg(a),
-    };
+noinline fn addOther(a: u256, b: u256) u256 {
+    return other(addIn, .{ a, b });
 }
 
-pub fn mul(a: u256, b: u256) error{NonCanonical}!u256 {
-    return switch (api.prime) {
-        inline else => |prime| Modular(prime).mul(a, b),
-    };
+fn addIn(comptime prime: api.Prime, a: u256, b: u256) u256 {
+    return Modular(prime).add(a, b);
 }
 
-pub fn div(a: u256, b: u256) Error!u256 {
-    return switch (api.prime) {
-        inline else => |prime| Modular(prime).div(a, b),
-    };
+pub inline fn sub(a: u256, b: u256) u256 {
+    if (api.prime == .bn128) return Modular(.bn128).sub(a, b);
+    return subOther(a, b);
 }
 
-pub fn pow(a: u256, b: u256) error{NonCanonical}!u256 {
-    return switch (api.prime) {
-        inline else => |prime| Modular(prime).pow(a, b),
-    };
+noinline fn subOther(a: u256, b: u256) u256 {
+    return other(subIn, .{ a, b });
+}
+
+fn subIn(comptime prime: api.Prime, a: u256, b: u256) u256 {
+    return Modular(prime).sub(a, b);
+}
+
+pub inline fn neg(a: u256) u256 {
+    if (api.prime == .bn128) return Modular(.bn128).neg(a);
+    return negOther(a);
+}
+
+noinline fn negOther(a: u256) u256 {
+    return other(negIn, .{a});
+}
+
+fn negIn(comptime prime: api.Prime, a: u256) u256 {
+    return Modular(prime).neg(a);
+}
+
+pub inline fn mul(a: u256, b: u256) error{NonCanonical}!u256 {
+    if (api.prime == .bn128) return Modular(.bn128).mul(a, b);
+    return mulOther(a, b);
+}
+
+noinline fn mulOther(a: u256, b: u256) error{NonCanonical}!u256 {
+    return other(mulIn, .{ a, b });
+}
+
+fn mulIn(comptime prime: api.Prime, a: u256, b: u256) error{NonCanonical}!u256 {
+    return Modular(prime).mul(a, b);
+}
+
+pub inline fn div(a: u256, b: u256) Error!u256 {
+    if (api.prime == .bn128) return Modular(.bn128).div(a, b);
+    return divOther(a, b);
+}
+
+noinline fn divOther(a: u256, b: u256) Error!u256 {
+    return other(divIn, .{ a, b });
+}
+
+fn divIn(comptime prime: api.Prime, a: u256, b: u256) Error!u256 {
+    return Modular(prime).div(a, b);
+}
+
+pub inline fn pow(a: u256, b: u256) error{NonCanonical}!u256 {
+    if (api.prime == .bn128) return Modular(.bn128).pow(a, b);
+    return powOther(a, b);
+}
+
+noinline fn powOther(a: u256, b: u256) error{NonCanonical}!u256 {
+    return other(powIn, .{ a, b });
+}
+
+fn powIn(comptime prime: api.Prime, a: u256, b: u256) error{NonCanonical}!u256 {
+    return Modular(prime).pow(a, b);
 }
 
 fn residue(value: api.FieldElement) error{NonCanonical}!u256 {
@@ -68,9 +120,12 @@ fn boolean(value: bool) api.FieldElement {
 
 /// Reduces a nonnegative unprefixed radix-2, -10 or -16 spelling of any length modulo the field.
 pub fn parse(bytes: []const u8, radix: u8) api.ParseError!api.FieldElement {
-    return switch (api.prime) {
-        inline else => |prime| parseIn(prime, bytes, radix),
-    };
+    if (api.prime == .bn128) return parseIn(.bn128, bytes, radix);
+    return parseOther(bytes, radix);
+}
+
+noinline fn parseOther(bytes: []const u8, radix: u8) api.ParseError!api.FieldElement {
+    return other(parseIn, .{ bytes, radix });
 }
 
 fn parseIn(comptime prime: api.Prime, bytes: []const u8, radix: u8) api.ParseError!api.FieldElement {
@@ -91,25 +146,32 @@ pub fn encode(value: api.FieldElement) api.Failure![32]u8 {
 
 pub fn unary(op: api.Operator, value: api.FieldElement) api.Failure!api.FieldElement {
     const x = try residue(value);
-    return switch (api.prime) {
-        inline else => |prime| {
-            const L = Language(prime);
-            return switch (op) {
-                .negate => element(Modular(prime).neg(x)),
-                .bit_not => element(L.complement(x)),
-                .logical_not => boolean(!language.truth(x)),
-                else => error.UnsupportedFeature,
-            };
-        },
+    if (api.prime == .bn128) return unaryIn(.bn128, op, x);
+    return unaryOther(op, x);
+}
+
+noinline fn unaryOther(op: api.Operator, x: u256) api.Failure!api.FieldElement {
+    return other(unaryIn, .{ op, x });
+}
+
+fn unaryIn(comptime prime: api.Prime, op: api.Operator, x: u256) api.Failure!api.FieldElement {
+    return switch (op) {
+        .negate => element(Modular(prime).neg(x)),
+        .bit_not => element(Language(prime).complement(x)),
+        .logical_not => boolean(!language.truth(x)),
+        else => error.UnsupportedFeature,
     };
 }
 
 pub fn binary(op: api.Operator, left: api.FieldElement, right: api.FieldElement) api.Failure!api.FieldElement {
     const a = try residue(left);
     const b = try residue(right);
-    return switch (api.prime) {
-        inline else => |prime| binaryIn(prime, op, a, b),
-    };
+    if (api.prime == .bn128) return binaryIn(.bn128, op, a, b);
+    return binaryOther(op, a, b);
+}
+
+noinline fn binaryOther(op: api.Operator, a: u256, b: u256) api.Failure!api.FieldElement {
+    return other(binaryIn, .{ op, a, b });
 }
 
 fn binaryIn(comptime prime: api.Prime, op: api.Operator, a: u256, b: u256) api.Failure!api.FieldElement {

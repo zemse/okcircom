@@ -329,12 +329,15 @@ pub const Prime = enum {
     }
 };
 
-/// The prime of the compilation or witness run on this thread. Entry points that take `CompileOptions`
-/// set it for their duration; field arithmetic and canonical checks read it.
-pub threadlocal var prime: Prime = .bn128;
+/// The prime of the running compilation or witness run. Entry points that take `CompileOptions` set it
+/// and leave it set, so a witness run after the compile computes in the same field; field arithmetic
+/// and canonical checks read it. Process-wide rather than `threadlocal`, whose reads cost a call on
+/// macOS in the arithmetic hot path, so concurrent compilations must use one prime.
+pub var prime: Prime = .bn128;
 
 /// The active prime's modulus.
 pub fn modulus() u256 {
+    if (prime == .bn128) return field_modulus;
     return prime.modulus();
 }
 
