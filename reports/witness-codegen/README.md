@@ -236,3 +236,18 @@ smtprocessor_20 20 / 20; pedersen_old_500 17 / 15. A Zig build's floor is about 
 std). Run time is within noise of before except smtprocessor_20 (7% Zig, 14% Rust slower: its rolled
 loops index registers through the frame); sha256_64 runs in 9.0 ms of process time (Zig) against the
 interpreter's 56 ms.
+
+## O2
+
+`codegen-zig` and `codegen-rust` run every O1 golden and capture again as `<case>.o2`, compiled under
+`--O2`, against the interpreter on the same inputs (the reference witnesses are O0/O1, so these have
+none; `--only .o2` selects them). `codegen-circomlib` already ran the 73 `<fixture>.o2` fixtures against
+the interpreter and the reference's `--O2 --wasm` witnesses. 2026-11-16, main `a1de372`, ReleaseSafe gate
+binary for circomlib:
+
+```
+codegen-zig (ReleaseFast): cases=668 o2_cases=243 built=668 runs=1955 identical=1725 input_rejections=34
+faults=196 golden_identical=111 failures=0                                  (6 shards, 4.7 to 6.4 min each)
+codegen-rust (release): cases=668 o2_cases=243 built=668 runs=1955 identical=1725 failures=0 (4 shards)
+codegen-circomlib: cases=438 built=438 runs=870 identical=792 rejected=78 failures=0          (4 shards)
+```
