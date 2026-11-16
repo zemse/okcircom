@@ -570,11 +570,14 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     defer active = call.previous;
     const body_node = try executor.get(function.body);
     if (body_node.data != .block) return executor.malformed(body_node.span);
+    // Lane state never grows inside a call (features-v1): `frames` may free what the body allocated.
+    const expansions = if (stateOf(executor)) |state| state.expansions.capacity() else 0;
     executor.statements(&frame, body_node.data.block) catch |err| {
         // A call in a ternary arm with an unknown condition, which the reference never evaluates.
         if (caller.speculative != 0 and err == error.InvalidSource) return executor.unsupported(span, "a function call the reference never evaluates fails");
         return err;
     };
+    if (stateOf(executor)) |state| std.debug.assert(state.expansions.capacity() == expansions);
     executor.scratch = scratch;
     const result = call.settled orelse frame.returned orelse return executor.malformed(span);
     var known = true;
