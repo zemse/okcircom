@@ -807,13 +807,13 @@ const Parser = struct {
                 return self.append(left.first, right.last, .{ .assignment = .{ .kind = kind, .target = right.node, .value = left.node } });
             },
             .@"++", .@"--" => {
-                // `ast_shortcuts::plusplus`/`subsub`: `x = x + 1` or `x = x - 1`, the operand a fresh parse.
+                // `ast_shortcuts::plusplus`/`subsub`: `x = x + 1` or `x = x - 1`; operand and one take the statement meta.
                 try self.variable(left);
-                const operand = try self.reparse(left);
+                const operand = try self.rebuilt(left, at);
                 self.advance();
                 var one: [32]u8 = @splat(0);
                 one[0] = 1;
-                const literal = try self.append(at, at, .{ .literal = .{ .little_endian = one } });
+                const literal = try self.append(left.first, at, .{ .literal = .{ .little_endian = one } });
                 const combined = try self.append(left.first, at, .{ .binary = .{ .op = if (value == .@"++") .add else .sub, .left = operand.node, .right = literal.node } });
                 return self.append(left.first, at, .{ .assignment = .{ .kind = .variable, .target = left.node, .value = combined.node } });
             },
@@ -821,20 +821,39 @@ const Parser = struct {
         }
         const op = compound(value) orelse return self.fail(.invalid_source, (try self.current()).span, "expected an assignment operator", error.InvalidSource);
         try self.variable(left);
-        // `assign_with_op_shortcut`: `x op= e` is `x = x op e`; the operand is a fresh parse of the same tokens.
-        const operand = try self.reparse(left);
+        // `assign_with_op_shortcut`: `x op= e` is `x = x op e`, the operand a fresh parse with the statement meta.
         self.advance();
         const right = try self.expression();
+        const after = self.context.cursor.position;
+        const operand = try self.rebuilt(left, right.last);
+        self.context.cursor.position = after;
         const combined = try self.append(left.first, right.last, .{ .binary = .{ .op = op, .left = operand.node, .right = right.node } });
         return self.append(left.first, right.last, .{ .assignment = .{ .kind = .variable, .target = left.node, .value = combined.node } });
     }
 
-    /// A fresh parse of the variable tokens of `parsed`, leaving the cursor after them.
-    fn reparse(self: *Parser, parsed: Parsed) api.ParseError!Parsed {
+    /// A fresh parse of the variable tokens of `parsed`, leaving the cursor after them. As `build_variable(meta, ..)`
+    /// in `assign_with_op_shortcut`, the name and its accesses span the statement through token `last`; index
+    /// expressions keep their own spans.
+    fn rebuilt(self: *Parser, parsed: Parsed, last: usize) api.ParseError!Parsed {
         self.context.cursor.position = parsed.first;
-        const operand = try self.expression();
-        if (operand.last != parsed.last) return self.fail(.invalid_source, try self.span(parsed.first, parsed.last), "expression parser is not deterministic", error.InvalidSource);
-        return operand;
+        self.advance();
+        var node = (try self.append(parsed.first, last, .{ .name = try self.intern(parsed.first) })).node;
+        while (self.context.cursor.position <= parsed.last) {
+            if (try self.peek() == .@"[") {
+                self.advance();
+                const index = try self.expression();
+                _ = try self.expect(.@"]", "expected ']' after array index");
+                node = (try self.append(parsed.first, last, .{ .index = .{ .base = node, .index = index.node } })).node;
+            } else {
+                _ = try self.expect(.@".", "expected '[' or '.' in a variable");
+                const member = self.context.cursor.position;
+                if ((try self.current()).kind != .identifier) return self.fail(.invalid_source, (try self.current()).span, "expected member name after '.'", error.InvalidSource);
+                self.advance();
+                node = (try self.append(parsed.first, last, .{ .member = .{ .base = node, .name = try self.intern(member) } })).node;
+            }
+        }
+        if (self.context.cursor.position != parsed.last + 1) return self.fail(.invalid_source, try self.span(parsed.first, parsed.last), "variable did not reparse to the same tokens", error.InvalidSource);
+        return .{ .node = node, .first = parsed.first, .last = last };
     }
 
     /// Whether tokens `first..end` are `IDENTIFIER "(" ... ")" "(" ... ")"`, an anonymous component.
