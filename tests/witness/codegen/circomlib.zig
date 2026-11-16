@@ -5,7 +5,8 @@
 //! same `.wtns` bytes, input rejection line or fault, and `log` output) and the reference capture: the same
 //! witness bytes or digest where it accepts, a rejection where it rejects. Every input set also runs with
 //! `--strict` against the interpreter under `strict` (`strict_runs`). B38: the `<fixture>.o2-<set>` goldens form
-//! a fixture of their own, `<fixture>.o2`, compiled under `--O2`.
+//! a fixture of their own, `<fixture>.o2`, compiled under `--O2`; likewise `.o2r1-`, `.o2r2-` and `.o2old-` sets
+//! under `--O2round 1`, `--O2round 2` and the old heuristics.
 //!
 //!   zig build codegen-circomlib [-- --backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N]
 //!                                  [--circomlib PATH] [--out DIR]
@@ -97,15 +98,16 @@ const Set = struct {
 const Fixture = struct {
     name: []const u8,
     sources: []const api.Source,
-    mode: harness.Mode,
+    options: api.CompileOptions,
     sets: []const Set,
 };
 
 /// The fixture's sources in plan order: the wrapper is main and the circomlib files come from the clone,
 /// checked against their digests.
-fn stage(io: Io, arena: std.mem.Allocator, corpus: Dir, library: Dir, key: []const u8) !struct { sources: []const api.Source, mode: harness.Mode } {
-    const o2 = std.mem.endsWith(u8, key, o2_suffix);
-    const fixture = if (o2) key[0 .. key.len - o2_suffix.len] else key;
+fn stage(io: Io, arena: std.mem.Allocator, corpus: Dir, library: Dir, key: []const u8) !struct { sources: []const api.Source, options: api.CompileOptions } {
+    const dot = std.mem.indexOfScalar(u8, key, '.');
+    const fixture = key[0 .. dot orelse key.len];
+    const variant: ?Variant = if (dot) |at| variantNamed(key[at + 1 ..]) orelse return error.InvalidManifest else null;
     const plan = (try manifest.parse(arena, try corpus.readFileAlloc(io, try std.fmt.allocPrint(arena, "circomlib/fixtures/{s}/manifest.json", .{fixture}), arena, .limited(1 << 22)))).value;
     const sources = try arena.alloc(api.Source, plan.sources.len);
     for (plan.sources, sources, 0..) |planned, *source, index| {
@@ -116,16 +118,27 @@ fn stage(io: Io, arena: std.mem.Allocator, corpus: Dir, library: Dir, key: []con
         if (bytes.len != planned.file.byte_length or !std.mem.eql(u8, &hexDigest(bytes), planned.file.sha256)) return error.InvalidManifest;
         source.* = .{ .id = try api.SourceId.fromIndex(index), .path = planned.file.path, .bytes = bytes };
     }
-    return .{ .sources = sources, .mode = if (o2) .O2 else if (plan.mode == .O0) .O0 else .O1 };
+    if (variant) |simplification| return .{ .sources = sources, .options = .{ .optimization = .O2, .rounds = simplification.rounds, .old_heuristics = simplification.old_heuristics } };
+    return .{ .sources = sources, .options = .{ .optimization = if (plan.mode == .O0) .O0 else .O1 } };
 }
 
-/// The fixture key of the O2 input sets `<fixture>.o2-<set>`.
-const o2_suffix = ".o2";
+/// The O2 input sets `<fixture>.<variant>-<set>` and how each simplifies.
+const Variant = struct { name: []const u8, rounds: usize = std.math.maxInt(usize), old_heuristics: bool = false };
+const variants = [_]Variant{ .{ .name = "o2" }, .{ .name = "o2old", .old_heuristics = true }, .{ .name = "o2r1", .rounds = 1 }, .{ .name = "o2r2", .rounds = 2 } };
 
-/// The fixture key of golden directory `name`: its fixture, plus `o2_suffix` for an O2 set.
+fn variantNamed(name: []const u8) ?Variant {
+    for (variants) |variant| if (std.mem.eql(u8, variant.name, name)) return variant;
+    return null;
+}
+
+/// The fixture key of golden directory `name`: its fixture, plus `.<variant>` for an O2 set.
 fn fixtureKey(name: []const u8) []const u8 {
     const dot = std.mem.indexOfScalar(u8, name, '.') orelse return name;
-    return if (std.mem.startsWith(u8, name[dot..], o2_suffix ++ "-")) name[0 .. dot + o2_suffix.len] else name[0..dot];
+    for (variants) |variant| {
+        const rest = name[dot + 1 ..];
+        if (rest.len > variant.name.len and std.mem.startsWith(u8, rest, variant.name) and rest[variant.name.len] == '-') return name[0 .. dot + 1 + variant.name.len];
+    }
+    return name[0..dot];
 }
 
 fn loadSet(io: Io, arena: std.mem.Allocator, cases: Dir, name: []const u8) !Set {
@@ -247,7 +260,7 @@ pub fn main(init: std.process.Init) !void {
             if (std.mem.eql(u8, fixtureKey(name), fixture)) try sets.append(arena, try loadSet(io, arena, cases, name));
         }
         const staged = try stage(io, arena, corpus, library, fixture);
-        try fixture_list.append(arena, .{ .name = fixture, .sources = staged.sources, .mode = staged.mode, .sets = sets.items });
+        try fixture_list.append(arena, .{ .name = fixture, .sources = staged.sources, .options = staged.options, .sets = sets.items });
     }
     for (fixture_list.items) |*fixture| {
         for (config.backends) |backend| try pending.append(arena, .{ .fixture = fixture, .backend = backend });
@@ -265,7 +278,7 @@ pub fn main(init: std.process.Init) !void {
             job.work = work;
             cwd.deleteTree(io, work) catch {};
             try cwd.createDirPath(io, work);
-            job.prepared = harness.prepare(batch_arena, job.fixture.sources, job.fixture.mode, "main", job.backend) catch |err| {
+            job.prepared = harness.prepareWith(batch_arena, job.fixture.sources, job.fixture.options, "main", job.backend) catch |err| {
                 job.problem = try std.fmt.allocPrint(arena, "generation failed: {t}", .{err});
                 continue;
             };

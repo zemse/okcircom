@@ -1,0 +1,6 @@
+{
+  "case_id": "sha256_448_o1.o2old-derived",
+  "mode": "O2",
+  "flags": "--use_old_simplification_heuristics",
+  "provenance": "Derived bits; the sha256_448_o1.derived input set under --O2 --use_old_simplification_heuristics"
+}

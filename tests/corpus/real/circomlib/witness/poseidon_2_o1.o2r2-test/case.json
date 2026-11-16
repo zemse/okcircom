@@ -1,0 +1,6 @@
+{
+  "case_id": "poseidon_2_o1.o2r2-test",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "provenance": "circomlib poseidoncircuit test; the poseidon_2_o1.test input set under --O2 --O2round 2"
+}

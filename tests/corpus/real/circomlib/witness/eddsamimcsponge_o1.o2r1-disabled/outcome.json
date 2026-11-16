@@ -1,0 +1,11 @@
+{
+  "case_id": "eddsamimcsponge_o1.o2r1-disabled",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d2e316a3b907cc37ad0e8e82a682acde03e5db416f92746acbc37253d462d6fd",
+  "wtns_sha256": "fd4f61ec191588606eecd3e524e5c4c5ad1b968f4d66765168f1267bf2fbaa4f",
+  "wtns_bytes": 331820
+}

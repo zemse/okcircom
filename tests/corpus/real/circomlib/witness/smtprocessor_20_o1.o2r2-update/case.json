@@ -1,0 +1,6 @@
+{
+  "case_id": "smtprocessor_20_o1.o2r2-update",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "provenance": "Update a leaf of a two-leaf tree; the smtprocessor_20_o1.update input set under --O2 --O2round 2"
+}

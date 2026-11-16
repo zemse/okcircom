@@ -211,10 +211,11 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
     defer root.close(testing.io);
     var goldens = try root.openDir(testing.io, witness_root, .{ .iterate = true });
     defer goldens.close(testing.io);
-    const CaseFile = struct { case_id: []const u8, mode: []const u8, provenance: []const u8 };
+    const CaseFile = struct { case_id: []const u8, mode: []const u8, flags: ?[]const u8 = null, provenance: []const u8 };
     const Outcome = struct {
         case_id: []const u8,
         mode: []const u8,
+        flags: ?[]const u8 = null,
         repetitions: u32,
         exit_code: u8,
         @"error": ?[]const u8,
@@ -222,7 +223,7 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
         wtns_sha256: ?[]const u8,
         wtns_bytes: u64,
     };
-    var totals = struct { cases: u32 = 0, o2: u32 = 0, accepted: u32 = 0, by_digest: u32 = 0, rejected: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, o2: u32 = 0, variants: u32 = 0, accepted: u32 = 0, by_digest: u32 = 0, rejected: u32 = 0 }{};
     var covered: [cases.len]bool = @splat(false);
     var iterator = goldens.iterate();
     while (try iterator.next(testing.io)) |entry| {
@@ -241,13 +242,25 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
         const index = for (cases, 0..) |known, at| {
             if (std.mem.eql(u8, known.id, fixture)) break at;
         } else return error.TestUnexpectedResult;
-        // B38: `<fixture>.o2-<set>` runs an O1 fixture's input set under `--O2`.
-        const o2 = std.mem.indexOf(u8, entry.name, ".o2-") != null;
+        // B38: `<fixture>.o2-<set>` runs an O1 fixture's input set under `--O2`, and `.o2r1-`, `.o2r2-` and
+        // `.o2old-<set>` under `--O2` with the flags case.json and outcome.json name.
+        const variants = [_]struct { []const u8, ?[]const u8 }{ .{ ".o2-", null }, .{ ".o2r1-", "--O2round 1" }, .{ ".o2r2-", "--O2round 2" }, .{ ".o2old-", "--use_old_simplification_heuristics" } };
+        const variant = for (variants) |known| {
+            if (std.mem.startsWith(u8, entry.name[fixture.len..], known[0])) break known;
+        } else null;
+        const o2 = variant != null;
         try testing.expectEqualStrings(if (o2) "O2" else if (cases[index].mode == .O0) "O0" else "O1", case.mode);
         if (o2) try testing.expect(cases[index].mode == .O1);
+        const flags = if (variant) |known| known[1] else null;
+        for ([_]?[]const u8{ case.flags, outcome.flags }) |recorded| {
+            try testing.expectEqual(flags == null, recorded == null);
+            if (flags) |expected| try testing.expectEqualStrings(expected, recorded.?);
+        }
         covered[index] = true;
         totals.cases += 1;
-        if (o2) totals.o2 += 1;
+        if (o2) {
+            if (flags == null) totals.o2 += 1 else totals.variants += 1;
+        }
 
         const wtns: ?[]const u8 = dir.readFileAlloc(testing.io, "witness.wtns", arena, .limited(witness_byte_limit + 1)) catch |err| switch (err) {
             error.FileNotFound => null,
@@ -276,9 +289,10 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
         errdefer std.debug.print("no witness golden for {s}\n", .{case.id});
         try testing.expect(seen);
     }
-    try testing.expectEqual(@as(u32, 435), totals.cases);
+    try testing.expectEqual(@as(u32, 556), totals.cases);
     try testing.expectEqual(@as(u32, 145), totals.o2);
-    try testing.expectEqual(@as(u32, 270), totals.accepted);
-    try testing.expectEqual(@as(u32, 126), totals.by_digest);
-    try testing.expectEqual(@as(u32, 39), totals.rejected);
+    try testing.expectEqual(@as(u32, 121), totals.variants);
+    try testing.expectEqual(@as(u32, 305), totals.accepted);
+    try testing.expectEqual(@as(u32, 201), totals.by_digest);
+    try testing.expectEqual(@as(u32, 50), totals.rejected);
 }

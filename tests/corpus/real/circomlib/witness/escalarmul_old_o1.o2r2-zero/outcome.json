@@ -1,0 +1,11 @@
+{
+  "case_id": "escalarmul_old_o1.o2r2-zero",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "a89e7851edbc6cf9fd3ee32193a57af3699ac9bc17dd0350f52f5e6ee920f813",
+  "wtns_sha256": "a783af63293b2d085ae6725c14e5f5f3e192dd7f7296ad8534bad0a1e942f89c",
+  "wtns_bytes": 2060
+}

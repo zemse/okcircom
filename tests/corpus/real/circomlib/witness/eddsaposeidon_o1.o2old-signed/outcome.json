@@ -1,0 +1,11 @@
+{
+  "case_id": "eddsaposeidon_o1.o2old-signed",
+  "mode": "O2",
+  "flags": "--use_old_simplification_heuristics",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "83d789d049d8c3a4fd506e0b603a99034f065fecac05aa0ae8535d7e27ddfb92",
+  "wtns_sha256": "d3b36df6d6bebe180fe3419d51f612e72f94e79b9ff4551c14af8c25b25a1e9b",
+  "wtns_bytes": 135020
+}

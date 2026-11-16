@@ -225,7 +225,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{ .{ .name = "api", .module = api }, .{ .name = "circom", .module = core }, .{ .name = "manifest", .module = manifest } },
     }) });
     for (lanes.entries, modules) |lane, mod| {
-        if (std.mem.eql(u8, lane.name, "witness_io")) circomlib_witness.root_module.addImport(lane.name, mod);
+        if (std.mem.eql(u8, lane.name, "witness_io") or std.mem.eql(u8, lane.name, "reference")) circomlib_witness.root_module.addImport(lane.name, mod);
     }
     const run_circomlib_witness = b.addRunArtifact(circomlib_witness);
     run_circomlib_witness.addDirectoryArg(b.path("tests/corpus/real"));

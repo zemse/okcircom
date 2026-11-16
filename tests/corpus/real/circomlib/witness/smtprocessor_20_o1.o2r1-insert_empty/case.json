@@ -1,0 +1,6 @@
+{
+  "case_id": "smtprocessor_20_o1.o2r1-insert_empty",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "Insert into an empty tree; the smtprocessor_20_o1.insert_empty input set under --O2 --O2round 1"
+}

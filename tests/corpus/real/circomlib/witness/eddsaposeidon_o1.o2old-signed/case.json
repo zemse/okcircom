@@ -1,0 +1,6 @@
+{
+  "case_id": "eddsaposeidon_o1.o2old-signed",
+  "mode": "O2",
+  "flags": "--use_old_simplification_heuristics",
+  "provenance": "Valid signature computed with the pinned hash; the eddsaposeidon_o1.signed input set under --O2 --use_old_simplification_heuristics"
+}

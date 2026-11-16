@@ -1,0 +1,11 @@
+{
+  "case_id": "sha256_compression_o1.o2r1-derived",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "bfc64b802e155ed76751f4fb969d9cf5b86c06e2dba63b582f70a86ecc6d3a34",
+  "wtns_sha256": "5b3acdfb38bae63882c632228809e86a7359f8efc5dca55c5c010b16f6526731",
+  "wtns_bytes": 1005164
+}

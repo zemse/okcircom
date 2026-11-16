@@ -1,0 +1,6 @@
+{
+  "case_id": "smtverifier_10_o1.o2r2-inclusion",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "provenance": "Inclusion in a two-leaf tree; the smtverifier_10_o1.inclusion input set under --O2 --O2round 2"
+}

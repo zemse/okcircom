@@ -1,0 +1,6 @@
+{
+  "case_id": "eddsaposeidon_o1.o2r1-bad_msg",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "enabled 1 with a signature over another message; the eddsaposeidon_o1.bad_msg input set under --O2 --O2round 1"
+}

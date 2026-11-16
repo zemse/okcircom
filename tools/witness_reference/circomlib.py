@@ -4,6 +4,7 @@
   tools/witness_reference/circomlib.py inputs SCRATCH
   tools/witness_reference/circomlib.py capture SCRATCH [CASE...]
   tools/witness_reference/circomlib.py o2 SCRATCH
+  tools/witness_reference/circomlib.py o2variants SCRATCH [FIXTURE...]
 
 `inputs` writes case.json and input.json for every case into tests/corpus/real/circomlib/witness/<fixture>.<set>.
 Inputs are fixed values or derived from labels by SHA-256; values that must satisfy the circuit (curve points,
@@ -12,7 +13,10 @@ EdDSA signatures, sparse Merkle tree roots) are computed here, with the hashes e
 tree under sources/, where the wrapper's `circuits/...` includes resolve without -l) and runs capture.sh with
 three repetitions, then keeps outcome.json and, when it is at most WTNS_LIMIT bytes, witness.wtns.
 `o2` (B38) adds `<fixture>.o2-<set>` beside every O1 case, the same input set with mode O2 (`--O2`), and
-captures those. CIRCOMLIB (default tools/local/circomlib) is the pinned clone; nothing is installed.
+captures those. `o2variants` adds `<fixture>.<variant>-<set>` beside every `.o2-` case for the variants of
+VARIANTS (`--O2round 1`, `--O2round 2`, the old heuristics) that keep other wires than `--O2` (their `.sym` in
+tests/corpus/real/o2.json differs), of every fixture or the FIXTUREs named, and captures those. CIRCOMLIB (default
+tools/local/circomlib) is the pinned clone; nothing is installed.
 """
 import hashlib, json, os, shutil, subprocess, sys
 
@@ -362,11 +366,44 @@ def o2(scratch):
     capture(scratch, set(created))
 
 
+VARIANTS = {"o2r1": "--O2round 1", "o2r2": "--O2round 2", "o2old": "--use_old_simplification_heuristics"}
+
+
+def o2variants(scratch, fixtures):
+    sym = {}
+    for case in json.load(open(f"{REPO}/tests/corpus/real/o2.json"))["cases"]:
+        for output in case["outputs"]:
+            if output["path"].endswith(".sym"):
+                sym[case["id"]] = output["sha256"]
+    created = []
+    for case in sorted(os.listdir(GOLDEN)):
+        if ".o2-" not in case:
+            continue
+        spec = json.load(open(os.path.join(GOLDEN, case, "case.json")))
+        fixture, label = case.split(".o2-", 1)
+        if fixtures and fixture not in fixtures:
+            continue
+        for variant, flags in VARIANTS.items():
+            if sym[f"circomlib/{fixture}_{variant}"] == sym[f"circomlib/{fixture}_o2"]:
+                continue
+            name = f"{fixture}.{variant}-{label}"
+            directory = os.path.join(GOLDEN, name)
+            os.makedirs(directory, exist_ok=True)
+            shutil.copy(os.path.join(GOLDEN, case, "input.json"), os.path.join(directory, "input.json"))
+            provenance = spec["provenance"].replace("under --O2", f"under --O2 {flags}")
+            with open(os.path.join(directory, "case.json"), "w") as out:
+                out.write(json.dumps({"case_id": name, "mode": "O2", "flags": flags, "provenance": provenance}, indent=2) + "\n")
+            created.append(name)
+    capture(scratch, set(created))
+
+
 if __name__ == "__main__":
     if len(sys.argv) >= 3 and sys.argv[1] == "inputs":
         write_inputs(sys.argv[2])
     elif len(sys.argv) == 3 and sys.argv[1] == "o2":
         o2(sys.argv[2])
+    elif len(sys.argv) >= 3 and sys.argv[1] == "o2variants":
+        o2variants(sys.argv[2], set(sys.argv[3:]))
     elif len(sys.argv) >= 3 and sys.argv[1] == "capture":
         capture(sys.argv[2], set(sys.argv[3:]))
     else:

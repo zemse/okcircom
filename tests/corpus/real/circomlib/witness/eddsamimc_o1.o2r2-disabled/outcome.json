@@ -1,0 +1,11 @@
+{
+  "case_id": "eddsamimc_o1.o2r2-disabled",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "8a31927a072df1c3019249ded5fab39cb2678f3bf30ca2d35d4c57f93454c435",
+  "wtns_sha256": "3baeda9099c161d5ee61058815dfb36e24df67ce8040ad7a37dbcde9d664cc2b",
+  "wtns_bytes": 284140
+}

@@ -1,0 +1,6 @@
+{
+  "case_id": "eddsaposeidon_o1.o2old-bad_msg",
+  "mode": "O2",
+  "flags": "--use_old_simplification_heuristics",
+  "provenance": "enabled 1 with a signature over another message; the eddsaposeidon_o1.bad_msg input set under --O2 --use_old_simplification_heuristics"
+}

@@ -1,0 +1,6 @@
+{
+  "case_id": "smtprocessor_10_o1.o2r2-insert_second",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "provenance": "Insert next to one leaf; the smtprocessor_10_o1.insert_second input set under --O2 --O2round 2"
+}

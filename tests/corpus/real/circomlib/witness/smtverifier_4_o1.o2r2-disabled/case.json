@@ -1,0 +1,6 @@
+{
+  "case_id": "smtverifier_4_o1.o2r2-disabled",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "provenance": "enabled 0 with a wrong root; the smtverifier_4_o1.disabled input set under --O2 --O2round 2"
+}

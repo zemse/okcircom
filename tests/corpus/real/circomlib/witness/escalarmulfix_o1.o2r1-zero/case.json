@@ -1,0 +1,6 @@
+{
+  "case_id": "escalarmulfix_o1.o2r1-zero",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "Zero scalar (circomlib test); the escalarmulfix_o1.zero input set under --O2 --O2round 1"
+}

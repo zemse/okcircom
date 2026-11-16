@@ -1,0 +1,6 @@
+{
+  "case_id": "poseidon_5_o1.o2old-derived",
+  "mode": "O2",
+  "flags": "--use_old_simplification_heuristics",
+  "provenance": "Derived field elements; the poseidon_5_o1.derived input set under --O2 --use_old_simplification_heuristics"
+}

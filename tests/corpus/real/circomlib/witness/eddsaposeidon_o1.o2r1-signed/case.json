@@ -1,0 +1,6 @@
+{
+  "case_id": "eddsaposeidon_o1.o2r1-signed",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "Valid signature computed with the pinned hash; the eddsaposeidon_o1.signed input set under --O2 --O2round 1"
+}

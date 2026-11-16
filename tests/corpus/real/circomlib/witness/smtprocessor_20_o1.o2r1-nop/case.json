@@ -1,0 +1,6 @@
+{
+  "case_id": "smtprocessor_20_o1.o2r1-nop",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "NOP on an empty tree; the smtprocessor_20_o1.nop input set under --O2 --O2round 1"
+}

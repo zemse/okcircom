@@ -1,0 +1,6 @@
+{
+  "case_id": "pedersen_o1.o2r1-ones",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "All ones; the pedersen_o1.ones input set under --O2 --O2round 1"
+}

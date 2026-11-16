@@ -1,0 +1,6 @@
+{
+  "case_id": "babyjub_pbk_o1.o2r1-zero",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "Zero key; the babyjub_pbk_o1.zero input set under --O2 --O2round 1"
+}

@@ -305,6 +305,8 @@ fn circomlibCases(arena: std.mem.Allocator, root: Dir, library: []const u8, fixt
     for (try children(arena, root, witness, .directory)) |name| {
         if (!std.mem.startsWith(u8, name, fixture) or name.len <= fixture.len or name[fixture.len] != '.') continue;
         if (std.mem.startsWith(u8, name[fixture.len..], ".o2-") != o2) continue;
+        // The `--O2round N` and old heuristics sets (`.o2r1-`, `.o2old-`) run in the circomlib witness gates only.
+        if (!o2 and std.mem.startsWith(u8, name[fixture.len..], ".o2")) continue;
         const dir = try std.fs.path.join(arena, &.{ witness, name });
         const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(arena, root, try std.fs.path.join(arena, &.{ dir, "outcome.json" })), .{});
         try cases.append(arena, .{

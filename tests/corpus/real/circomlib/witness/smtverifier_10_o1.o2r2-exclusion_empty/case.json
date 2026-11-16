@@ -1,0 +1,6 @@
+{
+  "case_id": "smtverifier_10_o1.o2r2-exclusion_empty",
+  "mode": "O2",
+  "flags": "--O2round 2",
+  "provenance": "Exclusion from an empty tree; the smtverifier_10_o1.exclusion_empty input set under --O2 --O2round 2"
+}

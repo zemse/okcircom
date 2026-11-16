@@ -1,0 +1,11 @@
+{
+  "case_id": "eddsaposeidon_o1.o2r1-bad_msg",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "ceeffc57053079d7127e3e555094672e59e48d6567f278c7e33f422b6d475647",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

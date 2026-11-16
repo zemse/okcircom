@@ -1,0 +1,11 @@
+{
+  "case_id": "eddsamimcsponge_o1.o2r1-signed",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d2e316a3b907cc37ad0e8e82a682acde03e5db416f92746acbc37253d462d6fd",
+  "wtns_sha256": "d044899a19c2db455a159861b5a2519c7aae6d25e4fb8330514430972a8bf421",
+  "wtns_bytes": 331820
+}
