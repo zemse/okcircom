@@ -180,7 +180,21 @@ fn freeStatement(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
             try freeStatement(analyzer, statement);
         },
         .declaration => |declaration| {
-            if (declaration.kind != .variable) return templateDeclaration(analyzer, item.span);
+            if (declaration.kind != .variable) {
+                try templateDeclaration(analyzer, item.span);
+                // A component's initializing substitution.
+                if (declaration.initializer) |value| try freeExpression(analyzer, value);
+                // A bus declaration's `a = B()` substitution: the `BusCall` inside one `UniformArray` per dimension,
+                // so the bus type is T2001 again, then the dimensions innermost first.
+                const bus = declaration.bus orelse return;
+                try templateDeclaration(analyzer, (try analyzer.get(bus)).span);
+                var index = declaration.dimensions.len;
+                while (index > 0) {
+                    index -= 1;
+                    try freeExpression(analyzer, declaration.dimensions[index]);
+                }
+                return;
+            }
             for (declaration.dimensions) |dimension| try freeExpression(analyzer, dimension);
             if (declaration.initializer) |value| try freeExpression(analyzer, value);
         },

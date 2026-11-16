@@ -5857,6 +5857,454 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = \u001b[0m\u001b[31mT(_)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mGot 1 params, 0 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "t2001_bus_in_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_no_parens",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_no_parens_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt a[2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt\u001b[0m a[2];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a, b\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a, b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a, b\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a, b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a[2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a[2];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_array_two_dimensions",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a[2][m]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a[2][m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mQ(2) a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mQ(2)\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_input",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() input a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m input a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_output_array_and_plain",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() output a[3], b\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m output a[3], b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() output a[3], b\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m output a[3], b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_tags",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() {t} a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m {t} a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_then_signal",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal s\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_in_if",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31mPt() a\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31mPt()\u001b[0m a;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_in_loop",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31mQ(i) a[i]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31mQ(i)\u001b[0m a[i];\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_initialized",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a <== b\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a <== b;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Function uses template operators\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a <== b\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mTemplate operator found\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_bus_in_function_witness_initialized",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a <-- b\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt()\u001b[0m a <-- b;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Function uses template operators\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mPt() a <-- b\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mTemplate operator found\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_bus_in_function_initializer",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Pt() a <== \u001b[0m\u001b[31mb\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_bus_in_function_dimension",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Pt() a[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Pt() a[\u001b[0m\u001b[31mn\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_bus_in_function_call_dimension",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Pt() a[\u001b[0m\u001b[31mG()\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Pt() a[\u001b[0m\u001b[31mG()\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_bus_in_function_member_dimension",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Pt() a[\u001b[0m\u001b[31mc.x\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Pt() a[\u001b[0m\u001b[31mc.x\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_bus_in_function_call_argument",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Q(\u001b[0m\u001b[31mG()\u001b[0m) a;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_bus_in_function_argument",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     Q(\u001b[0m\u001b[31mn\u001b[0m) a;\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_component_in_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent c\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_component_in_function_initialized",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent c = T()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Unknown call in function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mIs not a function call\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_component_in_function_two_initialized",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent c = T(), d = T()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Unknown call in function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = \u001b[0m\u001b[31mT()\u001b[0m, d = T();\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mIs not a function call\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent c = T(), d = T()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Unknown call in function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:28\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = T(), d = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                            \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mIs not a function call\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_component_in_function_function_call",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent c = F(m)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_component_in_function_array_assigned",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent c[2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Unknown call in function\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:12\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     c[0] = \u001b[0m\u001b[31mT()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mIs not a function call\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_component_in_function_call_dimension",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c[2][\u001b[0m\u001b[31mG()\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_component_in_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = \u001b[0m\u001b[31mT(G(m), m)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 0 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_signal_in_function_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal a, b\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_signal_in_function_initialized",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal a <== 1\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2001_signal_in_function_tags",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2001]\u001b[0m\u001b[1m: Template elements declared inside the function\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal {t} a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring template element\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_signal_in_function_call_dimension",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal input a[\u001b[0m\u001b[31mG()\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }
