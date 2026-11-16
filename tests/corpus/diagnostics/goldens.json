@@ -4308,6 +4308,530 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     out <== (\u001b[0m\u001b[31ms2\u001b[0m) * (sa9[0] + (9 / 9)) + u11 * (0xa499 ? 12 : 9) + (0 & 16);\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:21\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     out <== (s2) * (\u001b[0m\u001b[31msa9[0]\u001b[0m + (9 / 9)) + u11 * (0xa499 ? 12 : 9) + (0 & 16);\n  \u001b[0m\u001b[34m│\u001b[0m                     \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:41\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     out <== (s2) * (sa9[0] + (9 / 9)) + \u001b[0m\u001b[31mu11\u001b[0m * (0xa499 ? 12 : 9) + (0 & 16);\n  \u001b[0m\u001b[34m│\u001b[0m                                         \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mout <== (s2) * (sa9[0] + (9 / 9)) + u11 * (0xa499 ? 12 : 9) + (0 & 16)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "multi_bus_bu01_in_bus_and_template",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: Instantiating bus with wrong number of arguments\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB(1, 2)\u001b[0m q;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: Instantiating bus with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB()\u001b[0m b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_bu01_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: Instantiating bus with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB()\u001b[0m p;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[BU01]\u001b[0m\u001b[1m: Instantiating bus with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB(1, 2)\u001b[0m q;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_field_types_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal a[\u001b[0m\u001b[31mg()\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mArray indexes and lengths must be single arithmetic expressions.\n Found expression with 1 dimensions.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal b[\u001b[0m\u001b[31mg()\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mArray indexes and lengths must be single arithmetic expressions.\n Found expression with 1 dimensions.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_include_symbols",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mz <== x\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/lib.circom\":3:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal a[\u001b[0m\u001b[31mq\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_include_t2052",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Assert statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: I/O statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/lib.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: I/O statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/lib.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Assert statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": []
+    },
+    {
+      "name": "multi_bus_knownness_field",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal b[\u001b[0m\u001b[31ma\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal c[\u001b[0m\u001b[31ma\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_knownness_two_declarations",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20460]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B() b[\u001b[0m\u001b[31mx\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mThe length of every array must be known during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20467]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB() b[x]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mParameters of a bus must be known during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20460]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B() c[\u001b[0m\u001b[31mx\u001b[0m][x];\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mThe length of every array must be known during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20460]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B() c[x][\u001b[0m\u001b[31mx\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mThe length of every array must be known during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20467]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB() c[x][x]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mParameters of a bus must be known during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_symbols_array_dims",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:19\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(r) {a, t} y[\u001b[0m\u001b[31mk\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Declaring same symbol twice\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB(r) {a, t} y[k]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis tag name is also a field name in the bus.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:7\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(\u001b[0m\u001b[31mr\u001b[0m) {a, t} y[k];\n   \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:19\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(r) {a, t} y[\u001b[0m\u001b[31mk\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Declaring same symbol twice\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB(1) {a} z\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis tag name is also a field name in the bus.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(q) {a} b[\u001b[0m\u001b[31mm\u001b[0m][p];\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(q) {a} b[m][\u001b[0m\u001b[31mp\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Declaring same symbol twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mB(q) {a} b[m][p]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis tag name is also a field name in the bus.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:7\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(\u001b[0m\u001b[31mq\u001b[0m) {a} b[m][p];\n  \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(q) {a} b[m][\u001b[0m\u001b[31mp\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:16\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     B(q) {a} b[\u001b[0m\u001b[31mm\u001b[0m][p];\n  \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_symbols_assign_chain",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mq.a.t = 1\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mr.a <== x\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_symbols_order",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my <== x\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     return \u001b[0m\u001b[31mq\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:6\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m bus B\u001b[0m\u001b[31m(n, n)\u001b[0m {\n  \u001b[0m\u001b[34m│\u001b[0m      \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal a[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_symbols_unknown_bus",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mD()\u001b[0m d;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mC()\u001b[0m c;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:14\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal a[\u001b[0m\u001b[31mz\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t20463_after_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var arr[\u001b[0m\u001b[31mx\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t20463_after_reduce",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2046]\u001b[0m\u001b[1m: Bus or signal not defined in component\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":12:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc.nope <== x\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mnope is not defined in c\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_after_function_level",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2015]\u001b[0m\u001b[1m: In f there are paths without return\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_after_symbols",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my <== x\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_after_template_level",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2024]\u001b[0m\u001b[1m: Return found in template\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mreturn 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis return statement is inside a template\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_and_t2024_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2024]\u001b[0m\u001b[1m: Return found in template\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mreturn 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis return statement is inside a template\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2024]\u001b[0m\u001b[1m: Return found in template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mreturn 2;\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis return statement is inside a template\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2024]\u001b[0m\u001b[1m: Return found in template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mreturn 2;\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis return statement is inside a template\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2024]\u001b[0m\u001b[1m: Return found in template\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mreturn 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis return statement is inside a template\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_before_t20463",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Constraint statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc === 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_before_types",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: I/O statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_expressions",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:14\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal c[\u001b[0m\u001b[31mA()\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":13:14\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal e[\u001b[0m\u001b[31mg(n)\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_forms",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar v[2]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar v[2]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar w = 1, z\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar w = 1, z\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar w = 1, z\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar w = 1, z\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":12:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent k = U()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":12:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent k = U()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent q[2]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal a <== 1\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Bus uses name-access operators\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:14\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal b[\u001b[0m\u001b[31mn.x\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mTemplate operator found\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Unknown call in bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":16:14\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m16\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal c[\u001b[0m\u001b[31mU()\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m              \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mIs not a function call\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Bus uses name-access operators\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":17:16\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m17\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal d[f(\u001b[0m\u001b[31mn.y\u001b[0m)][n.z.w];\n   \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mTemplate operator found\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Bus uses name-access operators\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":17:22\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m17\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal d[f(n.y)][\u001b[0m\u001b[31mn.z.w\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mTemplate operator found\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Bus uses name-access operators\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":17:22\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m17\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal d[f(n.y)][\u001b[0m\u001b[31mn.z.w\u001b[0m];\n   \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mTemplate operator found\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":22:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m22\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mi <== 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":23:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m23\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mi[n.q] <-- 3\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Bus uses name-access operators\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":23:7\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m23\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     i[\u001b[0m\u001b[31mn.q\u001b[0m] <-- 3;\n   \u001b[0m\u001b[34m│\u001b[0m       \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mTemplate operator found\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":24:10\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     for (\u001b[0m\u001b[31mvar j = 0\u001b[0m; j < 2; j++) { }\n   \u001b[0m\u001b[34m│\u001b[0m          \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":24:10\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     for (\u001b[0m\u001b[31mvar j = 0\u001b[0m; j < 2; j++) { }\n   \u001b[0m\u001b[34m│\u001b[0m          \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Loop statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mfor (var j = 0; j < 2; j++) { }\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: I/O statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":25:17\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m25\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     { signal t; \u001b[0m\u001b[31mlog(\"x\");\u001b[0m }\n   \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_many_one_bus",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Conditional statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mif (1 == 1) { signal b; }\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Loop statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mwhile (0 == 1) { }\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Constraint statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ma === 1;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: I/O statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(2);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Assert statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Return statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mreturn 3;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal input c\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Substitution statement used inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Template elements declared inside the bus\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":12:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent k\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_t2052_two_buses",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Assert statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: I/O statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: I/O statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mlog(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2052]\u001b[0m\u001b[1m: Assert statement used inside the bus\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing invalid statement\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": []
+    },
+    {
+      "name": "multi_bus_tag_t2062_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2062]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     p.a.t = \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mTags cannot be assigned to values that can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2062]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     p.a.t = \u001b[0m\u001b[31mx + 1\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mTags cannot be assigned to values that can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_tags_type_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":8:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var k = \u001b[0m\u001b[31mp.a.u\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mTag not found in signal: only accesses to tags that appear in the definition of the signal are allowed\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var j = \u001b[0m\u001b[31mp.b\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mTag not found in signal: only accesses to tags that appear in the definition of the signal are allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_bus_type_errors_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2059]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mp <== q\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n Expected same type of bus but found different types.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2059]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ms <== p\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n Expected bus but found a different expression.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2059]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mp <== s\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n Expected bus but found a different expression.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_nested_if_unreachable",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2062]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m             y.t = \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mTags cannot be assigned to values that can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2049]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         if (\u001b[0m\u001b[31mx == 2\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThere are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2049]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (\u001b[0m\u001b[31mx == 1\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThere are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_symbols_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mz.t = 1\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mw.u = 2\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_t2048_subcomponent",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048-A]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc.o.b = 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mOutput tag from a subcomponent cannot be modified\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048-C]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc.i.a = 3\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mInput tag from a subcomponent cannot be accessed\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048-C]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":12:13\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var k = \u001b[0m\u001b[31mc.i.a\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mInput tag from a subcomponent cannot be accessed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_t2048_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var a = \u001b[0m\u001b[31my.u\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mTag not found in signal: only accesses to tags that appear in the definition of the signal are allowed\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2048]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var b = \u001b[0m\u001b[31mx.t\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mTag not found in signal: only accesses to tags that appear in the definition of the signal are allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_t2051_alone_and_knownness",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2051]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mMain component cannot have inputs with tags\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_t2051_and_type",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mv = x\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 1, found 0\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2051]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mMain component cannot have inputs with tags\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_t2062_and_t2005",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2062]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     y.t = \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mTags cannot be assigned to values that can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2005]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (\u001b[0m\u001b[31mx == 2\u001b[0m) { z <== x; }\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThere are constraints depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_t2062_two",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2062]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     y.t = \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mTags cannot be assigned to values that can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2062]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     y.u = \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mTags cannot be assigned to values that can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_unknown_index_and_value",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2049]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my[i].t = x\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mInvalid access to the tag of an array element: tags belong to complete arrays, not to individual positions.\n Hint: instead of signal[pos].tag use signal.tag\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_unreachable_three",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2005]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (\u001b[0m\u001b[31mx == 1\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThere are constraints depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2049]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (\u001b[0m\u001b[31mx == 1\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThere are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2050]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (\u001b[0m\u001b[31mx == 1\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThere are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "multi_tags_while_unreachable",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2049]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     while (\u001b[0m\u001b[31mi < x\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mThere are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }
