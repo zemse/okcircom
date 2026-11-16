@@ -774,9 +774,9 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
     const cases = [_]Case{
         .{ &.{"--O2"}, null },                                               .{ &.{ "--O2round", "3" }, null },                                  .{ &.{"--json"}, null },
         .{ &.{"--simplification_substitution"}, null },                      .{ &.{"--wasm"}, null },                                            .{ &.{ "--wat", "--irout" }, "B39" },
-        .{ &.{"--no_init"}, "B39" },                                         .{ &.{ "-c", "-p", "vesta" }, "B40" },                              .{ &.{"--inspect"}, null },
+        .{ &.{"--no_init"}, "B39" },                                         .{ &.{ "-c", "-p", "vesta" }, null },                               .{ &.{"--inspect"}, null },
         .{ &.{ "-p", "goldilocks" }, null },                                 .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                 .{ &.{ "--irout", "--inputs", "--parallel" }, null },
-        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, null }, .{ &.{ "--wasm", "-p", "vesta" }, "B39" },
+        .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, null }, .{ &.{ "--wasm", "-p", "vesta" }, null },
     };
     for (cases) |case| {
         const argv, const bucket = case;
