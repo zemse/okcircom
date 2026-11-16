@@ -1370,7 +1370,10 @@ pub const Analyzer = struct {
                 for (call.arguments) |argument| _ = try self.reduceExpression(scope, argument);
                 return .{ .component = try self.callee(call) };
             },
-            .parallel => |value| return try self.reduceExpression(scope, value),
+            // type_reduction.rs copies the operand's reduction, which only an access or a call sets: circom
+            // panics on any other operand.
+            .parallel => |value| return (try self.reduceExpression(scope, value)) orelse
+                return self.unsupported(node.span, "circom panics on a parallel operator over an expression"),
             .array_literal, .tuple => |values| for (values) |value| {
                 _ = try self.reduceExpression(scope, value);
             },
@@ -1802,7 +1805,8 @@ pub const Analyzer = struct {
                 return .{ .template = index };
             },
             .parallel => |operand| {
-                if (try self.typeExpression(scope, operand) == .template) return self.unsupported(node.span, "parallel expressions are not supported");
+                const folded = try self.typeExpression(scope, operand);
+                if (folded == .template) return folded;
                 return self.reject(.parallel_operator_with_wrong_types, (try self.get(operand)).span, "T2047: the parallel operator applies to templates only");
             },
             else => return self.unhandled(node, "expected an expression"),
@@ -2010,6 +2014,7 @@ pub const Analyzer = struct {
                 for (call.arguments) |argument| if (try self.tag(scope, argument) == .unknown) return .unknown;
                 return .known;
             },
+            .parallel => |operand| self.tag(scope, operand),
             else => self.unhandled(node, "expected an expression"),
         };
     }
@@ -2073,6 +2078,7 @@ pub const Analyzer = struct {
                 try self.recordUses(scope, conditional.no);
             },
             .call => |call| for (call.arguments) |argument| try self.recordUses(scope, argument),
+            .parallel => |operand| try self.recordUses(scope, operand),
             else => return self.unhandled(node, "expected an expression"),
         }
     }

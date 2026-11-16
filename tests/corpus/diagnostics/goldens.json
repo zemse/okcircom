@@ -7742,6 +7742,90 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[5]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->U\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "t2047_parallel_function_body",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2047]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:34\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(a) { var v = parallel \u001b[0m\u001b[31ma\u001b[0m; return v; }\n  \u001b[0m\u001b[34m│\u001b[0m                                  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mType not allowed by the operator parallel (parallel operator can only be applied to templates)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20461_parallel_component_copy",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:19\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component d = \u001b[0m\u001b[31mparallel c\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20461_component_copy",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:19\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component d = \u001b[0m\u001b[31mc\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20461_parallel_component_assignment",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     d = \u001b[0m\u001b[31mparallel c\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2060_parallel_component_signal_assignment",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2060]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mo <== parallel c\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n Expected expression found template.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2060_parallel_component_variable",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2060]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar v = parallel c\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n Expected expression found template.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }

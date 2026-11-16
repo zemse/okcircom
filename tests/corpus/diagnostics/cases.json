@@ -539,6 +539,12 @@
     {"name": "t3001_component_inline_array_nested", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_anonymous_inline_array", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_main_inline_array_function", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "t3001_main_inline_array_component", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "t3001_main_inline_array_component", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2047_parallel_function_body", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t20461_parallel_component_copy", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t20461_component_copy", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t20461_parallel_component_assignment", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2060_parallel_component_signal_assignment", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2060_parallel_component_variable", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }
