@@ -4,7 +4,7 @@
 //! varies under O1, so it compares as `json_log.sameLog` does (by its entries alone under O2), then stdout and
 //! stderr byte for byte with the scratch directory's canonical path written `{root}` (B41c). Where circom orders
 //! reports by hash map iteration, a differing stderr is checked against up to `--stderr-runs` reference runs, and so
-//! is a differing O2 log, whose entry set varies by run.
+//! are differing O2 outputs, whose log entry set and leftover row order vary by run.
 //! A `--malformed-percent` share of seeds also compiles, at O1, a token-level mutation of its program
 //! (`language_audit.malform`), so parse errors are fuzzed too. A mismatch is delta-reduced while the same
 //! mismatch persists and written as a reproducer manifest.
@@ -77,7 +77,7 @@ const Config = struct {
     malformed_percent: u8 = 20,
     /// Share of seeds, in percent, whose program also uses buses and tags (`generate.Options.bus_percent`).
     bus_percent: u8 = 0,
-    /// Reference runs a differing stderr is checked against, for reports in hash map order, and a differing O2 log.
+    /// Reference runs a differing stderr is checked against, for reports in hash map order, and differing O2 outputs.
     stderr_runs: u32 = 8,
 };
 
@@ -89,6 +89,8 @@ const Runner = struct {
     /// The scratch directory's canonical path, written `{root}` in both streams.
     root: []const u8,
     runs: u64 = 0,
+    /// Accepted O2 comparisons whose rows matched no reference run's order (`o2Run`).
+    o2_row_order: u64 = 0,
 
     /// Runs one tool on `source` in the reused scratch directory. Owned slices live in `arena`.
     fn run(self: *Runner, arena: std.mem.Allocator, tool: []const u8, source: []const u8, mode: Mode) !Outcome {
@@ -175,16 +177,44 @@ fn sameLog(arena: std.mem.Allocator, ours: []const u8, theirs: []const u8, mode:
     return reference.json_log.matchesDigests(arena, ours, &digest, null);
 }
 
-/// Whether `ours` is the reference's log `first` under `sameLog`, or, under O2, whose entry set itself varies from
-/// round 3 on (COMPATIBILITY.md section 9), that of one of `stderr_runs - 1` further runs of `source`.
-fn someLog(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
-    if (try sameLog(arena, ours, first, mode)) return true;
-    if (mode != .O2) return false;
+/// Whether both runs wrote the same `.r1cs`, `--json` constraints and, under `sameLog`, log.
+fn sameOutputs(arena: std.mem.Allocator, ours: Outcome, theirs: Outcome, mode: Mode) !bool {
+    return std.mem.eql(u8, ours.r1cs, theirs.r1cs) and std.mem.eql(u8, ours.constraints, theirs.constraints) and
+        try sameLog(arena, ours.substitutions, theirs.substitutions, mode);
+}
+
+/// Whether both runs wrote the same `.r1cs` and `--json` constraints up to row order (`json_log.rowsDigest`).
+fn sameRows(arena: std.mem.Allocator, ours: Outcome, theirs: Outcome) !bool {
+    const a = try reference.json_log.rowsDigest(arena, "main.r1cs", ours.r1cs) orelse return false;
+    const b = try reference.json_log.rowsDigest(arena, "main.r1cs", theirs.r1cs) orelse return false;
+    const c = try reference.json_log.rowsDigest(arena, "main_constraints.json", ours.constraints) orelse return false;
+    const d = try reference.json_log.rowsDigest(arena, "main_constraints.json", theirs.constraints) orelse return false;
+    return std.mem.eql(u8, &a, &b) and std.mem.eql(u8, &c, &d);
+}
+
+/// The reference run to compare an accepted O2 pair against: `first`, or, as the O2 log entry set and the order of
+/// leftover linear rows vary by run (COMPATIBILITY.md section 9; under unbounded `--O2` too), the first of
+/// `stderr_runs - 1` further runs of `source` whose outputs are okcircom's. Some orders come up in a few runs in a
+/// hundred (one generated circuit: 3 of 150), so when none matches, okcircom's rows in another order with a log
+/// one of the runs wrote also pass, counted in `o2_row_order`.
+fn o2Run(runner: *Runner, arena: std.mem.Allocator, source: []const u8, ours: Outcome, first: Outcome) !Outcome {
+    if (try sameOutputs(arena, ours, first, .O2)) return first;
+    var logged = try sameLog(arena, ours.substitutions, first.substitutions, .O2);
     for (1..runner.config.stderr_runs) |_| {
-        const again = try runner.run(arena, runner.config.reference, source, mode);
-        if (again.class == .accepted and try sameLog(arena, ours, again.substitutions, mode)) return true;
+        const again = try runner.run(arena, runner.config.reference, source, .O2);
+        if (again.class != .accepted) continue;
+        if (try sameOutputs(arena, ours, again, .O2)) return again;
+        logged = logged or try sameLog(arena, ours.substitutions, again.substitutions, .O2);
     }
-    return false;
+    if (logged and try sameRows(arena, ours, first)) {
+        runner.o2_row_order += 1;
+        var accepted = first;
+        accepted.r1cs = ours.r1cs;
+        accepted.constraints = ours.constraints;
+        accepted.substitutions = ours.substitutions;
+        return accepted;
+    }
+    return first;
 }
 
 /// Whether `ours` is the reference's stderr `first` or that of one of `stderr_runs - 1` further runs of `source`.
@@ -200,8 +230,8 @@ fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mod
 /// Null when the pair agrees, or when the reference itself crashed or timed out (counted separately).
 fn compare(runner: *Runner, arena: std.mem.Allocator, source: []const u8, pair: Runner.Pair, mode: Mode) !?Mismatch {
     const ours = pair.ours;
-    const theirs = pair.theirs;
-    if (theirs.class == .crash or theirs.class == .timeout) return null;
+    if (pair.theirs.class == .crash or pair.theirs.class == .timeout) return null;
+    const theirs = if (mode == .O2 and ours.class == .accepted and pair.theirs.class == .accepted) try o2Run(runner, arena, source, ours, pair.theirs) else pair.theirs;
     const kind: Kind = if (ours.class == .crash)
         .okcircom_crash
     else if (ours.class == .timeout)
@@ -214,7 +244,7 @@ fn compare(runner: *Runner, arena: std.mem.Allocator, source: []const u8, pair: 
         .sym
     else if (ours.class == .accepted and !std.mem.eql(u8, ours.constraints, theirs.constraints))
         .json_constraints
-    else if (ours.class == .accepted and !try someLog(runner, arena, source, mode, ours.substitutions, theirs.substitutions))
+    else if (ours.class == .accepted and !try sameLog(arena, ours.substitutions, theirs.substitutions, mode))
         .json_substitutions
     else if (!std.mem.eql(u8, ours.stdout, theirs.stdout))
         .stdout
@@ -510,11 +540,12 @@ pub fn main(init: std.process.Init) !void {
         .agree_rejected = totals.agree_rejected,
         .reference_failures = totals.reference_failures,
         .mismatches = totals.mismatches,
+        .o2_row_order = runner.o2_row_order,
         .signatures = signatures,
     };
     const json = try std.json.Stringify.valueAlloc(arena, summary, .{ .whitespace = .indent_2 });
     try out.writeFile(io, .{ .sub_path = "summary.json", .data = json });
-    std.debug.print("programs={d} malformed={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} runs={d} wall_ms={d}\n", .{
-        totals.programs, totals.malformed, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.runs, elapsed,
+    std.debug.print("programs={d} malformed={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} o2_row_order={d} runs={d} wall_ms={d}\n", .{
+        totals.programs, totals.malformed, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.o2_row_order, runner.runs, elapsed,
     });
 }
