@@ -1,0 +1,79 @@
+//! B16 functions lane, `handle_function_constants`: the reference runs every function body with the reads
+//! of its constant variables replaced by their initializers (src/features/functions/constants.zig), which
+//! differs from the body as written past a shadowing variable or a later redeclaration. Each case under
+//! `witness/` was captured from the pinned reference by `tools/witness_reference/capture.sh`, with the
+//! `.r1cs` and `.sym` of the same compilation, and must give the reference's bytes and `log` output. Run
+//! from `tests/all.zig`, which links the witness lanes the lane's own tests do not.
+const std = @import("std");
+const api = @import("api");
+const circom = @import("circom");
+const witness_io = @import("witness_io");
+
+const testing = std.testing;
+
+const Case = struct { id: []const u8, source: []const u8, input: []const u8, wtns: []const u8, outcome: []const u8, r1cs: []const u8, sym: []const u8, stdout: []const u8 };
+
+fn embed(comptime id: []const u8, comptime logs: bool) Case {
+    const dir = "witness/" ++ id ++ "/";
+    return .{
+        .id = id,
+        .source = @embedFile(dir ++ "sources/main.circom"),
+        .input = @embedFile(dir ++ "input.json"),
+        .wtns = @embedFile(dir ++ "witness.wtns"),
+        .outcome = @embedFile(dir ++ "outcome.json"),
+        .r1cs = @embedFile(dir ++ "main.r1cs"),
+        .sym = @embedFile(dir ++ "main.sym"),
+        .stdout = if (logs) @embedFile(dir ++ "stdout.txt") else "",
+    };
+}
+
+const cases = [_]Case{
+    embed("call_initializer_log_o0", true),
+    embed("late_redeclared_o0", false),
+    embed("late_redeclared_o1", false),
+    embed("multi_declaration_o0", false),
+    embed("param_read_after_change_o0", false),
+    embed("reassigned_o0", false),
+    embed("shadow_array_o0", false),
+    embed("shadow_block_o0", false),
+    embed("shadow_block_o1", false),
+    embed("shadow_for_o0", false),
+    embed("shadow_if_o0", false),
+    embed("shadow_inner_read_o0", false),
+    embed("shadow_nested_blocks_o0", false),
+    embed("shadow_nested_calls_o0", false),
+    embed("shadow_nested_calls_o1", false),
+    embed("shadow_while_cond_o0", false),
+    embed("shadow_while_cond_o1", false),
+    embed("shadow_zero_o0", false),
+    embed("template_shadow_o0", false),
+};
+
+const Outcome = struct { case_id: []const u8, mode: []const u8, wtns_sha256: []const u8, wtns_bytes: u64 };
+
+test "functions run as the reference expands their constants" {
+    for (cases) |case| {
+        errdefer std.debug.print("case {s}\n", .{case.id});
+        const outcome = try std.json.parseFromSlice(Outcome, testing.allocator, case.outcome, .{ .ignore_unknown_fields = true });
+        defer outcome.deinit();
+        try testing.expectEqualStrings(case.id, outcome.value.case_id);
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(case.wtns, &digest, .{});
+        try testing.expectEqualStrings(outcome.value.wtns_sha256, &std.fmt.bytesToHex(digest, .lower));
+
+        const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source }};
+        const optimization: @FieldType(api.CompileOptions, "optimization") = if (std.mem.eql(u8, outcome.value.mode, "O0")) .O0 else .O1;
+        var compiled = try circom.compileSources(testing.allocator, &sources, .{ .optimization = optimization }, null, null);
+        defer compiled.deinit();
+        try testing.expectEqualSlices(u8, case.r1cs, compiled.value.r1cs);
+        try testing.expectEqualSlices(u8, case.sym, compiled.value.sym);
+        var elaborated = try circom.elaborateSourcesWith(testing.allocator, &sources, null, &circom.registered_features);
+        defer elaborated.deinit();
+        var log: std.Io.Writer.Allocating = .init(testing.allocator);
+        defer log.deinit();
+        var generated = try witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, case.input, .{ .log = &log.writer }, null);
+        defer generated.deinit();
+        try testing.expectEqualSlices(u8, case.wtns, generated.value);
+        try testing.expectEqualStrings(case.stdout, log.written());
+    }
+}

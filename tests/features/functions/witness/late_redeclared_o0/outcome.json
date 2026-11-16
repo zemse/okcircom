@@ -1,0 +1,10 @@
+{
+  "case_id": "late_redeclared_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "6556556d52d28f755d0fd8fc078b5a17cf1b401f855fa02ce0bb1a61da39a3e6",
+  "wtns_sha256": "84b163935381a40ec6cad6ff0a0c1b4de2320e5bdf6452790be108b9afc17c9e",
+  "wtns_bytes": 204
+}

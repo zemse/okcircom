@@ -1,0 +1,10 @@
+{
+  "case_id": "reassigned_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "5a7ed83041b4c7c12586e7810f63de39389b433f1495613e886f5a5f777115c8",
+  "wtns_sha256": "8a0d841523191a69a7e367b617564f6c471637900059ae1f0a0b2f99049b5ca0",
+  "wtns_bytes": 236
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "multi_declaration_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "8fcddc013eda3c81bf28a49bc039660317db86752bb88fac2fd19f5a77765b79",
+  "wtns_sha256": "b3e2d5bd78df31a8f3142e81020c0410e9a4087e676b89372778a21c6fa13522",
+  "wtns_bytes": 204
+}

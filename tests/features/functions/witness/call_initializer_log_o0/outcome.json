@@ -1,0 +1,10 @@
+{
+  "case_id": "call_initializer_log_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "42536d45cb3fd290eeb76e0170309b7026df530ded76842e9acd1adb735217d9",
+  "wtns_sha256": "b6074a8c712f40d5bac2b3c0a86faeed56c03a337765ed86cb6876cf6cd8b05c",
+  "wtns_bytes": 172
+}

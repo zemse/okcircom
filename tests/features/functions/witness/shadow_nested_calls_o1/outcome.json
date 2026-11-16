@@ -1,0 +1,10 @@
+{
+  "case_id": "shadow_nested_calls_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "9f3ae20e3abda17a94f1730598b20976600f134f15eb7ab53afcf456780eebbd",
+  "wtns_sha256": "38ad60e10277ea6ad4bd6d77759ba8fe5ca2f485febdda5a5e582fb7f71756cf",
+  "wtns_bytes": 204
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "shadow_nested_blocks_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "23ee0893b078935c0073e4cf57b0533ecbb51e2b60eeee15e6c783ac3b2eddfc",
+  "wtns_sha256": "a75af2b3a5d60819e66d390d64b064ce5cbd4afbca73f983367cbd05f9553663",
+  "wtns_bytes": 204
+}

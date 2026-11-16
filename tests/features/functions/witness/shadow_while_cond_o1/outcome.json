@@ -1,0 +1,10 @@
+{
+  "case_id": "shadow_while_cond_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "887fae35ca9ba0e0ee039a5b8abe277fa43fd984ae93cd873cc7433dd2803618",
+  "wtns_sha256": "1ac3bf9453892d2b95f71fbf9d4a736f8301899fbc4d99a41a2529bdd799d515",
+  "wtns_bytes": 204
+}

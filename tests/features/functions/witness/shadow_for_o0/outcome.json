@@ -1,0 +1,10 @@
+{
+  "case_id": "shadow_for_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "565c5bfc5431c020c1026b791458208013c6f6406c6fdf02f60651892ac07272",
+  "wtns_sha256": "b605e7a9b0076203c4e67cc814c1ddfb99ce58e6adeb1af264216c6990540b88",
+  "wtns_bytes": 204
+}

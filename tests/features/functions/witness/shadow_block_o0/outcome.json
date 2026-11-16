@@ -1,0 +1,10 @@
+{
+  "case_id": "shadow_block_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d8c0dfc6311bcdd24c63bbd3fe8b9aa8f2a00387560f912b985341e3dce61f0a",
+  "wtns_sha256": "3e96b999682115eec12cd470f4c3b1a8cae680b4924bac1f0407fd413a21481b",
+  "wtns_bytes": 204
+}

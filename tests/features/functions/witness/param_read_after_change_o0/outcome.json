@@ -1,0 +1,10 @@
+{
+  "case_id": "param_read_after_change_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "85225a563649fbe38dbc1c5212ce4df3c238bd292c5b35857c02946f1bbf849e",
+  "wtns_sha256": "c3547bec634edf18d02d219cedf437631ba5deed62eef7fea6136e5cd02a0255",
+  "wtns_bytes": 204
+}
