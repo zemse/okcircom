@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_operators_large_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "918f7a9caac08a07336d16b66a9b142d4ded91dfd1e8e2408958774d0bd687bd",
+  "wtns_sha256": "e833f17c67fb2d8c5fe8712d243dd35ad9e0a35a460bd19e0a9413eb7b68c37a",
+  "wtns_bytes": 1004
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_log_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "e88a1f350b8c831d1b0e3f1cd7e0e25b22d1a32af7b66b3cc775eeee9763da37",
+  "wtns_sha256": "c333d4a5185bc3b16dd6bde4ab0f1a5d1065a919e194d7eda2ecfaaa58c330a4",
+  "wtns_bytes": 172
+}

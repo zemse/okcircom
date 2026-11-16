@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_recursion_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "7a6183d9b44de13fe536b97c223a4c2cb76fd31bb7fd4f436e778685cb000b1e",
+  "wtns_sha256": "df6257a7b90d547a1414633c2e9e161833995b260a3043430870a5e0d2755dfd",
+  "wtns_bytes": 236
+}

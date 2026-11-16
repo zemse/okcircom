@@ -1,0 +1,10 @@
+{
+  "case_id": "no_inputs_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "a9a9b391864f4d1e2e5418cfbf33cfbe854a997446e98f02272d2facea34ba18",
+  "wtns_sha256": "48cd237372ff3c0533ff3c5a764ab06a0cc2d2d9467ccfb5387e65326c13a048",
+  "wtns_bytes": 140
+}

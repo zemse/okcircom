@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_basic_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "0a6fccef9eea07d7fc1b9b66b2c2bd6bb65a02fca63336f3b607f2684e2c267b",
+  "wtns_sha256": "8b20b1eb1d568fdb0041771de6490f9b4e6e56a2b402df06293462e69fb27584",
+  "wtns_bytes": 332
+}

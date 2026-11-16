@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_template_if_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "21744e2011f8098c84d1972499bb09deae14ed9245793eb1e6c96fd2b0198c2b",
+  "wtns_sha256": "7c0c182ed8316815bb981180d048846d9d83493163c68aac49baa2b90e0832dd",
+  "wtns_bytes": 204
+}

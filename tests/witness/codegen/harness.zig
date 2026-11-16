@@ -54,7 +54,12 @@ pub fn prepare(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode
 
 /// `prepare` at `prime`, which stays the active prime for `expected`.
 pub fn prepareAt(arena: std.mem.Allocator, sources: []const api.Source, mode: Mode, prime: api.Prime, name: []const u8, backend: Backend) !Prepared {
-    const compiled = try circom.compileSources(arena, sources, .{ .optimization = mode, .field = prime }, null, null);
+    return prepareWith(arena, sources, .{ .optimization = mode, .field = prime }, name, backend);
+}
+
+/// `prepare` with every compile option, such as `--O2round N` (`rounds`) or the old heuristics.
+pub fn prepareWith(arena: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, name: []const u8, backend: Backend) !Prepared {
+    const compiled = try circom.compileSources(arena, sources, options, null, null);
     const elaborated = try circom.elaborateSourcesWith(arena, sources, null, &circom.registered_features);
     const request: lane.Request = .{ .plan = elaborated.value.witness, .signals = elaborated.value.circuit.signals, .wire_signals = compiled.value.wire_signals };
     const generate = switch (backend) {

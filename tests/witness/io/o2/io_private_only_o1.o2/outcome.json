@@ -1,0 +1,10 @@
+{
+  "case_id": "io_private_only_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "b1f5b06f6a84700b2cf32b9ea9bf5adac65a4da65d7fab17516e5e3f2aae9a63",
+  "wtns_sha256": "fe10f5f4983b57e485ed45046a5a9e6d822d6b1daf3c160595ed40e90db4d2d6",
+  "wtns_bytes": 236
+}

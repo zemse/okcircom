@@ -1,0 +1,10 @@
+{
+  "case_id": "no_inputs_extra_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Too many values for input signal unknown",
+  "wasm_sha256": "a9a9b391864f4d1e2e5418cfbf33cfbe854a997446e98f02272d2facea34ba18",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

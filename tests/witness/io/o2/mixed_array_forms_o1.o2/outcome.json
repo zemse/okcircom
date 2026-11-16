@@ -1,0 +1,10 @@
+{
+  "case_id": "mixed_array_forms_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "eeebcfe01fe8e6be8dc5ae41c10b748c4721df3d816b86f231f299e0313d3db0",
+  "wtns_sha256": "88cbbfa99475941ffcb5cc1c9310e207d8197ae8379f137fa7c58702e19d9d48",
+  "wtns_bytes": 556
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_log_edge_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "b2be1c2108598a096d008b9646af590dd6a04cbb9805e39bc1b8dd59a419cfa7",
+  "wtns_sha256": "8f4e47b861e1ffbfb07916c45df801210ded2439c706b3cba33cac5cc19f54c0",
+  "wtns_bytes": 172
+}

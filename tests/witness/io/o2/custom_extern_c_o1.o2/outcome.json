@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_extern_c_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "57054f987b4be2fbe82abc613821c4a3cfef291e14a70b0a6b2c69c0b5faaec4",
+  "wtns_sha256": "ada43af309fd4b88bd28acdc47b4942d5567a78340e5308599b3dbf1778a02da",
+  "wtns_bytes": 204
+}

@@ -1,0 +1,5 @@
+add 7 2
+add 9 3
+add 12 5
+add 14 7
+add 21 119

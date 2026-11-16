@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_simplification_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "f4f54016efb313f13cada752790ae0828da09432c0f70f49207809f03f86bade",
+  "wtns_sha256": "b19815a2ac24b8b45d0226b52296fbcd5cf4c55478e07878d47705def568bf6a",
+  "wtns_bytes": 268
+}

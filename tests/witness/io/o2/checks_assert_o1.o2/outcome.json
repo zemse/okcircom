@@ -1,0 +1,10 @@
+{
+  "case_id": "checks_assert_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "d11c3153fe41f6e249f5f5476653b7872b4f9f133eca4df244b778f4e3c89dfe",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

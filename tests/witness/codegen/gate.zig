@@ -14,7 +14,9 @@
 //! reference witness digests of `tests/witness/io/primes/NAME.json`.
 //!
 //! O2: every O1 case also runs as `<case>.o2`, compiled under `--O2`, against the interpreter on the same
-//! inputs; the reference witnesses are O0 and O1 ones, so an O2 case has none. `--only .o2` selects them.
+//! inputs. At BN128 the twin of a golden also matches the reference's `--O2 --wasm` witness, captured in
+//! `tests/witness/io/o2/<golden>.o2`, and a golden whose wires differ under `--O2round 1`, `--O2round 2` or the
+//! old heuristics has a twin `<case>.o2r1`, `.o2r2` or `.o2old` there too. `--only .o2` selects them.
 //!
 //! Projects are written to OUT/<case> (default zig-out/codegen-<backend>) and kept only for failing
 //! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches.
@@ -27,6 +29,8 @@ const Io = std.Io;
 const Dir = Io.Dir;
 
 const golden_root = "tests/witness/io/golden";
+/// The reference's `--O2` outcomes of the goldens, `<golden>.o2`.
+const o2_root = "tests/witness/io/o2";
 
 /// Accepted goldens whose witness differs from the reference's in the interpreter too (see
 /// tests/witness/io/golden.zig); the generated binary must reproduce the interpreter.
@@ -42,7 +46,8 @@ const uncompiled = [_][]const u8{};
 const oversized = [_][]const u8{};
 
 fn listedUncompiled(name: []const u8) bool {
-    const leaf = std.fs.path.basename(if (std.mem.endsWith(u8, name, o2_suffix)) name[0 .. name.len - o2_suffix.len] else name);
+    const file = std.fs.path.basename(name);
+    const leaf = file[0 .. std.mem.indexOfScalar(u8, file, '.') orelse file.len];
     const base = if (std.mem.endsWith(u8, leaf, "_o0") or std.mem.endsWith(u8, leaf, "_o1")) leaf[0 .. leaf.len - 3] else leaf;
     for (uncompiled) |entry| if (std.mem.eql(u8, entry, base)) return true;
     return false;
@@ -129,6 +134,9 @@ const Case = struct {
     sources: []const api.Source,
     entry: []const u8,
     mode: harness.Mode,
+    /// `--O2round N` and the old heuristics, for an O2 twin.
+    rounds: usize = std.math.maxInt(usize),
+    old_heuristics: bool = false,
     golden: bool,
     prepared: harness.Prepared = undefined,
     project: []const u8 = "",
@@ -260,8 +268,25 @@ fn captures(io: Io, arena: std.mem.Allocator, root: Dir, cases: *std.ArrayList(C
     }
 }
 
-/// Follows every O1 case with its O2 twin, which has no reference witness.
-fn withO2(arena: std.mem.Allocator, cases: *std.ArrayList(Case)) !void {
+/// The other O2 simplifications a golden's twins run under, by name suffix.
+const o2_variants = [_]struct { suffix: []const u8, rounds: usize = std.math.maxInt(usize), old_heuristics: bool = false }{
+    .{ .suffix = ".o2r1", .rounds = 1 },
+    .{ .suffix = ".o2r2", .rounds = 2 },
+    .{ .suffix = ".o2old", .old_heuristics = true },
+};
+
+/// The reference's O2 witness of `tests/witness/io/o2/<name>`, null when it rejects.
+fn o2Reference(io: Io, arena: std.mem.Allocator, root: Dir, name: []const u8) !?[]const u8 {
+    const dir = try std.fs.path.join(arena, &.{ o2_root, name });
+    const Outcome = struct { mode: []const u8, @"error": ?[]const u8 };
+    const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
+    if (!std.mem.eql(u8, outcome.mode, "O2")) return error.InvalidManifest;
+    return if (outcome.@"error" == null) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null;
+}
+
+/// Follows every O1 case with its O2 twin; a golden's twin at BN128 takes the reference's O2 witness and is
+/// followed by its captured variants.
+fn withO2(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases: *std.ArrayList(Case)) !void {
     var all: std.ArrayList(Case) = .empty;
     for (cases.items) |case| {
         try all.append(arena, case);
@@ -271,7 +296,26 @@ fn withO2(arena: std.mem.Allocator, cases: *std.ArrayList(Case)) !void {
         twin.mode = .O2;
         twin.reference = null;
         twin.reference_sha256 = null;
+        if (!case.golden or prime != .bn128) {
+            try all.append(arena, twin);
+            continue;
+        }
+        const leaf = std.fs.path.basename(case.dir);
+        twin.reference = try o2Reference(io, arena, root, try std.fmt.allocPrint(arena, "{s}{s}", .{ leaf, o2_suffix }));
         try all.append(arena, twin);
+        for (o2_variants) |variant| {
+            const name = try std.fmt.allocPrint(arena, "{s}{s}", .{ leaf, variant.suffix });
+            root.access(io, try std.fs.path.join(arena, &.{ o2_root, name }), .{}) catch |err| switch (err) {
+                error.FileNotFound => continue,
+                else => return err,
+            };
+            var other = twin;
+            other.name = try std.fmt.allocPrint(arena, "{s}{s}", .{ case.name, variant.suffix });
+            other.rounds = variant.rounds;
+            other.old_heuristics = variant.old_heuristics;
+            other.reference = try o2Reference(io, arena, root, name);
+            try all.append(arena, other);
+        }
     }
     cases.* = all;
 }
@@ -291,15 +335,20 @@ fn checkCli(io: Io, arena: std.mem.Allocator, config: Config, case: *Case, work:
     const out = try std.fs.path.join(arena, &.{ work, "cli" });
     try Dir.cwd().createDirPath(io, out);
     const entry = try std.fs.path.join(arena, &.{ config.root, case.dir, case.entry });
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.appendSlice(arena, &.{ config.okcircom, entry, switch (config.backend) {
+        .zig => "--zig",
+        .rust => "--rust",
+    }, switch (case.mode) {
+        .O0 => "--O0",
+        .O1 => "--O1",
+        .O2 => "--O2",
+    } });
+    if (case.rounds != std.math.maxInt(usize)) try argv.appendSlice(arena, &.{ "--O2round", try std.fmt.allocPrint(arena, "{d}", .{case.rounds}) });
+    if (case.old_heuristics) try argv.append(arena, "--use_old_simplification_heuristics");
+    try argv.appendSlice(arena, &.{ "--prime", @tagName(config.prime), "-o", out });
     var child = try std.process.spawn(io, .{
-        .argv = &.{ config.okcircom, entry, switch (config.backend) {
-            .zig => "--zig",
-            .rust => "--rust",
-        }, switch (case.mode) {
-            .O0 => "--O0",
-            .O1 => "--O1",
-            .O2 => "--O2",
-        }, "--prime", @tagName(config.prime), "-o", out },
+        .argv = argv.items,
         .stdin = .ignore,
         .stdout = .ignore,
         .stderr = .ignore,
@@ -323,7 +372,7 @@ pub fn main(init: std.process.Init) !void {
     var all: std.ArrayList(Case) = .empty;
     try goldens(io, arena, root, config.prime, &all);
     try captures(io, arena, root, &all);
-    try withO2(arena, &all);
+    try withO2(io, arena, root, config.prime, &all);
     var cases: std.ArrayList(*Case) = .empty;
     for (all.items, 0..) |*case, position| {
         if (position % config.shards != config.shard) continue;
@@ -341,7 +390,7 @@ pub fn main(init: std.process.Init) !void {
         const work = try std.fs.path.join(arena, &.{ work_root, case.name });
         Dir.cwd().deleteTree(io, work) catch {};
         try Dir.cwd().createDirPath(io, work);
-        case.prepared = harness.prepareAt(arena, case.sources, case.mode, config.prime, "main", config.backend) catch |err| {
+        case.prepared = harness.prepareWith(arena, case.sources, .{ .optimization = case.mode, .field = config.prime, .rounds = case.rounds, .old_heuristics = case.old_heuristics }, "main", config.backend) catch |err| {
             if (listedUncompiled(case.name)) {
                 case.skipped = true;
                 totals.uncompiled += 1;

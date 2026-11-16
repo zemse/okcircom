@@ -1,0 +1,10 @@
+{
+  "case_id": "alias_graph_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "68f343d1f0afac40c28255b6c29cbabf3a07fe5c309e242304165c194ac52e4c",
+  "wtns_sha256": "add1f0a13802e391057df1eeaa43a344c1f4bc02e4d7b811409ce25c5c835995",
+  "wtns_bytes": 268
+}

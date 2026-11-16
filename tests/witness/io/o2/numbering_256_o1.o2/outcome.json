@@ -1,0 +1,10 @@
+{
+  "case_id": "numbering_256_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "db7e3af2849090c0864cc5f330db5e36c081abc76a50380021573cce16b932e3",
+  "wtns_sha256": "7ac8329efb4f52986f77e4368a15d55fd73e904349d9a6328b03dde993cccd6c",
+  "wtns_bytes": 18060
+}

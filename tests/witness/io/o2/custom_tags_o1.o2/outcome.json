@@ -1,0 +1,10 @@
+{
+  "case_id": "custom_tags_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "9e3b06f21a7a1f897bb7346ed735044c57d56d9edcf8e32c99fe733bd78947d2",
+  "wtns_sha256": "41d12c7d9ad3794df311a6cfcc085d330dfd750775960d13a453ce1417748a54",
+  "wtns_bytes": 332
+}

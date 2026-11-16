@@ -1,0 +1,14 @@
+tab	here, backslash \ and 
+ newline done
+a,b;c 4 4
+0 0 21888242871839275222246405745257275088548364400416034343698204186575808495616
+inner step 0 s = 2
+inner step 1 s = 4
+inner step 2 s = 8
+inner step 3 s = 16
+count 4
+count 3
+count 2
+count 1
+count 0
+end

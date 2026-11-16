@@ -3,12 +3,14 @@
 #
 #   tools/witness_reference/capture.sh OUT_DIR REPETITIONS -- CASE_DIR...
 #
-# Each CASE_DIR holds case.json (case_id, mode O0, O1 or O2), sources/main.circom and input.json.
+# Each CASE_DIR holds case.json (case_id, mode O0, O1 or O2, and for O2 optionally flags, more
+# simplification arguments such as `--O2round 1`), sources/main.circom and input.json.
 # Every repetition copies them into a fresh OUT_DIR/runs/<case>/<n>, compiles there with the argv
 # in reference.json, deletes any witness.wtns, then runs generate_witness.js. The repetitions must
 # agree on the wasm, the exit status, the error line and the wtns hash. The agreed outcome is then
-# written into CASE_DIR as outcome.json, plus witness.wtns when accepted and stdout.txt (the `log`
-# output) when not empty; each is removed otherwise. Repetitions must also agree on stdout.
+# written into CASE_DIR as outcome.json (with the case's flags), plus witness.wtns when accepted and
+# stdout.txt (the `log` output) when not empty; each is removed otherwise. Repetitions must also
+# agree on stdout.
 #
 # CIRCOM (default tools/local/circom-v2.2.3/target/release/circom) and NODE (default node on PATH)
 # must match the hashes in reference.json. Nothing is installed or built.
@@ -53,6 +55,9 @@ for dir in "$@"; do
   fi
   mode=$(sed -n 's/.*"mode": *"\(O[012]\)".*/\1/p' "$dir/case.json")
   case $mode in O0 | O1 | O2) ;; *) echo "$name: case.json has no mode" >&2; exit 2 ;; esac
+  flags=$(sed -n 's/.*"flags": *"\([^"]*\)".*/\1/p' "$dir/case.json")
+  recorded_flags=""
+  [ -z "$flags" ] || recorded_flags=$(printf '\n  "flags": "%s",' "$flags")
   agreed=""
   n=0
   while [ "$n" -lt "$repetitions" ]; do
@@ -61,7 +66,7 @@ for dir in "$@"; do
     cp -R "$dir/sources" "$work/sources"
     cp "$dir/input.json" "$work/input.json"
     compile=0
-    (cd "$work" && "$circom" sources/main.circom --wasm --r1cs --sym "--$mode" --prime "$prime" -o build) > "$work/compile.stdout" 2> "$work/compile.stderr" || compile=$?
+    (cd "$work" && "$circom" sources/main.circom --wasm --r1cs --sym "--$mode" $flags --prime "$prime" -o build) > "$work/compile.stdout" 2> "$work/compile.stderr" || compile=$?
     [ "$compile" -eq 0 ] || { echo "$name: compile exit $compile" >&2; exit 1; }
     for file in generate_witness.js witness_calculator.js; do
       pinned "$file" "$(sha "$work/build/main_js/$file")" "$name generated $file"
@@ -90,12 +95,12 @@ for dir in "$@"; do
   if [ -s "$last/stdout" ]; then cp "$last/stdout" "$dir/stdout.txt"; else rm -f "$dir/stdout.txt"; fi
   if [ "$status" -eq 0 ]; then
     cp "$last/witness.wtns" "$dir/witness.wtns"
-    printf '{\n  "case_id": "%s",\n  "mode": "%s",%s\n  "repetitions": %s,\n  "exit_code": 0,\n  "error": null,\n  "wasm_sha256": "%s",\n  "wtns_sha256": "%s",\n  "wtns_bytes": %s\n}\n' \
-      "$name" "$mode" "$recorded" "$repetitions" "$wasm" "$wtns" "$bytes" > "$dir/outcome.json"
+    printf '{\n  "case_id": "%s",\n  "mode": "%s",%s%s\n  "repetitions": %s,\n  "exit_code": 0,\n  "error": null,\n  "wasm_sha256": "%s",\n  "wtns_sha256": "%s",\n  "wtns_bytes": %s\n}\n' \
+      "$name" "$mode" "$recorded_flags" "$recorded" "$repetitions" "$wasm" "$wtns" "$bytes" > "$dir/outcome.json"
   else
     rm -f "$dir/witness.wtns"
-    printf '{\n  "case_id": "%s",\n  "mode": "%s",%s\n  "repetitions": %s,\n  "exit_code": %s,\n  "error": "%s",\n  "wasm_sha256": "%s",\n  "wtns_sha256": null,\n  "wtns_bytes": 0\n}\n' \
-      "$name" "$mode" "$recorded" "$repetitions" "$status" "$message" "$wasm" > "$dir/outcome.json"
+    printf '{\n  "case_id": "%s",\n  "mode": "%s",%s%s\n  "repetitions": %s,\n  "exit_code": %s,\n  "error": "%s",\n  "wasm_sha256": "%s",\n  "wtns_sha256": null,\n  "wtns_bytes": 0\n}\n' \
+      "$name" "$mode" "$recorded_flags" "$recorded" "$repetitions" "$status" "$message" "$wasm" > "$dir/outcome.json"
   fi
   echo "$name $mode $prime exit=$status wtns=${wtns:-none} ${error}" | tee -a "$out/runs.log"
 done

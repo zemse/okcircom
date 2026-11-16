@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_int_div_zero_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: RuntimeError: divide by zero",
+  "wasm_sha256": "99e3ae6717f260026a0ed4f07c858a3a98de0ba2275a1b456666177c42c3fa1c",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

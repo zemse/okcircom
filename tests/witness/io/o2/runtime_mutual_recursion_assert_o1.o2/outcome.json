@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_mutual_recursion_assert_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "Error: Error: Assert Failed.",
+  "wasm_sha256": "fe4f2f1d90c2763641d8a69e558394e194cbc48fc214adcdb627950817b891af",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

@@ -1,8 +1,8 @@
 //! B39 witness gate, `zig build wasm-witness`: compiles every case of the witness corpora
-//! (`tests/corpus/real/circomlib/witness`, `tests/witness/io/golden`, `tests/features/arrays/witness`,
-//! `tests/features/functions/witness`) with
+//! (`tests/corpus/real/circomlib/witness`, `tests/witness/io/golden`, `tests/witness/io/o2`,
+//! `tests/features/arrays/witness`, `tests/features/functions/witness`) with
 //! okcircom as `tools/witness_reference/capture.sh` compiles them with the reference (`--wasm --r1cs --sym`,
-//! the case's mode, bn128), checks the `main.wasm` digest against the captured one, then runs the
+//! the case's mode and flags, bn128), checks the `main.wasm` digest against the captured one, then runs the
 //! generated `generate_witness.js` under node and compares the exit status, the error line and the
 //! `.wtns` digest with `outcome.json`. A case okcircom rejects naming a bucket is a gap and must write no
 //! wasm; anything else that differs is a failure.
@@ -12,13 +12,17 @@ const std = @import("std");
 
 const Dir = std.Io.Dir;
 
-const Outcome = struct { case_id: []const u8, mode: []const u8, exit_code: u8, @"error": ?[]const u8, wasm_sha256: []const u8, wtns_sha256: ?[]const u8 };
+const Outcome = struct { case_id: []const u8, mode: []const u8, flags: ?[]const u8 = null, exit_code: u8, @"error": ?[]const u8, wasm_sha256: []const u8, wtns_sha256: ?[]const u8 };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 574;
+const minimum_exact = 658;
 
-const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", "tests/features/arrays/witness", "tests/features/functions/witness" };
+const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", o2_corpus, "tests/features/arrays/witness", "tests/features/functions/witness" };
+
+/// Holds the O2 outcomes of `tests/witness/io/golden` cases: `<golden>.<variant>` takes its sources and input
+/// from `tests/witness/io/golden/<golden>`.
+const o2_corpus = "tests/witness/io/o2";
 
 fn hexDigest(bytes: []const u8) [64]u8 {
     var sum: [32]u8 = undefined;
@@ -29,7 +33,11 @@ fn hexDigest(bytes: []const u8) [64]u8 {
 /// Copies a case's sources into `stage`: its own `sources/`, or for a circomlib case those its fixture's
 /// manifest names, the circomlib ones from the clone.
 fn stage(arena: std.mem.Allocator, io: std.Io, repo: Dir, library: ?Dir, corpus: []const u8, name: []const u8, dir: Dir) !void {
-    var case_dir = try repo.openDir(io, try std.fs.path.join(arena, &.{ corpus, name }), .{});
+    const source_dir = if (std.mem.eql(u8, corpus, o2_corpus))
+        try std.fs.path.join(arena, &.{ "tests/witness/io/golden", name[0 .. std.mem.indexOfScalar(u8, name, '.') orelse return error.InvalidCase] })
+    else
+        try std.fs.path.join(arena, &.{ corpus, name });
+    var case_dir = try repo.openDir(io, source_dir, .{});
     defer case_dir.close(io);
     try dir.writeFile(io, .{ .sub_path = "input.json", .data = try case_dir.readFileAlloc(io, "input.json", arena, .limited(1 << 26)) });
     try dir.createDirPath(io, "build");
@@ -115,9 +123,15 @@ pub fn main(init: std.process.Init) !void {
             var dir = try work.openDir(io, "stage", .{});
             defer dir.close(io);
             try stage(scratch, io, repo, library, corpus, name, dir);
-            const mode = try std.fmt.allocPrint(scratch, "--{s}", .{outcome.mode});
+            var argv: std.ArrayList([]const u8) = .empty;
+            try argv.appendSlice(scratch, &.{ exe, "sources/main.circom", "--wasm", "--r1cs", "--sym", try std.fmt.allocPrint(scratch, "--{s}", .{outcome.mode}) });
+            if (outcome.flags) |flags| {
+                var words = std.mem.tokenizeScalar(u8, flags, ' ');
+                while (words.next()) |word| try argv.append(scratch, word);
+            }
+            try argv.appendSlice(scratch, &.{ "--prime", "bn128", "-l", args[3], "-o", "build" });
             const compile = try std.process.run(scratch, io, .{
-                .argv = &.{ exe, "sources/main.circom", "--wasm", "--r1cs", "--sym", mode, "--prime", "bn128", "-l", args[3], "-o", "build" },
+                .argv = argv.items,
                 .cwd = .{ .dir = dir },
                 .stdout_limit = .limited(1 << 26),
                 .stderr_limit = .limited(1 << 26),

@@ -1,0 +1,10 @@
+{
+  "case_id": "mixed_anonymous_loops_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d51af1f2d2ab205145b997c6db74ee62d29ef467074b887072c4885d04d61e36",
+  "wtns_sha256": "92d717ab6be6f76be70c24faa645a2e01da7bec1ee39e8c9224b81ef84507854",
+  "wtns_bytes": 588
+}

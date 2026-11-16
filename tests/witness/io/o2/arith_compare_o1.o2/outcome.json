@@ -1,0 +1,10 @@
+{
+  "case_id": "arith_compare_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "7be4bcf51ed972d9254a274d21fd93eea497bfe0e9735d4abaa81c0a22044be0",
+  "wtns_sha256": "67d7486981e51cac82acf488da715de94efb429dc090a201d601448e2bf7c3ff",
+  "wtns_bytes": 620
+}

@@ -1,0 +1,6 @@
+{
+  "case_id": "mixed_anonymous_loops_o1.o2r1",
+  "mode": "O2",
+  "flags": "--O2round 1",
+  "provenance": "tests/witness/io/golden/mixed_anonymous_loops_o1, its sources and input, under --O2 --O2round 1"
+}

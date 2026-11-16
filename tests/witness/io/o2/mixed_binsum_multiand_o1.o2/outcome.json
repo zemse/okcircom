@@ -1,0 +1,10 @@
+{
+  "case_id": "mixed_binsum_multiand_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "58c02b010362962517027f8bdb165f5568f47a9e021d4640971c80a4e2f780dc",
+  "wtns_sha256": "f873b18bc94a021116b032e904746e71c27e3afe20ee68b42a4604e046bfef52",
+  "wtns_bytes": 652
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "bus_alias_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "2cf964ff4ccf2147c57effb05368e29868b833aad1bf69f060536125b15c97f4",
+  "wtns_sha256": "b76581b1bcc3c819a6a668799ff0553a158a3dc8bcad44381bb5d36cdf28c591",
+  "wtns_bytes": 364
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_unknown_index_range_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "198b683f950165caca1b97dfe1f84733b7e6a142b8c6a95a0689e20cd21ad01b",
+  "wtns_sha256": "87b868a7ec5b3bfc2d2f67cef86669240a89c8be7b5a6fb1678b138f964dde11",
+  "wtns_bytes": 204
+}

@@ -7,7 +7,7 @@
     "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
     "version_output": "circom compiler 2.2.3",
     "argv": ["circom", "sources/main.circom", "--wasm", "--r1cs", "--sym", "--O1", "--prime", "bn128", "-o", "build"],
-    "mode_flag": "--O1 or --O0 from case.json, replacing --O1 in argv",
+    "mode_flag": "--O0, --O1 or --O2 from case.json, then its optional flags (such as --O2round 1), replacing --O1 in argv",
     "generated": {
       "generate_witness.js": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
       "witness_calculator.js": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942"

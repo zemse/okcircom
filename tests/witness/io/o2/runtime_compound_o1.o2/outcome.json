@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_compound_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "0a40a2238b437e975a58ac6cdb2868616d3b817f8f520075fc33ce28c1a245c9",
+  "wtns_sha256": "ba353fc0918acb712e8b2c98d2f079b25415ed34b2f7ebba818fdf8f275dc613",
+  "wtns_bytes": 300
+}

@@ -1,0 +1,10 @@
+{
+  "case_id": "runtime_policy_unassigned_branch_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "7d4d97824d42d7aba55ef04254d0c12d942ba417f247da68a55f2d2806b0c9ea",
+  "wtns_sha256": "0ce08691f23786a6459233169828b601fc8d85953b4d00c51b1c33d9237cbf3d",
+  "wtns_bytes": 140
+}

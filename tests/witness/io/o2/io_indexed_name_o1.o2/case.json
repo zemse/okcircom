@@ -1,0 +1,5 @@
+{
+  "case_id": "io_indexed_name_o1.o2",
+  "mode": "O2",
+  "provenance": "tests/witness/io/golden/io_indexed_name_o1, its sources and input, under --O2"
+}

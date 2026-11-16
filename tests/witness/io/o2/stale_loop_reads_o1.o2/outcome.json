@@ -1,0 +1,10 @@
+{
+  "case_id": "stale_loop_reads_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "e37afdf7a32cc63ea0bc21ba01f1de3de5cbe94c9c9e324571f6fd52b91bc83d",
+  "wtns_sha256": "a0f0e1bab7d2a6297cb6f96052337a4cff19fcc086c75d858e846ba97db1abd6",
+  "wtns_bytes": 268
+}
