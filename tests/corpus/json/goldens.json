@@ -19230,6 +19230,278 @@
    "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
    "console_stable": true,
    "outputs": []
+  },
+  {
+   "id": "inline/dollar_names",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus B$x() { signal a$; }\nfunction f$(a) { return a + 1; }\ntemplate A$b() { input B$x() i; signal input $x; signal output y_$; signal m$; var v$1 = f$(2); m$ <== $x * i.a$; y_$ <== m$ * v$1; }\ncomponent main {public [$x]} = A$b();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--json",
+    "--simplification_substitution",
+    "--r1cs",
+    "--sym",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "f52bb85b4d40a0062a1fd40624745a8c85c84edd400701cb5b3bb947465a9f72",
+     "byte_length": 356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "9d96b5673d3695e5eaf461972048716345916c400e017af750a468f009b70c26",
+     "byte_length": 59,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "fe2fe3a556b6af60a5d2cf9e59e2a723af5092b5cf4d590fd7c371e8fa6e1fcb",
+     "byte_length": 309,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"3\":\"1\"},{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"3\"}]\n]\n}"
+    },
+    {
+     "path": "o/c_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "inline/dollar_main_beside_original",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() { signal input x; signal output y; y <== x; }\ntemplate T$main() { signal input x; signal output y; signal m; m <== x * x; y <== m + x; }\ncomponent main = T$main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--json",
+    "--simplification_substitution",
+    "--r1cs",
+    "--sym",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "a2355be64f7d50ec3aecf7ee075eb491cfdaa36c43e0e68a095012d927b8e33f",
+     "byte_length": 384,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "1771483144586099480eb9a4943a9d730d748b9185e95172200b5d797246ca97",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "83c8295f383289c672fceaf155790a153cfa2295a3455d321b88bed7500eb565",
+     "byte_length": 317,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"2\":\"1\"},{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"1\",\"3\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "o/c_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "inline/dollar_inline_array_copies",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate X(n) { signal input x[2]; signal output y; signal m; m <== x[0] * n[1]; y <== m * x[1]; }\ntemplate X$main() { signal input x; signal output y; y <== x; }\ntemplate X$main$() { signal input x; signal output y; y <== x * x; }\ncomponent main = X([3, 4]);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--json",
+    "--simplification_substitution",
+    "--r1cs",
+    "--sym",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 5\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "e51d270b508a73fc60edc9df4bebc5ccfdc4593e01789a5743d6b8049cb540f9",
+     "byte_length": 356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "fb23d3897041933f09b5f8c1260e4a3b8c6c46d7f77adee2d784b1a677b51de6",
+     "byte_length": 58,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "312e06df7162d53ee27cda32cd91c92feda43256f73b15b234f58e6dc2afba3b",
+     "byte_length": 309,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"3\":\"1\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"4\",\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "o/c_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "inline/dollar_main_inline_array",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S$() { signal input a; signal output b; b <== a * a; }\ntemplate X$main(n) { signal input x[2]; signal output y; component s = S$(); s.a <== x[0] * n[0]; y <== s.b + x[1] * n[1]; }\ncomponent main = X$main([2, 5]);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--json",
+    "--simplification_substitution",
+    "--r1cs",
+    "--sym",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 6\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "b1fe293314b0fe613ebb68533983e072c3483f5d85d9671b0e9114a220874e40",
+     "byte_length": 484,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "52ff9bb2f5fa34f0b992cdfc3641eed8bdabeb3eb83418bed9d27a3e9728e49c",
+     "byte_length": 75,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "60ddc0fa74cc3c6056012b437578fdcdc890bcea19ebe3d4fff8b252435c1260",
+     "byte_length": 420,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"5\":\"1\"},{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"2\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"5\",\"4\":\"1\"}]\n]\n}"
+    },
+    {
+     "path": "o/c_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
   }
  ]
 }
