@@ -6629,6 +6629,272 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA(1)(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 1 params, 0 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_after_var",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my acc[m]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_twice",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my acc[m]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_parameter",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my m\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type_template_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type_function_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_after_signal",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my acc[m]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type_variable_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type_in_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_parameter_twice",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my acc\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type_function_field",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type_template_field",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_bus_declaration_after_var",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my acc[m]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_after_component",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my acc\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_list",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m], acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my acc[m], acc\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc[m], acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_before_signal",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m input acc[m];\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal input acc\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_arguments_before_var",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my(m)\u001b[0m acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mvar acc\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_unknown_bus_type_in_bus",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m bus T() { \u001b[0m\u001b[31my\u001b[0m acc; signal acc; }\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Symbol declared twice\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m bus T() { y acc; \u001b[0m\u001b[31msignal acc\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mDeclaring same symbol twice\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_unknown_bus_type_template_after",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }
