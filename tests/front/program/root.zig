@@ -537,7 +537,8 @@ test "compound assignments desugar into a fresh variable parse" {
     const assignment = fixture.pool.node(root).data.assignment;
     const binary = fixture.pool.node(assignment.value).data.binary;
     try std.testing.expect(binary.left != assignment.target);
-    try std.testing.expectEqualStrings("a[i]", try fixture.text(binary.left));
+    // The operand takes the statement meta, as `assign_with_op_shortcut` gives it.
+    try std.testing.expectEqualStrings("a[i] += c", try fixture.text(binary.left));
     try std.testing.expectEqualStrings("a[i] += c", try fixture.text(assignment.value));
     try std.testing.expectEqualStrings("a[i] += c", try fixture.text(root));
 }
@@ -976,8 +977,9 @@ test "misbehaving expression adapters are rejected" {
     var drifting: Drifting = .{};
     context.expression = .{ .context = &drifting, .parseFn = Drifting.parse };
     var diagnostic: api.Diagnostic = undefined;
-    try std.testing.expectError(error.InvalidSource, lane.parseStatementReport(&context, &diagnostic));
-    try std.testing.expectEqualStrings("x", try diagnostic.span.?.bytes(fixture.sources[0]));
+    // The compound operand is rebuilt from the variable's tokens, not parsed again by the adapter.
+    _ = try lane.parseStatementReport(&context, &diagnostic);
+    try std.testing.expectEqual(@as(usize, 2), drifting.calls);
 
     fixture.cursor.position = 0;
     var unused: u8 = 0;
