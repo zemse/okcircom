@@ -12,9 +12,10 @@
 //! on (20 runs each, `entries_variants`); a log matches any set seen. A case marked `row_order_varies` holds a
 //! program whose unbounded `--O2` rows the reference orders by thread completion (COMPATIBILITY.md §9), so its
 //! `.r1cs` and `--json` match by their sorted rows too.
-//! B36a: `tests/corpus/json/primes/<prime>.json` and `tests/corpus/o2/primes/<prime>.json` hold the same plans
-//! captured at every other prime (`PRIME=<prime> tools/reference/json_capture.sh`), with stdout and stderr by
-//! digest; they are checked the same way.
+//! B36a: `tests/corpus/json/primes/<prime>.json`, `tests/corpus/o2/primes/<prime>.json` and
+//! `tests/corpus/o2/variants/primes/<prime>.json` (20 runs each) hold the same plans captured at every other
+//! prime (`PRIME=<prime> tools/reference/json_capture.sh`), with stdout and stderr by digest; they are checked
+//! the same way.
 const std = @import("std");
 const reference = @import("reference");
 const build_options = @import("build_options");
@@ -151,7 +152,7 @@ test "an O2 log whose entry set the reference varies matches one of the sets it 
 
 test "--json, the substitution log and O2 match the reference's records at every other prime" {
     // One thread per prime: each case waits on its own okcircom process.
-    for ([_]struct { []const u8, u32 }{ .{ "json", 60 }, .{ "o2", 200 } }) |set| {
+    for ([_]struct { []const u8, u32 }{ .{ "json", 60 }, .{ "o2", 200 }, .{ "o2/variants", 5 } }) |set| {
         var results: [other_primes.len]anyerror!void = undefined;
         var threads: [other_primes.len]std.Thread = undefined;
         for (other_primes, &threads, &results) |prime, *thread, *result| {
