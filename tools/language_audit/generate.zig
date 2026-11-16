@@ -46,6 +46,8 @@ pub const BusMutation = enum {
     unknown_tag,
     unknown_bus_dimension,
     bus_and_field_assigned,
+    array_element_tag,
+    bus_input_tag_read,
 };
 
 pub const Program = struct {
@@ -459,7 +461,44 @@ const Generator = struct {
         self.random = self.bus_random;
         defer self.random = saved;
         const w = self.out;
-        switch (self.random.uintLessThan(u8, 8)) {
+        switch (self.random.uintLessThan(u8, 10)) {
+            8 => {
+                const from = try self.fresh("pi");
+                const to = try self.fresh("pa");
+                const sum = try self.fresh("ps");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                try w.print("    Pt() {s}[{d}];\n", .{ from, length });
+                try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}[{s}].x <== {s} * {s}; {s}[{s}].y <== {s} + {s}; }}\n", .{ index, index, length, index, from, index, self.signal(), index, from, index, self.signal(), index });
+                if (self.chance(50)) {
+                    try w.print("    Pt() {s}[{d}];\n    signal {s};\n    ({s}, {s}) <== PA({d})({s});\n", .{ to, length, sum, to, sum, length, from });
+                    try self.addPoint(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ to, self.random.uintLessThan(u8, length) }));
+                    try self.addSignal(sum);
+                } else {
+                    try w.print("    component {s} = PA({d});\n    {s}.a <== {s};\n", .{ to, length, to, from });
+                    try self.addPoint(try std.fmt.allocPrint(self.arena, "{s}.b[{d}]", .{ to, self.random.uintLessThan(u8, length) }));
+                    try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.s", .{to}));
+                }
+            },
+            9 => {
+                const name = try self.fresh("bx");
+                const component = try self.fresh("bc");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                try w.print("    Box({d}) {{lv}} {s};\n    {s}.lv = ", .{ length, name, name });
+                try self.known(1);
+                try w.print(";\n    {s}.w.mx = ", .{name});
+                try self.known(1);
+                try w.print(";\n    {s}.c.tg = ", .{name});
+                try self.known(1);
+                try w.print(";\n    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}.c[{s}].x <== {s} + {s}; {s}.c[{s}].y <== {s} * {s}; }}\n", .{ index, index, length, index, name, index, self.signal(), index, name, index, self.signal(), index });
+                try w.print("    {s}.w <== {s};\n    component {s} = BX({d});\n    {s}.bx <== {s};\n", .{ name, self.signal(), component, length, component, name });
+                const out = try self.fresh("bt");
+                const chosen = self.random.uintLessThan(u8, length);
+                try w.print("    signal {s} <== {s}.by.c[{d}].x * ({s}.by.lv + {s}.by.c.tg + {s}.by.w.mx);\n", .{ out, component, chosen, component, component, component });
+                try self.addSignal(out);
+                try self.addPoint(try std.fmt.allocPrint(self.arena, "{s}.by.c[{d}]", .{ component, chosen }));
+            },
             0 => {
                 const point = try self.taggedPoint();
                 const name = try self.fresh("bh");
@@ -572,6 +611,8 @@ const Generator = struct {
             .bus_arity => try w.print("    Pt(1) m0;\n    m0.x <== {s};\n", .{a}),
             .unknown_tag => try w.print("    signal {{mx}} m0;\n    m0.zz = 1;\n    m0 <== {s};\n", .{a}),
             .unknown_bus_dimension => try w.print("    var m1 = 1;\n    if (in0 == 1) {{ m1 = 2; }}\n    Seg(m1) m0;\n    m0.f <== {s};\n", .{a}),
+            .array_element_tag => try w.print("    Pt() {{tg}} m0[2];\n    m0[0].tg = 1;\n    m0[0].x <== {s};\n", .{a}),
+            .bus_input_tag_read => try w.print("    Pt() {{tg}} m0;\n    m0.tg = 1;\n    m0.x <== {s};\n    m0.y <== {s};\n    component m1 = BH();\n    var m2 = m1.a.tg;\n    m1.a <== m0;\n", .{ a, b }),
             .bus_and_field_assigned => if (self.points.items.len > 0) {
                 try w.print("    Pt() m0;\n    m0 <== {s};\n    m0.x <== {s};\n", .{ self.points.items[0], a });
             } else try w.print("    Pt() m0;\n    m0.x <== {s};\n    m0.y <== {s};\n    Pt() m1;\n    m1 <== m0;\n    m1.y <== {s};\n", .{ a, b, a }),
@@ -621,6 +662,15 @@ const Generator = struct {
         try w.writeAll("}\n\n");
         try w.writeAll("template WS(k) {\n    Wide(k) input w;\n    signal output o;\n    var acc = 0;\n");
         try w.writeAll("    for (var i = 0; i < k; i++) { acc += w.v[i] * (i + 1); }\n    o <== acc;\n}\n\n");
+        try w.writeAll("bus Box(m) {\n    Pt() {tg} c[m];\n    signal {mx} w;\n}\n\n");
+        try w.writeAll("template PA(m) {\n    Pt() input a[m];\n    Pt() output b[m];\n    signal output s;\n    var acc = 0;\n");
+        try w.writeAll("    for (var i = 0; i < m; i++) { b[i].x <== a[i].y; b[i].y <== a[i].x * a[i].y; acc += a[i].x; }\n    s <== acc;\n}\n\n");
+        try w.writeAll("template BX(m) {\n    Box(m) input {lv} bx;\n    Box(m) output {lv} by;\n");
+        switch (r.uintLessThan(u8, 2)) {
+            0 => try w.writeAll("    by.lv = bx.lv + bx.w.mx;\n    by.w.mx = bx.w.mx;\n    by.c.tg = bx.c.tg * 2;\n    by <== bx;\n"),
+            else => try w.writeAll("    by.lv = bx.lv;\n    by.w.mx = 1;\n    by.c.tg = bx.c.tg;\n    by.w <== bx.w * bx.c[0].x;\n    by.c <== bx.c;\n"),
+        }
+        try w.writeAll("}\n\n");
         try w.writeAll("template TG() {\n    signal input {mx} a;\n    signal output {mx} b;\n");
         switch (r.uintLessThan(u8, 3)) {
             0 => try w.writeAll("    b.mx = a.mx * 2;\n    b <== a * a.mx;\n"),
@@ -666,6 +716,12 @@ const Generator = struct {
             try w.writeAll("    Pt() input bin;\n");
             try self.addPoint("bin");
         }
+        const bus_inputs = self.buses and self.bus_random.uintLessThan(u8, 100) < 25;
+        if (bus_inputs) {
+            try w.writeAll("    Pt() input bins[2];\n");
+            try self.addPoint("bins[0]");
+            try self.addPoint("bins[1]");
+        }
         if (self.bus_mutation == .main_input_tag) try w.writeAll("    signal input {binary} m2;\n");
         try w.writeAll("    signal output out;\n");
         const bus_out = self.buses and self.bus_random.uintLessThan(u8, 100) < 30;
@@ -701,6 +757,7 @@ const Generator = struct {
                 try w.print("{s}in{d}", .{ if (first) "" else ", ", index });
                 first = false;
             }
+            if (bus_inputs and self.bus_random.uintLessThan(u8, 100) < 50) try w.writeAll(", bins");
             try w.writeAll("]}");
         }
         try w.print(" = Main({d});\n", .{self.random.uintAtMost(u8, 12)});
