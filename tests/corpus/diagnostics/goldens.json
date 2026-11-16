@@ -4832,6 +4832,65 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2049]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:12\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     while (\u001b[0m\u001b[31mi < x\u001b[0m) {\n  \u001b[0m\u001b[34m│\u001b[0m            \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mThere are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "tags_trace_assert_subcomponent",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(a.max < 4);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tags_trace_assert_nested",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(a.max == 3);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->Top\n     ->Mid\n      ->Leaf\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tags_trace_assert_untagged_child",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(n < 2);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->T\n      ->Check\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tags_trace_warning_subcomponent",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mx = [a.max, 1]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->T\n\n",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
     }
   ]
 }

@@ -4324,7 +4324,7 @@
         "--prime",
         "bn128"
       ],
-      "gap": "B20 tags lane (src/features/tags): a false assert in a subcomponent with a tagged input reports a call trace without the subcomponent (->T)",
+      "gap": "",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(a.max > 0);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -4340,7 +4340,7 @@
         "--prime",
         "bls12377"
       ],
-      "gap": "B20 tags lane (src/features/tags): a false assert in a subcomponent with a tagged input reports a call trace without the subcomponent (->T)",
+      "gap": "",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(a.max > 0);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -4394,7 +4394,7 @@
         "--prime",
         "grumpkin"
       ],
-      "gap": "B20 tags lane (src/features/tags): a false assert in a subcomponent with a tagged input reports a call trace without the subcomponent (->T)",
+      "gap": "",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(a.max > 0);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",

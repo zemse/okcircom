@@ -333,6 +333,10 @@
     {"name": "multi_tags_t2062_two", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "multi_tags_unknown_index_and_value", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "multi_tags_unreachable_three", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "multi_tags_while_unreachable", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "multi_tags_while_unreachable", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "tags_trace_assert_subcomponent", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "tags_trace_assert_nested", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "tags_trace_assert_untagged_child", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "tags_trace_warning_subcomponent", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }

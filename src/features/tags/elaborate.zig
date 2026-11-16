@@ -1339,6 +1339,8 @@ fn instantiate(lane: *Lane, ex: *Executor, template: u32, params: []const Value,
     try ex.enter(span);
     defer ex.leave();
     const definition = ex.templates.items[template];
+    ex.pushTrace(definition.name);
+    defer ex.trace_len -= 1;
     var frame: Frame = .{ .template = template, .params = key.items, .public = &.{}, .is_main = false };
     ex.adopt(&frame);
     defer ex.release(&frame);
