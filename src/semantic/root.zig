@@ -13,6 +13,7 @@ pub const Handler = analysis.Handler;
 pub const Phase = analysis.Phase;
 pub const Scope = analysis.Scope;
 pub const isAccess = analysis.isAccess;
+pub const arraySize = analysis.arraySize;
 pub const Extensions = analysis.Extensions;
 pub const no_extensions = analysis.no_extensions;
 pub const max_depth = analysis.max_depth;

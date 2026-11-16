@@ -15,7 +15,7 @@ pub fn checkSupport() api.Failure!void {}
 
 /// Handlers the core pipeline registers for this lane (`circom.registered_features`).
 pub const lowering: api.features.Lowering = .{};
-pub const analysis: semantic.Handler = .{ .definition = analysis_handler.definition, .node = analysis_handler.node };
+pub const analysis: semantic.Handler = .{ .definition = analysis_handler.definition, .phase = analysis_handler.phase, .node = analysis_handler.node };
 pub const elaboration: elaborate.Handler = .{ .definition = elaboration_handler.definition, .statement = elaboration_handler.statement, .expression = elaboration_handler.expression };
 
 test "lane root" {

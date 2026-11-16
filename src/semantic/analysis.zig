@@ -471,10 +471,13 @@ pub fn join(a: api.Knownness, b: api.Knownness) api.Knownness {
 /// Per-statement summary of `unknown_known_analysis::ExitInformation`.
 pub const Exit = struct {
     constraints: bool = false,
+    /// A tag was assigned (`tags_modified`).
+    tags: bool = false,
     signals: bool = false,
 
     pub fn merge(self: *Exit, other: Exit) void {
         self.constraints = self.constraints or other.constraints;
+        self.tags = self.tags or other.tags;
         self.signals = self.signals or other.signals;
     }
 };
@@ -533,8 +536,14 @@ pub const Phase = enum {
     template_level,
     /// `function_level_analyses`: `free_of_template_elements` then `all_paths_with_return_check`.
     function_level,
+    /// `bus_level_analyses`: `free_of_invalid_statements` on every bus (T2052).
+    bus_level,
     /// `function_level_decorators`: constants_handler.rs on every function (T20463).
     function_decorators,
+    /// `bus_level_decorators`: constants_handler.rs on every bus (T20463).
+    bus_decorators,
+    /// The end of `type_check`, after main's template is typed: `check_main_has_tags`.
+    types,
 };
 
 /// One feature lane's semantic handler. Every hook is optional; a null hook declines.
@@ -1927,6 +1936,7 @@ pub const Analyzer = struct {
     /// The reports of an `IfThenElse` or `While` under an unknown condition, in circom's order.
     pub fn unknownCondition(self: *Analyzer, exit: Exit, span: api.Span) api.Failure!void {
         if (exit.constraints) try self.note(.unreachable_constraints, span, "T2005: there are constraints depending on the value of the condition and it can be unknown during the constraint generation phase", .{});
+        if (exit.tags) try self.note(.unreachable_tags, span, "T2049: there are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase", .{});
         if (exit.signals) try self.note(.unreachable_signals, span, "T2050: there are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase", .{});
     }
 
@@ -2179,13 +2189,16 @@ pub const Analyzer = struct {
         }
         try self.checkpoint();
         try self.runPhase(.function_level);
+        try self.runPhase(.bus_level);
         try self.infer();
         self.collecting = true;
         try self.reduce();
         try self.checkpoint();
         try self.runPhase(.function_decorators);
+        try self.runPhase(.bus_decorators);
         self.collecting = true;
         try self.typeMain();
+        try self.offerPhase(.types, null);
         try self.checkpoint();
         self.collecting = true;
         try self.knownness();

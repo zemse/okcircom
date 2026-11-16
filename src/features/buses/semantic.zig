@@ -38,6 +38,8 @@ pub const Bus = struct {
     span: api.Span,
     name: api.NameId,
     parameters: []const api.NameId,
+    /// The body block's statements.
+    statements: []const api.NodeId,
     /// Field declarations in source order.
     body: []const api.NodeId,
     fields: []const Field = &.{},
@@ -210,7 +212,7 @@ pub fn definition(_: ?*anyopaque, analyzer: *Analyzer, id: api.NodeId) api.Failu
     var items: std.ArrayList(api.NodeId) = .empty;
     try flatten(analyzer, body.data.block, &items);
     for (items.items) |item| try shape(analyzer, item);
-    try state.buses.append(analyzer.scratch, .{ .node = id, .span = root.span, .name = name, .parameters = bus.parameters, .body = items.items });
+    try state.buses.append(analyzer.scratch, .{ .node = id, .span = root.span, .name = name, .parameters = bus.parameters, .statements = body.data.block, .body = items.items });
     return true;
 }
 
@@ -221,7 +223,7 @@ fn flatten(analyzer: *Analyzer, items: []const api.NodeId, out: *std.ArrayList(a
     };
 }
 
-/// Shape checks of a bus body statement, leaving the reference's statement checks to `prepare`.
+/// Shape checks of a bus body statement, leaving the reference's statement checks to `phase`.
 fn shape(analyzer: *Analyzer, id: api.NodeId) api.Failure!void {
     const item = try analyzer.get(id);
     switch (item.data) {
@@ -250,30 +252,15 @@ fn declarationShape(analyzer: *Analyzer, item: api.Node, declaration: Declaratio
     }
 }
 
-/// Bus-level checks once every definition is known: `free_of_invalid_statements` (T2052), the bus bodies'
-/// `symbol_analysis` and the fields of each bus.
+/// The fields of each bus once every definition is known. Other statements fail `bus_level` first.
 fn prepare(analyzer: *Analyzer, state: *State) api.Failure!void {
     state.prepared = true;
     for (state.buses.items) |*bus| {
-        var scope: Named = .{};
-        try scope.push(analyzer.scratch);
-        for (bus.parameters) |parameter| {
-            const name = try analyzer.canon(parameter, bus.span);
-            if (scope.inInnermost(name)) return analyzer.reject(.same_symbol_declared_twice, bus.span, "T2008: symbol declared twice");
-            try scope.entries.append(analyzer.scratch, .{ .name = name });
-        }
         var fields: std.ArrayList(Field) = .empty;
         for (bus.body) |id| {
             const item = try analyzer.get(id);
-            if (item.data != .declaration or item.data.declaration.kind != .signal_internal)
-                return analyzer.reject(.undefined_bus, item.span, "T2052: only signal and bus declarations are allowed inside a bus");
+            if (item.data != .declaration or item.data.declaration.kind != .signal_internal) continue;
             const declaration = item.data.declaration;
-            for (declaration.dimensions) |dimension| try freeExpression(analyzer, state, dimension);
-            if (declaration.bus) |bus_node| {
-                const type_node = try analyzer.get(bus_node);
-                if (type_node.data == .call) for (type_node.data.call.arguments) |argument| try freeExpression(analyzer, state, argument);
-            }
-            try symbolDeclaration(analyzer, state, &scope, item, declaration);
             const field_bus = if (declaration.bus) |bus_node| (try busType(analyzer, state, bus_node))[0] else null;
             try fields.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .bus = field_bus, .dimensions = @intCast(declaration.dimensions.len), .tags = try tagNames(analyzer, declaration.tags, item.span) });
         }
@@ -281,16 +268,87 @@ fn prepare(analyzer: *Analyzer, state: *State) api.Failure!void {
     }
 }
 
+/// The check_types.rs passes over buses, in root order; the reference walks a hash map, so its order among
+/// buses is random.
+pub fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase, _: ?api.NodeId) api.Failure!void {
+    const state = try stateOf(analyzer);
+    for (state.buses.items) |bus| switch (which) {
+        // `check_naming_correctness`: buses after templates and functions.
+        .symbols => {
+            var scope: Named = .{};
+            try scope.push(analyzer.scratch);
+            try analyzer.symbolParameters(&scope, bus.parameters, bus.span);
+            for (bus.statements) |item| try analyzer.symbolStatement(&scope, item);
+        },
+        .bus_level => for (bus.statements) |item| try freeStatement(analyzer, state, item),
+        .bus_decorators => {
+            var constants: Constants = .{ .analyzer = analyzer };
+            try constants.bus(bus);
+        },
+        .template_level, .function_level, .function_decorators, .types => return,
+    };
+}
+
+/// buses_free_of_invalid_statements.rs `analyse_statement`: T2052 for every statement but an intermediate
+/// signal or bus declaration.
+fn freeStatement(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failure!void {
+    const item = try analyzer.get(id);
+    switch (item.data) {
+        .if_statement => try invalidStatement(analyzer, item.span, "Conditional statement used inside the bus"),
+        .while_statement => try invalidStatement(analyzer, item.span, "Loop statement used inside the bus"),
+        // `Block[init, While(cond, Block[body, step])]`.
+        .for_statement => |loop| {
+            try freeStatement(analyzer, state, loop.initializer);
+            try invalidStatement(analyzer, item.span, "Loop statement used inside the bus");
+        },
+        .block, .initialization => |items| for (items) |inner| try freeStatement(analyzer, state, inner),
+        .declaration => |declaration| {
+            if (declaration.kind == .signal_internal) {
+                for (declaration.dimensions) |dimension| try freeExpression(analyzer, state, dimension);
+            } else try invalidStatement(analyzer, item.span, "Template elements declared inside the bus");
+            // The parser's substitution of a `var` (zero when uninitialized) or an initialized component.
+            if (declaration.kind == .variable or declaration.initializer != null)
+                try invalidStatement(analyzer, item.span, "Substitution statement used inside the bus");
+        },
+        .assignment => |assignment| {
+            try invalidStatement(analyzer, item.span, "Substitution statement used inside the bus");
+            const chain = try chainOf(analyzer, assignment.target) orelse return;
+            try freeChain(analyzer, state, chain, item.span);
+        },
+        .constraint => try invalidStatement(analyzer, item.span, "Constraint statement used inside the bus"),
+        .log_statement => try invalidStatement(analyzer, item.span, "I/O statement used inside the bus"),
+        .assert_statement => try invalidStatement(analyzer, item.span, "Assert statement used inside the bus"),
+        .return_statement => try invalidStatement(analyzer, item.span, "Return statement used inside the bus"),
+        else => {},
+    }
+}
+
+fn invalidStatement(analyzer: *Analyzer, span: api.Span, title: []const u8) api.Failure!void {
+    return analyzer.note(.undefined_bus, span, "T2052: invalid statement inside a bus", .{ .title = title, .label = "Using invalid statement" });
+}
+
+/// `analyse_access`: each index in order, and T2052 at the whole access for each member.
+fn freeChain(analyzer: *Analyzer, state: *State, chain: Chain, span: api.Span) api.Failure!void {
+    for (chain.segments, 0..) |segment, index| {
+        if (index > 0) try analyzer.note(.undefined_bus, span, "T2052: buses cannot use name-access operators", .{ .title = "Bus uses name-access operators", .label = "Template operator found" });
+        for (segment.indexes) |inner| try freeExpression(analyzer, state, inner);
+    }
+}
+
 /// `analyse_expression` of buses_free_of_invalid_statements.rs: no member access and no template or bus call.
 fn freeExpression(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failure!void {
     const item = try analyzer.get(id);
     switch (item.data) {
-        .member => return analyzer.reject(.undefined_bus, item.span, "T2052: buses cannot use name-access operators"),
-        .index => |index| {
-            try freeExpression(analyzer, state, index.base);
-            try freeExpression(analyzer, state, index.index);
+        .index, .member => if (try chainOf(analyzer, id)) |chain| try freeChain(analyzer, state, chain, item.span) else switch (item.data) {
+            .index => |index| {
+                try freeExpression(analyzer, state, index.base);
+                try freeExpression(analyzer, state, index.index);
+            },
+            .member => |member| try freeExpression(analyzer, state, member.base),
+            else => unreachable,
         },
         .unary => |unary| try freeExpression(analyzer, state, unary.operand),
+        .parallel => |value| try freeExpression(analyzer, state, value),
         .binary => |binary| {
             try freeExpression(analyzer, state, binary.left);
             try freeExpression(analyzer, state, binary.right);
@@ -305,15 +363,65 @@ fn freeExpression(analyzer: *Analyzer, state: *State, id: api.NodeId) api.Failur
             if (callee.data == .name) {
                 const name = try analyzer.canon(callee.data.name, callee.span);
                 if (analyzer.template(name) != null or busNamed(state, name) != null)
-                    return analyzer.reject(.undefined_bus, item.span, "T2052: only function calls are allowed inside a bus");
+                    try analyzer.note(.undefined_bus, item.span, "T2052: only function calls are allowed inside a bus", .{ .title = "Unknown call in bus", .label = "Is not a function call" });
             }
             for (call.arguments) |argument| try freeExpression(analyzer, state, argument);
         },
         .array_literal => |values| for (values) |value| try freeExpression(analyzer, state, value),
-        .anonymous_component => return analyzer.reject(.undefined_bus, item.span, "T2052: template elements declared inside the bus"),
+        .anonymous_component => try analyzer.note(.undefined_bus, item.span, "T2052: template elements declared inside the bus", .{ .title = "Template elements declared inside the bus", .label = "Declaring template element" }),
         else => {},
     }
 }
+
+/// `handle_bus_constants`: parameters are constant and fields are not, so `statement_invariant_check`
+/// reports T20463 for every field length that reads a field.
+const Constants = struct {
+    analyzer: *Analyzer,
+    scope: semantic.Scope(Flag) = .{},
+
+    const Flag = struct { name: api.NameId, constant: bool };
+
+    fn bus(self: *Constants, definition_bus: Bus) api.Failure!void {
+        try self.scope.push(self.analyzer.scratch);
+        for (definition_bus.parameters) |parameter| try self.scope.entries.append(self.analyzer.scratch, .{ .name = try self.analyzer.canon(parameter, definition_bus.span), .constant = true });
+        for (definition_bus.statements) |item| try self.statement(item);
+    }
+
+    fn statement(self: *Constants, id: api.NodeId) api.Failure!void {
+        const item = try self.analyzer.get(id);
+        switch (item.data) {
+            .block => |items| {
+                try self.scope.push(self.analyzer.scratch);
+                for (items) |inner| try self.statement(inner);
+                self.scope.pop();
+            },
+            .initialization => |items| for (items) |inner| try self.statement(inner),
+            .declaration => |declaration| {
+                for (declaration.dimensions) |dimension| if (!try self.constantValue(dimension))
+                    try self.analyzer.note(.non_constant_array_length, (try self.analyzer.get(dimension)).span, "T20463: array lengths in buses must be constant expressions", .{});
+                try self.scope.entries.append(self.analyzer.scratch, .{ .name = try self.analyzer.canon(declaration.name, item.span), .constant = false });
+            },
+            else => {},
+        }
+    }
+
+    /// `has_constant_value`.
+    fn constantValue(self: *Constants, id: api.NodeId) api.Failure!bool {
+        const item = try self.analyzer.get(id);
+        return switch (item.data) {
+            .number, .literal => true,
+            .call => |call| for (call.arguments) |argument| {
+                if (!try self.constantValue(argument)) break false;
+            } else true,
+            .binary => |binary| try self.constantValue(binary.left) and try self.constantValue(binary.right),
+            .unary => |unary| try self.constantValue(unary.operand),
+            .parallel => |value| try self.constantValue(value),
+            .conditional => |conditional| try self.constantValue(conditional.condition) and try self.constantValue(conditional.yes) and try self.constantValue(conditional.no),
+            .name, .index, .member => if (self.scope.find((try self.analyzer.path(id)).name)) |entry| entry.constant else false,
+            else => false,
+        };
+    }
+};
 
 // ------------------------------------------------------------------ hook
 
@@ -352,17 +460,31 @@ fn busDeclaration(analyzer: *Analyzer, state: *State, visit: Visit, id: api.Node
     return .none;
 }
 
-/// symbol_analysis.rs: the dimensions, the declared name, then the `BusCall` of the split substitution.
+/// symbol_analysis.rs: the dimensions, the declared name and its tags, then the split substitution's value,
+/// the `BusCall` inside one `UniformArray` per dimension, innermost first.
 fn symbolDeclaration(analyzer: *Analyzer, state: *State, scope: *Named, item: api.Node, declaration: Declaration) api.Failure!void {
     for (declaration.dimensions) |dimension| try analyzer.symbolExpression(scope, dimension);
-    const name = try analyzer.canon(declaration.name, item.span);
-    if (scope.inInnermost(name)) return analyzer.reject(.same_symbol_declared_twice, item.span, "T2008: symbol declared twice");
-    try scope.entries.append(analyzer.scratch, .{ .name = name });
+    try analyzer.declareSymbol(scope, try analyzer.canon(declaration.name, item.span), item.span);
     const bus, const arguments, const span = try busType(analyzer, state, declaration.bus orelse return);
-    const index = bus orelse return analyzer.reject(.non_existent_symbol, span, "T2021: calling unknown symbol");
-    if (arguments.len != state.buses.items[index].parameters.len)
-        return analyzer.rejectDetail(.bus_wrong_number_of_arguments, span, "BU01: instantiating bus with wrong number of arguments", .{ .values = .{ state.buses.items[index].parameters.len, arguments.len } });
-    for (arguments) |argument| try analyzer.symbolExpression(scope, argument);
+    if (bus) |index| for (declaration.tags) |tag| {
+        const name = try analyzer.canon(tag, item.span);
+        for (state.buses.items[index].body) |id| {
+            const field = try analyzer.get(id);
+            if (field.data != .declaration or try analyzer.canon(field.data.declaration.name, field.span) != name) continue;
+            try analyzer.note(.same_symbol_declared_twice, item.span, "T2008: a tag name is also a field name of the bus", .{ .title = "Declaring same symbol twice", .label = "This tag name is also a field name in the bus." });
+            break;
+        }
+    };
+    if (bus) |index| {
+        if (arguments.len != state.buses.items[index].parameters.len) {
+            try analyzer.note(.bus_wrong_number_of_arguments, span, "BU01: instantiating bus with wrong number of arguments", .{ .values = .{ state.buses.items[index].parameters.len, arguments.len } });
+        } else for (arguments) |argument| try analyzer.symbolExpression(scope, argument);
+    } else try analyzer.note(.non_existent_symbol, span, "T2021: calling unknown symbol", .{ .title = "Calling symbol", .label = "Calling unknown symbol" });
+    var index = declaration.dimensions.len;
+    while (index > 0) {
+        index -= 1;
+        try analyzer.symbolExpression(scope, declaration.dimensions[index]);
+    }
 }
 
 /// type_check.rs `Declaration` then the `BusCall` of the split substitution.
@@ -429,24 +551,28 @@ fn typeBus(analyzer: *Analyzer, state: *State, index: u32, dimensions: []const u
     for (bus.parameters, dimensions) |parameter, count| {
         try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(parameter, bus.span), .kind = .parameter, .dimensions = count, .template = null, .declaration = bus.node });
     }
-    for (bus.body) |id| {
-        const item = try analyzer.get(id);
-        const declaration = item.data.declaration;
-        if (declaration.bus == null) {
-            for (declaration.dimensions) |dimension| try singleIndex(analyzer, &scope, dimension);
-            try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .kind = .signal_intermediate, .dimensions = @intCast(declaration.dimensions.len), .template = null, .declaration = id });
-        } else try typeDeclaration(analyzer, state, &scope, id, item, declaration);
-    }
+    for (bus.body) |id| typeField(analyzer, state, &scope, id) catch |err| try analyzer.absorb(err);
+}
+
+/// A statement of `type_bus`, ending at its first error as `typeStatement` does.
+fn typeField(analyzer: *Analyzer, state: *State, scope: *TypedScope, id: api.NodeId) api.Failure!void {
+    const item = try analyzer.get(id);
+    const declaration = item.data.declaration;
+    if (declaration.bus == null) {
+        for (declaration.dimensions) |dimension| try singleIndex(analyzer, scope, dimension);
+        try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .kind = .signal_intermediate, .dimensions = @intCast(declaration.dimensions.len), .template = null, .declaration = id });
+    } else try typeDeclaration(analyzer, state, scope, id, item, declaration);
 }
 
 /// An array length or index: a single arithmetic expression (T2033, T2053 for a bus).
 fn singleIndex(analyzer: *Analyzer, scope: *TypedScope, id: api.NodeId) api.Failure!void {
-    switch (try analyzer.typeExpression(scope, id)) {
+    const folded = try analyzer.typeExpression(scope, id);
+    switch (folded) {
         .arithmetic => |dimensions| if (dimensions == 0) return,
-        .bus => return analyzer.reject(.invalid_array_size_bus, (try analyzer.get(id)).span, "T2053: a bus can not be used as an array length or index"),
+        .bus => return analyzer.rejectDetail(.invalid_array_size_bus, (try analyzer.get(id)).span, "T2053: a bus can not be used as an array length or index", semantic.arraySize(folded)),
         .template => {},
     }
-    return analyzer.reject(.invalid_array_size, (try analyzer.get(id)).span, "T2033: array lengths and indexes must be single arithmetic expressions");
+    return analyzer.rejectDetail(.invalid_array_size, (try analyzer.get(id)).span, "T2033: array lengths and indexes must be single arithmetic expressions", semantic.arraySize(folded));
 }
 
 /// unknown_known_analysis.rs: an unknown signal; known dimensions (T20460) and bus arguments (T20467).
@@ -458,17 +584,22 @@ fn knownDeclaration(analyzer: *Analyzer, scope: *Tagged, id: api.NodeId, item: a
         .array = declaration.dimensions.len > 0,
         .declaration = id,
     });
+    // The split substitution's value, the `BusCall` inside a `UniformArray` per dimension, is unknown
+    // when an argument or a length is.
+    var value: api.Knownness = .known;
     for (declaration.dimensions) |dimension| {
         try analyzer.recordUses(scope, dimension);
-        if (try analyzer.tag(scope, dimension) == .unknown)
-            return analyzer.reject(.unknown_dimension, (try analyzer.get(dimension)).span, "T20460: the length of every array must be known during the constraint generation phase");
+        if (try analyzer.tag(scope, dimension) == .unknown) {
+            value = .unknown;
+            try analyzer.note(.unknown_dimension, (try analyzer.get(dimension)).span, "T20460: the length of every array must be known during the constraint generation phase", .{});
+        }
     }
     const bus = try analyzer.get(declaration.bus.?);
     if (bus.data == .call) for (bus.data.call.arguments) |argument| {
         try analyzer.recordUses(scope, argument);
-        if (try analyzer.tag(scope, argument) == .unknown)
-            return analyzer.reject(.unknown_bus, item.span, "T20467: parameters of a bus must be known during the constraint generation phase");
+        if (try analyzer.tag(scope, argument) == .unknown) value = .unknown;
     };
+    if (value == .unknown) try analyzer.note(.unknown_bus, item.span, "T20467: parameters of a bus must be known during the constraint generation phase", .{});
     return .{ .signals = true };
 }
 
@@ -745,7 +876,7 @@ fn busAssignment(analyzer: *Analyzer, state: *State, visit: Visit, item: api.Nod
         .symbols => |scope| {
             if (!deep) return null;
             try analyzer.symbolExpression(scope, assignment.value);
-            if (scope.find(chain.segments[0].name) == null) return analyzer.reject(.non_existent_symbol, item.span, "T2021: undeclared symbol");
+            if (scope.find(chain.segments[0].name) == null) try analyzer.note(.non_existent_symbol, item.span, "T2021: undeclared symbol", .{});
             for (chain.segments) |segment| for (segment.indexes) |index| try analyzer.symbolExpression(scope, index);
         },
         .infer, .execution => if (!deep) return null,
@@ -775,10 +906,10 @@ fn knownAssignment(analyzer: *Analyzer, scope: *Tagged, item: api.Node, assignme
     if (assignment.kind == .constrain_left or assignment.kind == .constrain_right) {
         exit.constraints = true;
         if (try analyzer.unknownIndex(scope, assignment.value))
-            return analyzer.reject(.non_quadratic, (try analyzer.get(assignment.value)).span, "T20462: using an unknown index makes the constraint non-quadratic");
-        if (access == .unknown) return analyzer.reject(.non_quadratic, item.span, "T20462: using an unknown index makes the constraint non-quadratic");
+            try analyzer.note(.non_quadratic, (try analyzer.get(assignment.value)).span, "T20462: using an unknown index makes the constraint non-quadratic", .{});
+        if (access == .unknown) try analyzer.note(.non_quadratic, item.span, "T20462: using an unknown index makes the constraint non-quadratic", .{});
     } else if (entry.kind == .component and access == .unknown) {
-        return analyzer.reject(.unknown_template_assignment, item.span, "T2O461-A: assignments to signals within an unknown access to an array of components are not allowed");
+        try analyzer.note(.unknown_template_assignment, item.span, "T2O461-A: assignments to signals within an unknown access to an array of components are not allowed", .{});
     }
     return exit;
 }

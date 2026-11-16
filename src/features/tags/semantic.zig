@@ -91,9 +91,6 @@ const State = struct {
     tag_names: std.AutoHashMapUnmanaged(api.NameId, void) = .empty,
     /// Whether the program defines buses, whose field chains the buses lane owns.
     buses: bool = false,
-    /// Tag assignments the knownness walk visited, so an enclosing `if` sees those of its branches.
-    assignments: u64 = 0,
-    main_checked: bool = false,
 };
 
 fn stateOf(analyzer: *Analyzer) api.Failure!*State {
@@ -156,7 +153,6 @@ fn declarationOf(analyzer: *Analyzer, id: api.NodeId) api.Failure!?Declaration {
 // ------------------------------------------------------------------ hook
 
 pub fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) api.Failure!?Outcome {
-    if (visit == .knownness) try checkMain(analyzer);
     const item = try analyzer.get(id);
     switch (item.data) {
         .declaration => |declaration| if (declaration.tags.len > 0 and declaration.bus == null and visit == .shape) {
@@ -165,9 +161,6 @@ pub fn node(_: ?*anyopaque, analyzer: *Analyzer, visit: Visit, id: api.NodeId) a
         },
         .assignment => |assignment| return assignmentNode(analyzer, visit, item, assignment),
         .member => return memberNode(analyzer, visit, id, item),
-        .if_statement => |branch| if (visit == .knownness and try hasTagAssignment(analyzer, id)) {
-            return .{ .exit = try knownIf(analyzer, visit.knownness.scope, visit.knownness.modified, item, branch) };
-        },
         else => {},
     }
     return null;
@@ -230,7 +223,7 @@ fn assignmentNode(analyzer: *Analyzer, visit: Visit, item: api.Node, assignment:
         },
         .symbols => |scope| if (try untypedTagChain(analyzer, chain)) {
             try analyzer.symbolExpression(scope, assignment.value);
-            if (scope.find(chain.name) == null) return analyzer.reject(.non_existent_symbol, item.span, "T2021: undeclared symbol");
+            if (scope.find(chain.name) == null) try analyzer.note(.non_existent_symbol, item.span, "T2021: undeclared symbol", .{});
             try chainSymbols(analyzer, scope, chain);
             return .none;
         },
@@ -332,18 +325,19 @@ fn typeTagAssignment(analyzer: *Analyzer, scope: *TypedScope, item: api.Node, as
     }
 }
 
-/// `check_main_has_tags`, after every reached template typed: main's template takes no tagged input.
+/// `check_main_has_tags` at the end of `type_check`: main's template takes no tagged input.
+pub fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase, _: ?api.NodeId) api.Failure!void {
+    if (which == .types) try checkMain(analyzer);
+}
+
 fn checkMain(analyzer: *Analyzer) api.Failure!void {
-    const state = try stateOf(analyzer);
-    if (state.main_checked) return;
-    state.main_checked = true;
     const main = (try analyzer.get(analyzer.main orelse return)).data.main;
     const initializer = try analyzer.get(main.initializer);
     if (initializer.data != .call) return;
     const template = try analyzer.callee(initializer.data.call) orelse return;
     var tagged = false;
     for (analyzer.templates.items[template].body) |item| try taggedInput(analyzer, item, &tagged);
-    if (tagged) return analyzer.reject(.main_component_with_tags, initializer.span, "T2051: Main component cannot have inputs with tags");
+    if (tagged) try analyzer.note(.main_component_with_tags, initializer.span, "T2051: Main component cannot have inputs with tags", .{});
 }
 
 fn taggedInput(analyzer: *Analyzer, id: api.NodeId, tagged: *bool) api.Failure!void {
@@ -422,58 +416,16 @@ fn taggedTagChain(analyzer: *Analyzer, scope: *TaggedScope, chain: Chain) api.Fa
 pub fn knownTagAssignment(analyzer: *Analyzer, scope: *TaggedScope, item: api.Node, assignment: Assignment) api.Failure!Exit {
     const chain = try chainOf(analyzer, assignment.target) orelse return analyzer.malformed(item.span, "a tag assignment targets an access chain");
     if (try analyzer.tag(scope, assignment.value) == .unknown)
-        return analyzer.reject(.non_valid_tag_assignment, (try analyzer.get(assignment.value)).span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
-    for (chain.before) |index| if (try analyzer.tag(scope, index) == .unknown)
-        return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
-    for (chain.members) |member| for (member.indexes) |index| if (try analyzer.tag(scope, index) == .unknown)
-        return analyzer.reject(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase");
+        try analyzer.note(.non_valid_tag_assignment, (try analyzer.get(assignment.value)).span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase", .{});
+    if (try unknownAccess(analyzer, scope, chain))
+        try analyzer.note(.non_valid_tag_assignment, item.span, "T2062: tags cannot be assigned to values that can be unknown during the constraint generation phase", .{});
     try analyzer.recordUses(scope, assignment.target);
     try analyzer.recordUses(scope, assignment.value);
-    (try stateOf(analyzer)).assignments += 1;
-    return .{};
+    return .{ .tags = true };
 }
 
-fn hasTagAssignment(analyzer: *Analyzer, id: api.NodeId) api.Failure!bool {
-    const item = try analyzer.get(id);
-    return switch (item.data) {
-        .block, .initialization => |items| for (items) |inner| {
-            if (try hasTagAssignment(analyzer, inner)) break true;
-        } else false,
-        .if_statement => |branch| try hasTagAssignment(analyzer, branch.yes) or (branch.no != null and try hasTagAssignment(analyzer, branch.no.?)),
-        .while_statement => |loop| try hasTagAssignment(analyzer, loop.body),
-        .for_statement => |loop| try hasTagAssignment(analyzer, loop.body),
-        .assignment => |assignment| assignment.kind == .variable and (try analyzer.get(assignment.target)).data == .member,
-        else => false,
-    };
-}
-
-fn join(a: api.Knownness, b: api.Knownness) api.Knownness {
-    return if (a == .unknown or b == .unknown) .unknown else .known;
-}
-
-/// The core's `IfThenElse` knownness with `UnreachableTags` reported between unreachable constraints and
-/// unreachable signals.
-fn knownIf(analyzer: *Analyzer, scope: *TaggedScope, modified: *std.ArrayList(api.NameId), item: api.Node, branch: @FieldType(Data, "if_statement")) api.Failure!Exit {
-    const state = try stateOf(analyzer);
-    var exit: Exit = .{};
-    try analyzer.recordUses(scope, branch.condition);
-    const condition = try analyzer.tag(scope, branch.condition);
-    const start = modified.items.len;
-    const assignments = state.assignments;
-    const before = try analyzer.scratch.dupe(Tagged, scope.entries.items);
-    exit.merge(try analyzer.tagStatement(scope, modified, branch.yes));
-    const yes = try analyzer.scratch.dupe(Tagged, scope.entries.items);
-    scope.entries.clearRetainingCapacity();
-    try scope.entries.appendSlice(analyzer.scratch, before);
-    if (branch.no) |no| exit.merge(try analyzer.tagStatement(scope, modified, no));
-    if (yes.len != scope.entries.items.len) return analyzer.malformed(item.span, "a branch declared a symbol outside a block");
-    for (scope.entries.items, yes) |*entry, other| try analyzer.setTag(entry, join(entry.tag, other.tag));
-    if (condition == .unknown) {
-        for (modified.items[start..]) |name| if (scope.find(name)) |entry| if (entry.kind == .variable) try analyzer.setTag(entry, .unknown);
-        const span = (try analyzer.get(branch.condition)).span;
-        if (exit.constraints) return analyzer.reject(.unreachable_constraints, span, "T2005: there are constraints depending on the value of the condition and it can be unknown during the constraint generation phase");
-        if (state.assignments != assignments) return analyzer.reject(.unreachable_tags, span, "T2049: there are tag assignments depending on the value of the condition and it can be unknown during the constraint generation phase");
-        if (exit.signals) return analyzer.reject(.unreachable_signals, span, "T2050: there are signal, bus or component declarations depending on the value of the condition and it can be unknown during the constraint generation phase");
-    }
-    return exit;
+fn unknownAccess(analyzer: *Analyzer, scope: *TaggedScope, chain: Chain) api.Failure!bool {
+    for (chain.before) |index| if (try analyzer.tag(scope, index) == .unknown) return true;
+    for (chain.members) |member| for (member.indexes) |index| if (try analyzer.tag(scope, index) == .unknown) return true;
+    return false;
 }
