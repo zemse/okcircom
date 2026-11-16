@@ -124,6 +124,8 @@ const Renderer = struct {
         if (std.mem.eql(u8, name, "@index")) return .{ .int = frame.index };
         if (std.mem.eql(u8, name, "@last")) return .{ .boolean = frame.last };
         if (std.mem.eql(u8, name, "this")) return frame.this orelse error.InvalidTemplate;
+        // Inside `#each` a name is looked up on the element, a number here, so it is undefined: falsy, empty.
+        if (frame.this != null) return .{ .text = "" };
         for (self.bindings) |b| if (std.mem.eql(u8, b[0], name)) return b[1];
         return error.InvalidTemplate;
     }
@@ -198,6 +200,14 @@ pub fn makefile(a: Allocator, source: []const u8, run_name: []const u8) error{Ou
     };
 }
 
+/// `common64/main.cpp` with the prime as `{p}ull`.
+pub fn mainCpp64(a: Allocator, source: []const u8, p: u256) error{OutOfMemory}![]const u8 {
+    return render(a, source, &.{.{ "prime", .{ .text = try std.fmt.allocPrint(a, "{d}ull", .{p}) } }}) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.InvalidTemplate => unreachable,
+    };
+}
+
 fn bitLength(p: u256) u16 {
     return 256 - @as(u16, @clz(p));
 }
@@ -262,4 +272,11 @@ test "standalone block lines vanish, inline blocks stay" {
     defer arena.deinit();
     const out = try render(arena.allocator(), "a\n  {{#each xs}}\nx{{@index}}{{#if @last}}!{{/if}}\n  {{/each}}\nb {{#if t}}T{{else}}F{{/if}}\n", &.{ .{ "xs", .{ .ints = &.{ 5, 6 } } }, .{ "t", .{ .boolean = false } } });
     try std.testing.expectEqualStrings("a\nx0\nx1!\nb F\n", out);
+}
+
+test "a root name inside each is undefined" {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    const out = try render(arena.allocator(), "{{#each xs}}{{#if t}}T{{else}}F{{/if}}{{/each}}{{#if t}}T{{/if}}", &.{ .{ "xs", .{ .ints = &.{ 1, 2 } } }, .{ "t", .{ .boolean = true } } });
+    try std.testing.expectEqualStrings("FFT", out);
 }

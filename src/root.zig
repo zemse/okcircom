@@ -790,7 +790,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var cpp_files: ?cpp.Output = null;
     if (cmd.c) {
         var reason: []const u8 = "";
-        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm }, cmd.no_init, &reason) catch |e| {
+        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, cmd.no_init, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
@@ -849,10 +849,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             complain(err, @errorName(e), "cannot write the C++ files into", c_folder);
             return failedRun(err);
         };
+        for (files.notices) |notice| out.writeAll(notice) catch {};
         const c_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".cpp"));
         const dat_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".dat"));
         console.written(out, try std.fmt.allocPrint(arena, "{s} and {s}", .{ c_file, dat_file })) catch {};
-        console.written(out, try std.fmt.allocPrint(arena, "{s}/{s}", .{ c_folder, cpp.supportLine(cmd.no_asm) })) catch {};
+        console.written(out, try std.fmt.allocPrint(arena, "{s}/{s}", .{ c_folder, cpp.supportLine(cmd.no_asm, cmd.prime) })) catch {};
     }
     if (wasm_files) |files| {
         const stem = cmd.stem;

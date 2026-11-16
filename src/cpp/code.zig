@@ -11,9 +11,17 @@ const Lines = std.ArrayList([]const u8);
 
 pub const Error = error{OutOfMemory};
 
+/// An `extern_c` custom template's call (template.rs `is_extern_c`): its arguments, each value by its
+/// constant's index, and its io signals, outputs first, by position and lengths.
+pub const ExternC = struct {
+    arguments: []const struct { name: []const u8, dims: []const usize, constants: []const usize },
+    signals: []const struct { name: []const u8, position: usize, dims: []const usize },
+};
+
 pub const Template = struct {
     header: []const u8,
     name: []const u8,
+    extern_c: ?ExternC = null,
     id: usize,
     inputs: usize,
     number_of_components: usize,
@@ -42,6 +50,10 @@ pub const Circuit = struct {
     io_map_size: usize,
     /// `size_32_bit <= 2` includes `fr.hpp` in the circuit file.
     small_field: bool,
+    /// The goldilocks producer: field elements are `u64` values, constants `ull` literals.
+    goldilocks: bool = false,
+    /// The constants' decimal residues, in `FieldTracker` order (goldilocks inlines them).
+    constant_values: []const []const u8 = &.{},
     sanity_check: u2,
     strings: []const []const u8,
     templates: []const Template,
@@ -135,7 +147,10 @@ const Producer = struct {
         switch (inst.*) {
             .value => |v| return switch (v.parse_as) {
                 .u32 => std.fmt.allocPrint(a, "{d}", .{v.value}),
-                .bigint => std.fmt.allocPrint(a, "&circuitConstants[{d}]", .{v.value}),
+                .bigint => if (self.circuit.goldilocks)
+                    std.fmt.allocPrint(a, "{s}ull", .{self.circuit.constant_values[v.value]})
+                else
+                    std.fmt.allocPrint(a, "&circuitConstants[{d}]", .{v.value}),
             },
             .mapped => unreachable,
             .compute => |c| return self.compute(out, c),
@@ -210,7 +225,9 @@ const Producer = struct {
             .@"return" => |r| {
                 try self.push(out, "// return bucket");
                 const src = try self.produce(out, r.value);
-                if (r.size > 1) {
+                if (r.size > 1 and self.circuit.goldilocks) {
+                    try self.print(out, "Fr_copyn(&destination,&{s},std::min({d},destination_size));", .{ src, r.size });
+                } else if (r.size > 1) {
                     try self.print(out, "Fr_copyn(destination,{s},std::min({d},destination_size));", .{ src, r.size });
                 } else try self.print(out, "Fr_copy(destination,{s});", .{src});
                 try self.push(out, "return;");
@@ -227,6 +244,15 @@ const Producer = struct {
             .add_address => return std.fmt.allocPrint(a, "({s} + {s})", .{ operands.items[0], operands.items[1] }),
             .mul_address => return std.fmt.allocPrint(a, "({s} * {s})", .{ operands.items[0], operands.items[1] }),
             .to_address => return std.fmt.allocPrint(a, "Fr_toInt({s})", .{try std.mem.join(a, ",", operands.items)}),
+            // Goldilocks operations are expressions over `u64` values.
+            .eq => if (self.circuit.goldilocks) {
+                if (c.eq_size != 1) return std.fmt.allocPrint(a, "Fr_eq(&{s},&{s},{d})", .{ operands.items[0], operands.items[1], c.eq_size });
+                return std.fmt.allocPrint(a, "Fr_eq({s})", .{try std.mem.join(a, ",", operands.items)});
+            },
+            else => if (self.circuit.goldilocks) return std.fmt.allocPrint(a, "{s}({s})", .{ frOp(c.op), try std.mem.join(a, ",", operands.items) }),
+        }
+        switch (c.op) {
+            .add_address, .mul_address, .to_address => unreachable,
             .eq => {
                 const result = try std.fmt.allocPrint(a, "&expaux[{d}]", .{c.op_aux_no});
                 try self.push(out, "{{");
@@ -273,13 +299,14 @@ const Producer = struct {
             }
             break :blk access;
         } else try self.produce(out, l.location);
+        const amp = self.reference();
         return switch (l.address) {
-            .variable => std.fmt.allocPrint(a, "&lvar[{s}]", .{src}),
-            .signal => std.fmt.allocPrint(a, "&signalValues[mySignalStart + {s}]", .{src}),
+            .variable => std.fmt.allocPrint(a, "{s}lvar[{s}]", .{ amp, src }),
+            .signal => std.fmt.allocPrint(a, "{s}signalValues[mySignalStart + {s}]", .{ amp, src }),
             .subcmp => blk: {
                 try self.print(out, "cmp_index_ref_load = {s};", .{cmp});
                 try self.print(out, "cmp_index_ref_load = {s};", .{cmp});
-                break :blk std.fmt.allocPrint(a, "&ctx->signalValues[ctx->componentMemory[mySubcomponents[{s}]].signalStart + {s}]", .{ cmp, src });
+                break :blk std.fmt.allocPrint(a, "{s}ctx->signalValues[ctx->componentMemory[mySubcomponents[{s}]].signalStart + {s}]", .{ amp, cmp, src });
             },
         };
     }
@@ -319,11 +346,17 @@ const Producer = struct {
         return .{ access, template_id };
     }
 
+    /// `&` before a field element's storage, which goldilocks reads and writes as a `u64` value.
+    fn reference(self: *Producer) []const u8 {
+        return if (self.circuit.goldilocks) "" else "&";
+    }
+
     fn target(self: *Producer, address: ir.Address, index: []const u8) Error![]const u8 {
+        const amp = self.reference();
         return switch (address) {
-            .variable => std.fmt.allocPrint(self.a, "&lvar[{s}]", .{index}),
-            .signal => std.fmt.allocPrint(self.a, "&signalValues[mySignalStart + {s}]", .{index}),
-            .subcmp => std.fmt.allocPrint(self.a, "&ctx->signalValues[ctx->componentMemory[mySubcomponents[cmp_index_ref]].signalStart + {s}]", .{index}),
+            .variable => std.fmt.allocPrint(self.a, "{s}lvar[{s}]", .{ amp, index }),
+            .signal => std.fmt.allocPrint(self.a, "{s}signalValues[mySignalStart + {s}]", .{ amp, index }),
+            .subcmp => std.fmt.allocPrint(self.a, "{s}ctx->signalValues[ctx->componentMemory[mySubcomponents[cmp_index_ref]].signalStart + {s}]", .{ amp, index }),
         };
     }
 
@@ -367,15 +400,22 @@ const Producer = struct {
         const size = try std.fmt.allocPrint(a, "{d}", .{@min(s.size, s.src_size)});
         const index, const mapped = try self.destination(out, s.location);
         const dest = try self.target(s.address, index);
-        try self.push(out, "{");
-        try self.print(out, "PFrElement aux_dest = {s};", .{dest});
+        const goldilocks = self.circuit.goldilocks;
+        if (!goldilocks) {
+            try self.push(out, "{");
+            try self.print(out, "PFrElement aux_dest = {s};", .{dest});
+        }
         try self.push(out, "// load src");
         const src = try self.produce(out, s.src);
         try self.push(out, "// end load src");
         if (!std.mem.eql(u8, size, "1") and !std.mem.eql(u8, size, "0")) {
-            try self.print(out, "Fr_copyn(aux_dest,{s},{s});", .{ src, size });
+            if (goldilocks) {
+                try self.print(out, "Fr_copyn(&{s},&{s},{s});", .{ dest, src, size });
+            } else try self.print(out, "Fr_copyn(aux_dest,{s},{s});", .{ src, size });
+        } else if (goldilocks) {
+            try self.print(out, "{s} = {s};", .{ dest, src });
         } else try self.print(out, "Fr_copy(aux_dest,{s});", .{src});
-        try self.push(out, "}");
+        if (!goldilocks) try self.push(out, "}");
         try self.runSubcomponent(out, s.address, size, mapped);
         if (s.location.* == .mapped and s.location.mapped.indexes.len > 0) try self.push(out, "}");
         if (s.address == .subcmp) try self.push(out, "}");
@@ -385,14 +425,18 @@ const Producer = struct {
         const a = self.a;
         try self.push(out, "{\n");
         try self.push(out, "// start of call bucket");
-        try self.print(out, "FrElement lvarcall[{d}];", .{self.arenaSize(c.symbol)});
+        const goldilocks = self.circuit.goldilocks;
+        const amp = self.reference();
+        try self.print(out, "{s} lvarcall[{d}];", .{ if (goldilocks) "u64" else "FrElement", self.arenaSize(c.symbol) });
         var count: usize = 0;
         for (c.arguments, c.argument_sizes, 0..) |argument, size, k| {
             try self.print(out, "// copying argument {d}", .{k});
             const src = try self.produce(out, argument);
-            if (size > 1) {
+            if (size > 1 and goldilocks) {
+                try self.print(out, "Fr_copyn(&lvarcall[{d}],&{s},{d});", .{ count, src, size });
+            } else if (size > 1) {
                 try self.print(out, "Fr_copyn(&lvarcall[{d}],{s},{d});", .{ count, src, size });
-            } else try self.print(out, "Fr_copy(&lvarcall[{d}],{s});", .{ count, src });
+            } else try self.print(out, "Fr_copy({s}lvarcall[{d}],{s});", .{ amp, count, src });
             try self.print(out, "// end copying argument {d}", .{k});
             count += size;
         }
@@ -411,7 +455,7 @@ const Producer = struct {
             try self.runSubcomponent(out, f.address, size, mapped);
             if (f.address == .subcmp) try self.push(out, "}");
         } else {
-            result = try std.fmt.allocPrint(a, "&expaux[{d}]", .{c.op_aux_no});
+            result = try std.fmt.allocPrint(a, "{s}expaux[{d}]", .{ amp, c.op_aux_no });
             try self.print(out, "{s}(ctx,lvarcall,myId,{s},1);", .{ c.symbol, result });
         }
         try self.push(out, "// end call bucket");
@@ -476,10 +520,16 @@ const Producer = struct {
         const create_fn = try callable(a, try std.fmt.allocPrint(a, "void {s}_create", .{t.header}), &create_params, create_body.items);
 
         var body: Lines = .empty;
-        try self.push(&body, "FrElement* circuitConstants = ctx->circuitConstants;");
-        try self.push(&body, "FrElement* signalValues = ctx->signalValues;");
-        try self.print(&body, "FrElement expaux[{d}];", .{t.expression_depth});
-        try self.print(&body, "FrElement lvar[{d}];", .{t.var_stack_depth});
+        if (self.circuit.goldilocks) {
+            try self.push(&body, "u64* signalValues = ctx->signalValues;");
+            try self.print(&body, "u64 expaux[{d}];", .{t.expression_depth});
+            try self.print(&body, "u64 lvar[{d}];", .{t.var_stack_depth});
+        } else {
+            try self.push(&body, "FrElement* circuitConstants = ctx->circuitConstants;");
+            try self.push(&body, "FrElement* signalValues = ctx->signalValues;");
+            try self.print(&body, "FrElement expaux[{d}];", .{t.expression_depth});
+            try self.print(&body, "FrElement lvar[{d}];", .{t.var_stack_depth});
+        }
         try body.appendSlice(a, &.{
             "u64 mySignalStart = ctx->componentMemory[ctx_index].signalStart;",
             "std::string myTemplateName = ctx->componentMemory[ctx_index].templateName;",
@@ -493,7 +543,29 @@ const Producer = struct {
             "uint index_multiple_eq;",
             "int cmp_index_ref_load = -1;",
         });
-        for (t.code) |i| _ = try self.produce(&body, i);
+        if (t.extern_c) |e| {
+            try self.push(&body, "{");
+            var arguments: std.ArrayList([]const u8) = .empty;
+            for (e.arguments) |arg| {
+                var refs: std.ArrayList([]const u8) = .empty;
+                for (arg.constants) |c| try refs.append(a, try std.fmt.allocPrint(a, "&circuitConstants[{d}]", .{c}));
+                if (arg.dims.len == 0) {
+                    try arguments.append(a, refs.items[0]);
+                    continue;
+                }
+                var dims: std.ArrayList(u8) = .empty;
+                for (arg.dims, 0..) |d, k| try dims.print(a, "{s}{d}", .{ if (k > 0) ", " else "", d });
+                try self.print(&body, "FrElement* arg_{s}[{s}] = {{{s}}};", .{ arg.name, dims.items, try std.mem.join(a, ",", refs.items) });
+                try arguments.append(a, try std.fmt.allocPrint(a, "arg_{s}", .{arg.name}));
+            }
+            for (e.signals) |signal| {
+                try self.print(&body, "uint size_{s}[{d}] = {s};", .{ signal.name, signal.dims.len, try setList(a, signal.dims) });
+                try arguments.append(a, try std.fmt.allocPrint(a, "&signalValues[mySignalStart + {d}]", .{signal.position}));
+                try arguments.append(a, try std.fmt.allocPrint(a, "size_{s}", .{signal.name}));
+            }
+            try self.print(&body, "{s}({s});", .{ t.name, try std.mem.join(a, ",", arguments.items) });
+            try self.push(&body, "}");
+        } else for (t.code) |i| _ = try self.produce(&body, i);
         try self.print(&body, "for (uint i = 0; i < {d}; i++){{", .{t.number_of_components});
         try self.push(&body, "uint index_subc = ctx->componentMemory[ctx_index].subcomponents[i];");
         try self.push(&body, "if (index_subc != 0){");
@@ -507,18 +579,24 @@ const Producer = struct {
 
     fn function(self: *Producer, f: Function) Error![]const u8 {
         var body: Lines = .empty;
-        try self.push(&body, "FrElement* circuitConstants = ctx->circuitConstants;");
-        try self.print(&body, "FrElement expaux[{d}];", .{f.expression_depth});
+        if (self.circuit.goldilocks) {
+            try self.print(&body, "u64 expaux[{d}];", .{f.expression_depth});
+        } else {
+            try self.push(&body, "FrElement* circuitConstants = ctx->circuitConstants;");
+            try self.print(&body, "FrElement expaux[{d}];", .{f.expression_depth});
+        }
         try self.print(&body, "std::string myTemplateName = \"{s}\";", .{f.name});
         try self.push(&body, "u64 myId = componentFather;");
         for (f.code) |i| _ = try self.produce(&body, i);
-        return callable(self.a, try std.fmt.allocPrint(self.a, "void {s}", .{f.header}), &function_params, body.items);
+        const params: []const []const u8 = if (self.circuit.goldilocks) &function_params_64 else &function_params;
+        return callable(self.a, try std.fmt.allocPrint(self.a, "void {s}", .{f.header}), params, body.items);
     }
 };
 
 const create_params = [_][]const u8{ "uint soffset", "uint coffset", "Circom_CalcWit* ctx", "std::string componentName", "uint componentFather" };
 const run_params = [_][]const u8{ "uint ctx_index", "Circom_CalcWit* ctx" };
 const function_params = [_][]const u8{ "Circom_CalcWit* ctx", "FrElement* lvar", "uint componentFather", "FrElement* destination", "int destination_size" };
+const function_params_64 = [_][]const u8{ "Circom_CalcWit* ctx", "u64 lvar[]", "uint componentFather", "u64& destination", "int destination_size" };
 
 const release_memory_component = [_][]const u8{
     "void release_memory_component(Circom_CalcWit* ctx, uint pos) {{\n",
@@ -539,6 +617,19 @@ const release_memory_component = [_][]const u8{
     "}}\n\n",
 };
 
+/// The declaration of an `extern_c` template's function, which `collect_template_headers` also prints.
+pub fn externHeader(a: Allocator, circuit: *const Circuit, t: Template) Error![]const u8 {
+    const e = t.extern_c.?;
+    const element = if (circuit.goldilocks) "uint64_t" else "FrElement*";
+    var params: std.ArrayList([]const u8) = .empty;
+    for (e.arguments) |arg| try params.append(a, try std.fmt.allocPrint(a, "{s} {s}{s} ", .{ element, arg.name, if (arg.dims.len > 0) "[]" else "" }));
+    for (e.signals) |signal| {
+        try params.append(a, try std.fmt.allocPrint(a, "{s} {s} ", .{ if (circuit.goldilocks) "uint64_t*" else "FrElement*", signal.name }));
+        try params.append(a, try std.fmt.allocPrint(a, "uint* size_{s} ", .{signal.name}));
+    }
+    return std.fmt.allocPrint(a, "void {s}({s});", .{ t.name, try std.mem.join(a, ",", params.items) });
+}
+
 /// `Circuit::write_c`: the whole `<stem>.cpp`.
 pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
     var producer: Producer = .{ .a = a, .circuit = circuit };
@@ -548,9 +639,11 @@ pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
     for (circuit.templates) |t| {
         try producer.print(&code, "void {s}_create(uint soffset,uint coffset,Circom_CalcWit* ctx,std::string componentName,uint componentFather);", .{t.header});
         try producer.print(&code, "void {s}_run(uint ctx_index,Circom_CalcWit* ctx);", .{t.header});
+        if (t.extern_c != null) try code.append(a, try externHeader(a, circuit, t));
     }
     for (circuit.functions) |f| {
-        try producer.print(&code, "void {s}(Circom_CalcWit* ctx,FrElement* lvar,uint componentFather,FrElement* destination,int destination_size);", .{f.header});
+        const params: []const []const u8 = if (circuit.goldilocks) &function_params_64 else &function_params;
+        try producer.print(&code, "void {s}({s});", .{ f.header, try std.mem.join(a, ",", params) });
     }
     var table: std.ArrayList(u8) = .empty;
     var parallel_table: std.ArrayList(u8) = .empty;

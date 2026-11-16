@@ -15,11 +15,11 @@
 
 ## Support files
 
-`main.cpp`, `circom.hpp`, `calcwit.hpp`, `calcwit.cpp`, the bn128 `fr.hpp`, `fr.cpp`, `fr.asm`, the generic `fr.hpp`/`fr.cpp` templates and both makefile templates are GPL-3.0 files of the pinned checkout. They are not committed: okcircom reads them at run time from `code_producers/src/c_elements` of the checkout named by `-Dcircom_source`, checks each SHA-256 against the pinned digest and fails `--c` naming B40 when one is missing or differs. Verbatim files are copied as `lines()` joined by newlines; templates are rendered by a handlebars subset (standalone block lines removed, `inc`, `dec`, `elements`).
+`main.cpp`, `circom.hpp`, `calcwit.hpp`, `calcwit.cpp`, each prime's `fr.hpp`, `fr.cpp`, `fr.asm`, the `common64` and goldilocks files, the generic `fr.hpp`/`fr.cpp` templates and both makefile templates are GPL-3.0 files of the pinned checkout. They are not committed: okcircom reads them at run time from `code_producers/src/c_elements` of the checkout named by `-Dcircom_source`, checks each SHA-256 against the pinned digest and fails `--c` naming B40 when one is missing or differs. Verbatim files are copied as `lines()` joined by newlines; templates are rendered by a handlebars subset (standalone block lines removed, `inc`, `dec`, `elements`).
 
 ## Scope of v1
 
-The B39 subset, sequential circuits at bn128. Anything B39 refuses, `parallel` templates or components, `--c` at another prime (B39's lowering reduces literals modulo BN128), `--c` with `--irout` or `--inputs` and `extern_c` custom templates fail before writing anything, naming B40, and count as gaps. With `--c` the stems `main`, `fr` and `calcwit` take `_c` for every output, as Circom renames them.
+The B39 subset, sequential circuits at every prime (B40a: goldilocks through Circom's 64-bit producer, the `prime_str == "goldilocks"` branches of each bucket's `produce_c`). `extern_c` custom templates are called as `template.rs` calls them, their declaration printed as Circom's notice. Anything B39 refuses, `parallel` templates or components and `--c` with `--irout` or `--inputs` fail before writing anything, naming B40, and count as gaps. With `--c` the stems `main`, `fr` and `calcwit` take `_c` for every output, as Circom renames them.
 
 ## Gate
 

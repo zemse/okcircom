@@ -23,6 +23,31 @@ const pinned = [_]struct { []const u8, []const u8 }{
     .{ "bn128/fr.asm", "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1" },
     .{ "bn128/fr.cpp", "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54" },
     .{ "bn128/fr.hpp", "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44" },
+    .{ "bls12377/fr.asm", "9d31ff330dd0c41d7475c94a3b1b9d7234fc9b08064ecd7f645497ad44106d3c" },
+    .{ "bls12377/fr.cpp", "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54" },
+    .{ "bls12377/fr.hpp", "118799b823d542d52fc07858a10a7f94df63309daca6c3cd0cec3147424eb2ad" },
+    .{ "bls12381/fr.asm", "3d56e79a6a46439377c8bf6f5c3b7028513fdd5c3045783e9069da7c156d5f96" },
+    .{ "bls12381/fr.cpp", "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54" },
+    .{ "bls12381/fr.hpp", "212af5df8a3bb6e7944036607e7e28c1d1aaccb5af81ba398ca8208d1f0bed0d" },
+    .{ "grumpkin/fr.asm", "4c78f05c086e61853d2c19b998c20f046dafd49cc3d8820d2b7dbe00e8fb068e" },
+    .{ "grumpkin/fr.cpp", "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54" },
+    .{ "grumpkin/fr.hpp", "2a0b8a6e9dbdd23c92dfb26e5f658bbffb62113b7ab434acd3cc039b6ec94d04" },
+    .{ "pallas/fr.asm", "b51eb33ef237080dfda704e709e44979996826a5ba82b1499f6f267e20cdbccd" },
+    .{ "pallas/fr.cpp", "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54" },
+    .{ "pallas/fr.hpp", "2b07d849102aec6e919128bb5d147ceff0a65a636d0b550fcfa112849babf0f4" },
+    .{ "secq256r1/fr.asm", "9b7845e1ca6d652d026d57e878bae073fdaa1c8d4e33bb1163b48d3993cb4575" },
+    .{ "secq256r1/fr.cpp", "0a6d4f84e580bb1cbabef8ec285bf14c788a741c2996fc4787df1162f7013c49" },
+    .{ "secq256r1/fr.hpp", "347bf8d305c9050e77c88a1cf1ba8ec266a05db82bdca8b8a6fe1412b002a278" },
+    .{ "vesta/fr.asm", "984f4260242dc9f523acbeef96c9bf07f7d3b0684dcf3b1a9563b1e66ae52909" },
+    .{ "vesta/fr.cpp", "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54" },
+    .{ "vesta/fr.hpp", "2b07d849102aec6e919128bb5d147ceff0a65a636d0b550fcfa112849babf0f4" },
+    .{ "goldilocks/fr.hpp", "16dbec7a683f401c1f5ac580fa8369bcff6574266a3b65ceb60ba11cd8d4f1c8" },
+    .{ "common64/main.cpp", "11e5cd7f0e437719bbe0dbe600545ec88a95d9ff07ef9c7c3c97e326934fa4cd" },
+    .{ "common64/circom.hpp", "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1" },
+    .{ "common64/calcwit.hpp", "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce" },
+    .{ "common64/calcwit.cpp", "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e" },
+    .{ "common64/makefile", "bc1341532734bbc99fb30f36738def642935f8fcf7cb5ead1b376f5f7e124045" },
+    .{ "common64/json2bin64.cpp", "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f" },
 };
 
 const Support = struct {
@@ -31,6 +56,12 @@ const Support = struct {
     fn get(self: Support, name: []const u8) []const u8 {
         for (pinned, self.texts) |entry, text| if (std.mem.eql(u8, entry[0], name)) return text;
         unreachable;
+    }
+
+    /// `<prime>/<file>`, one of the files `generate_fr_*_file` picks by prime.
+    fn fr(self: Support, prime: api.Prime, file: []const u8) []const u8 {
+        var buffer: [32]u8 = undefined;
+        return self.get(std.fmt.bufPrint(&buffer, "{s}/{s}", .{ @tagName(prime), file }) catch unreachable);
     }
 };
 
@@ -66,19 +97,18 @@ pub const Options = struct {
     stem: []const u8,
     sanity_check: u2,
     no_asm: bool,
+    prime: api.Prime = .bn128,
     /// A construct of the program the C producer refuses (`refusal`), if any.
     refused: ?[]const u8 = null,
 };
 
-/// The first construct of the program outside the C subset: `parallel` templates or components, and
-/// `extern_c` custom templates. Call while the program is alive.
+/// The first construct of the program outside the C subset: `parallel` templates or components. Call while
+/// the program is alive.
 pub fn refusal(program: api.Program) ?[]const u8 {
     for (program.nodes) |n| switch (n.data) {
         .parallel => return "parallel",
         .template => |t| {
             if (t.parallel) return "parallel";
-            // Circom calls a user-written function for these and prints that it must be implemented.
-            if (t.extern_c) return "extern_c custom templates";
         },
         else => {},
     };
@@ -91,6 +121,8 @@ pub const Output = struct {
     data: []const u8,
     /// The support files in the order `produce_c` writes them.
     support: []const File,
+    /// What the producer prints on stdout while writing: one notice per `extern_c` instance.
+    notices: []const []const u8 = &.{},
 };
 
 /// Generates `<stem>_cpp/` from a generator that observed the circuit's elaboration; `error.Unsupported`
@@ -129,6 +161,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
     for (instances, 0..) |instance, id| try templates.append(arena, .{
         .header = instance.header,
         .name = instance.template,
+        .extern_c = if (instance.extern_c) try externC(arena, instance, generator.tracker) else null,
         .id = id,
         .inputs = instance.inputs,
         .number_of_components = instance.number_of_components,
@@ -146,7 +179,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         .code = f.code,
     });
 
-    const prime = api.Prime.bn128.modulus();
+    const prime = options.prime.modulus();
     const constants = generator.tracker.list.items;
     const circuit: code.Circuit = .{
         .main_header = main.header,
@@ -159,12 +192,16 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         .constants = constants.len,
         .io_map_size = io_map.items.len,
         .small_field = dat.words(prime) <= 2,
+        .goldilocks = options.prime == .goldilocks,
+        .constant_values = constants,
         .sanity_check = options.sanity_check,
         .strings = generator.strings.list.items,
         .templates = templates.items,
         .functions = functions.items,
     };
-    const data = dat.write(arena, .{ .inputs = inputs.items, .witness = witness_list, .constants = constants, .io_map = io_map.items, .prime = prime }) catch |err| switch (err) {
+    // Goldilocks circuits inline their constants as `ull` literals; the `.dat` has none.
+    const data_constants = if (options.prime == .goldilocks) &.{} else constants;
+    const data = dat.write(arena, .{ .inputs = inputs.items, .witness = witness_list, .constants = data_constants, .io_map = io_map.items, .prime = prime }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidConstant => {
             reason.* = "a constant outside the field";
@@ -173,25 +210,71 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
     };
 
     var files: std.ArrayList(File) = .empty;
+    const name = options.prime;
+    if (name == .goldilocks) {
+        try files.append(arena, .{ .name = "main.cpp", .bytes = try template.mainCpp64(arena, support.get("common64/main.cpp"), prime) });
+        try files.append(arena, .{ .name = "circom.hpp", .bytes = try lines(arena, support.get("common64/circom.hpp")) });
+        try files.append(arena, .{ .name = "fr.hpp", .bytes = try lines(arena, support.get("goldilocks/fr.hpp")) });
+        try files.append(arena, .{ .name = "calcwit.hpp", .bytes = try lines(arena, support.get("common64/calcwit.hpp")) });
+        try files.append(arena, .{ .name = "calcwit.cpp", .bytes = try lines(arena, support.get("common64/calcwit.cpp")) });
+        try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, support.get("common64/makefile"), options.stem) });
+        try files.append(arena, .{ .name = "json2bin64.cpp", .bytes = try lines(arena, support.get("common64/json2bin64.cpp")) });
+        return .{ .circuit = try code.write(arena, &circuit), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
+    }
     try files.append(arena, .{ .name = "main.cpp", .bytes = try lines(arena, support.get("common/main.cpp")) });
     try files.append(arena, .{ .name = "circom.hpp", .bytes = try lines(arena, support.get("common/circom.hpp")) });
     if (options.no_asm) {
         try files.append(arena, .{ .name = "fr.hpp", .bytes = try template.frHpp(arena, support.get("generic/fr.hpp"), prime) });
-    } else try files.append(arena, .{ .name = "fr.hpp", .bytes = try lines(arena, support.get("bn128/fr.hpp")) });
+    } else try files.append(arena, .{ .name = "fr.hpp", .bytes = try lines(arena, support.fr(name, "fr.hpp")) });
     try files.append(arena, .{ .name = "calcwit.hpp", .bytes = try lines(arena, support.get("common/calcwit.hpp")) });
     if (options.no_asm) {
         try files.append(arena, .{ .name = "fr.cpp", .bytes = try template.frCpp(arena, support.get("generic/fr.cpp"), prime) });
-    } else try files.append(arena, .{ .name = "fr.cpp", .bytes = try lines(arena, support.get("bn128/fr.cpp")) });
+    } else try files.append(arena, .{ .name = "fr.cpp", .bytes = try lines(arena, support.fr(name, "fr.cpp")) });
     try files.append(arena, .{ .name = "calcwit.cpp", .bytes = try lines(arena, support.get("common/calcwit.cpp")) });
-    if (!options.no_asm) try files.append(arena, .{ .name = "fr.asm", .bytes = try lines(arena, support.get("bn128/fr.asm")) });
+    if (!options.no_asm) try files.append(arena, .{ .name = "fr.asm", .bytes = try lines(arena, support.fr(name, "fr.asm")) });
     const makefile = support.get(if (options.no_asm) "generic/makefile" else "common/makefile");
     try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, makefile, options.stem) });
-    return .{ .circuit = try code.write(arena, &circuit), .data = data, .support = files.items };
+    return .{ .circuit = try code.write(arena, &circuit), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
 }
 
-/// The console line after `.cpp` and `.dat`: the support files written, as `compilation_user.rs` lists them.
-pub fn supportLine(no_asm: bool) []const u8 {
-    return if (no_asm) "main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile" else "main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile";
+/// The lines `collect_template_headers` prints for each `extern_c` instance.
+fn notices(arena: std.mem.Allocator, circuit: *const code.Circuit) error{OutOfMemory}![]const []const u8 {
+    var list: std.ArrayList([]const u8) = .empty;
+    for (circuit.templates) |t| if (t.extern_c != null) {
+        try list.append(arena, try std.fmt.allocPrint(arena, "*** The method {s} generated by the custom gate {s} needs to be implemented ***\n\n", .{ try code.externHeader(arena, circuit, t), t.name }));
+    };
+    return list.items;
+}
+
+fn externC(arena: std.mem.Allocator, instance: wasm.generate.Instance, tracker: wasm.translate.Tracker) error{ OutOfMemory, Unsupported }!code.ExternC {
+    const Argument = @typeInfo(@FieldType(code.ExternC, "arguments")).pointer.child;
+    const Signal = @typeInfo(@FieldType(code.ExternC, "signals")).pointer.child;
+    var arguments: std.ArrayList(Argument) = .empty;
+    for (instance.parameters) |parameter| {
+        const constants = try arena.alloc(usize, parameter.values.len);
+        for (constants, parameter.values) |*slot, value| {
+            const text = try std.fmt.allocPrint(arena, "{d}", .{value});
+            slot.* = tracker.lookup.get(text) orelse return error.Unsupported;
+        }
+        try arguments.append(arena, .{ .name = parameter.name, .dims = parameter.dims, .constants = constants });
+    }
+    var signals: std.ArrayList(Signal) = .empty;
+    for ([_]wasm.translate.Kind{ .output, .input }) |kind| {
+        var position: usize = 0;
+        for (instance.wires) |wire| {
+            if (wire.kind == kind) try signals.append(arena, .{ .name = wire.name, .position = position, .dims = wire.dims });
+            position += wire.size;
+        }
+    }
+    return .{ .arguments = arguments.items, .signals = signals.items };
+}
+
+/// The console line after `.cpp` and `.dat`: the support files written, as `compilation_user.rs` lists them
+/// (for goldilocks with `--no_asm` too, though no `fr.cpp` is written then).
+pub fn supportLine(no_asm: bool, prime: api.Prime) []const u8 {
+    if (no_asm) return "main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile";
+    if (prime == .goldilocks) return "main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, Makefile and json2bin64.cpp";
+    return "main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile";
 }
 
 test {

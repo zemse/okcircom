@@ -4,7 +4,11 @@
 //! a bucket is a gap and must write nothing; a reference rejection must be rejected too and write nothing (its
 //! report is the console gates' concern). Anything else that differs is a failure.
 //!
-//!   cpp-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER]
+//! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/cpp/primes/NAME*.json`,
+//! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
+//! `--shard K/N` runs the cases whose position is K modulo N.
+//!
+//!   cpp-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N]
 const std = @import("std");
 
 const Dir = std.Io.Dir;
@@ -18,16 +22,30 @@ const Case = struct {
     directories: []const []const u8 = &.{},
     args: []const []const u8,
     exit: u8,
-    stdout: []const u8,
-    stderr: []const u8,
+    /// BN128 goldens hold the console; the records of other primes hold its digest.
+    stdout: ?[]const u8 = null,
+    stderr: ?[]const u8 = null,
+    stdout_sha256: ?[]const u8 = null,
+    stderr_sha256: ?[]const u8 = null,
     console_stable: bool,
     outputs: []const Output,
 };
-const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetitions: u32, cases: []const Case };
+const Goldens = struct { binary_sha256: []const u8, version: []const u8, prime: []const u8 = "bn128", repetitions: u32, cases: []const Case };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
-/// The fewest exact cases; a change that loses one fails the gate.
-const minimum_exact = 486;
+/// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
+const minimum_exact_at = [_]struct { []const u8, u32 }{
+    .{ "bls12377", 488 },
+    .{ "bls12381", 488 },
+    .{ "goldilocks", 488 },
+    .{ "grumpkin", 488 },
+    .{ "pallas", 488 },
+    .{ "secq256r1", 488 },
+    .{ "vesta", 488 },
+};
+
+/// The fewest exact BN128 cases; a change that loses one fails the gate.
+const minimum_exact = 488;
 
 /// Cases okcircom writes although they differ. It must stay empty: a circuit the C producer cannot
 /// reproduce is refused before anything is written, as a gap.
@@ -63,6 +81,12 @@ fn hexDigest(bytes: []const u8) [64]u8 {
     var sum: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
     return std.fmt.bytesToHex(sum, .lower);
+}
+
+/// `got` against the reference's text, or its digest in a record of another prime, both unstaged.
+fn sameText(arena: std.mem.Allocator, got: []const u8, text: ?[]const u8, digest: ?[]const u8) !bool {
+    if (text) |t| return std.mem.eql(u8, try unstaged(arena, got), try unstaged(arena, t));
+    return std.mem.eql(u8, &hexDigest(try unstaged(arena, got)), digest orelse return false);
 }
 
 fn stage(arena: std.mem.Allocator, io: std.Io, repo: Dir, library: ?Dir, dir: Dir, case: Case) !std.StringHashMapUnmanaged(void) {
@@ -126,11 +150,11 @@ fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, std
         if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "a rejection wrote {d} files", .{files.len}) };
         return .rejected;
     }
-    if (!std.mem.eql(u8, stdout, case.stdout)) return .{ .failure = try std.fmt.allocPrint(arena, "stdout:\n{s}\nreference stdout:\n{s}", .{ stdout, case.stdout }) };
+    if (!try sameText(arena, stdout, case.stdout, case.stdout_sha256)) return .{ .failure = try std.fmt.allocPrint(arena, "stdout:\n{s}\nreference stdout:\n{s}", .{ stdout, case.stdout orelse "(by digest)" }) };
     const console_gap = for (console_gaps) |id| {
         if (std.mem.eql(u8, id, case.id)) break true;
     } else false;
-    if (!console_gap and !std.mem.eql(u8, try unstaged(arena, stderr), try unstaged(arena, case.stderr))) return .{ .failure = try std.fmt.allocPrint(arena, "stderr:\n{s}\nreference stderr:\n{s}", .{ stderr, case.stderr }) };
+    if (!console_gap and !try sameText(arena, stderr, case.stderr, case.stderr_sha256)) return .{ .failure = try std.fmt.allocPrint(arena, "stderr:\n{s}\nreference stderr:\n{s}", .{ stderr, case.stderr orelse "(by digest)" }) };
     if (files.len != case.outputs.len) return .{ .failure = try std.fmt.allocPrint(arena, "{d} files written, the reference wrote {d}", .{ files.len, case.outputs.len }) };
     for (files, case.outputs) |file, output| {
         if (!std.mem.eql(u8, file.path, output.path)) return .{ .failure = try std.fmt.allocPrint(arena, "wrote {s}, the reference wrote {s}", .{ file.path, output.path }) };
@@ -142,15 +166,17 @@ fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, std
     return .exact;
 }
 
+fn usage() noreturn {
+    std.log.err("usage: cpp-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N]", .{});
+    std.process.exit(2);
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len != 5 and args.len != 6) {
-        std.log.err("usage: cpp-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER]", .{});
-        std.process.exit(2);
-    }
+    if (args.len < 5) usage();
     const cwd = Dir.cwd();
     const exe = try cwd.realPathFileAlloc(io, args[1], arena);
     var repo = try cwd.openDir(io, args[2], .{});
@@ -160,17 +186,42 @@ pub fn main(init: std.process.Init) !void {
     try cwd.createDirPath(io, args[4]);
     var work = try cwd.openDir(io, args[4], .{});
     defer work.close(io);
-    const filter: ?[]const u8 = if (args.len == 6) args[5] else null;
+    var filter: ?[]const u8 = null;
+    var prime: []const u8 = "bn128";
+    var shard: usize = 0;
+    var shards: usize = 1;
+    var rest: usize = 5;
+    while (rest < args.len) : (rest += 1) {
+        if (std.mem.eql(u8, args[rest], "--prime") and rest + 1 < args.len) {
+            rest += 1;
+            prime = args[rest];
+        } else if (std.mem.eql(u8, args[rest], "--shard") and rest + 1 < args.len) {
+            rest += 1;
+            const slash = std.mem.indexOfScalar(u8, args[rest], '/') orelse usage();
+            shard = std.fmt.parseUnsigned(usize, args[rest][0..slash], 10) catch usage();
+            shards = std.fmt.parseUnsigned(usize, args[rest][slash + 1 ..], 10) catch usage();
+            if (shards == 0 or shard >= shards) usage();
+        } else if (filter == null) filter = args[rest] else usage();
+    }
+    const bn128 = std.mem.eql(u8, prime, "bn128");
+    var position: usize = 0;
 
     var totals = struct { cases: u32 = 0, exact: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, deliberate: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
-    for ([_][]const u8{ "tests/corpus/cpp/goldens.json", "tests/corpus/real/cpp.json" }) |golden_path| {
-        const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try repo.readFileAlloc(io, golden_path, arena, .limited(1 << 28)), .{});
+    const primed = [_][]const u8{ "tests/corpus/cpp/primes/{s}.json", "tests/corpus/cpp/primes/{s}-circomlib.json" };
+    var golden_paths: std.ArrayList([]const u8) = .empty;
+    if (bn128) {
+        try golden_paths.appendSlice(arena, &.{ "tests/corpus/cpp/goldens.json", "tests/corpus/real/cpp.json" });
+    } else for (primed) |pattern| try golden_paths.append(arena, try std.mem.replaceOwned(u8, arena, pattern, "{s}", prime));
+    for (golden_paths.items) |golden_path| {
+        const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try repo.readFileAlloc(io, golden_path, arena, .limited(1 << 28)), .{ .ignore_unknown_fields = true });
         for (goldens.cases) |case| {
             if (filter) |f| if (std.mem.indexOf(u8, case.id, f) == null) continue;
             if (std.mem.startsWith(u8, case.dir, "tests/corpus/real/") and library == null) {
                 totals.skipped += 1;
                 continue;
             }
+            position += 1;
+            if ((position - 1) % shards != shard) continue;
             totals.cases += 1;
             var case_arena: std.heap.ArenaAllocator = .init(gpa);
             defer case_arena.deinit();
@@ -213,10 +264,13 @@ pub fn main(init: std.process.Init) !void {
             }
         }
     }
-    std.debug.print("cpp: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
+    std.debug.print("cpp {s}: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
     if (totals.failures != 0) std.process.exit(1);
-    if (filter == null and totals.exact < minimum_exact) {
-        std.debug.print("cpp: exact={d} is below the floor {d}\n", .{ totals.exact, minimum_exact });
+    const floor: u32 = if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
+        if (std.mem.eql(u8, entry[0], prime)) break entry[1];
+    } else 0;
+    if (filter == null and shards == 1 and totals.exact < floor) {
+        std.debug.print("cpp: exact={d} is below the floor {d}\n", .{ totals.exact, floor });
         std.process.exit(1);
     }
 }
