@@ -7,6 +7,8 @@ const semantic = @import("semantic");
 const elaborate = @import("elaborate");
 const analysis_handler = @import("analysis.zig");
 const elaboration_handler = @import("elaboration.zig");
+/// `handle_function_constants`, which the `--wasm` and `--c` generators apply to function bodies too.
+pub const constants = @import("constants.zig");
 
 pub const bootstrap_stub = false;
 

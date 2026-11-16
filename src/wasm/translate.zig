@@ -8,6 +8,7 @@ const std = @import("std");
 const api = @import("api");
 const ir = @import("ir.zig");
 const functions = @import("functions.zig");
+const constants = @import("functions").constants;
 
 const Inst = ir.Inst;
 const Data = @FieldType(api.Node, "data");
@@ -127,7 +128,7 @@ pub const Translator = struct {
     /// dimensions), which `extend_array` pads them to.
     literal_dims: std.AutoHashMapUnmanaged(api.NodeId, []const usize) = .empty,
     /// A function body's reads of constant variables, as `handle_function_constants` expands them.
-    expansions: functions.Expansions = .empty,
+    expansions: constants.Expansions = .empty,
     /// Set with `error.Unsupported`.
     reason: *[]const u8,
     symbols: std.ArrayList(Symbol) = .empty,
@@ -264,7 +265,7 @@ pub const Translator = struct {
     /// `translate_code` of a function instance: parameters take the first variables.
     pub fn runFunction(self: *Translator, instance: functions.Instance) Error!Output {
         self.function_mode = true;
-        self.expansions = try functions.constants(self.arena, self.input.program, instance.node, self.input.no_init);
+        try constants.expandOptions(self.arena, self.input.program, instance.node, self.input.no_init, &self.expansions);
         for (instance.params) |p| {
             const size = product(p.dims);
             const address = self.reserveVariable(size);
@@ -781,7 +782,6 @@ pub const Translator = struct {
         if (try self.expanded(value)) |expansion| switch (expansion) {
             .zero => {},
             .node => |expression_node| return self.storeValue(target, expression_node, span, out),
-            .unsound => unreachable,
         };
         const value_node = try self.node(value);
         if (self.knownValue(value) == null and !self.auto.contains(value)) switch (value_node.data) {
@@ -866,12 +866,11 @@ pub const Translator = struct {
     // ---------------------------------------------------------------- expressions
 
     /// What a read of a constant function variable becomes, if it is one.
-    fn expanded(self: *Translator, id: api.NodeId) Error!?functions.Expansion {
+    fn expanded(self: *Translator, id: api.NodeId) Error!?constants.Expansion {
         const expansion = self.expansions.get(id) orelse return null;
         const target = switch (expansion) {
             .zero => return expansion,
             .node => |target| target,
-            .unsound => return self.unsupported("a function variable circom expands to another value than it holds"),
         };
         // `sugar_cleaner` would extract a call, an inline switch or an array literal at each read.
         if (!try self.plain(target)) return self.unsupported("a function constant initialized from a call, an inline switch or an array");
@@ -892,7 +891,6 @@ pub const Translator = struct {
         if (try self.expanded(id)) |expansion| switch (expansion) {
             .zero => return self.bigValue(0),
             .node => |target| return self.expression(target),
-            .unsound => unreachable,
         };
         if (self.auto.get(id)) |address| return ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
         const n = try self.node(id);

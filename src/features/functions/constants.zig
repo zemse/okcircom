@@ -20,10 +20,15 @@ pub const Expansions = std.AutoHashMapUnmanaged(api.NodeId, Expansion);
 
 /// Adds the expansions of the reads of function `root` to `into`, keyed by read.
 pub fn expand(allocator: std.mem.Allocator, program: api.Program, root: api.NodeId, into: *Expansions) error{OutOfMemory}!void {
+    return expandOptions(allocator, program, root, false, into);
+}
+
+/// `expand`; under `--no_init` a declaration without an initializer is not initialized, so never constant.
+pub fn expandOptions(allocator: std.mem.Allocator, program: api.Program, root: api.NodeId, no_init: bool, into: *Expansions) error{OutOfMemory}!void {
     var arena_state: std.heap.ArenaAllocator = .init(allocator);
     defer arena_state.deinit();
     const definition = program.nodes[root.index()].data.function;
-    var pass: Pass = .{ .arena = arena_state.allocator(), .allocator = allocator, .program = program, .expansions = into };
+    var pass: Pass = .{ .arena = arena_state.allocator(), .allocator = allocator, .program = program, .no_init = no_init, .expansions = into };
     for (definition.parameters) |parameter| try pass.flags.append(pass.arena, .{ .name = program.names[parameter.index()], .constant = false });
     const body = program.nodes[definition.body.index()];
     if (body.data != .block) return;
@@ -38,6 +43,7 @@ const Pass = struct {
     /// Allocates `expansions`.
     allocator: std.mem.Allocator,
     program: api.Program,
+    no_init: bool,
     /// `statement_constant_inference`'s environment, innermost last.
     flags: std.ArrayList(Flag) = .empty,
     /// Declarations by whether `apply_inference` found them constant; any other keeps `is_constant: true`.
@@ -113,7 +119,9 @@ const Pass = struct {
             const n = self.node(declared);
             if (n.data != .declaration) continue;
             const d: Declaration = n.data.declaration;
-            try self.flags.append(self.arena, .{ .name = self.text(d.name), .constant = d.dimensions.len == 0 and d.kind == .variable and !tuple });
+            // Only a declaration its statement initializes (`initialized_signals`) can be constant.
+            const initialized = d.initializer != null or !self.no_init;
+            try self.flags.append(self.arena, .{ .name = self.text(d.name), .constant = d.dimensions.len == 0 and d.kind == .variable and !tuple and initialized });
         }
     }
 
