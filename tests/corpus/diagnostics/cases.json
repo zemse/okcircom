@@ -341,6 +341,9 @@
     {"name": "t3001_warnings_then_assert", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_warning_then_child_assert", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_warnings_child_then_assert", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "t3001_two_asserts_first", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "t3001_two_asserts_first", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "function_constant_read_site", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "function_constant_read_site_inner", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "function_constant_read_site_chain", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }

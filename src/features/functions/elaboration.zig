@@ -360,7 +360,10 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
         const state = stateOf(executor) orelse return null;
         return switch (state.expansions.get(id) orelse return null) {
             .zero => try executor.scalar(.{ .number = 0 }, try executor.constant(frame, 0)),
-            .node => |value| try executor.eval(frame, value),
+            .node => |value| executor.eval(frame, value) catch |err| {
+                try relocate(executor, (try executor.get(value)).span, item.span);
+                return err;
+            },
         };
     }
     if (item.data != .call) return null;
@@ -400,6 +403,23 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
     // An argument read from stale cells: the reference runs the call at run time unless every execution
     // computed the same scalar.
     return try witnessed(executor, frame, id, function, arguments, item.span, try invoke(executor, frame, function, arguments, item.span, .values, false));
+}
+
+/// `expand_variable` gives the expanded initializer the read's location (`change_location`, its outermost
+/// expression only), so a failure there reports at the read.
+fn relocate(executor: *Executor, from: api.Span, to: api.Span) error{OutOfMemory}!void {
+    const out = executor.report orelse return;
+    const span = out.diagnostic.span orelse return;
+    if (!std.meta.eql(span, from)) return;
+    out.diagnostic.span = to;
+    const arena = out.arena orelse return;
+    if (out.diagnostic.reference) |*reference| {
+        const labels = try arena.dupe(api.Reference.Label, reference.labels);
+        for (labels) |*label| if (label.primary and std.meta.eql(label.span, from)) {
+            label.span = to;
+        };
+        reference.labels = labels;
+    }
 }
 
 /// A call whose witness value may differ from its `known` one, from stale arguments or stale cells of its
