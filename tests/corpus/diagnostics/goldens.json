@@ -7402,6 +7402,346 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2047]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:22\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var v = parallel \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mType not allowed by the operator parallel (parallel operator can only be applied to templates)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "main_inline_array_argument",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "main_inline_nested_array_argument",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_main_index_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (203, Token(45, \"[\"), 204), expected: [\"\\\"!=\\\"\", \"\\\"%\\\"\", \"\\\"&\\\"\", \"\\\"&&\\\"\", \"\\\")\\\"\", \"\\\"*\\\"\", \"\\\"**\\\"\", \"\\\"+\\\"\", \"\\\",\\\"\", \"\\\"-\\\"\", \"\\\"-->\\\"\", \"\\\"/\\\"\", \"\\\":\\\"\", \"\\\";\\\"\", \"\\\"<\\\"\", \"\\\"<--\\\"\", \"\\\"<<\\\"\", \"\\\"<=\\\"\", \"\\\"<==\\\"\", \"\\\"=\\\"\", \"\\\"==\\\"\", \"\\\"===\\\"\", \"\\\"==>\\\"\", \"\\\">\\\"\", \"\\\">=\\\"\", \"\\\">>\\\"\", \"\\\"?\\\"\", \"\\\"\\\\\\\\\\\"\", \"\\\"]\\\"\", \"\\\"^\\\"\", \"\\\"|\\\"\", \"\\\"||\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:36\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = T(2, [[1,2],[3,4]]\u001b[0m\u001b[31m[\u001b[0m1]);\n  \u001b[0m\u001b[34m│\u001b[0m                                    \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_main_slice_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (126, Token(45, \"[\"), 127), expected: [\"\\\"!=\\\"\", \"\\\"%\\\"\", \"\\\"&\\\"\", \"\\\"&&\\\"\", \"\\\")\\\"\", \"\\\"*\\\"\", \"\\\"**\\\"\", \"\\\"+\\\"\", \"\\\",\\\"\", \"\\\"-\\\"\", \"\\\"-->\\\"\", \"\\\"/\\\"\", \"\\\":\\\"\", \"\\\";\\\"\", \"\\\"<\\\"\", \"\\\"<--\\\"\", \"\\\"<<\\\"\", \"\\\"<=\\\"\", \"\\\"<==\\\"\", \"\\\"=\\\"\", \"\\\"==\\\"\", \"\\\"===\\\"\", \"\\\"==>\\\"\", \"\\\">\\\"\", \"\\\">=\\\"\", \"\\\">>\\\"\", \"\\\"?\\\"\", \"\\\"\\\\\\\\\\\"\", \"\\\"]\\\"\", \"\\\"^\\\"\", \"\\\"|\\\"\", \"\\\"||\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:27\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = T([1,2,3]\u001b[0m\u001b[31m[\u001b[0m1:2]);\n  \u001b[0m\u001b[34m│\u001b[0m                           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "main_inline_three_dimension_argument",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 2\nprivate inputs: 0\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "main_inline_array_expressions",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 3\npublic inputs: 3\nprivate inputs: 0\npublic outputs: 3\nwires: 7\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "parse_main_empty_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (133, Token(48, \"]\"), 134), expected: [\"\\\"!\\\"\", \"\\\"(\\\"\", \"\\\"-\\\"\", \"\\\"[\\\"\", \"\\\"_\\\"\", \"\\\"parallel\\\"\", \"\\\"~\\\"\", \"r#\\\"0x[0-9A-Fa-f]*\\\"#\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\", \"r#\\\"[0-9]+\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:34\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main {public [a]} = T([\u001b[0m\u001b[31m]\u001b[0m);\n  \u001b[0m\u001b[34m│\u001b[0m                                  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2008_main_inline_array_public",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2008]\u001b[0m\u001b[1m: Invalid public list\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:31\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main {public [b]} = \u001b[0m\u001b[31mT([1, 2])\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                               \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mb is not an input signal\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "main_inline_array_dimension",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 2\nprivate inputs: 0\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t3001_main_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "main_inline_two_array_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t2028_main_inline_array_scalar",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2028]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mType not allowed by the operator\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2017_main_inline_array_nonhomogeneous",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2017]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:42\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main {public [a]} = T([[1, 2], \u001b[0m\u001b[31m3\u001b[0m]);\n  \u001b[0m\u001b[34m│\u001b[0m                                          \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mAll the elements in a array must have the same type.\n Found elements in the array with 1 and 0 dimensions.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_main_inline_array_undeclared",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:37\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main {public [a]} = T([1, \u001b[0m\u001b[31mx\u001b[0m]);\n  \u001b[0m\u001b[34m│\u001b[0m                                     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_main_inline_array_after_scalar",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[n]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_main_inline_array_before_scalar",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[n]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_component_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->U\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_main_inline_nested_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[0][2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "assert_main_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(c[0] == 2);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_component_inline_array_nested",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31md[1][3]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->U\n      ->V\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_anonymous_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[2]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->U\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_main_inline_array_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:24\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(c) { return \u001b[0m\u001b[31mc[3]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                        \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_main_inline_array_component",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:15\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a * \u001b[0m\u001b[31mc[5]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n     ->U\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }

@@ -1480,6 +1480,8 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
     try ex.enter(span);
     defer ex.leave();
     const definition = ex.templates.items[template];
+    ex.pushTrace(definition.name);
+    defer ex.trace_len -= 1;
     var frame: Frame = .{ .template = template, .params = key, .public = &.{}, .is_main = false };
     frame.emitter.deferring = ex.deferring;
     ex.adopt(&frame);

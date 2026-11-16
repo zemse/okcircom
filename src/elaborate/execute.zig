@@ -681,7 +681,9 @@ pub const Executor = struct {
         try trace.appendSlice(arena, "call trace:\n");
         for (self.trace[0..self.trace_len], 0..) |name, depth| {
             try trace.appendNTimes(arena, ' ', depth);
-            try trace.print(arena, "->{s}\n", .{self.program.names[name.index()]});
+            // The arrays lane runs a main with inline-array arguments as a copy `T$main` of its template `T`.
+            const text = self.program.names[name.index()];
+            try trace.print(arena, "->{s}\n", .{if (depth == 0 and std.mem.endsWith(u8, text, "$main")) text[0 .. text.len - "$main".len] else text});
         }
         const notes = try arena.alloc([]const u8, 1);
         notes[0] = trace.items;
