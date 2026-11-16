@@ -91,6 +91,6 @@ test "diagnostics match the reference's goldens through the executable" {
             std.debug.print("{s}{s}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ case.name, if (same) " matches; remove its gap" else "", exit, case.exit, stdout, case.stdout, stderr, case.stderr });
         }
     }
-    std.debug.print("diagnostics: exact={d} gaps={d} failures={d}\n", .{ totals.exact, totals.gaps, totals.failures });
+    errdefer std.debug.print("diagnostics: exact={d} gaps={d} failures={d}\n", .{ totals.exact, totals.gaps, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
 }

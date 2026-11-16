@@ -224,7 +224,7 @@ fn checkGoldensAt(label: []const u8, golden_bytes: []const u8, prime: []const u8
             std.debug.print("{s} [{s}]: {s}\n", .{ case.id, try std.mem.join(scratch, " ", case.args), why });
         }
     }
-    std.debug.print("{s}: accepted={d} rejected={d} files={d} (substitution logs in another order: {d}, rows in another order: {d}) gaps={d} failures={d}\n", .{ label, totals.accepted, totals.rejected, totals.files, totals.reordered, totals.rows, totals.gaps, totals.failures });
+    errdefer std.debug.print("{s}: accepted={d} rejected={d} files={d} (substitution logs in another order: {d}, rows in another order: {d}) gaps={d} failures={d}\n", .{ label, totals.accepted, totals.rejected, totals.files, totals.reordered, totals.rows, totals.gaps, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
     try testing.expect(totals.accepted >= minimum);
 }

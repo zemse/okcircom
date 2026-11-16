@@ -704,6 +704,7 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
             problems += 1;
         };
     }
+    errdefer std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
     try testing.expectEqual(0, problems);
     // As tests/witness/io/golden.zig: 111 identical, 17 input rejections, 10 run-time failures, 1 divergence.
     try testing.expectEqual(111, tally.kinds.get(.identical));
@@ -712,7 +713,6 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
     try testing.expectEqual(divergent.len, tally.kinds.get(.divergent));
     // Every accepted golden has a captured reference digest, so all 111 are cross-checked.
     try testing.expectEqual(111, tally.cross);
-    std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
 }
 
 test "okcircom --wtns reproduces sampled circomlib witness goldens and both witnesses satisfy both systems" {
@@ -739,10 +739,10 @@ test "okcircom --wtns reproduces sampled circomlib witness goldens and both witn
             };
         }
     };
+    errdefer std.debug.print("circomlib sample: cases {d}, accepted {d}, rejected {d}, cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ total, tally.kinds.get(.identical), tally.kinds.get(.input_rejection) + tally.kinds.get(.runtime_rejection), tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
     try testing.expectEqual(0, problems);
     try testing.expectEqual(total, tally.kinds.get(.identical) + tally.kinds.get(.input_rejection) + tally.kinds.get(.runtime_rejection));
     try testing.expect(tally.cross > 0);
-    std.debug.print("circomlib sample: cases {d}, accepted {d}, rejected {d}, cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ total, tally.kinds.get(.identical), tally.kinds.get(.input_rejection) + tally.kinds.get(.runtime_rejection), tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
 }
 
 /// Stages golden `name` with a stale `out/main.wtns` and a prior `out/main.r1cs`.

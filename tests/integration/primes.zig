@@ -107,7 +107,7 @@ test "prime-dependent diagnostics match the reference's goldens at every prime" 
             std.debug.print("{s}{s}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ case.name, if (same) " matches; remove its gap" else "", exit, case.exit, stdout, case.stdout, stderr, case.stderr });
         }
     }
-    std.debug.print("prime diagnostics: exact={d} gaps={d} failures={d} circuits_differing_by_prime={d}\n", .{ totals.exact, totals.gaps, totals.failures, totals.differing });
+    errdefer std.debug.print("prime diagnostics: exact={d} gaps={d} failures={d} circuits_differing_by_prime={d}\n", .{ totals.exact, totals.gaps, totals.failures, totals.differing });
     try testing.expectEqual(@as(u32, 0), totals.failures);
     try testing.expectEqual(goldens.cases.len / primes.len, totals.differing);
 }
