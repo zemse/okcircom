@@ -8,6 +8,8 @@
 //! `--use_old_simplification_heuristics` (`tests/corpus/o2/cases.json`). An O2 log matches by its entries
 //! alone, and where a bounded `--O2round N > 1` leaves rows in the reference's varying order
 //! (`json_log.rowOrderVaries`), `.r1cs` and `--json` match by their sorted rows (`rows_sha256`).
+//! `tests/corpus/o2/variants/goldens.json` holds O2 cases whose log entry set the reference varies from round 3
+//! on (20 runs each, `entries_variants`); a log matches any set seen.
 //! B36a: `tests/corpus/json/primes/<prime>.json` and `tests/corpus/o2/primes/<prime>.json` hold the same plans
 //! captured at every other prime (`PRIME=<prime> tools/reference/json_capture.sh`), with stdout and stderr by
 //! digest; they are checked the same way.
@@ -21,7 +23,7 @@ const Dir = std.Io.Dir;
 const trailer = "\x1b[31mprevious errors were found\x1b[0m\n";
 
 const File = struct { path: []const u8, bytes: []const u8 };
-const Output = struct { path: []const u8, sha256: []const u8, byte_length: u64, stable: bool, entries_sha256: ?[]const u8 = null, constants_sha256: ?[]const u8 = null, rows_sha256: ?[]const u8 = null, bytes: ?[]const u8 = null };
+const Output = struct { path: []const u8, sha256: []const u8, byte_length: u64, stable: bool, entries_sha256: ?[]const u8 = null, entries_variants: []const []const u8 = &.{}, constants_sha256: ?[]const u8 = null, rows_sha256: ?[]const u8 = null, bytes: ?[]const u8 = null };
 
 /// Cases okcircom does not reproduce for reasons outside B37, by owner. A listed case that matches fails
 /// until it is removed.
@@ -112,7 +114,10 @@ fn compareOutputs(arena: std.mem.Allocator, args: []const []const u8, files: []c
         // A log matches in another order even where three reference runs agreed: a two-signal cluster's
         // hash-set order repeats by chance.
         if (output.entries_sha256) |entries| {
-            if (try reference.json_log.matchesDigests(arena, file.bytes, entries, output.constants_sha256)) {
+            const matches = try reference.json_log.matchesDigests(arena, file.bytes, entries, output.constants_sha256) or for (output.entries_variants) |variant| {
+                if (try reference.json_log.matchesDigests(arena, file.bytes, variant, output.constants_sha256)) break true;
+            } else false;
+            if (matches) {
                 reordered.* += 1;
                 continue;
             }
@@ -134,6 +139,10 @@ test "--json and --simplification_substitution match the reference's goldens thr
 
 test "--O2, --O2round and the old heuristics match the reference's goldens through the executable" {
     try checkGoldens("o2", @embedFile("../corpus/o2/goldens.json"), 200);
+}
+
+test "an O2 log whose entry set the reference varies matches one of the sets it gave" {
+    try checkGoldens("o2 variants", @embedFile("../corpus/o2/variants/goldens.json"), 2);
 }
 
 test "--json, the substitution log and O2 match the reference's records at every other prime" {

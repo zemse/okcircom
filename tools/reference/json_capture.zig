@@ -7,7 +7,8 @@
 //! code, stdout, stderr and every file the run created, by SHA-256 and length, with whether the repetitions
 //! agreed byte for byte. A substitution log also records `entries_sha256` and, below O2, `constants_sha256`
 //! (`json_log`), and under O2 `.r1cs` and `_constraints.json` record `rows_sha256`; repetitions must agree on
-//! these even where the reference's order varies. Small files are inlined. A corpus case
+//! these even where the reference's order varies, except that an O2 log's entry set may vary from round 3 on
+//! (COMPATIBILITY.md §9), so the other sets seen go to `entries_variants`. Small files are inlined. A corpus case
 //! takes a committed manifest's argv, without `drop`, plus `extra`; its sources come from the case directory,
 //! and `circomlib/` paths from CIRCOMLIB. Never builds the reference.
 //!
@@ -50,8 +51,10 @@ pub const Output = struct {
     byte_length: u64,
     /// Every repetition wrote the same bytes.
     stable: bool,
-    /// Substitution logs only: the order-insensitive digest, equal in every repetition.
+    /// Substitution logs only: the order-insensitive digest, equal in every repetition but for O2's variants.
     entries_sha256: ?[]const u8 = null,
+    /// O2 substitution logs only: the other entry digests the repetitions gave, sorted; omitted when none.
+    entries_variants: []const []const u8 = &.{},
     /// Substitution logs only: the constant substitutions in order, equal in every repetition. Null under O2,
     /// whose linear passes log constants in thread order too (`json_log.matchesDigests`).
     constants_sha256: ?[]const u8 = null,
@@ -60,6 +63,26 @@ pub const Output = struct {
     rows_sha256: ?[]const u8 = null,
     /// The first repetition's bytes of a `.json` output at most `inline_limit` long.
     bytes: ?[]const u8 = null,
+
+    /// The default layout without an empty `entries_variants`, so goldens without variants keep their bytes.
+    pub fn jsonStringify(self: Output, jw: anytype) !void {
+        try jw.beginObject();
+        const info = @typeInfo(Output).@"struct";
+        inline for (info.field_names, info.field_types) |name, field_type| {
+            const value = @field(self, name);
+            const skip = if (comptime std.mem.eql(u8, name, "entries_variants"))
+                value.len == 0
+            else if (@typeInfo(field_type) == .optional)
+                value == null and !jw.options.emit_null_optional_fields
+            else
+                false;
+            if (!skip) {
+                try jw.objectField(name);
+                try jw.write(value);
+            }
+        }
+        try jw.endObject();
+    }
 };
 
 pub const Case = struct {
@@ -204,6 +227,7 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
     var first: ?Run = null;
     var console_stable = true;
     var outputs: []Output = &.{};
+    var variants: []std.ArrayList([]const u8) = &.{};
     for (0..repetitions) |_| {
         var scratch: std.heap.ArenaAllocator = .init(gpa);
         defer scratch.deinit();
@@ -211,12 +235,15 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
         if (first) |reference| {
             if (run.exit != reference.exit or !std.mem.eql(u8, run.stdout, reference.stdout) or !std.mem.eql(u8, run.stderr, reference.stderr)) console_stable = false;
             if (run.files.len != outputs.len) return error.UnstableOutputs;
-            for (run.files, outputs) |file, *output| {
+            for (run.files, outputs, variants) |file, *output, *seen| {
                 if (!std.mem.eql(u8, file.path, output.path)) return error.UnstableOutputs;
                 if (!std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) output.stable = false;
                 if (output.entries_sha256) |expected| {
                     const digest = (try json_log.entriesDigest(scratch.allocator(), file.bytes)) orelse return error.MalformedLog;
-                    if (!std.mem.eql(u8, &digest, expected)) return error.UnstableLogEntries;
+                    if (!std.mem.eql(u8, &digest, expected)) {
+                        if (!o2) return error.UnstableLogEntries;
+                        if (!contains(seen.items, &digest)) try seen.append(arena, try arena.dupe(u8, &digest));
+                    }
                     if (output.constants_sha256) |constants| {
                         if (!std.mem.eql(u8, &json_log.constantsDigest(file.bytes), constants)) return error.UnstableLogConstants;
                     }
@@ -229,6 +256,8 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
         } else {
             first = .{ .exit = run.exit, .stdout = try arena.dupe(u8, run.stdout), .stderr = try arena.dupe(u8, run.stderr), .files = &.{} };
             outputs = try arena.alloc(Output, run.files.len);
+            variants = try arena.alloc(std.ArrayList([]const u8), run.files.len);
+            @memset(variants, .empty);
             for (run.files, outputs) |file, *output| {
                 output.* = .{
                     .path = try arena.dupe(u8, file.path),
@@ -247,6 +276,14 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
                 };
             }
         }
+    }
+    for (outputs, variants) |*output, seen| {
+        std.mem.sort([]const u8, seen.items, {}, struct {
+            fn less(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.lessThan(u8, a, b);
+            }
+        }.less);
+        output.entries_variants = seen.items;
     }
     return .{ first.?, console_stable, outputs };
 }
