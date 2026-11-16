@@ -5,18 +5,32 @@
 //! the case's mode and flags, bn128), checks the `main.wasm` digest against the captured one, then runs the
 //! generated `generate_witness.js` under node and compares the exit status, the error line and the
 //! `.wtns` digest with `outcome.json`. A case okcircom rejects naming a bucket is a gap and must write no
-//! wasm; anything else that differs is a failure.
+//! wasm; anything else that differs is a failure. `--prime NAME` compiles the cases of `tests/witness/io/golden`
+//! at that prime and compares with its record, `tests/witness/io/primes/NAME.json`; `--shard K/N` runs the
+//! cases whose position is K modulo N.
 //!
-//!   wasm-witness OKCIRCOM REPO_ROOT CIRCOMLIB NODE WORK_DIR [FILTER]
+//!   wasm-witness OKCIRCOM REPO_ROOT CIRCOMLIB NODE WORK_DIR [FILTER] [--prime NAME] [--shard K/N]
 const std = @import("std");
 
 const Dir = std.Io.Dir;
 
 const Outcome = struct { case_id: []const u8, mode: []const u8, flags: ?[]const u8 = null, exit_code: u8, @"error": ?[]const u8, wasm_sha256: []const u8, wtns_sha256: ?[]const u8 };
+const Record = struct { prime: []const u8, cases: []const Outcome };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
 const minimum_exact = 779;
+
+/// The fewest cases whose witness matches at each other prime (`--prime`).
+const minimum_exact_at = [_]struct { []const u8, u32 }{
+    .{ "bls12377", 117 },
+    .{ "bls12381", 117 },
+    .{ "goldilocks", 117 },
+    .{ "grumpkin", 117 },
+    .{ "pallas", 117 },
+    .{ "secq256r1", 117 },
+    .{ "vesta", 117 },
+};
 
 const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", o2_corpus, "tests/features/arrays/witness", "tests/features/functions/witness" };
 
@@ -74,15 +88,17 @@ fn firstError(stderr: []const u8) ?[]const u8 {
     return null;
 }
 
+fn usage() noreturn {
+    std.log.err("usage: wasm-witness OKCIRCOM REPO_ROOT CIRCOMLIB NODE WORK_DIR [FILTER] [--prime NAME] [--shard K/N]", .{});
+    std.process.exit(2);
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = init.gpa;
     const io = init.io;
     const arena = init.arena.allocator();
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len != 6 and args.len != 7) {
-        std.log.err("usage: wasm-witness OKCIRCOM REPO_ROOT CIRCOMLIB NODE WORK_DIR [FILTER]", .{});
-        std.process.exit(2);
-    }
+    if (args.len < 6) usage();
     const cwd = Dir.cwd();
     const exe = try cwd.realPathFileAlloc(io, args[1], arena);
     var repo = try cwd.openDir(io, args[2], .{});
@@ -93,10 +109,35 @@ pub fn main(init: std.process.Init) !void {
     try cwd.createDirPath(io, args[5]);
     var work = try cwd.openDir(io, args[5], .{});
     defer work.close(io);
-    const filter: ?[]const u8 = if (args.len == 7) args[6] else null;
+    var filter: ?[]const u8 = null;
+    var prime: []const u8 = "bn128";
+    var shard: usize = 0;
+    var shards: usize = 1;
+    var rest: usize = 6;
+    while (rest < args.len) : (rest += 1) {
+        if (std.mem.eql(u8, args[rest], "--prime") and rest + 1 < args.len) {
+            rest += 1;
+            prime = args[rest];
+        } else if (std.mem.eql(u8, args[rest], "--shard") and rest + 1 < args.len) {
+            rest += 1;
+            const slash = std.mem.indexOfScalar(u8, args[rest], '/') orelse usage();
+            shard = std.fmt.parseUnsigned(usize, args[rest][0..slash], 10) catch usage();
+            shards = std.fmt.parseUnsigned(usize, args[rest][slash + 1 ..], 10) catch usage();
+            if (shards == 0 or shard >= shards) usage();
+        } else if (filter == null) filter = args[rest] else usage();
+    }
+    const bn128 = std.mem.eql(u8, prime, "bn128");
+    var record: ?Record = null;
+    if (!bn128) {
+        const path = try std.fmt.allocPrint(arena, "tests/witness/io/primes/{s}.json", .{prime});
+        record = try std.json.parseFromSliceLeaky(Record, arena, try repo.readFileAlloc(io, path, arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
+    }
+    var position: usize = 0;
 
     var totals = struct { cases: u32 = 0, wasm_exact: u32 = 0, exact: u32 = 0, gaps: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
-    for (corpora) |corpus| {
+    // Only `tests/witness/io/golden` has records at the other primes.
+    const listed: []const []const u8 = if (bn128) &corpora else corpora[1..2];
+    for (listed) |corpus| {
         var names: std.ArrayList([]const u8) = .empty;
         var listing = try repo.openDir(io, corpus, .{ .iterate = true });
         defer listing.close(io);
@@ -113,11 +154,19 @@ pub fn main(init: std.process.Init) !void {
                 totals.skipped += 1;
                 continue;
             }
+            position += 1;
+            if ((position - 1) % shards != shard) continue;
             totals.cases += 1;
             var case_arena: std.heap.ArenaAllocator = .init(gpa);
             defer case_arena.deinit();
             const scratch = case_arena.allocator();
-            const outcome = try std.json.parseFromSliceLeaky(Outcome, scratch, try repo.readFileAlloc(io, try std.fs.path.join(scratch, &.{ corpus, name, "outcome.json" }), scratch, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
+            const outcome = if (record) |r| for (r.cases) |entry| {
+                if (std.mem.eql(u8, entry.case_id, name)) break entry;
+            } else {
+                totals.failures += 1;
+                std.debug.print("FAIL {s}: not in the {s} record\n", .{ name, prime });
+                continue;
+            } else try std.json.parseFromSliceLeaky(Outcome, scratch, try repo.readFileAlloc(io, try std.fs.path.join(scratch, &.{ corpus, name, "outcome.json" }), scratch, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
             work.deleteTree(io, "stage") catch {};
             try work.createDirPath(io, "stage");
             var dir = try work.openDir(io, "stage", .{});
@@ -129,7 +178,7 @@ pub fn main(init: std.process.Init) !void {
                 var words = std.mem.tokenizeScalar(u8, flags, ' ');
                 while (words.next()) |word| try argv.append(scratch, word);
             }
-            try argv.appendSlice(scratch, &.{ "--prime", "bn128", "-l", args[3], "-o", "build" });
+            try argv.appendSlice(scratch, &.{ "--prime", prime, "-l", args[3], "-o", "build" });
             const compile = try std.process.run(scratch, io, .{
                 .argv = argv.items,
                 .cwd = .{ .dir = dir },
@@ -193,10 +242,13 @@ pub fn main(init: std.process.Init) !void {
             totals.exact += 1;
         }
     }
-    std.debug.print("wasm-witness: cases={d} wasm_exact={d} witness_exact={d} gaps={d} failures={d} skipped={d}\n", .{ totals.cases, totals.wasm_exact, totals.exact, totals.gaps, totals.failures, totals.skipped });
+    std.debug.print("wasm-witness {s}: cases={d} wasm_exact={d} witness_exact={d} gaps={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.wasm_exact, totals.exact, totals.gaps, totals.failures, totals.skipped });
     if (totals.failures != 0) std.process.exit(1);
-    if (filter == null and totals.exact < minimum_exact) {
-        std.debug.print("wasm-witness: witness_exact={d} is below the floor {d}\n", .{ totals.exact, minimum_exact });
+    const floor: u32 = if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
+        if (std.mem.eql(u8, entry[0], prime)) break entry[1];
+    } else 0;
+    if (filter == null and shards == 1 and totals.exact < floor) {
+        std.debug.print("wasm-witness: witness_exact={d} is below the floor {d}\n", .{ totals.exact, floor });
         std.process.exit(1);
     }
 }

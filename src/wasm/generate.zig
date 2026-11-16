@@ -30,11 +30,17 @@ pub const Instance = struct {
     template: []const u8 = "",
     /// Created in a mixed component array somewhere (`templates_in_mixed`): it gets an io table.
     in_mixed: bool = false,
+    /// The parameter values, in name order (`TemplateInstance::header`).
+    parameters: []const translate.Parameter = &.{},
+    /// An `extern_c` custom template: the C producer calls a user-written function for its body.
+    extern_c: bool = false,
 };
 
 pub const Generator = struct {
     arena: std.mem.Allocator,
     no_init: bool = false,
+    /// The field the circuit was compiled in (`--prime`).
+    prime: api.Prime = .bn128,
     frames: std.AutoHashMapUnmanaged(*Frame, *translate.Analysis) = .empty,
     instances: std.ArrayList(Instance) = .empty,
     tracker: translate.Tracker = .{},
@@ -338,6 +344,9 @@ pub const Generator = struct {
                 return std.mem.lessThan(u8, l.name, r.name);
             }
         }.less);
+        slot.parameters = parameters.items;
+        const declaration = executor.program.nodes[source.node.index()].data;
+        slot.extern_c = declaration == .template and declaration.template.extern_c;
         var children: std.ArrayList(translate.Child) = .empty;
         for (self.instances.items[0..index]) |instance| {
             try children.append(a, .{ .header = instance.header, .template = instance.template, .wires = instance.wires, .inputs = instance.inputs });
@@ -467,9 +476,9 @@ pub const Generator = struct {
             });
         }
         const circuit: emit.Circuit = .{
-            .prime = field_modulus,
-            .limbs = 8,
-            .fr_memory_size = 1948,
+            .prime = self.prime.modulus(),
+            .limbs = (@as(usize, self.prime.bits()) + 31) / 32,
+            .fr_memory_size = if (self.prime == .goldilocks) 412 else 1948,
             .main_header = main.header,
             .main_inputs = main.inputs,
             .main_outputs = main.outputs,
@@ -490,8 +499,6 @@ pub const Generator = struct {
         return emit.wat(a, &circuit);
     }
 };
-
-const field_modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
 
 /// The template a frame's definition was copied from (`T` for the arrays lane's copy `T$main`), else itself.
 fn originalOf(executor: *Executor, definition: elaborate.execute.Template) elaborate.execute.Template {

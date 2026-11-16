@@ -398,7 +398,7 @@ pub fn elaborateSourcesWith(allocator: std.mem.Allocator, sources: []const api.S
 pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calculator: []const u8, generate_witness: []const u8 };
 
 pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: struct { wat: bool, wasm: bool, no_init: bool }, reason: *[]const u8) api.Failure!WasmFiles {
-    const files = wasm.loadFiles(arena, io) catch |err| switch (err) {
+    const files = wasm.loadFiles(arena, io, request.options.field) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => {
             reason.* = "Circom's wasm support files (build option circom_source)";
@@ -411,7 +411,7 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     tracker.sources = sources.value;
     var program = try parse(allocator, &tracker, sources.value);
     defer program.deinit();
-    var generator: wasm.Generator = .{ .arena = arena, .no_init = want.no_init };
+    var generator: wasm.Generator = .{ .arena = arena, .no_init = want.no_init, .prime = request.options.field };
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     elaborated.deinit();
     var out: WasmFiles = .{ .wat = null, .wasm = null, .witness_calculator = files.witness_calculator, .generate_witness = files.generate_witness };
@@ -448,7 +448,7 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     tracker.sources = sources.value;
     var program = try parse(allocator, &tracker, sources.value);
     defer program.deinit();
-    var generator: wasm.Generator = .{ .arena = arena, .no_init = no_init };
+    var generator: wasm.Generator = .{ .arena = arena, .no_init = no_init, .prime = request.options.field };
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     defer elaborated.deinit();
     var checked = options;

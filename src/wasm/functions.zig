@@ -90,13 +90,11 @@ fn constant(program: api.Program, id: api.NodeId) ?u256 {
     }
 }
 
-pub const modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
-
 /// A number node's value, reduced modulo the prime as `build_number` does.
 pub fn literal(program: api.Program, id: api.NodeId) error{Unsupported}!u256 {
     const n = program.nodes[id.index()];
     switch (n.data) {
-        .literal => |l| return @as(u256, @intCast(std.mem.readInt(u256, &l.little_endian, .little) % modulus)),
+        .literal => |l| return @as(u256, @intCast(std.mem.readInt(u256, &l.little_endian, .little) % api.modulus())),
         .number => |spelling| {
             const source = for (program.sources) |s| {
                 if (s.id == spelling.source) break s;
@@ -108,7 +106,7 @@ pub fn literal(program: api.Program, id: api.NodeId) error{Unsupported}!u256 {
             var value: u512 = 0;
             for (digits) |c| {
                 const d = std.fmt.charToDigit(c, base) catch return error.Unsupported;
-                value = (value * base + d) % modulus;
+                value = (value * base + d) % api.modulus();
             }
             return @intCast(value);
         },

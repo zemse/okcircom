@@ -618,7 +618,6 @@ pub const Missing = struct { flag: []const u8, bucket: []const u8 };
 /// `--wat`, `--parallel`, `--use_old_simplification_heuristics` below O2) are accepted, as the reference
 /// output is then the same without them.
 pub fn missing(command: Command) ?Missing {
-    if ((command.wasm or command.wat) and command.prime != .bn128) return .{ .flag = "--wasm and --wat at a prime other than bn128", .bucket = "B39" };
     if ((command.wasm or command.wat) and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --wasm or --wat", .bucket = "B39" };
     if (command.no_init) return .{ .flag = "--no_init", .bucket = "B39" };
     if (command.c and command.prime != .bn128) return .{ .flag = "--c at a prime other than bn128", .bucket = "B40" };
