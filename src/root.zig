@@ -555,7 +555,7 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     defer if (lowered) |*owner| owner.deinit();
     for (&features.lowering.values) |*lowering| {
         const hook = lowering.lowerFn orelse continue;
-        var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
+        var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = reports };
         const current = if (lowered) |owner| owner.value else parsed;
         const next = hook(lowering.context, allocator, current, &diagnostic) catch |err| return tracker.fail(.semantic, err, "lowering", diagnostic);
         if (next) |result| {

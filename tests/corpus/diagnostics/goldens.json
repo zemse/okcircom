@@ -6305,6 +6305,330 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal input a[\u001b[0m\u001b[31mG()\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "tac01_unknown_template",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template PA does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mPA(2)(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_named",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template PA does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mPA()(a <== x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_no_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mNope()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_statement",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mNope()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_in_loop",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:18\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         s[i] <== \u001b[0m\u001b[31mNope()(x)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_nested",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:22\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== A()(\u001b[0m\u001b[31mNope()(x)\u001b[0m);\n  \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_tuple_target",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:16\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     (s, r) <== \u001b[0m\u001b[31mNope()(x)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_underscore",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     _ <== \u001b[0m\u001b[31mNope()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template F does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mF()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_bus",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Pt does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mPt()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_parallel",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:27\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== parallel \u001b[0m\u001b[31mNope()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                           \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_tuple_in_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Mytuple does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mMytuple()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_two_templates",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Nope does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mNope()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Other does not exist\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":13:18\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal r <== \u001b[0m\u001b[31mOther()(y)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_template_only",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template B does not exist\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mB()(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_input_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template A does not have an input signal named c\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA()(c <== x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_input_named_tuple",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template A does not have an input signal named tuple\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA()(tuple <== x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_unknown_input_template_named_tuple",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The template Mytuple does not have an input signal named c\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mMytuple()(c <== x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_input_count_unknown_name",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The number of template input signals must coincide with the number of input parameters \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA()(a <== x, z <== x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_input_count_duplicate",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The number of template input signals must coincide with the number of input parameters \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA()(a <== x, a <== x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_input_count_positional",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The number of template input signals must coincide with the number of input parameters \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA()(x, x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_input_count_none",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: The number of template input signals must coincide with the number of input parameters \u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA()()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "tac01_witness_operator",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[TAC01]\u001b[0m\u001b[1m: Anonymous components only admit the use of the operator <==\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA()(a <-- x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis is the anonymous component whose use is not allowed\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_anonymous_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     signal s <== \u001b[0m\u001b[31mA(1)(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 1 params, 0 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }

@@ -133,8 +133,18 @@ const Lowering = struct {
         return id;
     }
 
+    /// `anonymous_general_error` with a message naming the template, in the diagnostic's arena (without one, `fallback`).
+    fn rejectNamed(self: *Lowering, span: api.Span, fallback: []const u8, comptime format: []const u8, args: anytype) api.Failure {
+        const arena = self.diagnostic.arena orelse return self.reject(span, fallback);
+        const message = try std.fmt.allocPrint(arena, format, args);
+        self.diagnostic.* = .{ .kind = .invalid_source, .span = span, .message = message, .arena = arena };
+        self.diagnostic.reference = .{ .code = "TAC01", .message = message, .first = .{ .span = span, .message = "This is the anonymous component whose use is not allowed" } };
+        return error.InvalidSource;
+    }
+
     fn reject(self: *Lowering, span: ?api.Span, message: []const u8) api.Failure {
-        self.diagnostic.* = .{ .kind = .invalid_source, .span = span, .message = message };
+        const arena = self.diagnostic.arena;
+        self.diagnostic.* = .{ .kind = .invalid_source, .span = span, .message = message, .arena = arena };
         // `tuple_general_error`, `anonymous_inside_condition_error` and `anonymous_general_error` (ast.rs).
         if (span) |at| if (!std.mem.startsWith(u8, message, "Invalid main component")) {
             const tuple = std.mem.indexOf(u8, message, "tuple") != null;
@@ -538,7 +548,8 @@ const Lowering = struct {
 
     fn instantiate(self: *Lowering, span: api.Span, anonymous_data: @FieldType(Data, "anonymous_component"), statements: *std.ArrayList(api.NodeId)) api.Failure!api.NodeId {
         const template_name = try self.spelling(anonymous_data.template);
-        const signature = self.signatures.getPtr(template_name) orelse return self.reject(span, "The template of this anonymous component does not exist");
+        const signature = self.signatures.getPtr(template_name) orelse
+            return self.rejectNamed(span, "The template of this anonymous component does not exist", "The template {s} does not exist", .{template_name});
 
         // `{template}_{line}_{offset}`, the line one-based and the offset in bytes from the start of the file.
         if (span.source.index() >= self.sources.len) return self.malformed(span, "span names an unknown source");
@@ -569,7 +580,8 @@ const Lowering = struct {
             for (anonymous_data.inputs) |input| {
                 if (input.kind != .constrain_left) return self.reject(span, "Anonymous components only admit the use of the operator <==");
                 const name = input.name orelse return self.malformed(span, "anonymous component inputs mix named and positional ones");
-                if (!try self.declares(signature.inputs.items, name)) return self.reject(span, "The template does not have an input signal with this name");
+                if (!try self.declares(signature.inputs.items, name))
+                    return self.rejectNamed(span, "The template does not have an input signal with this name", "The template {s} does not have an input signal named {s}", .{ template_name, try self.spelling(name) });
                 try self.insert(&inputs, .{ .name = name, .kind = input.kind, .value = input.value });
             }
             if (distinct != inputs.items.len) return self.reject(span, "The number of template input signals must coincide with the number of input parameters ");
