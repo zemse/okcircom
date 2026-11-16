@@ -240,8 +240,10 @@ interpreter's 56 ms.
 ## O2
 
 `codegen-zig` and `codegen-rust` run every O1 golden and capture again as `<case>.o2`, compiled under
-`--O2`, against the interpreter on the same inputs (the reference witnesses are O0/O1, so these have
-none; `--only .o2` selects them). `codegen-circomlib` already ran the 73 `<fixture>.o2` fixtures against
+`--O2`, against the interpreter on the same inputs; `--only .o2` selects them. Since the O2 coverage lane a
+golden's twin also matches the reference's `--O2 --wasm` witness (`tests/witness/io/o2`), and
+`mixed_anonymous_loops_o1`, whose wires differ under `--O2round 1`, has a `.o2r1` twin too.
+`codegen-circomlib` builds the `.o2r1`, `.o2r2` and `.o2old` circomlib input sets as fixtures of their own. `codegen-circomlib` already ran the 73 `<fixture>.o2` fixtures against
 the interpreter and the reference's `--O2 --wasm` witnesses. 2026-11-16, main `a1de372`, ReleaseSafe gate
 binary for circomlib:
 
