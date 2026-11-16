@@ -146,6 +146,216 @@
      "bytes": "{\n\"31\" : {\"2\":\"1\"},\n\"22\" : {\"3\":\"1\"},\n\"21\" : {\"18\":\"1\"},\n\"35\" : {\"10\":\"1\"},\n\"23\" : {\"10\":\"1\"},\n\"54\" : {\"11\":\"1\"},\n\"13\" : {\"11\":\"1\"},\n\"29\" : {\"26\":\"1\"},\n\"49\" : {\"26\":\"1\"},\n\"30\" : {\"4\":\"1\"},\n\"28\" : {\"4\":\"1\"},\n\"25\" : {\"4\":\"1\"},\n\"56\" : {\"4\":\"1\"},\n\"50\" : {\"4\":\"1\"},\n\"51\" : {\"4\":\"1\"},\n\"53\" : {\"9\":\"1\"},\n\"43\" : {\"9\":\"1\"},\n\"46\" : {\"27\":\"1\"},\n\"44\" : {\"27\":\"1\"},\n\"57\" : {\"12\":\"1\"},\n\"48\" : {\"12\":\"1\"},\n\"5\" : {},\n\"8\" : {},\n\"17\" : {\"0\":\"32908\"},\n\"32\" : {\"0\":\"1\"},\n\"38\" : {\"0\":\"3\"},\n\"11\" : {\"0\":\"11\"},\n\"6\" : {\"0\":\"0\",\"3\":\"12507567355336728698426517568718442907741922514523448196398973820900462005351\"},\n\"4\" : {\"0\":\"0\",\"3\":\"3126891838834182174606629392179610726935480628630862049099743455225115499374\"},\n\"7\" : {\"0\":\"0\",\"3\":\"3126891838834182174606629392179610726935480628630862049099743455225115499375\"},\n\"37\" : {\"0\":\"2\",\"9\":\"11\"},\n\"42\" : {\"0\":\"0\",\"9\":\"29\"},\n\"47\" : {\"0\":\"8\",\"9\":\"13662\"},\n\"12\" : {\"0\":\"0\",\"9\":\"198\"},\n\"10\" : {\"0\":\"0\",\"9\":\"11\"},\n\"36\" : {\"0\":\"1\",\"9\":\"11\"},\n\"16\" : {\"0\":\"8585919226286482555740051662864586651341172190040132917566832418417389323909\",\"1\":\"18495141850544438925235120782381679579288550042053692318861739926765971493569\"},\n\"52\" : {\"0\":\"0\"},\n\"9\" : {\"0\":\"0\"},\n\"14\" : {\"0\":\"0\"},\n\"15\" : {\"0\":\"1\"},\n\"19\" : {\"0\":\"0\"},\n\"18\" : {\"0\":\"0\"},\n\"20\" : {\"0\":\"340282366920938463463374607431768277271\",\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495615\"},\n\"55\" : {\"0\":\"0\",\"3\":\"0\"}\n}"
     }
    ]
+  },
+  {
+   "id": "inline/seed3501_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "main.circom",
+     "bytes": "template H(p) {\n    signal input x;\n    signal input y;\n    signal output z;\n    z <== (x + p) * y;\n}\nbus Pt() {\n    signal x;\n    signal y;\n}\nbus Seg(m) {\n    Pt() p[m];\n    signal {binary} f;\n}\ntemplate BH() {\n    Pt() input {tg} a;\n    Pt() output {tg} b;\n    b.y <== a.x + 1;\n}\ntemplate BS(m) {\n    Seg(m) input s;\n    signal output o;\n    signal t[m + 1];\n    t[0] <== s.f;\n    for (var i = 0; i < m; i++) { t[i + 1] <== t[i] * s.p[i].x + s.p[i].y; }\n    o <== t[m];\n}\nbus Box(m) {\n    Pt() {tg} c[m];\n    signal {mx} w;\n}\ntemplate BX(m) {\n    Box(m) input {lv} bx;\n    Box(m) output {lv} by;\n    by.lv = bx.lv;\n    by.w.mx = 1;\n    by.c <== bx.c;\n}\ntemplate Main(n) {\n    signal input in0;\n    signal output out;\n    Pt() output bout;\n    signal u0;\n    u0 <== in0 * (2 && 21888242871839275222246405745257275088548364400416034343698204186575808495617);\n    signal q1 <== ((14 <= 0xc4ac)) ? (in0) * (u0 - in0) : u0;\n    Box(1) {lv} bx2;\n    bx2.lv = 4;\n    bx2.c.tg = n;\n    for (var i4 = 0; i4 < 1; i4++) { bx2.c[i4].x <== u0 + i4; bx2.c[i4].y <== q1 * i4; }\n    bx2.w <== in0;\n    component bc3 = BX(1);\n    bc3.bx <== bx2;\n    signal bt5 <== bc3.by.c[0].x * (bc3.by.lv + bc3.by.c.tg + bc3.by.w.mx);\n    Box(1) {lv} bx8;\n    bx8.lv = (1 / 9);\n    for (var i10 = 0; i10 < 1; i10++) { bx8.c[i10].x <== bt5 + i10; bx8.c[i10].y <== bt5 * i10; }\n    bx8.w <== bt5;\n    component bc9 = BX(1);\n    bc9.bx <== bx8;\n    Pt() cp14;\n    cp14 <== bc3.by.c[0];\n    signal l15;\n    l15 <== bc9.by.c[0].y + 14;\n    signal l16;\n    l16 <== l15 * 5 - bc3.by.c[0].y;\n    Seg(3) sg17;\n    sg17.p[0] <== bc3.by.c[0];\n    for (var i18 = 1; i18 < 3; i18++) { sg17.p[i18].x <== l16 + i18; sg17.p[i18].y <== in0 * i18; }\n    sg17.f <== bc9.by.c[0].y;\n    signal so19 <== BS(3)(sg17);\n    signal s20;\n    s20 <== (bc3.by.c[0].y) * (in0 * (21888242871839275222246405745257275088548364400416034343698204186575808495616 >= 0x624a) + (3 != 8)) + in0 / 5;\n    component cs21[1];\n    for (var i22 = 0; i22 < 1; i22++) { cs21[i22] = H(i22 + 7); cs21[i22].x <== cp14.x; cs21[i22].y <== l15; }\n    Pt() {tg} pv27;\n    pv27.x <== sg17.p[0].y;\n    pv27.y <== s20;\n    Pt() pw28 <== BH()(pv27);\n    Pt() cp31;\n    cp31 <== bc9.by.c[0];\n    bout.x <== (bc9.by.c[0].y) * (bt5 * 3 + (0x979d & 13)) + so19;\n    bout.y <== cs21[0].z;\n    out <== (cp31.x - pw28.y) * (s20);\n}\ncomponent main = Main(10);"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "main.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--simplification_substitution",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\n\u001b[32mWritten successfully:\u001b[0m o/main_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 3\nwires: 5\nlabels: 64\n\u001b[32mWritten successfully:\u001b[0m o/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/main.sym\n\u001b[32mConstraints written in:\u001b[0m o/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/main.r1cs",
+     "sha256": "05e11a67ba2ca6c20c6b3a5d56f7a7ef67bc62b0fcfcfef61035fc7972c32060",
+     "byte_length": 440,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "d08b677107fd57da7f3837c3cc4f1167d5abc0563825b63d7beef8ff49b7047b",
+     "bytes": null
+    },
+    {
+     "path": "o/main.sym",
+     "sha256": "27a810af76569d516b9ab0613265d340ef66c35993ed7daa3a27ccb7934ddd83",
+     "byte_length": 1496,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/main_constraints.json",
+     "sha256": "3da4dc8f3b684ee6015d77da071e2affb96e35d550a599e4ff4053769b68ae24",
+     "byte_length": 565,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "de3b3cde9c10d7ef8f2ea84f8969af69708176696b03ac6497222f85585f6e59",
+     "bytes": "{\n\"constraints\": [\n[{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495612\"},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495612\"},{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"0\":\"98\",\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495543\",\"2\":\"13132945723103565133347843447154365053129018640249620606218922511945485097370\"}]\n]\n}"
+    },
+    {
+     "path": "o/main_substitutions.json",
+     "sha256": "79f4769487f9e2a1278d9d66fef0b278770ecf90f93b3894097f022e5f127afe",
+     "byte_length": 1278,
+     "stable": false,
+     "entries_sha256": "921e976800858df3b1e20c22d7f0a16ea7bcb3ec70ff54b8fc5eaa01080464d4",
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"40\" : {\"20\":\"1\"},\n\"42\" : {\"22\":\"1\"},\n\"43\" : {\"23\":\"1\"},\n\"63\" : {\"16\":\"1\"},\n\"33\" : {\"29\":\"1\"},\n\"34\" : {\"30\":\"1\"},\n\"61\" : {\"3\":\"1\"},\n\"54\" : {\"4\":\"1\"},\n\"21\" : {\"4\":\"1\"},\n\"41\" : {\"4\":\"1\"},\n\"9\" : {\"4\":\"1\"},\n\"36\" : {\"26\":\"1\"},\n\"28\" : {\"26\":\"1\"},\n\"37\" : {\"25\":\"1\"},\n\"48\" : {\"25\":\"1\"},\n\"60\" : {\"10\":\"1\"},\n\"58\" : {\"10\":\"1\"},\n\"31\" : {\"10\":\"1\"},\n\"55\" : {\"10\":\"1\"},\n\"11\" : {\"10\":\"1\"},\n\"13\" : {\"10\":\"1\"},\n\"38\" : {\"5\":\"1\"},\n\"52\" : {\"5\":\"1\"},\n\"7\" : {\"5\":\"1\"},\n\"62\" : {\"5\":\"1\"},\n\"49\" : {\"5\":\"1\"},\n\"14\" : {\"5\":\"1\"},\n\"18\" : {\"5\":\"1\"},\n\"44\" : {\"12\":\"1\"},\n\"24\" : {\"12\":\"1\"},\n\"45\" : {\"12\":\"1\"},\n\"59\" : {\"12\":\"1\"},\n\"32\" : {\"12\":\"1\"},\n\"56\" : {\"12\":\"1\"},\n\"53\" : {\"8\":\"1\"},\n\"50\" : {\"8\":\"1\"},\n\"19\" : {\"8\":\"1\"},\n\"27\" : {\"8\":\"1\"},\n\"39\" : {\"8\":\"1\"},\n\"15\" : {\"8\":\"1\"},\n\"35\" : {\"8\":\"1\"},\n\"5\" : {},\n\"8\" : {},\n\"12\" : {},\n\"10\" : {\"0\":\"0\"},\n\"23\" : {\"0\":\"0\",\"4\":\"2\"},\n\"30\" : {\"0\":\"1\"},\n\"17\" : {\"0\":\"70\"},\n\"20\" : {\"0\":\"71\"},\n\"22\" : {\"0\":\"72\"},\n\"16\" : {\"0\":\"14\"},\n\"46\" : {\"0\":\"0\"},\n\"25\" : {\"0\":\"0\",\"2\":\"1\"},\n\"26\" : {\"0\":\"0\",\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},\n\"4\" : {\"0\":\"0\",\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495612\"},\n\"47\" : {\"0\":\"0\",\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495612\"}\n}"
+    }
+   ],
+   "row_order_varies": true
+  },
+  {
+   "id": "inline/seed2827_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "main.circom",
+     "bytes": "function f(x) {\n    var r = x;\n    return r;\n}\ntemplate H(p) {\n    signal input x;\n    signal input y;\n    signal output z;\n}\nbus Pt() {\n    signal x;\n    signal y;\n}\nbus Seg(m) {\n    Pt() p[m];\n    signal {binary} f;\n}\ntemplate BH() {\n    Pt() input {tg} a;\n    Pt() output {tg} b;\n    b.x <== a.x * a.y;\n}\ntemplate BS(m) {\n    Seg(m) input s;\n    signal output o;\n}\ntemplate PA(m) {\n    Pt() input a[m];\n    Pt() output b[m];\n    var acc = 0;\n    for (var i = 0; i < m; i++) { b[i].x <== a[i].y; b[i].y <== a[i].x * a[i].y; acc += a[i].x; }\n}\ntemplate TG() {\n    signal input {mx} a;\n    signal output {mx} b;\n    b.mx = a.mx + 1;\n}\ntemplate Main(n) {\n    signal input in0;\n    signal input in1;\n    Pt() input bin;\n    signal output out;\n    Pt() output bout;\n    signal s0;\n    s0 <== (in1 * (n >= n) + 0xdb54) * (in0 * 19 + (f(5) > 0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000000));\n    var v0;\n    signal d5;\n    in0 + in0 ==> d5;\n    Seg(1) sg6;\n    for (var i7 = 0; i7 < 1; i7++) { sg6.p[i7].x <== bin.y + i7; sg6.p[i7].y <== d5 * i7; }\n    sg6.f <== in1;\n    component bs8 = BS(1);\n    bs8.s <== sg6;\n    component cs9[3];\n    for (var i10 = 0; i10 < 3; i10++) { cs9[i10] = H(i10 + (n ** 4)); cs9[i10].x <== bin.y; cs9[i10].y <== bs8.o; }\n    Pt() {tg} pv13;\n    pv13.x <== sg6.p[0].y;\n    pv13.y <== sg6.p[0].y;\n    component bh14 = BH();\n    bh14.a <== pv13;\n    signal s15;\n    s15 <== (cs9[2].z + !(5)) * (d5) + bin.y * v0 + 21888242871839275222246405745257275088548364400416034343698204186575808495616;\n    Pt() {tg} pv17;\n    pv17.x <== d5;\n    pv17.y <== bin.x;\n    Pt() pw18 <== BH()(pv17);\n    var v2 = ~(-(-(20)));\n    signal (p28, p29) <== (bh14.b.x * v2, pw18.x + (7 ** 1));\n    signal {mx} tt30;\n    tt30.mx = (5 / 4);\n    tt30 <== pw18.y * (16 >> 253) + -(0xded8);\n    component tg31 = TG();\n    tg31.a <== tt30;\n    signal tu32 <== tg31.b * tg31.b.mx;\n    Pt() pi33[1];\n    for (var i36 = 0; i36 < 1; i36++) { pi33[i36].x <== tu32 * i36; pi33[i36].y <== sg6.p[0].x + i36; }\n    component pa34 = PA(1);\n    pa34.a <== pi33;\n    signal {mx} ta38[2];\n    ta38.mx = !(0x3057);\n    for (var i39 = 0; i39 < 2; i39++) { ta38[i39] <== s15 * i39; }\n    component tg40 = TG();\n    tg40.a <== ta38[1];\n    bout.x <== (s0 + ~(14)) * (pa34.b[0].y);\n    out <== (tg40.b) * (p28);\n}\ncomponent main = Main(9);"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "main.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--simplification_substitution",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 9\n\u001b[32mWritten successfully:\u001b[0m o/main_substitutions.json\nnon-linear constraints: 3\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 4 (3 belong to witness)\npublic outputs: 3\nwires: 12\nlabels: 57\n\u001b[32mWritten successfully:\u001b[0m o/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/main.sym\n\u001b[32mConstraints written in:\u001b[0m o/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/main.r1cs",
+     "sha256": "328a9933c332e462c6120aa2ff455c426e626a5e3d054284d94229533e90d122",
+     "byte_length": 772,
+     "stable": false,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "c431959c706acaedb085e9d606698a2a24b4d778d9d2020e0696336d56168295",
+     "bytes": null
+    },
+    {
+     "path": "o/main.sym",
+     "sha256": "7eec2290b8f8eb892eb39ae8642fb30307e9a7e47c3e6ffdddd29ee3ae7dea74",
+     "byte_length": 1175,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/main_constraints.json",
+     "sha256": "0ceca103efd29d68de4862f4ae2e5dfa977cc7a4c4de5809891e9eee67b3c3c3",
+     "byte_length": 944,
+     "stable": false,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "45e09601fd91ed42f55554289d8a31cd5a9367889f0014f0029871055cb6911f",
+     "bytes": "{\n\"constraints\": [\n[{\"0\":\"21888242871839275222246405745257275088548364400416034343698204186575808439469\",\"5\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"0\":\"1\",\"4\":\"19\"},{\"7\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{\"10\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"4\":\"2\"},{\"0\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"8\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495615\"},{\"6\":\"1\"},{\"9\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "o/main_substitutions.json",
+     "sha256": "31d83a8492db8fe5b0b465c99d6da76f25df69e10cbfb9de205fb61cec6751f5",
+     "byte_length": 940,
+     "stable": false,
+     "entries_sha256": "1ad33dab0af32459cac9b09916969b948e1b011e73f31ef1ecf5bd2ab2ebadb2",
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"28\" : {\"18\":\"1\"},\n\"29\" : {\"19\":\"1\"},\n\"54\" : {\"22\":\"1\"},\n\"51\" : {\"24\":\"1\"},\n\"12\" : {\"5\":\"1\"},\n\"39\" : {\"5\":\"1\"},\n\"42\" : {\"36\":\"1\"},\n\"48\" : {\"36\":\"1\"},\n\"45\" : {\"36\":\"1\"},\n\"16\" : {\"9\":\"1\"},\n\"30\" : {\"9\":\"1\"},\n\"35\" : {\"11\":\"1\"},\n\"14\" : {\"11\":\"1\"},\n\"38\" : {\"11\":\"1\"},\n\"13\" : {\"11\":\"1\"},\n\"34\" : {\"11\":\"1\"},\n\"56\" : {\"15\":\"1\"},\n\"27\" : {\"15\":\"1\"},\n\"17\" : {\"6\":\"1\"},\n\"31\" : {\"6\":\"1\"},\n\"25\" : {\"7\":\"1\"},\n\"37\" : {\"7\":\"1\"},\n\"52\" : {\"7\":\"1\"},\n\"44\" : {\"7\":\"1\"},\n\"49\" : {\"7\":\"1\"},\n\"41\" : {\"7\":\"1\"},\n\"10\" : {\"7\":\"1\"},\n\"47\" : {\"7\":\"1\"},\n\"11\" : {},\n\"22\" : {\"0\":\"21888242871839275222246405745257275088548364400416034343698204186575808438569\"},\n\"24\" : {},\n\"26\" : {},\n\"9\" : {\"0\":\"0\",\"4\":\"2\"},\n\"21\" : {\"0\":\"7\",\"18\":\"1\"},\n\"32\" : {\"0\":\"0\",\"20\":\"6904927007372671392258982712355719858624787247285006305552707120440044231157\"},\n\"53\" : {\"0\":\"0\",\"23\":\"12160134928799597345692447636254041715860202444675574635387891214764338053121\"},\n\"50\" : {\"0\":\"0\"},\n\"20\" : {\"0\":\"0\"}\n}"
+    }
+   ],
+   "row_order_varies": true
+  },
+  {
+   "id": "inline/constant_output_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "main.circom",
+     "bytes": "template TG(k) {\n    signal input a;\n    signal output b;\n    signal c <== a * a;\n    b <== c + k;\n}\ntemplate Main() {\n    signal input in1;\n    signal output out;\n    signal output by;\n    signal t2 <== in1 * 0;\n    component tg4 = TG(10);\n    tg4.a <== t2;\n    signal t5 <== in1 * 0;\n    component tg7 = TG(17);\n    tg7.a <== t5;\n    signal l11;\n    l11 <== tg7.b + 6;\n    signal l12;\n    l12 <== l11 - tg7.b;\n    by <== tg7.b;\n    out <== (l12 + 4) * (tg4.b + 1);\n}\ncomponent main = Main();"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "main.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--simplification_substitution",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m o/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 14\n\u001b[32mWritten successfully:\u001b[0m o/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/main.sym\n\u001b[32mConstraints written in:\u001b[0m o/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[P1004]\u001b[0m\u001b[1m: File \"main.circom\" does not include pragma version. Assuming pragma version 2.2.3\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m At the beginning of file \"main.circom\", you should add the directive \"pragma circom <Version>\", to indicate which compiler version you are using.\n\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/main.r1cs",
+     "sha256": "c6bac30169a5b69dab327e8b5c98aad678f9f7b5e306ad7e1f3c5a63851de9a5",
+     "byte_length": 304,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "a52b969675d411bfbb51b3073cec16183c10187a7bd05b9cac8e77278a618096",
+     "bytes": null
+    },
+    {
+     "path": "o/main.sym",
+     "sha256": "7899e71a692a1826da928741ea420ea10fd100c95f0aa92c7e15d1ca711ed668",
+     "byte_length": 219,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/main_constraints.json",
+     "sha256": "f217d17717b8290f34d955bd5a371c2a14500fa3a42d77ca206a9fcf6f27adf4",
+     "byte_length": 230,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "8ac6f3c7cbf5db8c4d3f07e43f11f9e9ba89fa882c8d21296d2b84ec0c7cab0f",
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"0\":\"17\",\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"0\":\"110\",\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    },
+    {
+     "path": "o/main_substitutions.json",
+     "sha256": "bb58f099eecce0cc565780897be79fc4f44f7dce1ee399a6d8dc4d4a188f01b5",
+     "byte_length": 506,
+     "stable": false,
+     "entries_sha256": "b1db03aabac0d7993beb6855008dd0bff37a8344b2095ee613d354c905a737c9",
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"9\" : {\"4\":\"1\"},\n\"12\" : {\"5\":\"1\"},\n\"11\" : {\"2\":\"1\"},\n\"4\" : {},\n\"5\" : {},\n\"10\" : {\"0\":\"21888242871839275222246405745257275088548364400416034343698204186575808495607\",\"8\":\"1\"},\n\"6\" : {\"0\":\"6\",\"2\":\"1\"},\n\"7\" : {\"0\":\"6\",\"2\":\"0\"},\n\"13\" : {\"0\":\"21888242871839275222246405745257275088548364400416034343698204186575808495600\",\"2\":\"1\"},\n\"8\" : {\"0\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"1\":\"15321770010287492655572484021680092561983855080291224040588742930603065946932\"}\n}"
+    }
+   ],
+   "row_order_varies": true
   }
  ]
 }

@@ -9,7 +9,9 @@
 //! alone, and where a bounded `--O2round N > 1` leaves rows in the reference's varying order
 //! (`json_log.rowOrderVaries`), `.r1cs` and `--json` match by their sorted rows (`rows_sha256`).
 //! `tests/corpus/o2/variants/goldens.json` holds O2 cases whose log entry set the reference varies from round 3
-//! on (20 runs each, `entries_variants`); a log matches any set seen.
+//! on (20 runs each, `entries_variants`); a log matches any set seen. A case marked `row_order_varies` holds a
+//! program whose unbounded `--O2` rows the reference orders by thread completion (COMPATIBILITY.md §9), so its
+//! `.r1cs` and `--json` match by their sorted rows too.
 //! B36a: `tests/corpus/json/primes/<prime>.json` and `tests/corpus/o2/primes/<prime>.json` hold the same plans
 //! captured at every other prime (`PRIME=<prime> tools/reference/json_capture.sh`), with stdout and stderr by
 //! digest; they are checked the same way.
@@ -42,6 +44,8 @@ const Case = struct {
     stderr_sha256: ?[]const u8 = null,
     console_stable: bool,
     outputs: []const Output,
+    /// The reference's row order is a race here, whatever the arguments (`rows_sha256`).
+    row_order_varies: bool = false,
 };
 const Goldens = struct { binary_sha256: []const u8, version: []const u8, prime: []const u8 = "bn128", repetitions: u32, cases: []const Case };
 
@@ -106,7 +110,7 @@ fn created(arena: std.mem.Allocator, dir: Dir, case: Case) ![]const File {
 }
 
 /// Null when `files` match the golden outputs, else why not.
-fn compareOutputs(arena: std.mem.Allocator, args: []const []const u8, files: []const File, outputs: []const Output, reordered: *u32, rows: *u32) !?[]const u8 {
+fn compareOutputs(arena: std.mem.Allocator, args: []const []const u8, row_order_varies: bool, files: []const File, outputs: []const Output, reordered: *u32, rows: *u32) !?[]const u8 {
     if (files.len != outputs.len) return try std.fmt.allocPrint(arena, "{d} files written, the reference wrote {d}", .{ files.len, outputs.len });
     for (files, outputs) |file, output| {
         if (!std.mem.eql(u8, file.path, output.path)) return try std.fmt.allocPrint(arena, "wrote {s}, the reference wrote {s}", .{ file.path, output.path });
@@ -122,7 +126,7 @@ fn compareOutputs(arena: std.mem.Allocator, args: []const []const u8, files: []c
                 continue;
             }
         }
-        if (output.rows_sha256) |expected| if (reference.json_log.rowOrderVaries(args)) {
+        if (output.rows_sha256) |expected| if (row_order_varies or reference.json_log.rowOrderVaries(args)) {
             if (try reference.json_log.rowsDigest(arena, file.path, file.bytes)) |digest| if (std.mem.eql(u8, &digest, expected)) {
                 rows.* += 1;
                 continue;
@@ -215,7 +219,7 @@ fn checkGoldensAt(label: []const u8, golden_bytes: []const u8, prime: []const u8
             const same_stderr = sameText(result.stderr, case.stderr, case.stderr_sha256);
             if (gap != null and same_stderr) break :problem "stderr now matches; remove it from gaps";
             if (gap == null and !same_stderr) break :problem try std.fmt.allocPrint(scratch, "stderr:\n{s}\nreference stderr:\n{s}", .{ result.stderr, case.stderr orelse "(by digest)" });
-            break :problem try compareOutputs(scratch, case.args, files, case.outputs, &totals.reordered, &totals.rows);
+            break :problem try compareOutputs(scratch, case.args, case.row_order_varies, files, case.outputs, &totals.reordered, &totals.rows);
         };
         if (gap != null) totals.gaps += 1 else if (case.exit == 0) totals.accepted += 1 else totals.rejected += 1;
         if (gap == null and case.exit == 0) totals.files += @intCast(case.outputs.len);

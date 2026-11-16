@@ -8,7 +8,9 @@
 //! agreed byte for byte. A substitution log also records `entries_sha256` and, below O2, `constants_sha256`
 //! (`json_log`), and under O2 `.r1cs` and `_constraints.json` record `rows_sha256`; repetitions must agree on
 //! these even where the reference's order varies, except that an O2 log's entry set may vary from round 3 on
-//! (COMPATIBILITY.md §9), so the other sets seen go to `entries_variants`. Small files are inlined. A corpus case
+//! (COMPATIBILITY.md §9), so the other sets seen go to `entries_variants`. An inline case may declare
+//! `row_order_varies` where the reference's unbounded O2 row order is a race its runs need not show; its
+//! golden carries the flag. Small files are inlined. A corpus case
 //! takes a committed manifest's argv, without `drop`, plus `extra`; its sources come from the case directory,
 //! and `circomlib/` paths from CIRCOMLIB. Never builds the reference.
 //!
@@ -42,6 +44,8 @@ pub const Plan = struct {
         files: []const File,
         directories: []const []const u8 = &.{},
         args: []const []const u8,
+        /// The reference orders the rows by thread completion, so they match in any order.
+        row_order_varies: bool = false,
     } = &.{},
 };
 
@@ -66,24 +70,29 @@ pub const Output = struct {
 
     /// The default layout without an empty `entries_variants`, so goldens without variants keep their bytes.
     pub fn jsonStringify(self: Output, jw: anytype) !void {
-        try jw.beginObject();
-        const info = @typeInfo(Output).@"struct";
-        inline for (info.field_names, info.field_types) |name, field_type| {
-            const value = @field(self, name);
-            const skip = if (comptime std.mem.eql(u8, name, "entries_variants"))
-                value.len == 0
-            else if (@typeInfo(field_type) == .optional)
-                value == null and !jw.options.emit_null_optional_fields
-            else
-                false;
-            if (!skip) {
-                try jw.objectField(name);
-                try jw.write(value);
-            }
-        }
-        try jw.endObject();
+        try stringifyWithout(self, jw, "entries_variants", self.entries_variants.len == 0);
     }
 };
+
+/// `value`'s default layout, without field `skipped` when `skip`.
+fn stringifyWithout(value: anytype, jw: anytype, comptime skipped: []const u8, skip: bool) !void {
+    try jw.beginObject();
+    const info = @typeInfo(@TypeOf(value)).@"struct";
+    inline for (info.field_names, info.field_types) |name, field_type| {
+        const item = @field(value, name);
+        const omit = if (comptime std.mem.eql(u8, name, skipped))
+            skip
+        else if (@typeInfo(field_type) == .optional)
+            item == null and !jw.options.emit_null_optional_fields
+        else
+            false;
+        if (!omit) {
+            try jw.objectField(name);
+            try jw.write(item);
+        }
+    }
+    try jw.endObject();
+}
 
 pub const Case = struct {
     id: []const u8,
@@ -99,6 +108,13 @@ pub const Case = struct {
     /// Every repetition printed the same stdout and stderr.
     console_stable: bool,
     outputs: []const Output,
+    /// The plan's `row_order_varies`.
+    row_order_varies: bool = false,
+
+    /// The default layout without a false `row_order_varies`, so goldens without it keep their bytes.
+    pub fn jsonStringify(self: Case, jw: anytype) !void {
+        try stringifyWithout(self, jw, "row_order_varies", !self.row_order_varies);
+    }
 };
 
 pub const Goldens = struct { binary_sha256: []const u8, version: []const u8, repetitions: u32, cases: []const Case };
@@ -117,6 +133,11 @@ pub const PrimeCase = struct {
     stderr_sha256: []const u8,
     console_stable: bool,
     outputs: []const Output,
+    row_order_varies: bool = false,
+
+    pub fn jsonStringify(self: PrimeCase, jw: anytype) !void {
+        try stringifyWithout(self, jw, "row_order_varies", !self.row_order_varies);
+    }
 };
 
 pub const PrimeGoldens = struct { binary_sha256: []const u8, version: []const u8, prime: []const u8, repetitions: u32, cases: []const PrimeCase };
@@ -158,6 +179,7 @@ fn primeRecord(arena: std.mem.Allocator, goldens: Goldens, prime: []const u8) ![
             .stderr_sha256 = &stderr_digest,
             .console_stable = case.console_stable,
             .outputs = outputs,
+            .row_order_varies = case.row_order_varies,
         };
         try std.json.Stringify.value(entry, .{ .emit_null_optional_fields = false }, writer);
         try writer.writeAll(if (index + 1 < goldens.cases.len) ",\n" else "\n");
@@ -381,7 +403,7 @@ pub fn main(init: std.process.Init) !void {
         for (outputs) |output| if (!output.stable) {
             unstable += 1;
         };
-        try cases.append(arena, .{ .id = entry.id, .files = entry.files, .directories = entry.directories, .args = run_args, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs });
+        try cases.append(arena, .{ .id = entry.id, .files = entry.files, .directories = entry.directories, .args = run_args, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs, .row_order_varies = entry.row_order_varies });
         std.debug.print("{s} exit={d} outputs={d}{s}\n", .{ entry.id, run.exit, outputs.len, if (console_stable) "" else " console-unstable" });
     }
     cwd.deleteTree(io, work_path) catch {};
