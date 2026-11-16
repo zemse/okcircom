@@ -1026,7 +1026,8 @@ pub const Analyzer = struct {
             },
             .array_literal => return self.unsupported(node.span, "inline arrays are not supported"),
             .tuple => return self.unsupported(node.span, "tuples are not supported"),
-            .underscore => return self.unsupported(node.span, "'_' is not supported"),
+            // `_` outside a substitution target is a variable named `_`, which symbol analysis reports.
+            .underscore => {},
             .parallel => return self.unsupported(node.span, "parallel expressions are not supported"),
             .anonymous_component => return self.unsupported(node.span, "anonymous components are not supported"),
             else => return self.unhandled(node, "expected an expression"),
@@ -1167,6 +1168,7 @@ pub const Analyzer = struct {
             .number, .literal => {},
             .name => |name| if (scope.find(try self.canon(name, node.span)) == null)
                 try self.note(.non_existent_symbol, self.variable_span orelse node.span, "T2021: undeclared symbol", .{}),
+            .underscore => try self.note(.non_existent_symbol, node.span, "T2021: undeclared symbol", .{}),
             .index => |index| {
                 const outer = self.variable_span;
                 if (outer == null) self.variable_span = node.span;
