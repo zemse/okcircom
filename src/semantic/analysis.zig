@@ -29,6 +29,8 @@ pub const Code = enum {
     non_compatible_branch_types,
     prefix_operator_with_wrong_types,
     infix_operator_with_wrong_types,
+    /// `ParallelOperatorWithWrongTypes`: `parallel` around anything but a template.
+    parallel_operator_with_wrong_types,
     invalid_argument_in_call,
     invalid_array_access,
     invalid_array_size,
@@ -113,6 +115,7 @@ pub const Code = enum {
             .non_compatible_branch_types => "T2019",
             .prefix_operator_with_wrong_types => "T2027",
             .infix_operator_with_wrong_types => "T2028",
+            .parallel_operator_with_wrong_types => "T2047",
             .invalid_argument_in_call => "T2029",
             .invalid_array_access => "T2032",
             .invalid_array_size => "T2033",
@@ -226,6 +229,7 @@ pub fn circomText(code: Code) struct { []const u8, []const u8 } {
         .uninitialized_symbol_in_expression => .{ typing, "The type of this symbol is not known" },
         .non_compatible_branch_types => .{ typing, "Inline switch operator branches types are non compatible" },
         .prefix_operator_with_wrong_types, .infix_operator_with_wrong_types => .{ typing, "Type not allowed by the operator" },
+        .parallel_operator_with_wrong_types => .{ typing, "Type not allowed by the operator parallel (parallel operator can only be applied to templates)" },
         .invalid_argument_in_call => .{ typing, "Components can not be passed as arguments" },
         .invalid_argument_in_call_bus => .{ typing, "Buses can not be passed as arguments" },
         .invalid_array_access => .{ typing, "Array access does not match the dimensions of the expression. \n Expected {0} dimensions, given {1}." },
@@ -1028,7 +1032,8 @@ pub const Analyzer = struct {
             .tuple => return self.unsupported(node.span, "tuples are not supported"),
             // `_` outside a substitution target is a variable named `_`, which symbol analysis reports.
             .underscore => {},
-            .parallel => return self.unsupported(node.span, "parallel expressions are not supported"),
+            // Sugar removal drops `parallel` around a template call; type checking rejects any other operand.
+            .parallel => |operand| try self.expressionShape(operand),
             .anonymous_component => return self.unsupported(node.span, "anonymous components are not supported"),
             else => return self.unhandled(node, "expected an expression"),
         }
@@ -1102,6 +1107,32 @@ pub const Analyzer = struct {
         const open = std.mem.indexOfScalar(u8, bytes, '(') orelse return null;
         const close = std.mem.indexOfScalarPos(u8, bytes, open, ')') orelse return null;
         return .{ .source = span.source, .start = span.start + @as(u32, @intCast(open)), .end = span.start + @as(u32, @intCast(close + 1)) };
+    }
+
+    /// The call's own span where a dropped `parallel` left the operator's span on it (`parallel H(x)`, also
+    /// parenthesized): from the callee through its argument list's `)`, as circom's `Call` meta.
+    fn callSpan(self: *Analyzer, span: api.Span, target: api.Span) api.Span {
+        if (target.start == span.start or target.source != span.source) return span;
+        const index = span.source.index();
+        if (index >= self.program.sources.len) return span;
+        const bytes = self.program.sources[index].bytes;
+        if (span.end > bytes.len) return span;
+        var depth: usize = 0;
+        var at: usize = target.end;
+        while (at < span.end) : (at += 1) {
+            if (std.mem.startsWith(u8, bytes[at..span.end], "//")) {
+                at = std.mem.indexOfScalarPos(u8, bytes[0..span.end], at, '\n') orelse return span;
+            } else if (std.mem.startsWith(u8, bytes[at..span.end], "/*")) {
+                at = (std.mem.indexOfPos(u8, bytes[0..span.end], at + 2, "*/") orelse return span) + 1;
+            } else if (bytes[at] == '(') {
+                depth += 1;
+            } else if (bytes[at] == ')') {
+                if (depth == 0) return span;
+                depth -= 1;
+                if (depth == 0) return .{ .source = span.source, .start = target.start, .end = @intCast(at + 1) };
+            }
+        }
+        return span;
     }
 
     pub fn declareSymbol(self: *Analyzer, scope: *Scope(Named), name: api.NameId, span: api.Span) api.Failure!void {
@@ -1195,11 +1226,13 @@ pub const Analyzer = struct {
             },
             .call => |call| {
                 // An unknown callee or a wrong argument count ends the call's analysis.
-                const index = (try self.callee(call)) orelse return self.note(.non_existent_symbol, node.span, "T2021: calling unknown symbol", calling);
+                const span = self.callSpan(node.span, (try self.get(call.callee)).span);
+                const index = (try self.callee(call)) orelse return self.note(.non_existent_symbol, span, "T2021: calling unknown symbol", calling);
                 if (call.arguments.len != self.templates.items[index].parameters.len)
-                    return self.note(.function_wrong_number_of_arguments, node.span, "T2012: calling a template with the wrong number of arguments", .{ .values = .{ self.templates.items[index].parameters.len, call.arguments.len } });
+                    return self.note(.function_wrong_number_of_arguments, span, "T2012: calling a template with the wrong number of arguments", .{ .values = .{ self.templates.items[index].parameters.len, call.arguments.len } });
                 for (call.arguments) |argument| try self.symbolExpression(scope, argument);
             },
+            .parallel => |operand| try self.symbolExpression(scope, operand),
             else => return self.unhandled(node, "expected an expression"),
         }
     }
@@ -1502,8 +1535,15 @@ pub const Analyzer = struct {
         @memset(self.component_types, null);
         var scope: Scope(Typed) = .{};
         const main = (try self.get(self.main.?)).data.main;
-        _ = try self.typeExpression(&scope, main.initializer);
         const initializer = try self.get(main.initializer);
+        // `parallel` types as its template operand, then main is not a call.
+        if (initializer.data == .parallel) {
+            const operand = initializer.data.parallel;
+            if (try self.typeExpression(&scope, operand) != .template)
+                return self.reject(.parallel_operator_with_wrong_types, (try self.get(operand)).span, "T2047: the parallel operator applies to templates only");
+            return self.reject(.illegal_main_expression, initializer.span, "T2063: the main component should be a template");
+        }
+        _ = try self.typeExpression(&scope, main.initializer);
         if (initializer.data != .call or try self.callee(initializer.data.call) == null)
             return self.reject(.illegal_main_expression, initializer.span, "T2063: the main component should be a template");
     }
@@ -1760,6 +1800,10 @@ pub const Analyzer = struct {
                 if (!try self.templateArguments(index, node.span, call.arguments, arguments)) return .{ .template = index };
                 try self.typeTemplate(index);
                 return .{ .template = index };
+            },
+            .parallel => |operand| {
+                if (try self.typeExpression(scope, operand) == .template) return self.unsupported(node.span, "parallel expressions are not supported");
+                return self.reject(.parallel_operator_with_wrong_types, (try self.get(operand)).span, "T2047: the parallel operator applies to templates only");
             },
             else => return self.unhandled(node, "expected an expression"),
         }

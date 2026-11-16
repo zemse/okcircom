@@ -46,7 +46,7 @@ const bases = [_]Base{
     .{ .name = "reject_tuple_operation", .expect = .rejected, .code = "lowering", .diagnostic = "A tuple cannot be used in the middle of an operation" },
     .{ .name = "reject_tuple_element", .expect = .rejected, .code = "lowering", .diagnostic = "The elements of the receiving tuple must be signals or variables." },
     .{ .name = "reject_tuple_target", .expect = .rejected, .code = "lowering", .diagnostic = "This expression must be a tuple, a component, a signal or a variable" },
-    .{ .name = "reject_parallel_main", .expect = .rejected, .code = "lowering", .diagnostic = "the main component should be a template" },
+    .{ .name = "reject_parallel_main", .expect = .rejected, .code = "illegal_main_expression", .diagnostic = "the main component should be a template" },
     .{ .name = "reject_underscore_component", .expect = .rejected, .code = "must_be_arithmetic", .diagnostic = "error[T2047]" },
     .{ .name = "waiting_anonymous_arrays", .expect = .exact, .alone = false },
     .{ .name = "waiting_anonymous_loop", .expect = .exact, .alone = false },

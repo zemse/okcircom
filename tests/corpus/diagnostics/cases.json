@@ -495,6 +495,27 @@
     {"name": "cg05_include_and_pragma_version", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "p1003_include_before_multiple_main", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "p1004_include_after_syntax_error", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "p1014_include_pragma_version_missing", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "p1014_include_pragma_version_missing", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t20461_parallel_anonymous", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t20461_parallel_component", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_anonymous", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_component", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_main", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_assignment", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_function", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2021_parallel_unknown_template", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2047_parallel_function", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_array_component", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_anonymous_no_arguments", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_main_public", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_nested_argument", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_function_arguments", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_parenthesized", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2063_parallel_main", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2047_parallel_main_function", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "parallel_component_and_anonymous", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_comments", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2012_parallel_parenthesized_arguments", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2047_parallel_variable", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }

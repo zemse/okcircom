@@ -7105,6 +7105,303 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1014]\u001b[0m\u001b[1m:  The file missing.circom to be included has not been found\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m Consider using compilation option -l to indicate include paths\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "t20461_parallel_anonymous",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:20\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== parallel \u001b[0m\u001b[31mH(x)(x)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t20461_parallel_component",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = \u001b[0m\u001b[31mparallel H(x)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_anonymous",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:20\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== parallel \u001b[0m\u001b[31mH(1, 2)(x)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_component",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:28\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = parallel \u001b[0m\u001b[31mH()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                            \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_main",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:27\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = parallel \u001b[0m\u001b[31mH()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                           \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_assignment",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:18\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     c = parallel \u001b[0m\u001b[31mH(1,2)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:22\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var v = parallel \u001b[0m\u001b[31mf()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2021_parallel_unknown_template",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:28\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = parallel \u001b[0m\u001b[31mU(1)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                            \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2047_parallel_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2047]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:22\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var v = parallel \u001b[0m\u001b[31mf(1)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mType not allowed by the operator parallel (parallel operator can only be applied to templates)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_array_component",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:21\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     c[0] = parallel \u001b[0m\u001b[31mH()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                     \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_anonymous_no_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":10:20\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== parallel \u001b[0m\u001b[31mH()(x)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_main_public",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:40\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main {public [a]} = parallel \u001b[0m\u001b[31mH(1, 2)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                                        \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_nested_argument",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:39\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = parallel H(parallel \u001b[0m\u001b[31mH()\u001b[0m);\n  \u001b[0m\u001b[34m│\u001b[0m                                       \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_function_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":5:22\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var v = parallel \u001b[0m\u001b[31mf(1, 2)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_parenthesized",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:29\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = parallel (\u001b[0m\u001b[31mH()\u001b[0m);\n  \u001b[0m\u001b[34m│\u001b[0m                             \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mGot 0 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2063_parallel_main",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2063]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":7:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = \u001b[0m\u001b[31mparallel H(1)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mInvalid main component: the main component should be a template, not a function call or expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2047_parallel_main_function",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2047]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:27\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = parallel \u001b[0m\u001b[31mf(1)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                           \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mType not allowed by the operator parallel (parallel operator can only be applied to templates)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parallel_component_and_anonymous",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "variants": [],
+      "files": [
+        "main.r1cs",
+        "main.sym"
+      ]
+    },
+    {
+      "name": "t2012_parallel_comments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:28\n   \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m 9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       component c = parallel \u001b[0m\u001b[31mH(/* ) */ 1, // )\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m────────────────────────────^\u001b[0m\n\u001b[0m\u001b[34m10\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m \u001b[0m\u001b[31m        2)\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m──────────^ Got 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2012_parallel_parenthesized_arguments",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2012]\u001b[0m\u001b[1m: Calling function with wrong number of arguments\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:28\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     component c = parallel \u001b[0m\u001b[31mH((1), (2))\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                            \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mGot 2 params, 1 where expected\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t2047_parallel_variable",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2047]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":9:22\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var v = parallel \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mType not allowed by the operator parallel (parallel operator can only be applied to templates)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }

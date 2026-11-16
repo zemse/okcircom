@@ -94,14 +94,14 @@ const Lowering = struct {
         }
         for (roots) |root| if ((try self.get(root)).data == .template) try self.lowerTemplate(root);
         for (roots) |root| if ((try self.get(root)).data == .function) try self.lowerFunction(root);
+        // `type_check.rs` (T2063): main is a template call, never a parallel operation, so its `parallel` stays
+        // for type checking to report after symbol analysis.
+        var kept: ?api.NodeId = null;
         for (roots) |root| {
             const node = try self.get(root);
-            if (node.data != .main) continue;
-            const initializer = try self.get(node.data.main.initializer);
-            // `type_check.rs` (T2063): main is a template call, never a parallel operation.
-            if (initializer.data == .parallel) return self.reject(initializer.span, "Invalid main component: the main component should be a template, not a function call or expression");
+            if (node.data == .main) kept = node.data.main.initializer;
         }
-        try self.dropParallel();
+        try self.dropParallel(kept);
     }
 
     // ------------------------------------------------------------------ support
@@ -238,9 +238,11 @@ const Lowering = struct {
         self.nodes.items[root.index()].data.function.body = lowered;
     }
 
-    /// `parallel` around a template call becomes the call; any other operand is left for type checking.
-    fn dropParallel(self: *Lowering) api.Failure!void {
-        for (self.nodes.items) |*node| {
+    /// `parallel` around a template call becomes the call; any other operand, and main's initializer `kept`,
+    /// is left for type checking.
+    fn dropParallel(self: *Lowering, kept: ?api.NodeId) api.Failure!void {
+        for (self.nodes.items, 0..) |*node, index| {
+            if (kept != null and kept.?.index() == index) continue;
             const operand_id = switch (node.data) {
                 .parallel => |operand| operand,
                 else => continue,
