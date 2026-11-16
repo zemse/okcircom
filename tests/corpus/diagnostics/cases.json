@@ -337,6 +337,10 @@
     {"name": "tags_trace_assert_subcomponent", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "tags_trace_assert_nested", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "tags_trace_assert_untagged_child", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "tags_trace_warning_subcomponent", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "tags_trace_warning_subcomponent", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_warnings_then_assert", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_warning_then_child_assert", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_warnings_child_then_assert", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_two_asserts_first", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }
