@@ -1,5 +1,6 @@
 //! B39 witness gate, `zig build wasm-witness`: compiles every case of the witness corpora
-//! (`tests/corpus/real/circomlib/witness`, `tests/witness/io/golden`, `tests/features/arrays/witness`) with
+//! (`tests/corpus/real/circomlib/witness`, `tests/witness/io/golden`, `tests/features/arrays/witness`,
+//! `tests/features/functions/witness`) with
 //! okcircom as `tools/witness_reference/capture.sh` compiles them with the reference (`--wasm --r1cs --sym`,
 //! the case's mode, bn128), checks the `main.wasm` digest against the captured one, then runs the
 //! generated `generate_witness.js` under node and compares the exit status, the error line and the
@@ -15,9 +16,9 @@ const Outcome = struct { case_id: []const u8, mode: []const u8, exit_code: u8, @
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 556;
+const minimum_exact = 574;
 
-const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", "tests/features/arrays/witness" };
+const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", "tests/features/arrays/witness", "tests/features/functions/witness" };
 
 fn hexDigest(bytes: []const u8) [64]u8 {
     var sum: [32]u8 = undefined;
