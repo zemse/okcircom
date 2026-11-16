@@ -8,18 +8,24 @@ const std = @import("std");
 const api = @import("api");
 const table = @import("lalrpop_table");
 
+/// Whether the build found circom's reference build and generated its parser tables; without them `check`
+/// returns `unknown` for every source, so okcircom's own parser reports.
+pub const available = @hasDecl(table, "action");
+
 pub const Outcome = union(enum) {
     /// `parse_file` returns an AST.
     accepted,
     /// The reports `parse_file` returns, in its order.
     rejected: []const api.Reference,
     /// The reference panics (`0x` with no digits, a version number past `usize`, an `unreachable!`), or the
-    /// source is not UTF-8, which circom rejects before parsing; the caller reports its own error.
+    /// source is not UTF-8, which circom rejects before parsing, or the tables are not `available`; the
+    /// caller reports its own error.
     unknown,
 };
 
 /// Runs `parse_file` over `src`. Strings live in `arena`.
 pub fn check(arena: std.mem.Allocator, src: api.Source) error{OutOfMemory}!Outcome {
+    if (comptime !available) return .unknown;
     if (!std.unicode.utf8ValidateSlice(src.bytes) or src.bytes.len > std.math.maxInt(u32)) return .unknown;
     const text = switch (try preprocess(arena, src.bytes)) {
         .text => |text| text,
@@ -567,4 +573,10 @@ fn quote(arena: std.mem.Allocator, out: *std.ArrayList(u8), text: []const u8) er
         }
     }
     try out.append(arena, '"');
+}
+
+test "check defers to okcircom's parser without the tables" {
+    if (comptime available) return;
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "t.circom", .bytes = "template {" };
+    try std.testing.expect(try check(std.testing.allocator, src) == .unknown);
 }

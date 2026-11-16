@@ -27,7 +27,7 @@ Read the compatibility contract before treating any optimization as safe. These 
 
 ## Command line
 
-`zig build` installs `zig-out/bin/okcircom`, which takes `circom`'s command line: the same flags, defaults, help, errors and console output, and an explicit failure naming the owning backlog bucket for Circom features not implemented yet ([compatibility §9](COMPATIBILITY.md#9-drop-in-command-line) has the per-flag table). `okcircom --help` lists Circom's flags and the okcircom extensions.
+`zig build` installs `zig-out/bin/okcircom`, which takes `circom`'s command line: the same flags, defaults, help, errors and console output, and an explicit failure naming the owning backlog bucket for Circom features not implemented yet ([compatibility §9](COMPATIBILITY.md#9-drop-in-command-line) has the per-flag table). `okcircom --help` lists Circom's flags and the okcircom extensions. Circom's exact parse errors need the pinned reference built in the checkout `-Dcircom_source` names (default the main checkout's `tools/local/circom-v2.2.3`, see [tools/README.md](tools/README.md)); without it the build still succeeds and okcircom reports parse errors its own way ([compatibility §9](COMPATIBILITY.md#9-drop-in-command-line)).
 
 ```sh
 okcircom circuit.circom --r1cs --sym --wtns input.json --O1 -l lib -o build

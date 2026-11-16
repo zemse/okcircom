@@ -47,15 +47,21 @@ pub fn build(b: *std.Build) void {
         if (std.mem.eql(u8, lane.name, "wasm")) mod.addOptions("wasm_options", wasm_options);
     }
     // B41c generates circom's parser tables from the same checkout's reference build (its pinned `lang.rs`) into
-    // the cache: they derive from the GPL-3.0 grammar, so none is committed. The build fails if it is missing.
-    const lalrpop_tables = b.addExecutable(.{ .name = "lalrpop-tables", .root_module = b.createModule(.{
-        .root_source_file = b.path("tools/reference/lalrpop_tables.zig"),
-        .target = b.graph.host,
-        .optimize = .ReleaseSafe,
-    }) });
-    const generate_tables = b.addRunArtifact(lalrpop_tables);
-    generate_tables.addArg(circom_source);
-    const lalrpop_table = b.createModule(.{ .root_source_file = generate_tables.addOutputFileArg("lalrpop_table.zig") });
+    // the cache: they derive from the GPL-3.0 grammar, so none is committed. Without a reference build there, the
+    // lexer gets an empty table module and okcircom reports parse errors its own way (COMPATIBILITY.md).
+    const no_tables = b.addWriteFiles().add("lalrpop_table.zig", "//! No reference build: circom's parser tables are absent.\n");
+    const generated_parsers = generatedParsers(b, circom_source);
+    const lalrpop_table = b.createModule(.{ .root_source_file = if (generated_parsers.len == 0) no_tables else blk: {
+        const lalrpop_tables = b.addExecutable(.{ .name = "lalrpop-tables", .root_module = b.createModule(.{
+            .root_source_file = b.path("tools/reference/lalrpop_tables.zig"),
+            .target = b.graph.host,
+            .optimize = .ReleaseSafe,
+        }) });
+        const generate_tables = b.addRunArtifact(lalrpop_tables);
+        generate_tables.addArg(circom_source);
+        for (generated_parsers) |path| generate_tables.addFileInput(.{ .cwd_relative = path });
+        break :blk generate_tables.addOutputFileArg("lalrpop_table.zig");
+    } });
     for (lanes.entries, modules) |lane, mod| {
         if (std.mem.eql(u8, lane.name, "lexer")) mod.addImport("lalrpop_table", lalrpop_table);
     }
@@ -129,6 +135,11 @@ pub fn build(b: *std.Build) void {
         all.addImport(lane.name, mod);
     }
     integration.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = all })).step);
+    // The parser check alone over the empty table module, so a build without a reference build keeps compiling.
+    const standalone_parser = b.createModule(.{ .root_source_file = b.path("src/front/lexer/lalrpop.zig"), .target = target, .optimize = optimize });
+    standalone_parser.addImport("api", api);
+    standalone_parser.addImport("lalrpop_table", b.createModule(.{ .root_source_file = no_tables }));
+    unit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = standalone_parser })).step);
 
     // B22 differential runner: needs the reference binary (`--reference` or CIRCOM), so it stays out of `test`.
     const differential = b.addExecutable(.{ .name = "differential", .root_module = b.createModule(.{
@@ -304,4 +315,21 @@ pub fn build(b: *std.Build) void {
 
     const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
+}
+
+/// The `lang.rs` files under `source`'s reference build that tools/reference/lalrpop_tables.zig chooses from.
+fn generatedParsers(b: *std.Build, source: []const u8) []const []const u8 {
+    const io = b.graph.io;
+    const builds = std.fs.path.join(b.graph.arena, &.{ source, "target/release/build" }) catch @panic("OOM");
+    var dir = std.Io.Dir.cwd().openDir(io, builds, .{ .iterate = true }) catch return &.{};
+    defer dir.close(io);
+    var found: std.ArrayList([]const u8) = .empty;
+    var iterator = dir.iterate();
+    while (iterator.next(io) catch null) |entry| {
+        if (entry.kind != .directory or !std.mem.startsWith(u8, entry.name, "parser-")) continue;
+        const path = std.fs.path.join(b.graph.arena, &.{ builds, entry.name, "out/lang.rs" }) catch @panic("OOM");
+        std.Io.Dir.cwd().access(io, path, .{}) catch continue;
+        found.append(b.graph.arena, path) catch @panic("OOM");
+    }
+    return found.items;
 }
