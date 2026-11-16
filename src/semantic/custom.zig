@@ -136,14 +136,14 @@ pub fn externCheck(self: *Analyzer, definition: analysis.Template) api.Failure!v
 pub fn analyse(self: *Analyzer, definition: analysis.Template) api.Failure!void {
     const node = try self.get(definition.node);
     if (!node.data.template.custom) return;
-    const full = self.program.names[definition.name.index()];
-    // A lowering's copy (`T$main`) is checked as its original when that is not reached itself.
-    const name = if (std.mem.indexOfScalar(u8, full, '$')) |dollar| blk: {
+    // A lowering's copy is checked as its original when that is not reached itself.
+    const name = if (node.data.template.original) |original| blk: {
+        const text = self.program.names[original.index()];
         for (self.templates.items, 0..) |other, index| {
-            if (self.reached[index] and std.mem.eql(u8, self.program.names[other.name.index()], full[0..dollar])) return;
+            if (self.reached[index] and std.mem.eql(u8, self.program.names[other.name.index()], text)) return;
         }
-        break :blk full[0..dollar];
-    } else full;
+        break :blk text;
+    } else self.program.names[definition.name.index()];
     for (definition.body) |item| try statement(self, name, item);
 }
 

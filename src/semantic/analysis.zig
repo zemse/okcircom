@@ -1260,10 +1260,9 @@ pub const Analyzer = struct {
     /// `reduce_template` over every template body, reached or not: a component's member that is neither
     /// an input nor an output of the template last stored to it, in program order, is T2046. Its
     /// environment has no blocks.
-    /// The arrays lowering's copy of main's template (`T$main`; `$` is no identifier character), whose
-    /// original the per-definition passes already check.
+    /// The arrays lowering's copy of main's template, whose original the per-definition passes already check.
     pub fn copied(self: *Analyzer, definition: Template) bool {
-        return std.mem.indexOfScalar(u8, self.program.names[definition.name.index()], '$') != null;
+        return self.program.nodes[definition.node.index()].data.template.original != null;
     }
 
     pub fn reduce(self: *Analyzer) api.Failure!void {

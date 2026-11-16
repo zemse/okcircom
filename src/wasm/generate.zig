@@ -493,12 +493,11 @@ pub const Generator = struct {
 
 const field_modulus: u256 = 21888242871839275222246405745257275088548364400416034343698204186575808495617;
 
-/// The template a frame's definition was copied from (`T` for the arrays lane's `T$main`), else itself.
+/// The template a frame's definition was copied from (`T` for the arrays lane's copy `T$main`), else itself.
 fn originalOf(executor: *Executor, definition: elaborate.execute.Template) elaborate.execute.Template {
-    const name = executor.nameText(definition.name);
-    if (!std.mem.endsWith(u8, name, "$main")) return definition;
+    const original = definition.original orelse return definition;
     for (executor.templates.items) |other| {
-        if (std.mem.eql(u8, executor.nameText(other.name), name[0 .. name.len - "$main".len])) return other;
+        if (other.name == original) return other;
     }
     return definition;
 }

@@ -154,10 +154,9 @@ fn customGates(arena: std.mem.Allocator, nodes: []const execute.Node) error{OutO
         slot.* = null;
         const custom = node.custom orelse continue;
         const position: u32 = @intCast(gates.items.len);
-        const name = node.name[0 .. std.mem.indexOfScalar(u8, node.name, '$') orelse node.name.len];
         const parameters = try arena.alloc(api.FieldElement, custom.parameters.len);
         for (parameters, custom.parameters) |*parameter, value| parameter.* = algebra.expression.element(value);
-        try gates.append(arena, .{ .name = try arena.dupe(u8, name), .parameters = parameters });
+        try gates.append(arena, .{ .name = try arena.dupe(u8, node.name), .parameters = parameters });
         try first.append(arena, @intCast(index));
         slot.* = for (first.items, 0..) |earlier, gate| {
             if (sameInstantiation(nodes[earlier], node)) break @as(u32, @intCast(gate));

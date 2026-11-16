@@ -21,9 +21,11 @@ pub fn lower(_: ?*anyopaque, allocator: std.mem.Allocator, program: api.Program,
     const template = program.nodes[site.template.index()].data.template;
     const call_node = program.nodes[program.nodes[site.main.index()].data.main.initializer.index()];
     const call = call_node.data.call;
-    // `$` cannot occur in a Circom identifier, so the copy's name is fresh.
+    // A fresh name, `$` appended until no other spells it; the node's `original` maps the copy back.
     const name = try nextId(api.NameId, names.items.len);
-    try names.append(arena, try std.fmt.allocPrint(arena, "{s}$main", .{program.names[template.name.index()]}));
+    var spelled = try std.fmt.allocPrint(arena, "{s}$main", .{program.names[template.name.index()]});
+    while (spelledBefore(names.items, spelled)) spelled = try std.mem.concat(arena, u8, &.{ spelled, "$" });
+    try names.append(arena, spelled);
 
     var parameters: std.ArrayList(api.NameId) = .empty;
     var arguments: std.ArrayList(api.NodeId) = .empty;
@@ -50,7 +52,7 @@ pub fn lower(_: ?*anyopaque, allocator: std.mem.Allocator, program: api.Program,
     const block = try nextId(api.NodeId, nodes.items.len);
     try nodes.append(arena, .{ .span = body.span, .data = .{ .block = items.items } });
     const root = try nextId(api.NodeId, nodes.items.len);
-    try nodes.append(arena, .{ .span = program.nodes[site.template.index()].span, .data = .{ .template = .{ .name = name, .parameters = parameters.items, .body = block, .parallel = template.parallel, .custom = template.custom, .extern_c = template.extern_c, .parameter_span = template.parameter_span } } });
+    try nodes.append(arena, .{ .span = program.nodes[site.template.index()].span, .data = .{ .template = .{ .name = name, .parameters = parameters.items, .body = block, .parallel = template.parallel, .custom = template.custom, .extern_c = template.extern_c, .parameter_span = template.parameter_span, .original = template.name } } });
     const callee = try nextId(api.NodeId, nodes.items.len);
     try nodes.append(arena, .{ .span = program.nodes[call.callee.index()].span, .data = .{ .name = name } });
     const initializer = try nextId(api.NodeId, nodes.items.len);
@@ -62,6 +64,11 @@ pub fn lower(_: ?*anyopaque, allocator: std.mem.Allocator, program: api.Program,
     roots[copy.roots.len] = root;
     owned.value = .{ .sources = copy.sources, .names = names.items, .nodes = nodes.items, .roots = roots };
     return owned;
+}
+
+fn spelledBefore(names: []const []const u8, spelled: []const u8) bool {
+    for (names) |name| if (std.mem.eql(u8, name, spelled)) return true;
+    return false;
 }
 
 const Site = struct { main: api.NodeId, template: api.NodeId };

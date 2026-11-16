@@ -187,7 +187,8 @@ pub const Node = struct {
         log_statement: []const NodeId,
         /// `template custom? extern_c? parallel? Name`; `custom` declares a custom template (B42).
         /// `parameter_span` is circom's `arg_location`: the parentheses, or the gap between name and body.
-        template: struct { name: NameId, parameters: []const NameId, body: NodeId, parallel: bool = false, custom: bool = false, extern_c: bool = false, parameter_span: ?Span = null },
+        /// `original` names the template a lowering copied this one from (the arrays lane's copy of main's).
+        template: struct { name: NameId, parameters: []const NameId, body: NodeId, parallel: bool = false, custom: bool = false, extern_c: bool = false, parameter_span: ?Span = null, original: ?NameId = null },
         function: struct { name: NameId, parameters: []const NameId, body: NodeId },
         bus_definition: struct { name: NameId, parameters: []const NameId, body: NodeId },
         main: struct { public_inputs: []const NameId, initializer: NodeId },

@@ -545,6 +545,24 @@
     {"name": "t20461_component_copy", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t20461_parallel_component_assignment", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t2060_parallel_component_signal_assignment", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "t2060_parallel_component_variable", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "t2060_parallel_component_variable", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_identifiers", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2021_dollar_template", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_main_template_and_function", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "main_inline_array_beside_dollar_main", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_dollar_main_template", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_bus", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_main_beside_original", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_component_inline_array_main", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_custom_template", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2008_dollar_template_duplicate", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_dollar_main_inline_array", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_main_inline_array_beside_dollar_main", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_public_components", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t2021_dollar_template_unreached", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_signal_variable", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "main_inline_array_beside_dollar_copies", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_custom_inline_array", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "dollar_main_inline_array", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }

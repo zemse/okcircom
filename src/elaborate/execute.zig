@@ -176,6 +176,7 @@ pub const Edge = struct { label: []const u8, child: u32, in_number: u32 };
 /// One executed template specialization: an `ExecutedTemplate` with its DAG node and witness body.
 pub const Node = struct {
     template: u32,
+    /// The template's name, its original's for a lowering's copy.
     name: []const u8,
     params: []const u256,
     locals: []const Local,
@@ -269,7 +270,8 @@ pub const Symbol = struct {
 /// `Connexion`: one initialized component cell.
 pub const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
 
-pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId, custom: bool = false };
+/// `original` is the canonical name of the template a lowering copied this one from.
+pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId, custom: bool = false, original: ?api.NameId = null };
 
 /// B42: what the `.r1cs` custom gates sections need of a custom template's node.
 pub const Custom = struct {
@@ -681,9 +683,7 @@ pub const Executor = struct {
         try trace.appendSlice(arena, "call trace:\n");
         for (self.trace[0..self.trace_len], 0..) |name, depth| {
             try trace.appendNTimes(arena, ' ', depth);
-            // The arrays lane runs a main with inline-array arguments as a copy `T$main` of its template `T`.
-            const text = self.program.names[name.index()];
-            try trace.print(arena, "->{s}\n", .{if (depth == 0 and std.mem.endsWith(u8, text, "$main")) text[0 .. text.len - "$main".len] else text});
+            try trace.print(arena, "->{s}\n", .{self.program.names[name.index()]});
         }
         const notes = try arena.alloc([]const u8, 1);
         notes[0] = trace.items;
@@ -882,6 +882,7 @@ pub const Executor = struct {
                     .parameters = template.parameters,
                     .body = template.body,
                     .custom = template.custom,
+                    .original = if (template.original) |original| try self.canon(original, node.span) else null,
                 }),
                 .main => |declaration| {
                     main = declaration;
@@ -978,7 +979,8 @@ pub const Executor = struct {
         try self.enter(span);
         defer self.leave();
         const definition = self.templates.items[template];
-        self.pushTrace(definition.name);
+        // The arrays lane runs a main with inline-array arguments as a copy of its template, traced as that.
+        self.pushTrace(definition.original orelse definition.name);
         defer self.trace_len -= 1;
         var frame: Frame = .{ .template = template, .params = params, .public = public, .is_main = is_main };
         frame.emitter.deferring = self.deferring;
@@ -1739,7 +1741,7 @@ pub const Executor = struct {
         const index: u32 = @intCast(self.nodes.items.len);
         try self.nodes.append(self.scratch, .{
             .template = frame.template,
-            .name = self.nameText(definition.name),
+            .name = self.nameText(definition.original orelse definition.name),
             .params = frame.params,
             .locals = locals.items,
             .declared = declared.items,
