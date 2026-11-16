@@ -9,6 +9,9 @@
 //! result over stale cells (`Frame.stale`, the arrays lane's) is also called at run time, and the arrays
 //! lane turns the call back into the constant when every execution computed the same scalar.
 //!
+//! The reference runs the body `handle_function_constants` expanded (constants.zig): a read of a constant
+//! variable evaluates its initializer where the read is.
+//!
 //! The reference stops a function at its first `return`, even one under an unknown condition. Witness
 //! code still needs the rest of the body, so execution continues past such a return without changing
 //! the result; a rejection raised only by that continuation reports `UnsupportedFeature` instead.
@@ -17,6 +20,7 @@ const api = @import("api");
 const elaborate = @import("elaborate");
 const field = @import("field");
 const algebra = @import("algebra");
+const constants = @import("constants.zig");
 
 const execute = elaborate.execute;
 const Executor = elaborate.Executor;
@@ -78,8 +82,24 @@ fn callOf(frame: *Frame) ?*Call {
     return null;
 }
 
+/// Per-elaboration lane state: the expansions of every function, found before any body runs so the state
+/// never grows inside a call frame.
+const State = struct { expansions: constants.Expansions = .empty };
+
+fn stateOf(executor: *Executor) ?*State {
+    return @ptrCast(@alignCast(executor.lanes.get(.functions) orelse return null));
+}
+
 fn definition(_: ?*anyopaque, executor: *Executor, id: api.NodeId) api.Failure!bool {
-    return (try executor.get(id)).data == .function;
+    if ((try executor.get(id)).data != .function) return false;
+    const state = stateOf(executor) orelse blk: {
+        const created = try executor.scratch.create(State);
+        created.* = .{};
+        executor.lanes.set(.functions, created);
+        break :blk created;
+    };
+    try constants.expand(executor.scratch, executor.program, id, &state.expansions);
+    return true;
 }
 
 /// The function root named `name` (canonical), if any.
@@ -336,6 +356,13 @@ fn unknownPass(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!?Valu
 
 fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
     const item = try executor.get(id);
+    if (item.data == .name) {
+        const state = stateOf(executor) orelse return null;
+        return switch (state.expansions.get(id) orelse return null) {
+            .zero => try executor.scalar(.{ .number = 0 }, try executor.constant(frame, 0)),
+            .node => |value| try executor.eval(frame, value),
+        };
+    }
     if (item.data != .call) return null;
     const call = item.data.call;
     const callee = try executor.get(call.callee);
