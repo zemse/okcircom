@@ -13,6 +13,9 @@
 //! B36: `--prime NAME` compiles and generates every case at that prime; goldens then compare with the
 //! reference witness digests of `tests/witness/io/primes/NAME.json`.
 //!
+//! O2: every O1 case also runs as `<case>.o2`, compiled under `--O2`, against the interpreter on the same
+//! inputs; the reference witnesses are O0 and O1 ones, so an O2 case has none. `--only .o2` selects them.
+//!
 //! Projects are written to OUT/<case> (default zig-out/codegen-<backend>) and kept only for failing
 //! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches.
 const std = @import("std");
@@ -39,11 +42,14 @@ const uncompiled = [_][]const u8{};
 const oversized = [_][]const u8{};
 
 fn listedUncompiled(name: []const u8) bool {
-    const leaf = std.fs.path.basename(name);
+    const leaf = std.fs.path.basename(if (std.mem.endsWith(u8, name, o2_suffix)) name[0 .. name.len - o2_suffix.len] else name);
     const base = if (std.mem.endsWith(u8, leaf, "_o0") or std.mem.endsWith(u8, leaf, "_o1")) leaf[0 .. leaf.len - 3] else leaf;
     for (uncompiled) |entry| if (std.mem.eql(u8, entry, base)) return true;
     return false;
 }
+
+/// The name suffix of a case's O2 twin.
+const o2_suffix = ".o2";
 
 const Config = struct {
     backend: harness.Backend,
@@ -254,6 +260,22 @@ fn captures(io: Io, arena: std.mem.Allocator, root: Dir, cases: *std.ArrayList(C
     }
 }
 
+/// Follows every O1 case with its O2 twin, which has no reference witness.
+fn withO2(arena: std.mem.Allocator, cases: *std.ArrayList(Case)) !void {
+    var all: std.ArrayList(Case) = .empty;
+    for (cases.items) |case| {
+        try all.append(arena, case);
+        if (case.mode != .O1) continue;
+        var twin = case;
+        twin.name = try std.fmt.allocPrint(arena, "{s}{s}", .{ case.name, o2_suffix });
+        twin.mode = .O2;
+        twin.reference = null;
+        twin.reference_sha256 = null;
+        try all.append(arena, twin);
+    }
+    cases.* = all;
+}
+
 /// The B23 sweep's default input sets.
 fn inputValue(set: usize, position: usize) u256 {
     return switch (set) {
@@ -273,7 +295,11 @@ fn checkCli(io: Io, arena: std.mem.Allocator, config: Config, case: *Case, work:
         .argv = &.{ config.okcircom, entry, switch (config.backend) {
             .zig => "--zig",
             .rust => "--rust",
-        }, if (case.mode == .O0) "--O0" else "--O1", "--prime", @tagName(config.prime), "-o", out },
+        }, switch (case.mode) {
+            .O0 => "--O0",
+            .O1 => "--O1",
+            .O2 => "--O2",
+        }, "--prime", @tagName(config.prime), "-o", out },
         .stdin = .ignore,
         .stdout = .ignore,
         .stderr = .ignore,
@@ -297,6 +323,7 @@ pub fn main(init: std.process.Init) !void {
     var all: std.ArrayList(Case) = .empty;
     try goldens(io, arena, root, config.prime, &all);
     try captures(io, arena, root, &all);
+    try withO2(arena, &all);
     var cases: std.ArrayList(*Case) = .empty;
     for (all.items, 0..) |*case, position| {
         if (position % config.shards != config.shard) continue;
@@ -305,11 +332,12 @@ pub fn main(init: std.process.Init) !void {
     try Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ config.out, "work" }));
     // Absolute, since builds and runs change their working directory.
     const work_root = try Dir.cwd().realPathFileAlloc(io, try std.fs.path.join(arena, &.{ config.out, "work" }), arena);
-    var totals: struct { cases: usize = 0, cli: usize = 0, built: usize = 0, runs: usize = 0, strict_runs: usize = 0, identical: usize = 0, input: usize = 0, fault: usize = 0, golden: usize = 0, recorded: usize = 0, uncompiled: usize = 0, oversized: usize = 0, failures: usize = 0 } = .{};
+    var totals: struct { cases: usize = 0, o2: usize = 0, cli: usize = 0, built: usize = 0, runs: usize = 0, strict_runs: usize = 0, identical: usize = 0, input: usize = 0, fault: usize = 0, golden: usize = 0, recorded: usize = 0, uncompiled: usize = 0, oversized: usize = 0, failures: usize = 0 } = .{};
 
     // Generate, check determinism and the CLI, and compute the interpreter's outcomes.
     for (cases.items) |case| {
         totals.cases += 1;
+        if (case.mode == .O2) totals.o2 += 1;
         const work = try std.fs.path.join(arena, &.{ work_root, case.name });
         Dir.cwd().deleteTree(io, work) catch {};
         try Dir.cwd().createDirPath(io, work);
@@ -439,8 +467,8 @@ pub fn main(init: std.process.Init) !void {
             Dir.cwd().deleteTree(io, try std.fs.path.join(arena, &.{ work_root, case.name })) catch {};
         }
     }
-    std.debug.print("codegen-{t} ({s}, {t}, shard {d}/{d}): cases={d} cli_checked={d} built={d} runs={d} strict_runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} oversized={d} failures={d}\n", .{
-        config.backend, config.optimize, config.prime, config.shard, config.shards, totals.cases, totals.cli, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.oversized, totals.failures,
+    std.debug.print("codegen-{t} ({s}, {t}, shard {d}/{d}): cases={d} o2_cases={d} cli_checked={d} built={d} runs={d} strict_runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} uncompiled={d} oversized={d} failures={d}\n", .{
+        config.backend, config.optimize, config.prime, config.shard, config.shards, totals.cases, totals.o2, totals.cli, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.uncompiled, totals.oversized, totals.failures,
     });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }
