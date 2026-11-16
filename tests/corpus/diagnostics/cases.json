@@ -480,6 +480,21 @@
     {"name": "t2008_unknown_bus_type_before_signal", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t2008_unknown_bus_arguments_before_var", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t2008_unknown_bus_type_in_bus", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "t2021_unknown_bus_type_template_after", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "t2021_unknown_bus_type_template_after", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1003_include_before_syntax_error", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1003_main_before_include_syntax_error", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "parse_error_include_before_pragma_version", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1003_nested_include_before_missing", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "cg05_include_before_syntax_error", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1003_include_between_syntax_errors", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1003_two_includes", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1014_main_include_before_pragma_version", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1014_include_and_pragma_version", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "parse_error_nested_include_pragma_version", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "parse_error_main_include_pragma_version", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "cg05_include_and_pragma_version", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1003_include_before_multiple_main", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1004_include_after_syntax_error", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "p1014_include_pragma_version_missing", "args": ["main.circom", "--r1cs", "--sym"]}
   ]
 }

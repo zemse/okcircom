@@ -6895,6 +6895,216 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Calling symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":3:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31my\u001b[0m acc;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mCalling unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "variants": [],
       "files": []
+    },
+    {
+      "name": "p1003_include_before_syntax_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1003]\u001b[0m\u001b[1m: File \"{root}/a.circom\" requires pragma version 3.0.0 that is not supported by the compiler (version 2.2.3)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1003_main_before_include_syntax_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1003]\u001b[0m\u001b[1m: File \"main.circom\" requires pragma version 2.3.0 that is not supported by the compiler (version 2.2.3)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_error_include_before_pragma_version",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/b.circom\":3:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input x\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1003_nested_include_before_missing",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1003]\u001b[0m\u001b[1m: File \"{root}/a.circom\" requires pragma version 3.0.0 that is not supported by the compiler (version 2.2.3)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "cg05_include_before_syntax_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[CG05]\u001b[0m\u001b[1m: File \"{root}/c.circom\" requires at least version \"2.0.6\" to use custom templates (currently \"2.0.5\")\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1003_include_between_syntax_errors",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1003]\u001b[0m\u001b[1m: File \"{root}/a.circom\" requires pragma version 3.0.0 that is not supported by the compiler (version 2.2.3)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1003_two_includes",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1003]\u001b[0m\u001b[1m: File \"{root}/b.circom\" requires pragma version 2.9.0 that is not supported by the compiler (version 2.2.3)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1014_main_include_before_pragma_version",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1014]\u001b[0m\u001b[1m:  The file missing.circom to be included has not been found\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m Consider using compilation option -l to indicate include paths\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1014_include_and_pragma_version",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1014]\u001b[0m\u001b[1m:  The file missing.circom to be included has not been found\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m Consider using compilation option -l to indicate include paths\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_error_nested_include_pragma_version",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/b.circom\":3:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input x\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_error_main_include_pragma_version",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":4:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input x\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "cg05_include_and_pragma_version",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[CG05]\u001b[0m\u001b[1m: File \"{root}/c.circom\" requires at least version \"2.0.6\" to use custom templates (currently \"2.0.5\")\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1003_include_before_multiple_main",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1003]\u001b[0m\u001b[1m: File \"{root}/a.circom\" requires pragma version 3.0.0 that is not supported by the compiler (version 2.2.3)\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1004_include_after_syntax_error",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"{root}/b.circom\":3:19\n  \u001b[0m\u001b[34m│\u001b[0m  \n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m       signal input x\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╭\u001b[0m\u001b[0m\u001b[31m──────────────────^\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m│\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m╰\u001b[0m\u001b[0m\u001b[31m^ A semicolon is needed here\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "p1014_include_pragma_version_missing",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1014]\u001b[0m\u001b[1m:  The file missing.circom to be included has not been found\u001b[0m\n \u001b[0m\u001b[34m=\u001b[0m Consider using compilation option -l to indicate include paths\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
     }
   ]
 }

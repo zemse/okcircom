@@ -269,15 +269,19 @@ fn resolveSources(allocator: std.mem.Allocator, io: std.Io, request: Request, re
         .max_bytes = request.max_bytes,
         .max_files = request.max_files,
     }, if (missing) |*out| out else null) catch |err| {
-        // B41c: circom parses each file before it looks for the next, so a parse error in one comes first.
-        if (missing) |found| for (found.loaded) |src| switch (try lexer.lalrpop.check(found.arena, src)) {
-            .accepted, .unknown => {},
-            .rejected => |reports| {
+        // B41c: circom parses each file before it looks for the next, so a parse error in one comes first, and
+        // so does a pragma version error in a file it finished; the file whose include is missing stops first.
+        if (missing) |found| {
+            var scratch_state = std.heap.ArenaAllocator.init(allocator);
+            defer scratch_state.deinit();
+            const tokens = try scratch_state.allocator().alloc([]const api.Token, found.loaded.len);
+            const versioned = found.loaded.len - @intFromBool(err == error.InvalidSource and found.loaded.len > 0);
+            if (try firstFileFailure(allocator, found.arena, scratch_state.allocator(), found.loaded, tokens, versioned)) |rejection| {
                 var parsed = tracker;
                 parsed.sources = found.loaded;
-                return parsed.fail(.parse, error.InvalidSource, parseCode(error.InvalidSource), .{ .kind = .invalid_source, .span = reports[0].labels[0].span, .message = reports[0].message, .reference = reports[0], .following = reports[1..] });
-            },
-        };
+                return parsed.fail(.parse, rejection.err, parseCode(rejection.err), rejection.diagnostic);
+            }
+        }
         var diagnostic: api.Diagnostic = .{ .kind = .io, .span = null, .message = switch (err) {
             error.InvalidSource => "included file not found",
             error.Io => "cannot read the input file",
@@ -496,27 +500,51 @@ fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const
     defer scratch_state.deinit();
     const tokens = try scratch_state.allocator().alloc([]const api.Token, sources.len);
     const kept = if (tracker.report) |out| out.arena else null;
-    for (sources, tokens) |src, *list| {
+    if (try firstFileFailure(allocator, kept, scratch_state.allocator(), sources, tokens, 0)) |rejection|
+        return tracker.fail(.parse, rejection.err, parseCode(rejection.err), rejection.diagnostic);
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = if (tracker.report) |out| out.arena else null };
+    const program = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
+    tracker.end(.parse);
+    return program;
+}
+
+const Rejection = struct { err: api.Failure, diagnostic: api.Diagnostic };
+
+/// circom's `run_parser` (parser/src/lib.rs) takes one file at a time: `parse_file`'s reports, then, once its
+/// includes resolve, `check_number_version` and `check_custom_gates_version`, before the next file. Lexes each
+/// source into `tokens` and returns the first failure in that order, where the first `versioned` sources
+/// reach their version checks, as do the ones before a source circom's parser rejects. Reports live in `kept`.
+fn firstFileFailure(allocator: std.mem.Allocator, kept: ?std.mem.Allocator, scratch: std.mem.Allocator, sources: []const api.Source, tokens: [][]const api.Token, versioned: usize) api.Failure!?Rejection {
+    for (sources, tokens, 0..) |src, *list, index| {
         // B41c: circom's parser runs first, so its reports, recovered or fatal, are the ones printed.
-        switch (try lexer.lalrpop.check(kept orelse scratch_state.allocator(), src)) {
+        switch (try lexer.lalrpop.check(kept orelse scratch, src)) {
             .accepted, .unknown => {},
-            .rejected => |found| return tracker.fail(.parse, error.InvalidSource, parseCode(error.InvalidSource), .{
+            .rejected => |found| return try versionFailure(allocator, kept, sources[0..index], tokens[0..index]) orelse .{ .err = error.InvalidSource, .diagnostic = .{
                 .kind = .invalid_source,
                 .span = found[0].labels[0].span,
                 .message = if (kept != null) found[0].message else "circom's parser rejects the source",
                 .reference = if (kept != null) found[0] else null,
                 .following = if (kept != null) found[1..] else &.{},
-            }),
+            } },
         }
         var lexical: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
         // The token list lives in the scratch arena, never deinitialized separately.
-        const lexed = lexer.tokenizeReport(scratch_state.allocator(), src, &lexical) catch |err| return tracker.fail(.parse, err, parseCode(err), lexical);
+        const lexed = lexer.tokenizeReport(scratch, src, &lexical) catch |err| return .{ .err = err, .diagnostic = lexical };
         list.* = lexed.value;
     }
-    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = if (tracker.report) |out| out.arena else null };
-    const program = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
-    tracker.end(.parse);
-    return program;
+    return versionFailure(allocator, kept, sources[0..versioned], tokens[0..versioned]);
+}
+
+/// The program parser's failure over `sources`, whose version checks it makes at each file's end.
+fn versionFailure(allocator: std.mem.Allocator, kept: ?std.mem.Allocator, sources: []const api.Source, tokens: []const []const api.Token) api.Failure!?Rejection {
+    if (sources.len == 0) return null;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = kept };
+    var parsed = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| switch (err) {
+        error.OutOfMemory => return err,
+        else => return .{ .err = err, .diagnostic = diagnostic },
+    };
+    parsed.deinit();
+    return null;
 }
 
 /// Parse failures use `semantic.check`'s codes.
