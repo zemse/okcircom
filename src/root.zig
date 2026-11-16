@@ -550,12 +550,14 @@ fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parse
 fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features, references: ?std.mem.Allocator, printed: ?*Printed, observer: ?elaborate.execute.Observer) api.Failure!api.Owned(api.Elaborated) {
     const reports = references orelse if (tracker.report) |out| out.arena else null;
     tracker.begin(.semantic);
-    // Lane lowerings run in lane order, each on the previous result; failures report code `lowering`.
+    // Lane lowerings run in lane order, each on the previous result; failures report code `lowering`. A
+    // lowering's message may be formatted, so it lives in the report's arena, which outlives the compilation.
+    const kept = if (tracker.report) |out| out.arena else null;
     var lowered: ?api.Owned(api.Program) = null;
     defer if (lowered) |*owner| owner.deinit();
     for (&features.lowering.values) |*lowering| {
         const hook = lowering.lowerFn orelse continue;
-        var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = reports };
+        var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = kept };
         const current = if (lowered) |owner| owner.value else parsed;
         const next = hook(lowering.context, allocator, current, &diagnostic) catch |err| return tracker.fail(.semantic, err, "lowering", diagnostic);
         if (next) |result| {
