@@ -3,7 +3,8 @@
 //! the `--json` constraints and the `--simplification_substitution` log (B37), whose entry order the reference
 //! varies under O1, so it compares as `json_log.sameLog` does (by its entries alone under O2), then stdout and
 //! stderr byte for byte with the scratch directory's canonical path written `{root}` (B41c). Where circom orders
-//! reports by hash map iteration, a differing stderr is checked against up to `--stderr-runs` reference runs.
+//! reports by hash map iteration, a differing stderr is checked against up to `--stderr-runs` reference runs, and so
+//! is a differing O2 log, whose entry set varies by run.
 //! A `--malformed-percent` share of seeds also compiles, at O1, a token-level mutation of its program
 //! (`language_audit.malform`), so parse errors are fuzzed too. A mismatch is delta-reduced while the same
 //! mismatch persists and written as a reproducer manifest.
@@ -11,11 +12,12 @@
 //!   zig build differential -- --reference PATH [--seed N] [--cases N] [--invalid-percent P]
 //!                             [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N]
 //!                             [--reduce-per-signature N] [--dump yes] [--prime NAME]
-//!                             [--malformed-percent P] [--stderr-runs N]
+//!                             [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
 //! Outputs: OUT/summary.json, OUT/reproducers/<seed>-<mode>.{json,circom} (`<seed>-malformed` for a mutated
-//! program); OUT/work is reused scratch.
+//! program); OUT/work is reused scratch. A `--bus-percent` share of seeds also declares buses and tagged templates
+//! (off by default, which keeps every seed's program what it was).
 const std = @import("std");
 const audit = @import("language_audit");
 const reference = @import("reference");
@@ -66,11 +68,16 @@ const Config = struct {
     dump: bool = false,
     /// A file whose bytes go before every generated program, to aim the campaign at one surface.
     prepend: ?[]const u8 = null,
+    /// A file compared instead of the generated programs, once per case and with no malformed share, to recheck
+    /// a reproducer.
+    program: ?[]const u8 = null,
     /// The `--prime` both compilers run with (B36).
     prime: []const u8 = "bn128",
     /// Share of seeds, in percent, whose token-level mutation also runs (B41c).
     malformed_percent: u8 = 20,
-    /// Reference runs a differing stderr is checked against, for reports in hash map order.
+    /// Share of seeds, in percent, whose program also uses buses and tags (`generate.Options.bus_percent`).
+    bus_percent: u8 = 0,
+    /// Reference runs a differing stderr is checked against, for reports in hash map order, and a differing O2 log.
     stderr_runs: u32 = 8,
 };
 
@@ -168,6 +175,18 @@ fn sameLog(arena: std.mem.Allocator, ours: []const u8, theirs: []const u8, mode:
     return reference.json_log.matchesDigests(arena, ours, &digest, null);
 }
 
+/// Whether `ours` is the reference's log `first` under `sameLog`, or, under O2, whose entry set itself varies from
+/// round 3 on (COMPATIBILITY.md section 9), that of one of `stderr_runs - 1` further runs of `source`.
+fn someLog(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
+    if (try sameLog(arena, ours, first, mode)) return true;
+    if (mode != .O2) return false;
+    for (1..runner.config.stderr_runs) |_| {
+        const again = try runner.run(arena, runner.config.reference, source, mode);
+        if (again.class == .accepted and try sameLog(arena, ours, again.substitutions, mode)) return true;
+    }
+    return false;
+}
+
 /// Whether `ours` is the reference's stderr `first` or that of one of `stderr_runs - 1` further runs of `source`.
 fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
     if (std.mem.eql(u8, ours, first)) return true;
@@ -195,7 +214,7 @@ fn compare(runner: *Runner, arena: std.mem.Allocator, source: []const u8, pair: 
         .sym
     else if (ours.class == .accepted and !std.mem.eql(u8, ours.constraints, theirs.constraints))
         .json_constraints
-    else if (ours.class == .accepted and !try sameLog(arena, ours.substitutions, theirs.substitutions, mode))
+    else if (ours.class == .accepted and !try someLog(runner, arena, source, mode, ours.substitutions, theirs.substitutions))
         .json_substitutions
     else if (!std.mem.eql(u8, ours.stdout, theirs.stdout))
         .stdout
@@ -224,7 +243,7 @@ fn usage() noreturn {
     std.debug.print(
         \\usage: differential OKCIRCOM --reference PATH [--seed N] [--cases N] [--invalid-percent P]
         \\       [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--dump yes]
-        \\       [--prime NAME] [--malformed-percent P] [--stderr-runs N]
+        \\       [--prime NAME] [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
         \\
     , .{});
     std.process.exit(2);
@@ -256,12 +275,16 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.reduce_budget = try std.fmt.parseUnsigned(u32, value, 10);
         } else if (std.mem.eql(u8, flag, "--max-statements")) {
             config.max_statements = try std.fmt.parseUnsigned(u8, value, 10);
+        } else if (std.mem.eql(u8, flag, "--program")) {
+            config.program = value;
         } else if (std.mem.eql(u8, flag, "--prepend")) {
             config.prepend = value;
         } else if (std.mem.eql(u8, flag, "--dump")) {
             config.dump = std.mem.eql(u8, value, "yes");
         } else if (std.mem.eql(u8, flag, "--malformed-percent")) {
             config.malformed_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
+        } else if (std.mem.eql(u8, flag, "--bus-percent")) {
+            config.bus_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--stderr-runs")) {
             config.stderr_runs = @max(1, try std.fmt.parseUnsigned(u32, value, 10));
         } else if (std.mem.eql(u8, flag, "--reduce-per-signature")) {
@@ -320,6 +343,8 @@ const Reproducer = struct {
     mode: Mode,
     invalid_percent: u8,
     mutation: audit.generate.Mutation,
+    bus_percent: u8,
+    bus_mutation: audit.generate.BusMutation,
     /// The first token edit of a malformed program, null for the generated one.
     malformed: ?audit.malform.Edit,
     kind: Kind,
@@ -336,7 +361,7 @@ const Group = struct { signature: []const u8, seeds: std.ArrayList(u64) = .empty
 const Totals = struct { programs: u32 = 0, malformed: u32 = 0, compared: u32 = 0, agree_accepted: u32 = 0, agree_rejected: u32 = 0, reference_failures: u32 = 0, mismatches: u32 = 0 };
 
 /// One program at one mode: compares, counts, and reduces and records a new mismatch.
-fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.ArrayList(Group), totals: *Totals, seed: u64, mutation: audit.generate.Mutation, malformed: ?audit.malform.Edit, source: []const u8, mode: Mode) !void {
+fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.ArrayList(Group), totals: *Totals, seed: u64, program: audit.generate.Program, malformed: ?audit.malform.Edit, source: []const u8, mode: Mode) !void {
     const gpa = runner.gpa;
     const io = runner.io;
     const config = runner.config;
@@ -377,7 +402,9 @@ fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.Array
         .seed = seed,
         .mode = mode,
         .invalid_percent = config.invalid_percent,
-        .mutation = mutation,
+        .mutation = program.mutation,
+        .bus_percent = config.bus_percent,
+        .bus_mutation = program.bus_mutation,
         .malformed = malformed,
         .kind = mismatch.kind,
         .signature = mismatch.signature,
@@ -423,13 +450,18 @@ pub fn main(init: std.process.Init) !void {
     defer runner.work.close(io);
 
     const prefix = if (config.prepend) |path| try cwd.readFileAlloc(io, path, arena, .limited(1 << 20)) else "";
+    const fixed = if (config.program) |path| try cwd.readFileAlloc(io, path, arena, .limited(1 << 20)) else null;
     var groups: std.ArrayList(Group) = .empty;
     var totals: Totals = .{};
     const start = Io.Timestamp.now(io, .awake);
 
     for (0..config.cases) |offset| {
         const seed = config.seed + offset;
-        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements });
+        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent });
+        if (fixed) |source| {
+            gpa.free(program.source);
+            program.source = try gpa.dupe(u8, source);
+        }
         if (prefix.len > 0) {
             const joined = try std.mem.concat(gpa, u8, &.{ prefix, program.source });
             gpa.free(program.source);
@@ -442,10 +474,10 @@ pub fn main(init: std.process.Init) !void {
             var name_buffer: [64]u8 = undefined;
             try out.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "programs/{d}.circom", .{seed}), .data = program.source });
         }
-        for ([_]Mode{ .O0, .O1, .O2 }) |mode| try check(&runner, out, arena, &groups, &totals, seed, program.mutation, null, program.source, mode);
+        for ([_]Mode{ .O0, .O1, .O2 }) |mode| try check(&runner, out, arena, &groups, &totals, seed, program, null, program.source, mode);
         // The malformed share draws from its own stream, so the generated programs stay what they were.
         var draw: std.Random.DefaultPrng = .init(seed ^ 0xbb67ae8584caa73b);
-        if (draw.random().uintLessThan(u8, 100) >= config.malformed_percent) continue;
+        if (fixed != null or draw.random().uintLessThan(u8, 100) >= config.malformed_percent) continue;
         const malformed = try audit.malform.malform(gpa, seed, program.source);
         defer gpa.free(malformed.source);
         totals.malformed += 1;
@@ -453,7 +485,7 @@ pub fn main(init: std.process.Init) !void {
             var name_buffer: [64]u8 = undefined;
             try out.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "programs/{d}-malformed.circom", .{seed}), .data = malformed.source });
         }
-        try check(&runner, out, arena, &groups, &totals, seed, program.mutation, malformed.edit, malformed.source, .O1);
+        try check(&runner, out, arena, &groups, &totals, seed, program, malformed.edit, malformed.source, .O1);
     }
 
     const elapsed = start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
@@ -465,6 +497,7 @@ pub fn main(init: std.process.Init) !void {
         .cases = config.cases,
         .invalid_percent = config.invalid_percent,
         .malformed_percent = config.malformed_percent,
+        .bus_percent = config.bus_percent,
         .max_statements = config.max_statements,
         .reference = config.reference,
         .timeout_ms = config.timeout_ms,

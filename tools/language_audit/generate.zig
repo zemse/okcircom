@@ -10,6 +10,9 @@ pub const Options = struct {
     invalid_percent: u8 = 25,
     /// Upper bound on the generated statements of the main template body.
     max_statements: u8 = 14,
+    /// Share of seeds, in percent, that also declare buses and tagged templates and use them in the main body.
+    /// Their draws come from a stream of their own, so with 0 every seed gives the bytes it gave before.
+    bus_percent: u8 = 0,
 };
 
 pub const Mutation = enum {
@@ -28,9 +31,27 @@ pub const Mutation = enum {
     output_read_before_inputs,
 };
 
+/// A deliberate bus or tag error, drawn only for a seed with buses and no other mutation.
+pub const BusMutation = enum {
+    none,
+    tag_after_signal,
+    tag_assigned_twice,
+    missing_input_tag,
+    bus_type_mismatch,
+    unknown_bus_field,
+    bus_field_assigned_twice,
+    input_tag_assigned,
+    main_input_tag,
+    bus_arity,
+    unknown_tag,
+    unknown_bus_dimension,
+    bus_and_field_assigned,
+};
+
 pub const Program = struct {
     source: []u8,
     mutation: Mutation,
+    bus_mutation: BusMutation = .none,
 };
 
 const prime = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
@@ -61,6 +82,12 @@ const Generator = struct {
     family_random: std.Random,
     /// Extra templates `K{d}` that each call `kf`, instantiated once each at the end of the main body.
     family: u8 = 0,
+    /// Draws for buses and tags alone; `random` is swapped for it while a bus statement is written.
+    bus_random: std.Random,
+    buses: bool = false,
+    bus_mutation: BusMutation = .none,
+    /// Readable `Pt` buses of the main body, for whole-bus wiring.
+    points: std.ArrayList([]const u8) = .empty,
 
     fn chance(self: *Generator, percent: u8) bool {
         return self.random.uintLessThan(u8, 100) < percent;
@@ -410,6 +437,147 @@ const Generator = struct {
         }
     }
 
+    fn addPoint(self: *Generator, name: []const u8) !void {
+        try self.points.append(self.arena, name);
+        try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.x", .{name}));
+        try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.y", .{name}));
+    }
+
+    /// A tagged `Pt` bus `pv{d}` wired from two signals, for `BH`.
+    fn taggedPoint(self: *Generator) ![]const u8 {
+        const w = self.out;
+        const name = try self.fresh("pv");
+        try w.print("    Pt() {{tg}} {s};\n    {s}.tg = ", .{ name, name });
+        try self.known(1);
+        try w.print(";\n    {s}.x <== {s};\n    {s}.y <== {s};\n", .{ name, self.signal(), name, self.signal() });
+        return name;
+    }
+
+    /// One statement over buses and tags, with `bus_random`'s draws.
+    fn busStatement(self: *Generator) !void {
+        const saved = self.random;
+        self.random = self.bus_random;
+        defer self.random = saved;
+        const w = self.out;
+        switch (self.random.uintLessThan(u8, 8)) {
+            0 => {
+                const point = try self.taggedPoint();
+                const name = try self.fresh("bh");
+                try w.print("    component {s} = BH();\n    {s}.a <== {s};\n", .{ name, name, point });
+                try self.addPoint(try std.fmt.allocPrint(self.arena, "{s}.b", .{name}));
+            },
+            1 => {
+                const point = try self.taggedPoint();
+                const name = try self.fresh("pw");
+                try w.print("    Pt() {s} <== BH()({s});\n", .{ name, point });
+                try self.addPoint(name);
+            },
+            2 => {
+                const name = try self.fresh("sg");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                try w.print("    Seg({d}) {s};\n", .{ length, name });
+                if (self.points.items.len > 0 and self.chance(50)) {
+                    try w.print("    {s}.p[0] <== {s};\n", .{ name, self.pick([]const u8, self.points.items) });
+                    try w.print("    for (var {s} = 1; {s} < {d}; {s}++) {{ {s}.p[{s}].x <== {s} + {s}; {s}.p[{s}].y <== {s} * {s}; }}\n", .{ index, index, length, index, name, index, self.signal(), index, name, index, self.signal(), index });
+                } else {
+                    try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}.p[{s}].x <== {s} + {s}; {s}.p[{s}].y <== {s} * {s}; }}\n", .{ index, index, length, index, name, index, self.signal(), index, name, index, self.signal(), index });
+                }
+                try w.print("    {s}.f <== {s};\n", .{ name, self.signal() });
+                if (self.chance(50)) {
+                    const out = try self.fresh("so");
+                    try w.print("    signal {s} <== BS({d})({s});\n", .{ out, length, name });
+                    try self.addSignal(out);
+                } else {
+                    const out = try self.fresh("bs");
+                    try w.print("    component {s} = BS({d});\n    {s}.s <== {s};\n", .{ out, length, out, name });
+                    try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.o", .{out}));
+                }
+                try self.addPoint(try std.fmt.allocPrint(self.arena, "{s}.p[{d}]", .{ name, self.random.uintLessThan(u8, length) }));
+            },
+            3 => {
+                const tagged = try self.fresh("tt");
+                const name = try self.fresh("tg");
+                try w.print("    signal {{mx}} {s};\n    {s}.mx = ", .{ tagged, tagged });
+                try self.known(1);
+                try w.print(";\n    {s} <== ", .{tagged});
+                try self.linear();
+                try w.print(";\n    component {s} = TG();\n    {s}.a <== {s};\n", .{ name, name, tagged });
+                if (self.chance(50)) {
+                    const out = try self.fresh("tu");
+                    try w.print("    signal {s} <== {s}.b * {s}.b.mx;\n", .{ out, name, name });
+                    try self.addSignal(out);
+                } else try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.b", .{name}));
+            },
+            4 => {
+                const name = try self.fresh("ba");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                try w.print("    Pt() {s}[{d}];\n", .{ name, length });
+                try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}[{s}].x <== {s} + {s}; {s}[{s}].y <== {s} * {s}[{s}].x; }}\n", .{ index, index, length, index, name, index, self.signal(), index, name, index, self.signal(), name, index });
+                try self.addPoint(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ name, self.random.uintLessThan(u8, length) }));
+            },
+            5 => if (self.points.items.len > 0) {
+                const name = try self.fresh("cp");
+                const from = self.pick([]const u8, self.points.items);
+                if (self.chance(50)) {
+                    try w.print("    Pt() {s};\n    {s} <== {s};\n", .{ name, name, from });
+                } else try w.print("    Pt() {s} <== {s};\n", .{ name, from });
+                try self.addPoint(name);
+            } else {
+                const name = try self.fresh("pt");
+                try w.print("    Pt() {s};\n    {s}.x <== ", .{ name, name });
+                try self.quadratic();
+                try w.print(";\n    {s}.y <== {s};\n", .{ name, self.signal() });
+                try self.addPoint(name);
+            },
+            6 => {
+                const name = try self.fresh("ta");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                const component = try self.fresh("tg");
+                try w.print("    signal {{mx}} {s}[{d}];\n    {s}.mx = ", .{ name, length, name });
+                try self.known(1);
+                try w.print(";\n    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}[{s}] <== {s} * {s}; }}\n", .{ index, index, length, index, name, index, self.signal(), index });
+                try w.print("    component {s} = TG();\n    {s}.a <== {s}[{d}];\n", .{ component, component, name, self.random.uintLessThan(u8, length) });
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.b", .{component}));
+            },
+            else => {
+                const name = try self.fresh("wd");
+                const index = try self.fresh("i");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                const out = try self.fresh("ws");
+                try w.print("    Wide({d}) {s};\n", .{ length, name });
+                try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ {s}.v[{s}] <== {s} * {s}; }}\n", .{ index, index, length, index, name, index, self.signal(), index });
+                try w.print("    signal {s} <== WS({d})({s});\n", .{ out, length, name });
+                try self.addSignal(out);
+            },
+        }
+    }
+
+    fn busMutate(self: *Generator) !void {
+        if (self.bus_mutation == .none) return;
+        const w = self.out;
+        const a = self.signal();
+        const b = self.signal();
+        switch (self.bus_mutation) {
+            .none, .main_input_tag => {},
+            .tag_after_signal => try w.print("    signal {{mx}} m0;\n    m0 <== {s};\n    m0.mx = 1;\n", .{a}),
+            .tag_assigned_twice => try w.print("    signal {{mx}} m0;\n    m0.mx = 1;\n    m0.mx = 2;\n    m0 <== {s};\n", .{a}),
+            .missing_input_tag => try w.print("    Pt() m0;\n    m0.x <== {s};\n    m0.y <== {s};\n    component m1 = BH();\n    m1.a <== m0;\n", .{ a, b }),
+            .bus_type_mismatch => try w.print("    Wide(2) m0;\n    m0.v[0] <== {s};\n    m0.v[1] <== {s};\n    Pt() m1;\n    m1 <== m0;\n", .{ a, b }),
+            .unknown_bus_field => try w.print("    Pt() m0;\n    m0.z <== {s};\n", .{a}),
+            .bus_field_assigned_twice => try w.print("    Pt() m0;\n    m0.x <== {s};\n    m0.x <== {s};\n    m0.y <== {s};\n", .{ a, b, a }),
+            .input_tag_assigned => try w.print("    component m0 = TG();\n    m0.a.mx = 1;\n    m0.a <== {s};\n", .{a}),
+            .bus_arity => try w.print("    Pt(1) m0;\n    m0.x <== {s};\n", .{a}),
+            .unknown_tag => try w.print("    signal {{mx}} m0;\n    m0.zz = 1;\n    m0 <== {s};\n", .{a}),
+            .unknown_bus_dimension => try w.print("    var m1 = 1;\n    if (in0 == 1) {{ m1 = 2; }}\n    Seg(m1) m0;\n    m0.f <== {s};\n", .{a}),
+            .bus_and_field_assigned => if (self.points.items.len > 0) {
+                try w.print("    Pt() m0;\n    m0 <== {s};\n    m0.x <== {s};\n", .{ self.points.items[0], a });
+            } else try w.print("    Pt() m0;\n    m0.x <== {s};\n    m0.y <== {s};\n    Pt() m1;\n    m1 <== m0;\n    m1.y <== {s};\n", .{ a, b, a }),
+        }
+    }
+
     fn mutate(self: *Generator) !void {
         const w = self.out;
         const a = self.signal();
@@ -430,6 +598,38 @@ const Generator = struct {
         }
     }
 
+    /// The buses `Pt`, `Seg` (nested, a bus array and a tagged field) and `Wide`, and templates taking them and
+    /// a tagged signal. Template bodies vary with `bus_random`.
+    fn busDeclarations(self: *Generator) !void {
+        const w = self.out;
+        const r = self.bus_random;
+        try w.writeAll("bus Pt() {\n    signal x;\n    signal y;\n}\n\n");
+        try w.writeAll("bus Seg(m) {\n    Pt() p[m];\n    signal {binary} f;\n}\n\n");
+        try w.writeAll("bus Wide(k) {\n    signal v[k];\n}\n\n");
+        try w.writeAll("template BH() {\n    Pt() input {tg} a;\n    Pt() output {tg} b;\n");
+        switch (r.uintLessThan(u8, 3)) {
+            0 => try w.writeAll("    b.tg = a.tg + 1;\n    b.x <== a.x * a.y;\n    b.y <== a.x + 1;\n"),
+            1 => try w.writeAll("    b.tg = a.tg * 2;\n    b.x <== a.y * a.tg;\n    b.y <== a.x * a.x + a.tg;\n"),
+            else => try w.writeAll("    b.tg = a.tg;\n    b <== a;\n"),
+        }
+        try w.writeAll("}\n\n");
+        try w.writeAll("template BS(m) {\n    Seg(m) input s;\n    signal output o;\n");
+        switch (r.uintLessThan(u8, 2)) {
+            0 => try w.writeAll("    o <== s.p[0].x * s.p[m - 1].y + s.f;\n"),
+            else => try w.writeAll("    signal t[m + 1];\n    t[0] <== s.f;\n    for (var i = 0; i < m; i++) { t[i + 1] <== t[i] * s.p[i].x + s.p[i].y; }\n    o <== t[m];\n"),
+        }
+        try w.writeAll("}\n\n");
+        try w.writeAll("template WS(k) {\n    Wide(k) input w;\n    signal output o;\n    var acc = 0;\n");
+        try w.writeAll("    for (var i = 0; i < k; i++) { acc += w.v[i] * (i + 1); }\n    o <== acc;\n}\n\n");
+        try w.writeAll("template TG() {\n    signal input {mx} a;\n    signal output {mx} b;\n");
+        switch (r.uintLessThan(u8, 3)) {
+            0 => try w.writeAll("    b.mx = a.mx * 2;\n    b <== a * a.mx;\n"),
+            1 => try w.writeAll("    b.mx = a.mx;\n    b <== a;\n"),
+            else => try w.writeAll("    b.mx = a.mx + 1;\n    signal c <== a * a;\n    b <== c + a.mx;\n"),
+        }
+        try w.writeAll("}\n\n");
+    }
+
     fn program(self: *Generator, options: Options) !void {
         const w = self.out;
         if (self.chance(90)) try w.writeAll("pragma circom 2.2.3;\n\n");
@@ -446,6 +646,7 @@ const Generator = struct {
         try w.writeAll("template H(p) {\n    signal input x;\n    signal input y;\n    signal output z;\n    z <== (x + p) * y;\n}\n\n");
         try w.writeAll("template G(m) {\n    signal input x[m];\n    signal output y;\n    signal acc[m + 1];\n    acc[0] <== m;\n");
         try w.writeAll("    for (var i = 0; i < m; i++) { acc[i + 1] <== acc[i] * x[i] + i; }\n    y <== acc[m];\n}\n\n");
+        if (self.buses) try self.busDeclarations();
         // Many templates whose bodies call a function: per-template elaboration state then grows while a
         // call's frame is live (B50 crashed from the eighth template).
         if (self.family_random.uintLessThan(u8, 100) < 20) self.family = self.family_random.intRangeAtMost(u8, 6, 10);
@@ -461,12 +662,28 @@ const Generator = struct {
             try w.print("    signal input in{d};\n", .{index});
             try self.addSignal(try std.fmt.allocPrint(self.arena, "in{d}", .{index}));
         }
+        if (self.buses and self.bus_random.uintLessThan(u8, 100) < 40) {
+            try w.writeAll("    Pt() input bin;\n");
+            try self.addPoint("bin");
+        }
+        if (self.bus_mutation == .main_input_tag) try w.writeAll("    signal input {binary} m2;\n");
         try w.writeAll("    signal output out;\n");
+        const bus_out = self.buses and self.bus_random.uintLessThan(u8, 100) < 30;
+        if (bus_out) try w.writeAll("    Pt() output bout;\n");
         const statements = self.random.intRangeAtMost(u8, 1, @max(1, options.max_statements));
         const mutate_at = self.random.uintLessThan(u8, statements);
         for (0..statements) |index| {
-            if (index == mutate_at) try self.mutate();
+            if (index == mutate_at) {
+                try self.mutate();
+                try self.busMutate();
+            }
             try self.statement();
+            if (self.buses and self.bus_random.uintLessThan(u8, 100) < 40) try self.busStatement();
+        }
+        if (bus_out) {
+            try w.writeAll("    bout.x <== ");
+            try self.quadratic();
+            try w.print(";\n    bout.y <== {s};\n", .{self.signal()});
         }
         for (0..self.family) |k| {
             const input = self.signals.items[self.family_random.uintLessThan(usize, self.signals.items.len)];
@@ -498,10 +715,16 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     defer arena_state.deinit();
     var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
-    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
+    var bus_prng: std.Random.DefaultPrng = .init(seed ^ 0x3c6ef372fe94f82b);
+    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
         const mutations = std.enums.values(Mutation);
         generator.mutation = mutations[1 + generator.random.uintLessThan(usize, mutations.len - 1)];
+    }
+    generator.buses = generator.bus_random.uintLessThan(u8, 100) < options.bus_percent;
+    if (generator.buses and generator.mutation == .none and generator.bus_random.uintLessThan(u8, 100) < options.invalid_percent) {
+        const mutations = std.enums.values(BusMutation);
+        generator.bus_mutation = mutations[1 + generator.bus_random.uintLessThan(usize, mutations.len - 1)];
     }
     generator.program(options) catch |err| return switch (err) {
         error.WriteFailed, error.OutOfMemory => error.OutOfMemory,
@@ -517,7 +740,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
             source = shorter;
         }
     }
-    return .{ .source = source, .mutation = generator.mutation };
+    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation };
 }
 
 test "generation is deterministic per seed and varies across seeds" {
@@ -566,4 +789,28 @@ test "every mutation is reachable and none appears with invalid_percent zero" {
     }
     try std.testing.expect(!seen.contains(.none));
     try std.testing.expectEqual(std.enums.values(Mutation).len - 1, seen.count());
+}
+
+test "buses and their mutations only appear with bus_percent, and every bus mutation is reachable" {
+    const allocator = std.testing.allocator;
+    var seen: std.EnumSet(BusMutation) = .empty;
+    var with: usize = 0;
+    for (0..2000) |seed| {
+        const plain = try generate(allocator, seed, .{});
+        defer allocator.free(plain.source);
+        try std.testing.expect(std.mem.indexOf(u8, plain.source, "bus Pt()") == null);
+        try std.testing.expectEqual(BusMutation.none, plain.bus_mutation);
+        const program = try generate(allocator, seed, .{ .bus_percent = 100 });
+        defer allocator.free(program.source);
+        try std.testing.expect(std.mem.indexOf(u8, program.source, "bus Pt()") != null);
+        const again = try generate(allocator, seed, .{ .bus_percent = 100 });
+        defer allocator.free(again.source);
+        try std.testing.expectEqualStrings(program.source, again.source);
+        try std.testing.expectEqual(plain.mutation, program.mutation);
+        if (program.bus_mutation != .none) try std.testing.expectEqual(Mutation.none, program.mutation);
+        seen.insert(program.bus_mutation);
+        if (std.mem.indexOf(u8, program.source, "Seg(") != null and std.mem.indexOf(u8, program.source, "{mx}") != null) with += 1;
+    }
+    try std.testing.expectEqual(std.enums.values(BusMutation).len, seen.count());
+    try std.testing.expect(with > 200);
 }
