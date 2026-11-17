@@ -193,8 +193,8 @@ pub fn render(a: Allocator, source: []const u8, bindings: []const Binding) Error
     return renderer.out.items;
 }
 
-pub fn makefile(a: Allocator, source: []const u8, run_name: []const u8) error{OutOfMemory}![]const u8 {
-    return render(a, source, &.{ .{ "run_name", .{ .text = run_name } }, .{ "has_parallelism", .{ .boolean = false } } }) catch |err| switch (err) {
+pub fn makefile(a: Allocator, source: []const u8, run_name: []const u8, has_parallelism: bool) error{OutOfMemory}![]const u8 {
+    return render(a, source, &.{ .{ "run_name", .{ .text = run_name } }, .{ "has_parallelism", .{ .boolean = has_parallelism } } }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidTemplate => unreachable,
     };

@@ -451,11 +451,11 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     var program = try parse(allocator, &tracker, sources.value);
     defer program.deinit();
     var generator: wasm.Generator = .{ .arena = arena, .no_init = no_init, .prime = request.options.field };
+    // The lowering erases `parallel`, which only the C producer reads.
+    generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     defer elaborated.deinit();
-    var checked = options;
-    checked.refused = cpp.refusal(program.value);
-    return cpp.generate(arena, &generator, wire_signals, support, checked, reason) catch |err| switch (err) {
+    return cpp.generate(arena, &generator, wire_signals, support, options, reason) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Unsupported => {
             if (reason.len == 0) reason.* = "this circuit";

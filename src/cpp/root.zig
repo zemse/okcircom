@@ -98,22 +98,7 @@ pub const Options = struct {
     sanity_check: u2,
     no_asm: bool,
     prime: api.Prime = .bn128,
-    /// A construct of the program the C producer refuses (`refusal`), if any.
-    refused: ?[]const u8 = null,
 };
-
-/// The first construct of the program outside the C subset: `parallel` templates or components. Call while
-/// the program is alive.
-pub fn refusal(program: api.Program) ?[]const u8 {
-    for (program.nodes) |n| switch (n.data) {
-        .parallel => return "parallel",
-        .template => |t| {
-            if (t.parallel) return "parallel";
-        },
-        else => {},
-    };
-    return null;
-}
 
 pub const Output = struct {
     /// `<stem>.cpp` and `<stem>.dat`.
@@ -134,10 +119,6 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
     }
     const instances = generator.instances.items;
     if (instances.len == 0) return error.Unsupported;
-    if (options.refused) |why| {
-        reason.* = why;
-        return error.Unsupported;
-    }
     const main = instances[instances.len - 1];
     var inputs: std.ArrayList(dat.Input) = .empty;
     const main_inputs = generator.mainInputs(arena) catch |err| {
@@ -179,6 +160,10 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         .var_stack_depth = instance.var_stack_depth,
         .expression_depth = instance.expression_depth,
         .code = instance.code,
+        .outputs = instance.outputs,
+        .parallel = instance.is_parallel or instance.is_parallel_component,
+        .sequential = !instance.is_parallel and instance.is_not_parallel_component,
+        .has_parallel_sub_cmp = instance.has_parallel_sub_cmp,
     });
     var functions: std.ArrayList(code.Function) = .empty;
     for (generator.functions.list.items) |f| try functions.append(arena, .{
@@ -190,6 +175,9 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         .code = f.code,
     });
 
+    // `has_parallelism`: the makefile links with `-pthread`.
+    var has_parallelism = false;
+    for (instances) |instance| has_parallelism = has_parallelism or instance.is_parallel or instance.is_parallel_component;
     const prime = options.prime.modulus();
     const constants = generator.tracker.list.items;
     const circuit: code.Circuit = .{
@@ -229,7 +217,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         try files.append(arena, .{ .name = "fr.hpp", .bytes = try lines(arena, support.get("goldilocks/fr.hpp")) });
         try files.append(arena, .{ .name = "calcwit.hpp", .bytes = try lines(arena, support.get("common64/calcwit.hpp")) });
         try files.append(arena, .{ .name = "calcwit.cpp", .bytes = try lines(arena, support.get("common64/calcwit.cpp")) });
-        try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, support.get("common64/makefile"), options.stem) });
+        try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, support.get("common64/makefile"), options.stem, has_parallelism) });
         try files.append(arena, .{ .name = "json2bin64.cpp", .bytes = try lines(arena, support.get("common64/json2bin64.cpp")) });
         return .{ .circuit = try code.write(arena, &circuit), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
     }
@@ -245,7 +233,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
     try files.append(arena, .{ .name = "calcwit.cpp", .bytes = try lines(arena, support.get("common/calcwit.cpp")) });
     if (!options.no_asm) try files.append(arena, .{ .name = "fr.asm", .bytes = try lines(arena, support.fr(name, "fr.asm")) });
     const makefile = support.get(if (options.no_asm) "generic/makefile" else "common/makefile");
-    try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, makefile, options.stem) });
+    try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, makefile, options.stem, has_parallelism) });
     return .{ .circuit = try code.write(arena, &circuit), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
 }
 

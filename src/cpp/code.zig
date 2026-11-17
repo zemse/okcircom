@@ -1,6 +1,7 @@
 //! The `<stem>.cpp` text: each bucket's `produce_c` (compiler/src/intermediate_representation), the template
 //! and function bodies (circuit_design/template.rs, function.rs) and `Circuit::write_c` (circuit.rs), over
-//! B39's IR. Only the sequential case: no template or component of the circuit is `parallel`.
+//! B39's IR. A template that is `parallel`, or created by a `parallel` call, gets `_create_parallel` and
+//! `_run_parallel`, its body produced with `parallel` set (B40b).
 const std = @import("std");
 const wasm = @import("wasm");
 
@@ -28,6 +29,11 @@ pub const Template = struct {
     var_stack_depth: usize,
     expression_depth: usize,
     code: []const *Inst,
+    outputs: usize = 0,
+    /// `is_parallel || is_parallel_component`, and `!is_parallel && is_not_parallel_component`.
+    parallel: bool = false,
+    sequential: bool = true,
+    has_parallel_sub_cmp: bool = false,
 };
 
 pub const Function = struct {
@@ -49,6 +55,9 @@ pub const Circuit = struct {
     constants: usize,
     io_map_size: usize,
     bus_instances: usize = 0,
+    /// The reference never sets it: `run` calls main's sequential functions even when only the parallel
+    /// ones exist (a `template parallel` main).
+    main_is_parallel: bool = false,
     /// `size_32_bit <= 2` includes `fr.hpp` in the circuit file.
     small_field: bool,
     /// The goldilocks producer: field elements are `u64` values, constants `ull` literals.
@@ -125,9 +134,46 @@ fn frOp(op: ir.Op) []const u8 {
 
 const subcomponent_counter = "ctx->componentMemory[mySubcomponents[cmp_index_ref]].inputCounter";
 
+/// The four lines that start a subcomponent's thread; `gap` is the spacing after `return`, which differs
+/// between circom's buckets.
+fn threadStart(a: Allocator, out: *Lines, name: []const u8, gap: []const u8) Error!void {
+    try out.append(a, try std.fmt.allocPrint(a, "ctx->componentMemory[ctx_index].sbct[cmp_index_ref] = std::thread({s},mySubcomponents[cmp_index_ref],ctx);", .{name}));
+    try out.append(a, "std::unique_lock<std::mutex> lkt(ctx->numThreadMutex);");
+    try out.append(a, try std.fmt.allocPrint(a, "ctx->ntcvs.wait(lkt, [ctx]() {{return{s}ctx->numThread <  ctx->maxThread; }});", .{gap}));
+    try out.append(a, "ctx->numThread++;");
+}
+
 const Producer = struct {
     a: Allocator,
     circuit: *const Circuit,
+    /// The body being produced is a `_run_parallel`.
+    parallel: bool = false,
+
+    /// A parallel run announces `size` outputs from `index` on (a single one without `+i`).
+    fn announce(self: *Producer, out: *Lines, index: []const u8, each: bool) Error!void {
+        const at = if (each) try std.fmt.allocPrint(self.a, "{s}+i", .{index}) else index;
+        try self.print(out, "ctx->componentMemory[ctx_index].mutexes[{s}].lock();", .{at});
+        try self.print(out, "ctx->componentMemory[ctx_index].outputIsSet[{s}]=true;", .{at});
+        try self.print(out, "ctx->componentMemory[ctx_index].mutexes[{s}].unlock();", .{at});
+        try self.print(out, "ctx->componentMemory[ctx_index].cvs[{s}].notify_all();", .{at});
+    }
+
+    /// Waits for `size` outputs of a parallel subcomponent from `src` on, after the caller's opening brace.
+    fn awaitOutputs(self: *Producer, out: *Lines, src: []const u8, size: usize) Error!void {
+        try self.print(out, "int aux2 = {s};", .{src});
+        try self.print(out, "for (int i = 0; i < {d}; i++) {{", .{size});
+        try self.push(out, "ctx->numThreadMutex.lock();");
+        try self.push(out, "ctx->numThread--;");
+        try self.push(out, "ctx->numThreadMutex.unlock();");
+        try self.push(out, "ctx->ntcvs.notify_one();");
+        try self.push(out, "std::unique_lock<std::mutex> lk(ctx->componentMemory[mySubcomponents[cmp_index_ref_load]].mutexes[aux2 + i]);");
+        try self.push(out, "ctx->componentMemory[mySubcomponents[cmp_index_ref_load]].cvs[aux2 + i].wait(lk, [ctx,mySubcomponents,cmp_index_ref_load,aux2, i]() {return ctx->componentMemory[mySubcomponents[cmp_index_ref_load]].outputIsSet[aux2 + i];});");
+        try self.push(out, "std::unique_lock<std::mutex> lkt(ctx->numThreadMutex);");
+        try self.push(out, "ctx->ntcvs.wait(lkt, [ctx]() {return ctx->numThread <  ctx->maxThread; });");
+        try self.push(out, "ctx->numThread++;");
+        try self.push(out, "}");
+        try self.push(out, "}");
+    }
 
     fn print(self: *Producer, out: *Lines, comptime fmt: []const u8, args: anytype) Error!void {
         try out.append(self.a, try std.fmt.allocPrint(self.a, fmt, args));
@@ -311,9 +357,22 @@ const Producer = struct {
         return switch (l.address) {
             .variable => std.fmt.allocPrint(a, "{s}lvar[{s}]", .{ amp, src }),
             .signal => std.fmt.allocPrint(a, "{s}signalValues[mySignalStart + {s}]", .{ amp, src }),
-            .subcmp => blk: {
+            .subcmp => |sub| blk: {
                 try self.print(out, "cmp_index_ref_load = {s};", .{cmp});
                 try self.print(out, "cmp_index_ref_load = {s};", .{cmp});
+                if (sub.output) {
+                    if (sub.parallel) |uniform| {
+                        if (uniform) {
+                            try self.push(out, "{");
+                            try self.awaitOutputs(out, src, l.size);
+                        }
+                    } else {
+                        try self.print(out, "if (mySubcomponentsParallel[{s}]){{", .{cmp});
+                        try self.push(out, "{");
+                        try self.awaitOutputs(out, src, l.size);
+                        try self.push(out, "}");
+                    }
+                }
                 break :blk std.fmt.allocPrint(a, "{s}ctx->signalValues[ctx->componentMemory[mySubcomponents[{s}]].signalStart + {s}]", .{ amp, cmp, src });
             },
         };
@@ -379,7 +438,9 @@ const Producer = struct {
     }
 
     /// After a store into a subcomponent input: the counter update and, on the last input, the run.
-    fn runSubcomponent(self: *Producer, out: *Lines, address: ir.Address, size: []const u8, mapped: ?[]const u8) Error!void {
+    /// `gap` is the spacing a call bucket's thread start has after `return` when the component is known to
+    /// run in parallel.
+    fn runSubcomponent(self: *Producer, out: *Lines, address: ir.Address, size: []const u8, mapped: ?[]const u8, gap: []const u8) Error!void {
         if (address != .subcmp or !address.subcmp.input) return;
         const sub = address.subcmp;
         const sanity = self.circuit.sanity_check;
@@ -395,6 +456,48 @@ const Producer = struct {
             try std.fmt.allocPrint(self.a, "(*_functionTable[{s}])(mySubcomponents[cmp_index_ref],ctx);", .{id})
         else
             try std.fmt.allocPrint(self.a, "{s}_run(mySubcomponents[cmp_index_ref],ctx);", .{sub.header});
+        const run_parallel = if (mapped) |id|
+            try std.fmt.allocPrint(self.a, "(*_functionTableParallel[{s}])", .{id})
+        else
+            try std.fmt.allocPrint(self.a, "{s}_run_parallel", .{sub.header});
+        const uniform = sub.parallel orelse {
+            // Known only when the component is created: both cases, chosen at run time.
+            const decrease = try std.fmt.allocPrint(self.a, "{s} -= {s}", .{ subcomponent_counter, size });
+            try self.push(out, "if (mySubcomponentsParallel[cmp_index_ref]){");
+            for ([_]bool{ true, false }) |threaded| {
+                var instructions: Lines = .empty;
+                if (threaded) try threadStart(self.a, &instructions, run_parallel, " ") else try instructions.append(self.a, run);
+                if (sub.status == .last) {
+                    try self.push(out, "// need to run sub component");
+                    if (sub.needs_decrement or sanity >= 2) {
+                        try self.print(out, "{s};", .{decrease});
+                        if (sanity >= 2) try self.print(out, "assert(!({s}));", .{subcomponent_counter});
+                    }
+                    try out.appendSlice(self.a, instructions.items);
+                } else {
+                    try self.push(out, "// run sub component if needed");
+                    try self.push(out, try conditional(self.a, try std.fmt.allocPrint(self.a, "!({s})", .{decrease}), instructions.items));
+                }
+                try self.push(out, if (threaded) "} else {" else "}");
+            }
+            return;
+        };
+        if (uniform) {
+            var instructions: Lines = .empty;
+            try threadStart(self.a, &instructions, run_parallel, gap);
+            if (sub.status == .unknown) {
+                try self.push(out, "// run sub component if needed");
+                try self.push(out, try conditional(self.a, try std.fmt.allocPrint(self.a, "!({s} -= {s})", .{ subcomponent_counter, size }), instructions.items));
+                return;
+            }
+            try self.push(out, "// need to run sub component");
+            if (sanity >= 2) {
+                try self.print(out, "{s} -= {s};", .{ subcomponent_counter, size });
+                try self.print(out, "assert(!({s}));", .{subcomponent_counter});
+            }
+            try out.appendSlice(self.a, instructions.items);
+            return;
+        }
         if (sub.status == .unknown) {
             try self.push(out, "// run sub component if needed");
             try self.push(out, try conditional(self.a, try std.fmt.allocPrint(self.a, "!({s} -= {s})", .{ subcomponent_counter, size }), &.{run}));
@@ -419,6 +522,9 @@ const Producer = struct {
         const index, const mapped = try self.destination(out, s.location);
         const dest = try self.target(s.address, index);
         const goldilocks = self.circuit.goldilocks;
+        // A parallel run announces each output it stores.
+        const announced = self.parallel and s.address == .signal and s.dest_is_output;
+        if (announced) try self.push(out, "{");
         if (!goldilocks) {
             try self.push(out, "{");
             try self.print(out, "PFrElement aux_dest = {s};", .{dest});
@@ -430,11 +536,25 @@ const Producer = struct {
             if (goldilocks) {
                 try self.print(out, "Fr_copyn(&{s},&{s},{s});", .{ dest, src, size });
             } else try self.print(out, "Fr_copyn(aux_dest,{s},{s});", .{ src, size });
-        } else if (goldilocks) {
-            try self.print(out, "{s} = {s};", .{ dest, src });
-        } else try self.print(out, "Fr_copy(aux_dest,{s});", .{src});
+            if (announced) {
+                try self.push(out, "{");
+                try self.print(out, "for (int i = 0; i < {s}; i++) {{", .{size});
+                try self.announce(out, index, true);
+                try self.push(out, "}");
+                try self.push(out, "}");
+                try self.push(out, "}");
+            }
+        } else {
+            if (goldilocks) {
+                try self.print(out, "{s} = {s};", .{ dest, src });
+            } else try self.print(out, "Fr_copy(aux_dest,{s});", .{src});
+            if (announced) {
+                try self.announce(out, index, false);
+                try self.push(out, "}");
+            }
+        }
         if (!goldilocks) try self.push(out, "}");
-        try self.runSubcomponent(out, s.address, size, mapped);
+        try self.runSubcomponent(out, s.address, size, mapped, " ");
         if (s.location.* == .mapped and s.location.mapped.accesses.len > 0) try self.push(out, "}");
         if (s.address == .subcmp) try self.push(out, "}");
     }
@@ -470,7 +590,16 @@ const Producer = struct {
             const dest = try self.target(f.address, index);
             try self.print(out, "{s}(ctx,lvarcall,myId,{s},{s});", .{ c.symbol, dest, size });
             if (f.location.* == .mapped and f.location.mapped.accesses.len > 0) try self.push(out, "}");
-            try self.runSubcomponent(out, f.address, size, mapped);
+            if (self.parallel and f.address == .signal and f.dest_is_output) {
+                if (!std.mem.eql(u8, size, "0")) {
+                    try self.push(out, "{");
+                    try self.print(out, "for (int i = 0; i < {s}; i++) {{", .{size});
+                    try self.announce(out, index, true);
+                    try self.push(out, "}");
+                    try self.push(out, "}");
+                } else try self.announce(out, index, false);
+            }
+            try self.runSubcomponent(out, f.address, size, mapped, "  ");
             if (f.address == .subcmp) try self.push(out, "}");
         } else {
             result = try std.fmt.allocPrint(a, "{s}expaux[{d}]", .{ amp, c.op_aux_no });
@@ -500,19 +629,42 @@ const Producer = struct {
             csoffset = "csoffset";
             offset = "+ i";
         }
+        // Not uniform with respect to parallelism: each position's status, read where it is created.
+        const varies = c.uniform_parallel == null;
+        if (varies) {
+            var flags: std.ArrayList(u8) = .empty;
+            try flags.append(a, '{');
+            for (c.parallel_positions, 0..) |flag, k| try flags.print(a, "{s}{s}", .{ if (k > 0) "," else "", if (flag) "true" else "false" });
+            try flags.append(a, '}');
+            try self.print(out, "bool aux_parallel[{d}] = {s};", .{ c.number_of_cmp, if (c.parallel_positions.len == 0) "{}" else flags.items });
+        }
         if (complete) {
-            if (c.number_of_cmp != 1) try self.print(out, "for (uint i = 0; i < {d}; i++) {{", .{c.number_of_cmp});
+            if (c.number_of_cmp != 1) {
+                try self.print(out, "for (uint i = 0; i < {d}; i++) {{", .{c.number_of_cmp});
+                if (varies) try self.push(out, "bool status_parallel = aux_parallel[i];");
+            } else if (varies) try self.push(out, "bool status_parallel = aux_parallel[0];");
         } else {
             try self.print(out, "uint aux_positions [{d}]= {s};", .{ c.defined_positions.len, try setList(a, c.defined_positions) });
             if (c.number_of_cmp != 1) {
                 try self.print(out, "for (uint i_aux = 0; i_aux < {d}; i_aux++) {{", .{c.defined_positions.len});
                 try self.push(out, "uint i = aux_positions[i_aux];");
-            } else try self.push(out, "uint i = aux_positions[0];");
+                if (varies) try self.push(out, "bool status_parallel = aux_parallel[i_aux];");
+            } else {
+                try self.push(out, "uint i = aux_positions[0];");
+                if (varies) try self.push(out, "bool status_parallel = aux_parallel[0];");
+            }
         }
         if (c.number_of_cmp > 1) {
             try self.print(out, "std::string new_cmp_name = \"{s}\"+ctx->generate_position_array(aux_dimensions, {d}, i);", .{ c.name, c.dims.len });
         } else try self.print(out, "std::string new_cmp_name = \"{s}\";", .{c.name});
-        try self.print(out, "{s}_create({s},{s},ctx,new_cmp_name,myId);", .{ c.symbol, csoffset, aux_cmp_num });
+        if (c.uniform_parallel) |uniform| {
+            if (c.mixed_not_uniform_parallel) try self.print(out, "mySubcomponentsParallel[{s}{s}] = {s};", .{ aux_create, offset, if (uniform) "true" else "false" });
+            try self.print(out, "{s}_create{s}({s},{s},ctx,new_cmp_name,myId);", .{ c.symbol, if (uniform) "_parallel" else "", csoffset, aux_cmp_num });
+        } else {
+            try self.print(out, "mySubcomponentsParallel[{s}{s}] = status_parallel;", .{ aux_create, offset });
+            try self.print(out, "if (status_parallel) {s}_create_parallel({s},{s},ctx,new_cmp_name,myId);", .{ c.symbol, csoffset, aux_cmp_num });
+            try self.print(out, "else {s}_create({s},{s},ctx,new_cmp_name,myId);", .{ c.symbol, csoffset, aux_cmp_num });
+        }
         try self.print(out, "mySubcomponents[{s}{s}] = {s};", .{ aux_create, offset, aux_cmp_num });
         if (c.number_of_cmp != 1) {
             try self.print(out, "csoffset += {d} ;", .{c.signal_offset_jump});
@@ -522,8 +674,12 @@ const Producer = struct {
         try self.push(out, "}");
     }
 
-    fn template(self: *Producer, t: Template) Error![2][]const u8 {
+    /// `produce_c_parallel_case`: the template's create and run functions, for threads when `parallel`.
+    fn template(self: *Producer, t: Template, parallel: bool) Error![2][]const u8 {
         const a = self.a;
+        self.parallel = parallel;
+        defer self.parallel = false;
+        const suffix = if (parallel) "_parallel" else "";
         var create_body: Lines = .empty;
         try self.print(&create_body, "ctx->componentMemory[coffset].templateId = {d};", .{t.id});
         try self.print(&create_body, "ctx->componentMemory[coffset].templateName = \"{s}\";", .{t.name});
@@ -534,8 +690,17 @@ const Producer = struct {
         if (t.number_of_components > 0) {
             try self.print(&create_body, "ctx->componentMemory[coffset].subcomponents = new uint[{d}]{{0}};", .{t.number_of_components});
         } else try self.push(&create_body, "ctx->componentMemory[coffset].subcomponents = new uint[0];");
+        if (t.has_parallel_sub_cmp) {
+            try self.print(&create_body, "ctx->componentMemory[coffset].sbct = new std::thread[{d}];", .{t.number_of_components});
+            try self.print(&create_body, "ctx->componentMemory[coffset].subcomponentsParallel = new bool[{d}];", .{t.number_of_components});
+        }
+        if (parallel) {
+            try self.print(&create_body, "ctx->componentMemory[coffset].outputIsSet = new bool[{d}]();", .{t.outputs});
+            try self.print(&create_body, "ctx->componentMemory[coffset].mutexes = new std::mutex[{d}];", .{t.outputs});
+            try self.print(&create_body, "ctx->componentMemory[coffset].cvs = new std::condition_variable[{d}];", .{t.outputs});
+        }
         if (t.inputs == 0) try self.print(&create_body, "{s}_run(coffset,ctx);", .{t.header});
-        const create_fn = try callable(a, try std.fmt.allocPrint(a, "void {s}_create", .{t.header}), &create_params, create_body.items);
+        const create_fn = try callable(a, try std.fmt.allocPrint(a, "void {s}_create{s}", .{ t.header, suffix }), &create_params, create_body.items);
 
         var body: Lines = .empty;
         if (self.circuit.goldilocks) {
@@ -584,6 +749,28 @@ const Producer = struct {
             try self.print(&body, "{s}({s});", .{ t.name, try std.mem.join(a, ",", arguments.items) });
             try self.push(&body, "}");
         } else for (t.code) |i| _ = try self.produce(&body, i);
+        // The threads of its subcomponents are joined; a thread announces every output and gives its turn.
+        if (t.number_of_components > 0 and t.has_parallel_sub_cmp) {
+            try self.push(&body, "{");
+            try self.print(&body, "for (uint i = 0; i < {d}; i++) {{", .{t.number_of_components});
+            try self.push(&body, "if (ctx->componentMemory[ctx_index].sbct[i].joinable()) {");
+            try self.push(&body, "ctx->componentMemory[ctx_index].sbct[i].join();");
+            try self.push(&body, "}");
+            try self.push(&body, "}");
+            try self.push(&body, "}");
+        }
+        if (parallel) {
+            try self.print(&body, "for (uint i = 0; i < {d}; i++) {{", .{t.outputs});
+            try self.push(&body, "ctx->componentMemory[ctx_index].mutexes[i].lock();");
+            try self.push(&body, "ctx->componentMemory[ctx_index].outputIsSet[i]=true;");
+            try self.push(&body, "ctx->componentMemory[ctx_index].mutexes[i].unlock();");
+            try self.push(&body, "ctx->componentMemory[ctx_index].cvs[i].notify_all();");
+            try self.push(&body, "}");
+            try self.push(&body, "ctx->numThreadMutex.lock();");
+            try self.push(&body, "ctx->numThread--;");
+            try self.push(&body, "ctx->numThreadMutex.unlock();");
+            try self.push(&body, "ctx->ntcvs.notify_one();");
+        }
         try self.print(&body, "for (uint i = 0; i < {d}; i++){{", .{t.number_of_components});
         try self.push(&body, "uint index_subc = ctx->componentMemory[ctx_index].subcomponents[i];");
         try self.push(&body, "if (index_subc != 0){");
@@ -591,7 +778,7 @@ const Producer = struct {
         try self.push(&body, "release_memory_component(ctx,index_subc);");
         try self.push(&body, "}");
         try self.push(&body, "}");
-        const run_fn = try callable(a, try std.fmt.allocPrint(a, "void {s}_run", .{t.header}), &run_params, body.items);
+        const run_fn = try callable(a, try std.fmt.allocPrint(a, "void {s}_run{s}", .{ t.header, suffix }), &run_params, body.items);
         return .{ create_fn, run_fn };
     }
 
@@ -655,8 +842,11 @@ pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
     try code.appendSlice(a, &.{ "#include <stdio.h>", "#include <iostream>", "#include <assert.h>", "#include \"circom.hpp\"", "#include \"calcwit.hpp\"" });
     if (circuit.small_field) try code.append(a, "#include \"fr.hpp\"");
     for (circuit.templates) |t| {
-        try producer.print(&code, "void {s}_create(uint soffset,uint coffset,Circom_CalcWit* ctx,std::string componentName,uint componentFather);", .{t.header});
-        try producer.print(&code, "void {s}_run(uint ctx_index,Circom_CalcWit* ctx);", .{t.header});
+        for ([_]struct { bool, []const u8 }{ .{ t.parallel, "_parallel" }, .{ t.sequential, "" } }) |variant| {
+            if (!variant[0]) continue;
+            try producer.print(&code, "void {s}_create{s}(uint soffset,uint coffset,Circom_CalcWit* ctx,std::string componentName,uint componentFather);", .{ t.header, variant[1] });
+            try producer.print(&code, "void {s}_run{s}(uint ctx_index,Circom_CalcWit* ctx);", .{ t.header, variant[1] });
+        }
         if (t.extern_c != null) try code.append(a, try externHeader(a, circuit, t));
     }
     for (circuit.functions) |f| {
@@ -666,8 +856,9 @@ pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
     var table: std.ArrayList(u8) = .empty;
     var parallel_table: std.ArrayList(u8) = .empty;
     for (circuit.templates, 0..) |t, k| {
-        try table.print(a, "{s}\n{s}_run", .{ if (k > 0) "," else "", t.header });
-        try parallel_table.print(a, "{s}\nNULL", .{if (k > 0) "," else ""});
+        const separator = if (k > 0) "," else "";
+        if (t.sequential) try table.print(a, "{s}\n{s}_run", .{ separator, t.header }) else try table.print(a, "{s}\nNULL", .{separator});
+        if (t.parallel) try parallel_table.print(a, "{s}\n{s}_run_parallel", .{ separator, t.header }) else try parallel_table.print(a, "{s}\nNULL", .{separator});
     }
     try producer.print(&code, "Circom_TemplateFunction _functionTable[{d}] = {{ {s} }};", .{ circuit.templates.len, table.items });
     try producer.print(&code, "Circom_TemplateFunction _functionTableParallel[{d}] = {{ {s} }};", .{ circuit.templates.len, parallel_table.items });
@@ -690,12 +881,21 @@ pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
     }
     try out.appendSlice(a, "// template declarations\n");
     for (circuit.templates) |t| {
-        const pair = try producer.template(t);
-        try out.appendSlice(a, try merge(a, &pair));
+        var functions: Lines = .empty;
+        if (t.parallel) {
+            const pair = try producer.template(t, true);
+            try functions.appendSlice(a, &pair);
+        }
+        if (t.sequential) {
+            const pair = try producer.template(t, false);
+            try functions.appendSlice(a, &pair);
+        }
+        try out.appendSlice(a, try merge(a, functions.items));
     }
-    const create_call = try std.fmt.allocPrint(a, "{s}_create(1,0,ctx,\"main\",0);", .{circuit.main_header});
+    const main_suffix = if (circuit.main_is_parallel) "_parallel" else "";
+    const create_call = try std.fmt.allocPrint(a, "{s}_create{s}(1,0,ctx,\"main\",0);", .{ circuit.main_header, main_suffix });
     const run_call = if (circuit.main_inputs > 0)
-        try std.fmt.allocPrint(a, "{s}_run(0,ctx);", .{circuit.main_header})
+        try std.fmt.allocPrint(a, "{s}_run{s}(0,ctx);", .{ circuit.main_header, main_suffix })
     else
         "// no input signals, the creation will automatically execute";
     try out.appendSlice(a, try callable(a, "void run", &.{"Circom_CalcWit* ctx"}, &.{ create_call, run_call }));
