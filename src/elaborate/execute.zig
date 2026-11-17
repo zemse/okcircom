@@ -182,6 +182,9 @@ pub const Node = struct {
     /// Per parameter in declaration order, its value's cells (`args_to_values`), main's inline arrays
     /// included; empty when the instance key is in no known form.
     arguments: []const []const u256 = &.{},
+    /// Per tag of the inputs in declaration order, an input's tags by spelling, its value if it has one
+    /// (`tag_values` of `execute_template_call`), for `--inspect`.
+    tags: []const ?u256 = &.{},
     locals: []const Local,
     declared: []const Declared,
     outputs: u32,
@@ -1761,6 +1764,7 @@ pub const Executor = struct {
             .name = self.nameText(definition.original orelse definition.name),
             .params = frame.params,
             .arguments = arguments orelse &.{},
+            .tags = try self.instanceTags(frame),
             .locals = locals.items,
             .declared = declared.items,
             .outputs = counts[@backingInt(ir.SignalKind.output)],
@@ -1819,6 +1823,79 @@ pub const Executor = struct {
             if (at != key.len) return null;
         }
         return arguments;
+    }
+
+    /// The tag values of the frame's inputs from the instance key, where the tags lane writes after its marker,
+    /// per input in declaration order, each tag by spelling (zero for no value, else one and the value) and
+    /// then those of a bus input's fields, which the reference's name leaves out. Empty for a key in no such
+    /// form.
+    fn instanceTags(self: *Executor, frame: *Frame) api.Failure![]const ?u256 {
+        const marker = std.mem.indexOfScalar(u256, frame.params, std.math.maxInt(u256)) orelse return &.{};
+        if (frame.params.len - marker < 2 or frame.params[marker + 1] != @backingInt(api.features.Lane.tags)) return &.{};
+        var wires: std.ArrayList(TagCount) = .empty;
+        try self.inputTags(self.templates.items[frame.template].body, &wires);
+        var tags: std.ArrayList(?u256) = .empty;
+        var rest = frame.params[marker + 2 ..];
+        for (wires.items) |wire| {
+            for (0..wire.own + wire.fields) |index| {
+                if (rest.len == 0 or rest[0] > 1 or rest.len <= rest[0]) return &.{};
+                if (index < wire.own) try tags.append(self.scratch, if (rest[0] == 1) rest[1] else null);
+                rest = rest[@intCast(1 + rest[0])..];
+            }
+        }
+        return if (rest.len == 0) tags.items else &.{};
+    }
+
+    /// The tags an input declares and those of its bus's fields at any depth.
+    const TagCount = struct { own: usize, fields: usize };
+
+    /// The inputs declared under `id` (`fill_inputs_and_outputs`: blocks and branches), in order.
+    fn inputTags(self: *Executor, id: api.NodeId, out: *std.ArrayList(TagCount)) api.Failure!void {
+        const item = try self.get(id);
+        switch (item.data) {
+            .block, .initialization => |items| for (items) |inner| try self.inputTags(inner, out),
+            .if_statement => |branch| {
+                try self.inputTags(branch.yes, out);
+                if (branch.no) |no| try self.inputTags(no, out);
+            },
+            .declaration => |declaration| if (declaration.kind == .signal_input) {
+                try out.append(self.scratch, .{ .own = declaration.tags.len, .fields = if (declaration.bus) |bus| try self.busTags(bus, 0) else 0 });
+            },
+            else => {},
+        }
+    }
+
+    /// The tags the fields of the bus that type node `id` names declare, at any depth.
+    fn busTags(self: *Executor, id: api.NodeId, depth: usize) api.Failure!usize {
+        if (depth >= max_depth) return self.malformed(null);
+        const item = try self.get(id);
+        const named = try self.get(switch (item.data) {
+            .name => id,
+            .call => |call| call.callee,
+            else => return 0,
+        });
+        if (named.data != .name) return 0;
+        const name = try self.canon(named.data.name, named.span);
+        for (self.program.roots) |root| {
+            const node = try self.get(root);
+            if (node.data != .bus_definition or try self.canon(node.data.bus_definition.name, node.span) != name) continue;
+            return self.fieldTags(node.data.bus_definition.body, depth);
+        }
+        return 0;
+    }
+
+    /// The tags the fields declared under `id` declare, their buses' included.
+    fn fieldTags(self: *Executor, id: api.NodeId, depth: usize) api.Failure!usize {
+        const item = try self.get(id);
+        switch (item.data) {
+            .block, .initialization => |items| {
+                var total: usize = 0;
+                for (items) |inner| total += try self.fieldTags(inner, depth);
+                return total;
+            },
+            .declaration => |declaration| return declaration.tags.len + if (declaration.bus) |bus| try self.busTags(bus, depth + 1) else 0,
+            else => return 0,
+        }
     }
 
     /// Main's arguments of the arrays lane's copy of main's template, per parameter of the original in

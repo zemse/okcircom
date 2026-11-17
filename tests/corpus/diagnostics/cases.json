@@ -565,6 +565,13 @@
     {"name": "dollar_custom_inline_array", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "dollar_main_inline_array", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "inspect_main_inline_array", "args": ["main.circom", "--r1cs", "--inspect"]},
-    {"name": "inspect_main_inline_nested_array", "args": ["main.circom", "--r1cs", "--inspect"]}
+    {"name": "inspect_main_inline_nested_array", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_tag_value", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_tag_null", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_tag_names", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_tag_instances", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_tag_bus", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_tag_bus_fields", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_tag_inputs", "args": ["main.circom", "--r1cs", "--inspect"]}
   ]
 }

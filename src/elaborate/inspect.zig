@@ -19,21 +19,30 @@ pub fn analyse(arena: std.mem.Allocator, nodes: []const Node, warnings: *std.Arr
         // `instantiation_name`: the template with its argument values, each a `MemorySlice`'s `Display`.
         var name: std.ArrayList(u8) = .empty;
         try name.print(arena, "{s}(", .{node.name});
-        var rest = node.params;
-        if (node.arguments.len != 0) {
-            for (node.arguments, 0..) |cells, index| {
-                if (index > 0) try name.append(arena, ',');
-                if (cells.len == 1) {
-                    try name.print(arena, "{d}", .{cells[0]});
-                    continue;
-                }
-                try name.append(arena, '[');
-                for (cells, 0..) |cell, at| try name.print(arena, "{s}{d}", .{ if (at > 0) "," else "", cell });
-                try name.append(arena, ']');
+        var first = true;
+        for (node.arguments) |cells| {
+            if (!first) try name.append(arena, ',');
+            first = false;
+            if (cells.len == 1) {
+                try name.print(arena, "{d}", .{cells[0]});
+                continue;
             }
-            rest = node.params[std.mem.indexOfScalar(u256, node.params, std.math.maxInt(u256)) orelse node.params.len ..];
+            try name.append(arena, '[');
+            for (cells, 0..) |cell, at| try name.print(arena, "{s}{d}", .{ if (at > 0) "," else "", cell });
+            try name.append(arena, ']');
         }
-        for (rest, 0..) |param, index| try name.print(arena, "{s}{d}", .{ if (index > 0 or node.arguments.len != 0) "," else "", param });
+        // A key in no known form, as it is.
+        if (node.arguments.len == 0) for (node.params[0 .. std.mem.indexOfScalar(u256, node.params, std.math.maxInt(u256)) orelse node.params.len]) |param| {
+            try name.print(arena, "{s}{d}", .{ if (first) "" else ",", param });
+            first = false;
+        };
+        // The input tag values, `null` for a tag without one. The reference walks a `HashMap` of the inputs, so
+        // the order of several tagged inputs varies between its runs; here it is their declaration order.
+        for (node.tags) |tag| {
+            if (!first) try name.append(arena, ',');
+            first = false;
+            if (tag) |value| try name.print(arena, "{d}", .{value}) else try name.appendSlice(arena, "null");
+        }
         try name.append(arena, ')');
         if ((try visited.getOrPut(arena, name.items)).found_existing) continue;
         try visitNode(arena, nodes, node, name.items, warnings);
