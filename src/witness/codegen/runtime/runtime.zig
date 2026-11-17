@@ -21,6 +21,7 @@ pub const Reason = enum {
     division_by_zero,
     missing_return,
     log_failed,
+    depth_limit,
 };
 
 pub const Span = struct { source: u32, start: u32, end: u32 };
@@ -137,7 +138,18 @@ pub const State = struct {
     strict: bool,
     log: ?*std.Io.Writer,
     fault: Fault = .{ .reason = .uninitialized_signal },
+    /// Running component bodies and function calls, the interpreter's live frames.
+    depth: u32 = 0,
 };
+
+/// The interpreter's `Limits.max_depth`.
+pub const max_depth: u32 = 1 << 16;
+
+/// A function call's frame, failing as the interpreter does past `max_depth` live frames.
+pub fn enter(s: *State, frame: u32, site: u32) Error!void {
+    if (s.depth >= max_depth) return fail(s, .depth_limit, frame, site, false, null);
+    s.depth += 1;
+}
 
 /// Records a fault at `site` of `frame` (an instance, or `none` in function code).
 pub noinline fn fail(s: *State, reason: Reason, frame: u32, site: u32, spanned: bool, cell: ?u32) Error {

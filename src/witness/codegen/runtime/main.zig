@@ -15,7 +15,22 @@
 const std = @import("std");
 const witness = @import("witness");
 
+/// Native stack of the thread that runs the calculation: function calls nest up to `max_depth` deep,
+/// as the interpreter's frames do.
+const stack_size = 1 << 30;
+
 pub fn main(init: std.process.Init) u8 {
+    var status: u8 = 5;
+    const thread = std.Thread.spawn(.{ .stack_size = stack_size }, calculate, .{ init, &status }) catch return 5;
+    thread.join();
+    return status;
+}
+
+fn calculate(init: std.process.Init, status: *u8) void {
+    status.* = run(init);
+}
+
+fn run(init: std.process.Init) u8 {
     var err_buffer: [4096]u8 = undefined;
     var stderr = std.Io.File.stderr().writerStreaming(init.io, &err_buffer);
     const err = &stderr.interface;

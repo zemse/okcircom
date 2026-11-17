@@ -298,7 +298,7 @@ const Emitter = struct {
                 return;
             }
             entry.value_ptr.* = id;
-            try w.print("\nfn body_{d}(s: *rt.State, inst: u32) rt.Error!void {{\n", .{id});
+            try w.print("\nfn body_{d}(s: *rt.State, inst: u32) rt.Error!void {{\n    s.depth += 1;\n    defer s.depth -= 1;\n", .{id});
             try w.writeAll(text);
             try w.writeAll("}\n");
             return;
@@ -319,7 +319,7 @@ const Emitter = struct {
             try w.writeAll("}\n");
             chunks += 1;
         }
-        try w.print("\nfn body_{d}(s: *rt.State, inst: u32) rt.Error!void {{\n    const f = s.frames[{d}..][0..{d}];\n", .{ id, offset, cells });
+        try w.print("\nfn body_{d}(s: *rt.State, inst: u32) rt.Error!void {{\n    s.depth += 1;\n    defer s.depth -= 1;\n    const f = s.frames[{d}..][0..{d}];\n", .{ id, offset, cells });
         for (0..chunks) |chunk| try w.print("    try body_{d}_{d}(s, inst, f);\n", .{ id, chunk });
         try w.writeAll("}\n");
     }
@@ -334,7 +334,8 @@ const Emitter = struct {
         const t = &text.writer;
         if (self.uses.base) try t.writeAll("    const base = bases[inst];\n");
         if (self.uses.kids) try t.writeAll("    const kids = child_starts[inst];\n");
-        if (!self.uses.s) try t.writeAll("    _ = s;\n");
+        // An unchunked body counts its frame through `s` itself.
+        if (!self.uses.s and framed) try t.writeAll("    _ = s;\n");
         if (!self.uses.inst and !self.uses.base and !self.uses.kids) try t.writeAll("    _ = inst;\n");
         if (!framed) {
             try self.declarations(t, 0);
@@ -751,6 +752,10 @@ const Emitter = struct {
                 try indent(w, depth + 1);
                 try w.print("var out_: [{d}]rt.Fe = undefined;\n", .{op.results.len});
                 try indent(w, depth + 1);
+                try w.writeAll("try rt.enter(s");
+                try self.tail(w, op.site);
+                try w.writeAll(";\n");
+                try indent(w, depth + 1);
                 try w.print("try func_{d}(s, ", .{op.function});
                 if (self.indexed and consecutive(op.arguments) != null) {
                     self.uses.f = true;
@@ -764,6 +769,8 @@ const Emitter = struct {
                     try w.writeAll(" }");
                 }
                 try w.writeAll(", &out_);\n");
+                try indent(w, depth + 1);
+                try w.writeAll("s.depth -= 1;\n");
                 if (self.indexed and consecutive(op.results) != null) {
                     self.uses.f = true;
                     try indent(w, depth + 1);
