@@ -573,7 +573,9 @@ const Emitter = struct {
                 return;
             }
             entry.value_ptr.* = id;
-            try w.print("\nfn body_{d}({s}: &mut State, {s}: u32) -> Step<()> {{\n", .{ id, if (self.uses.s) "s" else "_s", if (self.uses.inst) "inst" else "_inst" });
+            // The body counts as one frame while it runs, whichever way it returns.
+            try w.print("\nfn body_{d}(s: &mut State, inst: u32) -> Step<()> {{\n    s.depth += 1;\n    let ran = run_{d}(s, inst);\n    s.depth -= 1;\n    ran\n}}\n", .{ id, id });
+            try w.print("\nfn run_{d}({s}: &mut State, {s}: u32) -> Step<()> {{\n", .{ id, if (self.uses.s) "s" else "_s", if (self.uses.inst) "inst" else "_inst" });
             try w.writeAll(text);
             try w.writeAll("}\n");
             return;
@@ -599,9 +601,9 @@ const Emitter = struct {
             try w.writeAll("}\n");
             chunks += 1;
         }
-        try w.print("\nfn body_{d}(s: &mut State, inst: u32) -> Step<()> {{\n    let mut f = std::mem::take(&mut s.frames[{d}]);\n", .{ id, frame_id });
+        try w.print("\nfn body_{d}(s: &mut State, inst: u32) -> Step<()> {{\n    s.depth += 1;\n    let mut f = std::mem::take(&mut s.frames[{d}]);\n", .{ id, frame_id });
         for (0..chunks) |chunk| try w.print("    body_{d}_{d}(s, inst, &mut f)?;\n", .{ id, chunk });
-        try w.print("    s.frames[{d}] = f;\n    Ok(())\n}}\n", .{frame_id});
+        try w.print("    s.frames[{d}] = f;\n    s.depth -= 1;\n    Ok(())\n}}\n", .{frame_id});
     }
 
     /// The text of one body function, or of one chunk reading and writing back its registers and
@@ -1050,6 +1052,10 @@ const Emitter = struct {
                 var kept = self.indexed and op.results.len > 0;
                 for (op.results) |result| kept = kept or (!self.indexed and self.reads[r(result)]);
                 try indent(w, depth);
+                try w.writeAll("rt::enter(s");
+                try self.tail(w, op.site);
+                try w.writeAll(";\n");
+                try indent(w, depth);
                 if (kept) {
                     self.uses_field = true;
                     try w.print("{{\n", .{});
@@ -1078,6 +1084,8 @@ const Emitter = struct {
                     self.uses_field = true;
                     try w.print(", &mut [field::ZERO; {d}])?;\n", .{op.results.len});
                 }
+                try indent(w, depth + @intFromBool(kept));
+                try w.writeAll("s.depth -= 1;\n");
                 if (kept) {
                     if (self.indexed and consecutive(op.results) != null) {
                         const first = consecutive(op.results).?;

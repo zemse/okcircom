@@ -84,6 +84,7 @@ fn run(values: &[field::Fe], options: Options) -> Result<Vec<FieldElement>, Erro
         strict: options.strict,
         log: options.log,
         fault: Fault::new(Reason::UninitializedSignal),
+        depth: 0,
     };
     state.signals[0] = field::ONE;
     state.assigned[0] = true;

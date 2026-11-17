@@ -21,6 +21,7 @@ pub enum Reason {
     DivisionByZero,
     MissingReturn,
     LogFailed,
+    DepthLimit,
 }
 
 impl Reason {
@@ -40,6 +41,7 @@ impl Reason {
             Reason::DivisionByZero => "division_by_zero",
             Reason::MissingReturn => "missing_return",
             Reason::LogFailed => "log_failed",
+            Reason::DepthLimit => "depth_limit",
         }
     }
 }
@@ -214,6 +216,21 @@ pub struct State<'a> {
     pub strict: bool,
     pub log: Option<&'a mut dyn Write>,
     pub fault: Fault,
+    /// Running component bodies and function calls, the interpreter's live frames.
+    pub depth: u32,
+}
+
+/// The interpreter's `Limits.max_depth`.
+pub const MAX_DEPTH: u32 = 1 << 16;
+
+/// A function call's frame, failing as the interpreter does past `MAX_DEPTH` live frames.
+#[inline]
+pub fn enter(s: &mut State, frame: u32, site: u32) -> Step<()> {
+    if s.depth >= MAX_DEPTH {
+        return Err(fail(s, Reason::DepthLimit, frame, site, false, None));
+    }
+    s.depth += 1;
+    Ok(())
 }
 
 /// Records a fault at `site` of `frame` (an instance, or `NONE` in function code).

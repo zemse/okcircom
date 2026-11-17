@@ -31,13 +31,21 @@ fn error_name(error: &std::io::Error) -> String {
     }
 }
 
+/// Native stack of the thread that runs the calculation: function calls nest up to `MAX_DEPTH` deep, as
+/// the interpreter's frames do.
+const STACK_SIZE: usize = 1 << 30;
+
 fn main() -> ExitCode {
-    let mut out = BufWriter::new(std::io::stdout().lock());
-    let mut err = BufWriter::new(std::io::stderr().lock());
-    let status = calculate(&mut out, &mut err, std::env::args_os().collect());
-    let _ = out.flush();
-    let _ = err.flush();
-    ExitCode::from(status)
+    let args = std::env::args_os().collect();
+    let worker = std::thread::Builder::new().stack_size(STACK_SIZE).spawn(move || {
+        let mut out = BufWriter::new(std::io::stdout().lock());
+        let mut err = BufWriter::new(std::io::stderr().lock());
+        let status = calculate(&mut out, &mut err, args);
+        let _ = out.flush();
+        let _ = err.flush();
+        status
+    });
+    ExitCode::from(worker.ok().and_then(|thread| thread.join().ok()).unwrap_or(5))
 }
 
 fn calculate(out: &mut dyn Write, err: &mut dyn Write, args: Vec<OsString>) -> u8 {
