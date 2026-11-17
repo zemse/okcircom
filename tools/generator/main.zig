@@ -203,17 +203,20 @@ fn sameRows(arena: std.mem.Allocator, ours: Outcome, theirs: Outcome) !bool {
 /// leftover linear rows vary by run (COMPATIBILITY.md section 9; under unbounded `--O2` too), the first of
 /// `stderr_runs - 1` further runs of `source` whose outputs are okcircom's. Some orders come up in a few runs in a
 /// hundred (one generated circuit: 3 of 150), so when none matches, okcircom's rows in another order with a log
-/// one of the runs wrote also pass, counted in `o2_row_order`.
+/// one of the runs wrote also pass, counted in `o2_row_order`. While okcircom's rows are the first run's in another
+/// order, the runs go on until one wrote okcircom's log (`reruns.more`).
 fn o2Run(runner: *Runner, arena: std.mem.Allocator, source: []const u8, ours: Outcome, first: Outcome) !Outcome {
     if (try sameOutputs(arena, ours, first, .O2)) return first;
     var logged = try sameLog(arena, ours.substitutions, first.substitutions, .O2);
-    for (1..runner.config.stderr_runs) |_| {
+    const rows = try sameRows(arena, ours, first);
+    var index: usize = 1;
+    while (audit.reruns.more(index, runner.config.stderr_runs, rows, logged)) : (index += 1) {
         const again = try runner.run(arena, runner.config.reference, source, .O2);
         if (again.class != .accepted) continue;
         if (try sameOutputs(arena, ours, again, .O2)) return again;
         logged = logged or try sameLog(arena, ours.substitutions, again.substitutions, .O2);
     }
-    if (logged and try sameRows(arena, ours, first)) {
+    if (logged and rows) {
         runner.o2_row_order += 1;
         var accepted = first;
         accepted.r1cs = ours.r1cs;
@@ -228,15 +231,13 @@ fn o2Run(runner: *Runner, arena: std.mem.Allocator, source: []const u8, ours: Ou
 /// Circom walks definitions in hash map order, and with several of them reporting, one order can come up once in
 /// dozens of runs (five templates with a T2021 each: 20 orders in 20 runs), so when the runs disagree among
 /// themselves, `ours` also passes holding the same reports as `first` in another order, counted in `stderr_order`.
-/// Two reporting definitions give one order in all 8 runs about once in 128 programs, so while `ours` holds the
-/// same reports the runs go on, up to four times as many, until they disagree.
+/// While `ours` holds the same reports, the runs go on until they disagree (`reruns.more`).
 fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
     if (std.mem.eql(u8, ours, first)) return true;
     const same = try sameReports(arena, ours, first);
-    const limit = if (same) runner.config.stderr_runs * 4 else runner.config.stderr_runs;
     var varies = false;
-    for (1..limit) |index| {
-        if (varies and index >= runner.config.stderr_runs) break;
+    var index: usize = 1;
+    while (audit.reruns.more(index, runner.config.stderr_runs, same, varies)) : (index += 1) {
         const again = try runner.run(arena, runner.config.reference, source, mode);
         if (std.mem.eql(u8, ours, again.stderr)) return true;
         varies = varies or !std.mem.eql(u8, first, again.stderr);

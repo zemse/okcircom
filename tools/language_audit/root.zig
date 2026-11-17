@@ -7,6 +7,7 @@ const api = @import("api");
 pub const generate = @import("generate.zig");
 pub const reduce = @import("reduce.zig");
 pub const malform = @import("malform.zig");
+pub const reruns = @import("reruns.zig");
 
 pub const bootstrap_stub = false;
 
@@ -17,4 +18,5 @@ test {
     _ = generate;
     _ = reduce;
     _ = malform;
+    _ = reruns;
 }
