@@ -240,6 +240,19 @@ test "bus forms left unsupported fail closed" {
     }
 }
 
+test "bus knownness reports come before every template's" {
+    // unknown_known_analysis.rs runs on every reached bus, then on the templates: T20467 inside `B` comes before
+    // T20460 of `T`, though `T` is defined first (reference, 3 of 3 runs).
+    const bytes = "template T() { signal input i; var v[i]; B() b; } bus B2(n) { signal s[n]; } bus B() { signal x; B2(x) z; } component main = T();";
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    var report: circom.Report = .{ .arena = arena.allocator() };
+    try testing.expectError(error.InvalidSource, circom.compileSources(testing.allocator, &.{source(bytes)}, .{}, null, &report));
+    const bus = std.mem.indexOf(u8, report.console, "error[T20467]") orelse return error.TestUnexpectedResult;
+    const template = std.mem.indexOf(u8, report.console, "error[T20460]") orelse return error.TestUnexpectedResult;
+    try testing.expect(bus < template);
+}
+
 test "an indexed bus element stores through the buses lane" {
     // `bus_field_order` covers fields declared out of name order.
     const bytes = "bus B() { signal x; signal y; } template T() { B input b; B output o[1]; o[0] <== b; } component main = T();";

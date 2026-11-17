@@ -296,7 +296,7 @@ fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase, subject: ?a
                 try constants.function(item);
             },
             .template_level => unreachable,
-            .bus_level, .bus_decorators, .types => return,
+            .bus_level, .bus_decorators, .types, .bus_knownness => return,
         }
     }
 }

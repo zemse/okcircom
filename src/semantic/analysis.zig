@@ -548,6 +548,8 @@ pub const Phase = enum {
     bus_decorators,
     /// The end of `type_check`, after main's template is typed: `check_main_has_tags`.
     types,
+    /// `semantic_analyses`: unknown_known_analysis.rs on every reached bus, before the templates.
+    bus_knownness,
 };
 
 /// One feature lane's semantic handler. Every hook is optional; a null hook declines.
@@ -1850,6 +1852,7 @@ pub const Analyzer = struct {
     // ------------------------------------------------------------------ unknown_known_analysis.rs
 
     pub fn knownness(self: *Analyzer) api.Failure!void {
+        try self.offerPhase(.bus_knownness, null);
         for (self.templates.items, 0..) |definition, index| {
             if (!self.reached[index]) continue;
             var scope: Scope(Tagged) = .{};

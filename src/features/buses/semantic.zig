@@ -272,7 +272,7 @@ fn prepare(analyzer: *Analyzer, state: *State) api.Failure!void {
 /// buses is random.
 pub fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase, _: ?api.NodeId) api.Failure!void {
     const state = try stateOf(analyzer);
-    for (state.buses.items) |bus| switch (which) {
+    for (state.buses.items, 0..) |bus, index| switch (which) {
         // `check_naming_correctness`: buses after templates and functions.
         .symbols => {
             var scope: Named = .{};
@@ -284,6 +284,17 @@ pub fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase, _: ?api
         .bus_decorators => {
             var constants: Constants = .{ .analyzer = analyzer };
             try constants.bus(bus);
+        },
+        // Only buses type checking reached; the reference removes the others first.
+        .bus_knownness => for (state.typed.items) |instance| {
+            if (instance.bus != index) continue;
+            var scope: Tagged = .{};
+            try scope.push(analyzer.scratch);
+            for (bus.parameters) |name|
+                try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(name, bus.span), .kind = .parameter, .tag = .known, .array = true, .declaration = bus.node });
+            var modified: std.ArrayList(api.NameId) = .empty;
+            for (bus.statements) |item| _ = try analyzer.tagStatement(&scope, &modified, item);
+            break;
         },
         .template_level, .function_level, .function_decorators, .types => return,
     };
