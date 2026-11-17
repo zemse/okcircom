@@ -563,6 +563,8 @@
     {"name": "dollar_signal_variable", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "main_inline_array_beside_dollar_copies", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "dollar_custom_inline_array", "args": ["main.circom", "--r1cs", "--sym"]},
-    {"name": "dollar_main_inline_array", "args": ["main.circom", "--r1cs", "--sym"]}
+    {"name": "dollar_main_inline_array", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "inspect_main_inline_array", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "inspect_main_inline_nested_array", "args": ["main.circom", "--r1cs", "--inspect"]}
   ]
 }

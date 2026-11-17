@@ -27,6 +27,7 @@ const bases = [_]Base{
     .{ .name = "custom_extern_c", .expect = .exact },
     .{ .name = "custom_intermediates", .expect = .exact },
     .{ .name = "custom_main", .expect = .exact },
+    .{ .name = "custom_main_inline_array", .expect = .exact },
     .{ .name = "custom_nested", .expect = .exact },
     .{ .name = "custom_parallel", .expect = .exact },
     .{ .name = "custom_parameter_modified", .expect = .exact },

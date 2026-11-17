@@ -8114,6 +8114,38 @@
         "main.r1cs",
         "main.sym"
       ]
+    },
+    {
+      "name": "inspect_main_inline_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--inspect"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"U([1,2,7,4])\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T(7,[1,2,3])\": Local signal unused does not appear in any constraint\u001b[0m\n\n",
+      "variants": [],
+      "files": [
+        "main.r1cs"
+      ]
+    },
+    {
+      "name": "inspect_main_inline_nested_array",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--inspect"
+      ],
+      "gap": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"T([1,2,3,4],5)\": Local signal unused does not appear in any constraint\u001b[0m\n\n",
+      "variants": [],
+      "files": [
+        "main.r1cs"
+      ]
     }
   ]
 }

@@ -9,6 +9,12 @@
       "runs_per_case": 3,
       "timeout_ms": 60000,
       "note": "B42 custom template cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 3 -- tests/corpus/custom/fixtures/custom_main_inline_array_o0 tests/corpus/custom/fixtures/custom_main_inline_array_o1",
+      "runs_per_case": 3,
+      "timeout_ms": 60000,
+      "note": "B26g custom template main with inline array arguments, recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of each session",
@@ -227,6 +233,30 @@
       "r1cs_sha256": "ee1c3c940da820bcdd4704afd85f4683354d09cd490aab161bd16445e33c939e",
       "sym_sha256": "32b9a2e57a1864b02d3849219c20d0ee0fa5d7ab717e3baaca3022d48f0bd01c",
       "stdout_sha256": "cb7b289d3a2b3170a9bd01fbc296dda9782267e24be94b5a4c3176664bddc047",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "custom_main_inline_array_o0",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "signal": null,
+      "r1cs_sha256": "35c4e2a37b97a51b212dbbfbde84ef22e33f465ab33daf5869180fc37001eddf",
+      "sym_sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+      "stdout_sha256": "a403e8ce419f19a7e81984718c6166c05debc853e6c954a631bf48706b84014c",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "custom_main_inline_array_o1",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "signal": null,
+      "r1cs_sha256": "35c4e2a37b97a51b212dbbfbde84ef22e33f465ab33daf5869180fc37001eddf",
+      "sym_sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+      "stdout_sha256": "a403e8ce419f19a7e81984718c6166c05debc853e6c954a631bf48706b84014c",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {

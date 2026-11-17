@@ -179,6 +179,9 @@ pub const Node = struct {
     /// The template's name, its original's for a lowering's copy.
     name: []const u8,
     params: []const u256,
+    /// Per parameter in declaration order, its value's cells (`args_to_values`), main's inline arrays
+    /// included; empty when the instance key is in no known form.
+    arguments: []const []const u256 = &.{},
     locals: []const Local,
     declared: []const Declared,
     outputs: u32,
@@ -569,6 +572,9 @@ pub const Frame = struct {
     /// A function body run only for its witness code: lanes leave unknown the cells whose witness value may
     /// differ from their known one (`Stale`), so the code branches on the run-time values.
     runtime: bool = false,
+    /// Main's arguments per parameter of the original template, for the arrays lane's copy of main's template
+    /// once the declarations of its array parameters ran.
+    arguments: ?[]const []const u256 = null,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;
@@ -1000,7 +1006,17 @@ pub const Executor = struct {
         }
         const body = try self.get(definition.body);
         if (body.data != .block) return self.malformed(body.span);
-        try self.statements(&frame, body.data.block);
+        var items = body.data.block;
+        if (definition.original) |original| {
+            // The copy's body starts with one declaration per array parameter; the body may reassign them.
+            const source = self.templates.items[self.templateNamed(original) orelse return self.malformed(body.span)];
+            const declared = std.math.sub(usize, source.parameters.len, definition.parameters.len) catch return self.malformed(body.span);
+            if (items.len < declared) return self.malformed(body.span);
+            try self.statements(&frame, items[0..declared]);
+            frame.arguments = try self.mainArguments(&frame, source.parameters);
+            items = items[declared..];
+        }
+        try self.statements(&frame, items);
         try self.offerFinish(&frame);
         // `environment_check_all_components_assigned`, in declaration order.
         for (frame.components.items) |component| {
@@ -1739,10 +1755,12 @@ pub const Executor = struct {
             body.* = try ir.BodyId.fromIndex(edges[edge.*].child);
         }
         const index: u32 = @intCast(self.nodes.items.len);
+        const arguments = try self.instanceArguments(frame);
         try self.nodes.append(self.scratch, .{
             .template = frame.template,
             .name = self.nameText(definition.original orelse definition.name),
             .params = frame.params,
+            .arguments = arguments orelse &.{},
             .locals = locals.items,
             .declared = declared.items,
             .outputs = counts[@backingInt(ir.SignalKind.output)],
@@ -1767,16 +1785,19 @@ pub const Executor = struct {
                 for (ids, frame.underscored.items) |*id, key| id.* = correspondence[key];
                 break :underscored ids;
             },
-            .custom = if (definition.custom) try self.customNode(frame, correspondence) else null,
+            .custom = if (definition.custom) try self.customNode(frame, arguments orelse return self.malformed(null), correspondence) else null,
         });
         return index;
     }
 
-    /// `Custom` of the frame of a custom template. Its arguments come from the instance key, whose prefix
-    /// before the first lane marker is the core's (one scalar per parameter) or the arrays lane's (per
-    /// parameter its dimension count, lengths and cells).
-    fn customNode(self: *Executor, frame: *Frame, correspondence: []const u32) api.Failure!Custom {
-        const count = self.templates.items[frame.template].parameters.len;
+    /// The frame's arguments per parameter in declaration order: main's for the arrays lane's copy of main's
+    /// template, else from the instance key, whose prefix before the first lane marker is the core's (one scalar
+    /// per parameter) or the arrays lane's (per parameter its dimension count, lengths and cells). Null for a key
+    /// in no such form.
+    fn instanceArguments(self: *Executor, frame: *Frame) api.Failure!?[]const []const u256 {
+        const definition = self.templates.items[frame.template];
+        if (definition.original != null) return frame.arguments orelse self.malformed(null);
+        const count = definition.parameters.len;
         const marker = std.mem.indexOfScalar(u256, frame.params, std.math.maxInt(u256)) orelse frame.params.len;
         const key = frame.params[0..marker];
         const arguments = try self.scratch.alloc([]const u256, count);
@@ -1785,20 +1806,54 @@ pub const Executor = struct {
         } else {
             var at: usize = 0;
             for (arguments) |*argument| {
-                if (at >= key.len) return self.malformed(null);
-                const dims = std.math.cast(usize, key[at]) orelse return self.malformed(null);
-                if (key.len - at - 1 < dims) return self.malformed(null);
+                if (at >= key.len) return null;
+                const dims = std.math.cast(usize, key[at]) orelse return null;
+                if (key.len - at - 1 < dims) return null;
                 var cells: usize = 1;
-                for (key[at + 1 ..][0..dims]) |length| cells = std.math.mul(usize, cells, std.math.cast(usize, length) orelse return error.CapacityExceeded) catch return error.CapacityExceeded;
+                for (key[at + 1 ..][0..dims]) |length| cells = std.math.mul(usize, cells, std.math.cast(usize, length) orelse return null) catch return null;
                 at += 1 + dims;
-                if (key.len - at < cells) return self.malformed(null);
+                if (key.len - at < cells) return null;
                 argument.* = key[at..][0..cells];
                 at += cells;
             }
-            if (at != key.len) return self.malformed(null);
+            if (at != key.len) return null;
         }
+        return arguments;
+    }
+
+    /// Main's arguments of the arrays lane's copy of main's template, per parameter of the original in
+    /// declaration order: a scalar from the key, an inline array from the variable the copy declares in its place.
+    fn mainArguments(self: *Executor, frame: *Frame, parameters: []const api.NameId) api.Failure![]const []const u256 {
+        const definition = self.templates.items[frame.template];
+        const arguments = try self.scratch.alloc([]const u256, parameters.len);
+        var next: usize = 0;
+        for (parameters, arguments) |name, *argument| {
+            if (next < definition.parameters.len and definition.parameters[next] == name) {
+                if (next >= frame.params.len) return self.malformed(null);
+                argument.* = frame.params[next..][0..1];
+                next += 1;
+                continue;
+            }
+            const symbol = frame.find(try self.canon(name, null)) orelse return self.malformed(null);
+            if (symbol.data != .variable) return self.malformed(null);
+            const cells = try self.scratch.alloc(u256, symbol.data.variable.cells.len);
+            for (cells, symbol.data.variable.cells) |*cell, value| {
+                if (value != .number) return self.malformed(null);
+                cell.* = value.number;
+            }
+            argument.* = cells;
+        }
+        return arguments;
+    }
+
+    /// `Custom` of the frame of a custom template, whose `arguments` are `instanceArguments`.
+    fn customNode(self: *Executor, frame: *Frame, arguments: []const []const u256, correspondence: []const u32) api.Failure!Custom {
+        const marker = std.mem.indexOfScalar(u256, frame.params, std.math.maxInt(u256)) orelse frame.params.len;
         // `parameter_instances` is a `BTreeMap` by parameter name.
-        const names = self.templates.items[frame.template].parameters;
+        const definition = self.templates.items[frame.template];
+        const names = if (definition.original) |original| self.templates.items[self.templateNamed(original) orelse return self.malformed(null)].parameters else definition.parameters;
+        if (names.len != arguments.len) return self.malformed(null);
+        const count = arguments.len;
         const order = try self.scratch.alloc(u32, count);
         for (order, 0..) |*slot, index| slot.* = @intCast(index);
         const Less = struct {
