@@ -16,8 +16,8 @@
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
 //! Outputs: OUT/summary.json, OUT/reproducers/<seed>-<mode>.{json,circom} (`<seed>-malformed` for a mutated
-//! program); OUT/work is reused scratch. A `--bus-percent` share of seeds also declares buses and tagged templates
-//! (off by default, which keeps every seed's program what it was).
+//! program); OUT/work is reused scratch. A `--bus-percent` share of seeds (default 20) also declares buses and tagged
+//! templates; `--bus-percent 0` gives every seed the program it gave before buses were generated.
 const std = @import("std");
 const audit = @import("language_audit");
 const reference = @import("reference");
@@ -76,7 +76,7 @@ const Config = struct {
     /// Share of seeds, in percent, whose token-level mutation also runs (B41c).
     malformed_percent: u8 = 20,
     /// Share of seeds, in percent, whose program also uses buses and tags (`generate.Options.bus_percent`).
-    bus_percent: u8 = 0,
+    bus_percent: u8 = 20,
     /// Reference runs a differing stderr is checked against, for reports in hash map order, and differing O2 outputs.
     stderr_runs: u32 = 8,
 };
@@ -91,6 +91,8 @@ const Runner = struct {
     runs: u64 = 0,
     /// Accepted O2 comparisons whose rows matched no reference run's order (`o2Run`).
     o2_row_order: u64 = 0,
+    /// Stderrs that matched no reference run but hold the same reports in another order (`someStderr`).
+    stderr_order: u64 = 0,
 
     /// Runs one tool on `source` in the reused scratch directory. Owned slices live in `arena`.
     fn run(self: *Runner, arena: std.mem.Allocator, tool: []const u8, source: []const u8, mode: Mode) !Outcome {
@@ -218,13 +220,56 @@ fn o2Run(runner: *Runner, arena: std.mem.Allocator, source: []const u8, ours: Ou
 }
 
 /// Whether `ours` is the reference's stderr `first` or that of one of `stderr_runs - 1` further runs of `source`.
+/// Circom walks definitions in hash map order, and with several of them reporting, one order can come up once in
+/// dozens of runs (five templates with a T2021 each: 20 orders in 20 runs), so when the runs disagree among
+/// themselves, `ours` also passes holding the same reports as `first` in another order, counted in `stderr_order`.
 fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
     if (std.mem.eql(u8, ours, first)) return true;
+    var varies = false;
     for (1..runner.config.stderr_runs) |_| {
         const again = try runner.run(arena, runner.config.reference, source, mode);
         if (std.mem.eql(u8, ours, again.stderr)) return true;
+        varies = varies or !std.mem.eql(u8, first, again.stderr);
+    }
+    if (varies and try sameReports(arena, ours, first)) {
+        runner.stderr_order += 1;
+        return true;
     }
     return false;
+}
+
+/// Whether `a` and `b` hold the same reports, each starting at a line that opens with circom's bold escape, in any
+/// order.
+fn sameReports(arena: std.mem.Allocator, a: []const u8, b: []const u8) !bool {
+    const left = try reports(arena, a);
+    const right = try reports(arena, b);
+    if (left.len != right.len) return false;
+    for (left, right) |x, y| if (!std.mem.eql(u8, x, y)) return false;
+    return true;
+}
+
+/// `stderr` cut before every line opening a report and before the closing `previous errors were found`, sorted.
+fn reports(arena: std.mem.Allocator, stderr: []const u8) ![]const []const u8 {
+    const opening = "\x1b[0m\x1b[1m\x1b[";
+    var parts: std.ArrayList([]const u8) = .empty;
+    var start: usize = 0;
+    var line: usize = 0;
+    while (line < stderr.len) {
+        const next = if (std.mem.indexOfScalarPos(u8, stderr, line, '\n')) |end| end + 1 else stderr.len;
+        const text = stderr[line..next];
+        if (line > start and (std.mem.startsWith(u8, text, opening) or std.mem.indexOf(u8, text, "previous errors were found") != null)) {
+            try parts.append(arena, stderr[start..line]);
+            start = line;
+        }
+        line = next;
+    }
+    if (start < stderr.len) try parts.append(arena, stderr[start..]);
+    std.mem.sort([]const u8, parts.items, {}, struct {
+        fn lessThan(_: void, x: []const u8, y: []const u8) bool {
+            return std.mem.lessThan(u8, x, y);
+        }
+    }.lessThan);
+    return parts.items;
 }
 
 /// Null when the pair agrees, or when the reference itself crashed or timed out (counted separately).
@@ -541,11 +586,12 @@ pub fn main(init: std.process.Init) !void {
         .reference_failures = totals.reference_failures,
         .mismatches = totals.mismatches,
         .o2_row_order = runner.o2_row_order,
+        .stderr_order = runner.stderr_order,
         .signatures = signatures,
     };
     const json = try std.json.Stringify.valueAlloc(arena, summary, .{ .whitespace = .indent_2 });
     try out.writeFile(io, .{ .sub_path = "summary.json", .data = json });
-    std.debug.print("programs={d} malformed={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} o2_row_order={d} runs={d} wall_ms={d}\n", .{
-        totals.programs, totals.malformed, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.o2_row_order, runner.runs, elapsed,
+    std.debug.print("programs={d} malformed={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} o2_row_order={d} stderr_order={d} runs={d} wall_ms={d}\n", .{
+        totals.programs, totals.malformed, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.o2_row_order, runner.stderr_order, runner.runs, elapsed,
     });
 }
