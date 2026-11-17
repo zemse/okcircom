@@ -45,7 +45,7 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 523;
+const minimum_exact = 585;
 
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
 /// A listed case fails if it starts matching or writes a file.
