@@ -1,0 +1,5 @@
+{
+  "case_id": "moved_loop_values_o1",
+  "mode": "O1",
+  "provenance": "Written for clean_sugar call moving in template loops"
+}

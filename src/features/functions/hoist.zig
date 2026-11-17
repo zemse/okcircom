@@ -17,7 +17,9 @@ const Executor = elaborate.Executor;
 pub const Guard = struct { condition: api.NodeId, kind: Kind, arm: bool = false };
 pub const Kind = enum { yes, no, loop };
 
-pub const Item = struct { call: api.NodeId, guards: []const Guard };
+/// `enclosing` lists the expressions around the call, outermost first: the reference drops the call with any
+/// of them it replaces by a value (`apply_computed`).
+pub const Item = struct { call: api.NodeId, guards: []const Guard, enclosing: []const api.NodeId };
 
 /// Statement to the calls moved before it, for statements with any.
 pub const Plans = std.AutoHashMapUnmanaged(api.NodeId, []const Item);
@@ -27,6 +29,7 @@ const Planner = struct {
     expansions: *const constants.Expansions,
     items: std.ArrayList(Item) = .empty,
     guards: std.ArrayList(Guard) = .empty,
+    enclosing: std.ArrayList(api.NodeId) = .empty,
 
     /// A read of a constant variable is its expanded initializer.
     fn resolve(self: *Planner, id: api.NodeId) api.NodeId {
@@ -121,6 +124,8 @@ const Planner = struct {
     fn top(self: *Planner, raw: api.NodeId) api.Failure!void {
         const id = self.resolve(raw);
         const item = try self.executor.get(id);
+        try self.enclosing.append(self.executor.scratch, id);
+        defer _ = self.enclosing.pop();
         switch (item.data) {
             .call => |call| {
                 for (call.arguments) |argument| try self.top(argument);
@@ -179,7 +184,11 @@ const Planner = struct {
     fn filter(self: *Planner, raw: api.NodeId) api.Failure!void {
         const id = self.resolve(raw);
         if (try self.calleeKind(id) != .function) return;
-        try self.items.append(self.executor.scratch, .{ .call = id, .guards = try self.executor.scratch.dupe(Guard, self.guards.items) });
+        try self.items.append(self.executor.scratch, .{
+            .call = id,
+            .guards = try self.executor.scratch.dupe(Guard, self.guards.items),
+            .enclosing = try self.executor.scratch.dupe(api.NodeId, self.enclosing.items),
+        });
     }
 };
 

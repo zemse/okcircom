@@ -124,10 +124,22 @@ const Fold = struct {
         try self.kept.append(ex.scratch, .{ .id = id, .block = frame.emitter.current, .index = writes[0].index, .result = writes[0].register, .value = values[0].number });
     }
 
+    fn computedHook(context: *anyopaque, id: api.NodeId) execute.Stale.Computed {
+        const self: *Fold = @ptrCast(@alignCast(context));
+        const site = self.sites.get(id) orelse return .missing;
+        return if (site.values) |values| .{ .values = values } else .varies;
+    }
+
+    fn markHook(context: *anyopaque, ex: *Executor, local: u32) api.Failure!void {
+        const self: *Fold = @ptrCast(@alignCast(context));
+        self.active = true;
+        try self.locals.put(ex.scratch, local, {});
+    }
+
     /// Offers the frame's stale values to the other lanes (`Frame.stale`), from the frame's start so they
     /// record every execution.
     fn share(self: *Fold, frame: *Frame) void {
-        frame.stale = .{ .context = self, .holds = holds, .record = recordHook, .used = used, .keep = keepHook };
+        frame.stale = .{ .context = self, .holds = holds, .record = recordHook, .used = used, .keep = keepHook, .computed = computedHook, .mark = markHook };
     }
 };
 
@@ -177,7 +189,7 @@ fn prepare(ex: *Executor, frame: *Frame) api.Failure!void {
         var dims: std.AutoHashMapUnmanaged(api.NameId, usize) = .empty;
         const body = ex.templates.items[frame.template].body;
         try declaredDims(ex, body, &dims);
-        slot.* = try loopFolds(ex, body, false, &dims);
+        slot.* = try loopFolds(ex, body, false, &dims) or try bareLoop(ex, body);
     };
     const fold = try ex.scratch.create(Fold);
     fold.* = .{ .active = (if (loops) |slot| slot.*.? else false) or templates.effects };
@@ -237,6 +249,19 @@ fn loopFolds(ex: *Executor, id: api.NodeId, in_loop: bool, dims: *const std.Auto
         .while_statement => |loop| return loopFolds(ex, loop.body, true, dims),
         .for_statement => |loop| return loopFolds(ex, loop.body, true, dims),
         else => for (children(item)) |child| if (try loopFolds(ex, child, in_loop, dims)) return true,
+    }
+    return false;
+}
+
+/// Whether `id` holds a `while` whose body is not a block: the witness may run such a loop again with the
+/// value of a call moved before it (functions lane), leaving the cells it writes stale.
+fn bareLoop(ex: *Executor, id: api.NodeId) api.Failure!bool {
+    const item = try ex.get(id);
+    switch (item.data) {
+        .if_statement => |choice| return try bareLoop(ex, choice.yes) or (if (choice.no) |no| try bareLoop(ex, no) else false),
+        .while_statement => |loop| return (try ex.get(loop.body)).data != .block or try bareLoop(ex, loop.body),
+        .for_statement => |loop| return bareLoop(ex, loop.body),
+        else => for (children(item)) |child| if (try bareLoop(ex, child)) return true,
     }
     return false;
 }

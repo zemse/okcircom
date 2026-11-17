@@ -1,0 +1,10 @@
+{
+  "case_id": "moved_loop_values_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "6682869e25ccbd1eb16062c2410fe69b7e86ec7d6a9f17ba90487eaefc26ec65",
+  "wtns_sha256": "304630f39851be258a30f4750f4cfd42e44b19dfdbec0769956b2ce58ba799ac",
+  "wtns_bytes": 364
+}

@@ -59,6 +59,7 @@ const cases = [_]Case{
 /// move them yet, so `zig build wasm-witness` does not read them.
 const moved = [_]Case{
     embedFrom("moved/", "moved_if_body_o1", true),
+    embedFrom("moved/", "moved_loop_values_o1", true),
     embedFrom("moved/", "moved_switch_arms_o1", true),
     embedFrom("moved/", "moved_while_body_o1", true),
 };

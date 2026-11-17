@@ -531,9 +531,16 @@ pub const Stale = struct {
     /// ran a `log` or an `assert` over an unknown value); `writes` are the `call`'s results. The call stays
     /// unless an expression enclosing `id` computed one value every time.
     keep: *const fn (*anyopaque, *Executor, *Frame, api.NodeId, []const Expression, []const Write) api.Failure!void,
+    /// What the recorded executions of expression `id` computed so far.
+    computed: *const fn (*anyopaque, api.NodeId) Computed,
+    /// Holds the known cell of `local` stale: its witness value, which code stored there, may differ.
+    mark: *const fn (*anyopaque, *Executor, u32) api.Failure!void,
 
     /// An instruction of the current block, by position, and the register it writes.
     pub const Write = struct { index: usize, register: ir.Register };
+    /// No execution recorded, executions computing different or unknown values, or the values every one
+    /// computed.
+    pub const Computed = union(enum) { missing, varies, values: []const u256 };
 };
 
 /// Handlers by lane, offered in lane order; the first to accept wins.
@@ -1554,6 +1561,7 @@ pub const Executor = struct {
                     return value;
                 }
                 // `InlineSwitchOp` with an unknown condition is `NonQuadratic`; the arms only feed the witness.
+                if (frame.stale) |stale| try stale.record(stale.context, self, frame, id, &.{.non_quadratic}, &.{});
                 const local = try frame.emitter.local(1);
                 const parent = frame.emitter.current;
                 frame.speculative += 1;
