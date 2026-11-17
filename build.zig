@@ -318,18 +318,42 @@ pub fn build(b: *std.Build) void {
 }
 
 /// The `lang.rs` files under `source`'s reference build that tools/reference/lalrpop_tables.zig chooses from.
+/// Every directory listed or looked into is a configure dependency, so the cached configuration is redone when
+/// the reference build appears, disappears or gains or loses a parser.
 fn generatedParsers(b: *std.Build, source: []const u8) []const []const u8 {
     const io = b.graph.io;
-    const builds = std.fs.path.join(b.graph.arena, &.{ source, "target/release/build" }) catch @panic("OOM");
+    if (!dependOnDirectory(b, source)) {
+        if (std.fs.path.dirname(source)) |parent| _ = dependOnDirectory(b, parent);
+        return &.{};
+    }
+    var builds: []const u8 = source;
+    for ([_][]const u8{ "target", "release", "build" }) |name| {
+        builds = std.fs.path.join(b.graph.arena, &.{ builds, name }) catch @panic("OOM");
+        if (!dependOnDirectory(b, builds)) return &.{};
+    }
     var dir = std.Io.Dir.cwd().openDir(io, builds, .{ .iterate = true }) catch return &.{};
     defer dir.close(io);
     var found: std.ArrayList([]const u8) = .empty;
     var iterator = dir.iterate();
     while (iterator.next(io) catch null) |entry| {
         if (entry.kind != .directory or !std.mem.startsWith(u8, entry.name, "parser-")) continue;
-        const path = std.fs.path.join(b.graph.arena, &.{ builds, entry.name, "out/lang.rs" }) catch @panic("OOM");
+        const parser = std.fs.path.join(b.graph.arena, &.{ builds, entry.name }) catch @panic("OOM");
+        if (!dependOnDirectory(b, parser)) continue;
+        const out = std.fs.path.join(b.graph.arena, &.{ parser, "out" }) catch @panic("OOM");
+        if (!dependOnDirectory(b, out)) continue;
+        const path = std.fs.path.join(b.graph.arena, &.{ out, "lang.rs" }) catch @panic("OOM");
         std.Io.Dir.cwd().access(io, path, .{}) catch continue;
         found.append(b.graph.arena, path) catch @panic("OOM");
     }
     return found.items;
+}
+
+/// Whether `path` is a directory, recording its entries as a configure dependency when it is (Zig only tracks paths
+/// that exist, so a missing one is caught by its parent's entries).
+fn dependOnDirectory(b: *std.Build, path: []const u8) bool {
+    const io = b.graph.io;
+    var dir = std.Io.Dir.cwd().openDir(io, path, .{}) catch return false;
+    dir.close(io);
+    b.dependOnDirectoryContents(.{ .cwd_relative = path });
+    return true;
 }
