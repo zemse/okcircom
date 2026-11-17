@@ -1198,7 +1198,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 12\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wat\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate bus inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":13:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mPair mid\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate bus mid declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":14:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33msignal t[n]\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":19:9\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m19\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         \u001b[0m\u001b[33msignal u\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m         \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal u declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template Gate\u001b[0m\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate bus inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mPair mid\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate bus mid declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal t[n]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":19:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m19\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33msignal u\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal u declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template Gate\u001b[0m\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -1282,7 +1282,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 11\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wat\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate bus inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":13:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33mPair mid\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate bus mid declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":14:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33msignal t[n]\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":19:9\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m19\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m         \u001b[0m\u001b[33msignal u\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m         \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal u declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template Gate\u001b[0m\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate bus inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":13:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m13\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mPair mid\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate bus mid declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":14:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m14\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal t[n]\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal t declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":19:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m19\u001b[0m \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33msignal u\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal u declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal w declared in custom template Gate\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CG01]\u001b[0m\u001b[1m: Intermediate signal inside custom template\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"sources/main.circom\":24:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m24\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33msignal w, v\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mIntermediate signal v declared in custom template Gate\u001b[0m\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -1329,6 +1329,174 @@
      "path": "out/main_js/main.wat",
      "sha256": "729eb4c23387728e97de1bdc7973a9e1fff7b0100eb300c6d42f890642d060a7",
      "byte_length": 193401,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_main_inline_array_o0",
+   "dir": "tests/corpus/custom/captures/custom_main_inline_array_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--wasm",
+    "--wat"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wat\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "35c4e2a37b97a51b212dbbfbde84ef22e33f465ab33daf5869180fc37001eddf",
+     "byte_length": 393,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/main.wasm",
+     "sha256": "4097996565fca32f176eb504045e97b5c50888b96290f0139a1f8ff8564ec5cf",
+     "byte_length": 34754,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/main.wat",
+     "sha256": "f0a2c3dcab2ac6eed26719df46fe5e1d38736a5e956edd73a4fce18f7a0a8ec5",
+     "byte_length": 187922,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_main_inline_array_o1",
+   "dir": "tests/corpus/custom/captures/custom_main_inline_array_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--wasm",
+    "--wat"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wat\n\u001b[32mWritten successfully:\u001b[0m out/main_js/main.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "35c4e2a37b97a51b212dbbfbde84ef22e33f465ab33daf5869180fc37001eddf",
+     "byte_length": 393,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/main.wasm",
+     "sha256": "4097996565fca32f176eb504045e97b5c50888b96290f0139a1f8ff8564ec5cf",
+     "byte_length": 34754,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_js/main.wat",
+     "sha256": "f0a2c3dcab2ac6eed26719df46fe5e1d38736a5e956edd73a4fce18f7a0a8ec5",
+     "byte_length": 187922,
      "stable": true,
      "entries_sha256": null,
      "constants_sha256": null,
@@ -6041,7 +6209,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 4, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of greater length, the remaining positions of the expression are not assigned to the array.\n  Expected length: 3, given 4\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:62\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][3]; \u001b[0m\u001b[33mm = [[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                              \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 4, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of greater length, the remaining positions of the expression are not assigned to the array.\n  Expected length: 3, given 4\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:62\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][3]; \u001b[0m\u001b[33mm = [[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                              \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6130,7 +6298,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 4, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of greater length, the remaining positions of the expression are not assigned to the array.\n  Expected length: 3, given 4\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:62\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][3]; \u001b[0m\u001b[33mm = [[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                              \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 4, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of greater length, the remaining positions of the expression are not assigned to the array.\n  Expected length: 3, given 4\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:62\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][3]; \u001b[0m\u001b[33mm = [[1, 2], [3, 4, 5, 6]]\u001b[0m; o <== a * m[0][2] + m[1][2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                              \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6218,7 +6386,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:63\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var p[2][2] = \u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m; var q[3][2] = [[1], [2, 3], [4]]; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                               \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:63\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var p[2][2] = \u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m; var q[3][2] = [[1], [2, 3], [4]]; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                               \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6307,7 +6475,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:63\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var p[2][2] = \u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m; var q[3][2] = [[1], [2, 3], [4]]; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                               \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:63\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var p[2][2] = \u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m; var q[3][2] = [[1], [2, 3], [4]]; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                               \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:92\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var p[2][2] = [[1, 2], [3]]; var q[3][2] = \u001b[0m\u001b[33m[[1], [2, 3], [4]]\u001b[0m; o <== a * p[1][1] + q[2][1] + q[0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                            \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6395,7 +6563,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[a, 2], [3, a * a, 5]]\u001b[0m; o <-- m[0][1] + m[1][1]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[a, 2], [3, a * a, 5]]\u001b[0m; o <-- m[0][1] + m[1][1]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6484,7 +6652,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[a, 2], [3, a * a, 5]]\u001b[0m; o <-- m[0][1] + m[1][1]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:66\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][3]; m = \u001b[0m\u001b[33m[[a, 2], [3, a * a, 5]]\u001b[0m; o <-- m[0][1] + m[1][1]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                  \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6572,7 +6740,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:70\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = [\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, [[4]]]; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                      \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:69\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = \u001b[0m\u001b[33m[[[1, 2], [3]], [[4]]]\u001b[0m; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = [\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, [[4]]]; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = \u001b[0m\u001b[33m[[[1, 2], [3]], [[4]]]\u001b[0m; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6661,7 +6829,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:70\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = [\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, [[4]]]; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                      \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":2:69\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = \u001b[0m\u001b[33m[[[1, 2], [3]], [[4]]]\u001b[0m; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                                     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = [\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, [[4]]]; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var m[2][2][2]; m = \u001b[0m\u001b[33m[[[1, 2], [3]], [[4]]]\u001b[0m; o <== a * m[0][1][0] + m[1][0][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6749,7 +6917,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":3:61\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; o <== a * f(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m); }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                             \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":3:61\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; o <== a * f(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m); }\n  \u001b[0m\u001b[34m│\u001b[0m                                                             \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -6838,7 +7006,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":3:61\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m template T() { signal input a; signal output o; o <== a * f(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m); }\n  \u001b[0m\u001b[34m\u2502\u001b[0m                                                             \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":3:61\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; o <== a * f(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m); }\n  \u001b[0m\u001b[34m│\u001b[0m                                                             \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -7457,7 +7625,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":3:20\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m component main = T(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, 5);\n  \u001b[0m\u001b[34m\u2502\u001b[0m                    \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":3:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = T(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, 5);\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -7546,7 +7714,7 @@
    ],
    "exit": 0,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":3:20\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m component main = T(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, 5);\n  \u001b[0m\u001b[34m\u2502\u001b[0m                    \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 2, given 1\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":3:20\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = T(\u001b[0m\u001b[33m[[1, 2], [3]]\u001b[0m, 5);\n  \u001b[0m\u001b[34m│\u001b[0m                    \u001b[0m\u001b[33m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n\n",
    "console_stable": true,
    "outputs": [
     {
@@ -8165,7 +8333,7 @@
    ],
    "exit": 1,
    "stdout": "",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2051]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":3:18\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m component main = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mMain component cannot have inputs with tags\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2051]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":3:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mMain component cannot have inputs with tags\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
    "console_stable": true,
    "outputs": []
   },
@@ -8193,7 +8361,7 @@
    ],
    "exit": 1,
    "stdout": "",
-   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2051]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"c.circom\":3:18\n  \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m component main = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m\u2502\u001b[0m                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mMain component cannot have inputs with tags\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2051]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":3:18\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m component main = \u001b[0m\u001b[31mT()\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mMain component cannot have inputs with tags\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
    "console_stable": true,
    "outputs": []
   },
@@ -12240,6 +12408,537 @@
      "path": "o/c_js/c.wat",
      "sha256": "6aaab16caaffd1edf41b7c410808e5f8903b01b49ea595b6458703897ac5a512",
      "byte_length": 186098,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/mixed_array_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\nbus Point() {\n    signal x;\n    signal y;\n}\n\nbus Seg(n) {\n    signal w[n];\n    Point ends[2];\n    signal len;\n}\n\ntemplate A(k) {\n    Seg(2) input s;\n    signal input t[2][3];\n    Point output p;\n    Seg(2) output q[2];\n    signal mid[k];\n    for (var i = 0; i < k; i++) mid[i] <== s.len * (i + 1);\n    p.x <== s.ends[0].x + t[1][2];\n    p.y <== s.ends[1].y * s.w[1];\n    q[0] <== s;\n    q[1].w[0] <== s.w[1];\n    q[1].w[1] <== s.w[0];\n    q[1].ends <== s.ends;\n    q[1].len <== mid[k - 1];\n}\n\ntemplate Main() {\n    Seg(2) input in;\n    signal input u[2][3];\n    Point output o[2];\n    signal output r[2];\n    Seg(2) output all;\n    component c[2];\n    c[0] = A(1);\n    c[1] = A(2);\n    for (var i = 0; i < 2; i++) {\n        c[i].s.w <== in.w;\n        c[i].s.ends[0] <== in.ends[1 - i];\n        c[i].s.ends[1].x <== in.ends[i].x;\n        c[i].s.ends[1].y <== in.ends[i].y;\n        c[i].s.len <== in.len;\n        c[i].t[0] <== u[1];\n        c[i].t[1][0] <== u[0][i];\n        c[i].t[1][1] <== u[0][1];\n        c[i].t[1][2] <== u[0][2];\n        o[i] <== c[i].p;\n        r[i] <== c[i].q[1].ends[i].y + c[i].q[i].w[1] * c[i].q[0].len;\n    }\n    all <== c[1].q[1];\n}\n\ncomponent main {public [in]} = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 4\nlinear constraints: 9\npublic inputs: 7\nprivate inputs: 6 (1 belong to witness)\npublic outputs: 13\nwires: 22\nlabels: 88\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "e164442a4ac00f7a0a00a9f8f2d5ab569a2d9f520de86e7d13cc194825fcf6e5",
+     "byte_length": 1668,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "6714d52afce816151d5a175b8bef34f2fc27d40d63f221df9cc32c60bf4aa1cd",
+     "byte_length": 2286,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "24cb69e89b3dc2e68ae9c140e3fcd0c41eadcc5ee21eaef0ec50580f1ebaf77a",
+     "byte_length": 38512,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "03836c092b646f4bbbadc902c68933c7f8dcaae366618aa7c61cbdf55ae620b3",
+     "byte_length": 226987,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/mixed_array_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\nbus Point() {\n    signal x;\n    signal y;\n}\n\nbus Seg(n) {\n    signal w[n];\n    Point ends[2];\n    signal len;\n}\n\ntemplate A(k) {\n    Seg(2) input s;\n    signal input t[2][3];\n    Point output p;\n    Seg(2) output q[2];\n    signal mid[k];\n    for (var i = 0; i < k; i++) mid[i] <== s.len * (i + 1);\n    p.x <== s.ends[0].x + t[1][2];\n    p.y <== s.ends[1].y * s.w[1];\n    q[0] <== s;\n    q[1].w[0] <== s.w[1];\n    q[1].w[1] <== s.w[0];\n    q[1].ends <== s.ends;\n    q[1].len <== mid[k - 1];\n}\n\ntemplate Main() {\n    Seg(2) input in;\n    signal input u[2][3];\n    Point output o[2];\n    signal output r[2];\n    Seg(2) output all;\n    component c[2];\n    c[0] = A(1);\n    c[1] = A(2);\n    for (var i = 0; i < 2; i++) {\n        c[i].s.w <== in.w;\n        c[i].s.ends[0] <== in.ends[1 - i];\n        c[i].s.ends[1].x <== in.ends[i].x;\n        c[i].s.ends[1].y <== in.ends[i].y;\n        c[i].s.len <== in.len;\n        c[i].t[0] <== u[1];\n        c[i].t[1][0] <== u[0][i];\n        c[i].t[1][1] <== u[0][1];\n        c[i].t[1][2] <== u[0][2];\n        o[i] <== c[i].p;\n        r[i] <== c[i].q[1].ends[i].y + c[i].q[i].w[1] * c[i].q[0].len;\n    }\n    all <== c[1].q[1];\n}\n\ncomponent main {public [in]} = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 4\nlinear constraints: 70\npublic inputs: 7\nprivate inputs: 6\npublic outputs: 13\nwires: 88\nlabels: 88\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "801bc2b3e53107206a5b67328703a01338b4bb8d6d94626ac58e1b9a2590378b",
+     "byte_length": 7320,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "c52413c8e2e0fe30a6dcb410b104f08102a60371d33fd79308f0e44dbb2ebafb",
+     "byte_length": 2286,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "a5a1beac588ee1e902f04828507900bc34fe2d330e0ce6f27cf87a66a675c282",
+     "byte_length": 38778,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "c3ac7bdd656a2f8e109250ae4bb899e1bb6dd0ab7a9381c9eaa9d08ab2afd8d0",
+     "byte_length": 227820,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/declared_with_value_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\nbus Pair() {\n    signal a;\n    signal b[2];\n}\n\ntemplate Make() {\n    signal input x;\n    Pair output p;\n    p.a <== x;\n    p.b[0] <== x * x;\n    p.b[1] <== x + 1;\n}\n\ntemplate Main(n) {\n    signal input x;\n    Pair output out[n];\n    Pair q <== Make()(x);\n    component m = Make();\n    m.x <== q.b[n - 1];\n    Pair r <== m.p;\n    out[0] <== q;\n    out[n - 1].a <== r.b[0];\n    out[n - 1].b <== r.b;\n    var k = n - 1;\n    out[k].a === r.b[k - 1];\n    log(out[0].a, r.b[1]);\n    assert(q.a == x);\n}\n\ncomponent main = Main(2);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 2\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 6\nwires: 7\nlabels: 22\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "14b07ba5b3ecb564ac89405d614d78972e52b2663cbed34a27355d862fed557b",
+     "byte_length": 732,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "2b1b160012250d1264d7e804158e8838879ffe8425a54a5e868c6ea937221d1a",
+     "byte_length": 458,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "4d4f83431708eba756c4b1f0f01962b8d7701e2efabdece3d462c93d6db38cb1",
+     "byte_length": 35597,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "ec0c3b7f1abfe0229a8ba7d50057e8a4ba9a18fc293c2e50f9a2573aed2d51cd",
+     "byte_length": 195396,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/declared_with_value_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\nbus Pair() {\n    signal a;\n    signal b[2];\n}\n\ntemplate Make() {\n    signal input x;\n    Pair output p;\n    p.a <== x;\n    p.b[0] <== x * x;\n    p.b[1] <== x + 1;\n}\n\ntemplate Main(n) {\n    signal input x;\n    Pair output out[n];\n    Pair q <== Make()(x);\n    component m = Make();\n    m.x <== q.b[n - 1];\n    Pair r <== m.p;\n    out[0] <== q;\n    out[n - 1].a <== r.b[0];\n    out[n - 1].b <== r.b;\n    var k = n - 1;\n    out[k].a === r.b[k - 1];\n    log(out[0].a, r.b[1]);\n    assert(q.a == x);\n}\n\ncomponent main = Main(2);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 2\nlinear constraints: 19\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 6\nwires: 22\nlabels: 22\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "9896e54d2941f4e2b075fbd21cb989cef4f057191362f675fc62c8b3fbcff364",
+     "byte_length": 2196,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "92051f695a019e9e118220d2be1eb1eaf05c4caf510dc5a4e4026d8fe1e35724",
+     "byte_length": 455,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "8c86b8bd93e9021d7e5e64911485fa69dcfc745da78175882932d014f6e0a0c8",
+     "byte_length": 35657,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "9aab5fd22f0ef82a6bfbb86d2440ca14027c1b2cb30c91ca3a819955fc9efbff",
+     "byte_length": 195577,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/nested_arrays_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\nbus Cell(n) {\n    signal v[n];\n    signal t;\n}\n\nbus Row(n, m) {\n    signal head;\n    Cell(n) cells[m][2];\n}\n\ntemplate Sum(n, m) {\n    Row(n, m) input rows[2];\n    signal input k[2][2];\n    Cell(n) output acc[m];\n    signal output total;\n    var s = 0;\n    for (var r = 0; r < 2; r++) {\n        for (var c = 0; c < m; c++) {\n            for (var j = 0; j < n; j++) {\n                s += rows[r].cells[c][r].v[j] * (j + 1);\n            }\n            s += rows[r].cells[c][1 - r].t;\n        }\n        s += rows[r].head;\n    }\n    total <== s + k[1][0];\n    for (var c = 0; c < m; c++) {\n        acc[c] <== rows[0].cells[c][1];\n    }\n    log(\"total\", total, acc[m - 1].v[n - 1]);\n    assert(rows[1].head == rows[1].head);\n}\n\ntemplate Main(n, m) {\n    Row(n, m) input grid[2][2];\n    signal input k[2][2];\n    signal output o[2];\n    Cell(n) output last[2][m];\n    component sums[2];\n    for (var i = 0; i < 2; i++) {\n        sums[i] = Sum(n, m);\n        sums[i].rows <== grid[i];\n        for (var a = 0; a < 2; a++) {\n            sums[i].k[a] <== k[1 - a];\n        }\n        o[i] <== sums[i].total;\n        for (var c = 0; c < m; c++) {\n            last[i][c].v <== sums[i].acc[c].v;\n            last[i][c].t <== sums[i].acc[c].t + grid[i][1].cells[c][0].v[n - 1];\n        }\n    }\n    last[1][0] === sums[1].acc[0];\n    grid[0][0].head === grid[0][0].cells[0][0].t;\n}\n\ncomponent main {public [k]} = Main(2, 3);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 8\npublic inputs: 4\nprivate inputs: 76 (45 belong to witness)\npublic outputs: 20\nwires: 70\nlabels: 205\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "4929fe52b8bb907490a479e5fbe9b1dffda99cfcb261ae7e57072eb8a066cfcc",
+     "byte_length": 2928,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "6de7fe358dd1f245475d33a95831f130702f36277040fa13feb1a1a56680742b",
+     "byte_length": 7945,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "3daa9d617fd93c705a59152789e647b487b2eaf409f96bcad9a129faca1cdd21",
+     "byte_length": 37323,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "c4b77fbe5a82ea956223884e15fc82c5063a68461c30cd9c8a74843d0eac00a6",
+     "byte_length": 221021,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/nested_arrays_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\nbus Cell(n) {\n    signal v[n];\n    signal t;\n}\n\nbus Row(n, m) {\n    signal head;\n    Cell(n) cells[m][2];\n}\n\ntemplate Sum(n, m) {\n    Row(n, m) input rows[2];\n    signal input k[2][2];\n    Cell(n) output acc[m];\n    signal output total;\n    var s = 0;\n    for (var r = 0; r < 2; r++) {\n        for (var c = 0; c < m; c++) {\n            for (var j = 0; j < n; j++) {\n                s += rows[r].cells[c][r].v[j] * (j + 1);\n            }\n            s += rows[r].cells[c][1 - r].t;\n        }\n        s += rows[r].head;\n    }\n    total <== s + k[1][0];\n    for (var c = 0; c < m; c++) {\n        acc[c] <== rows[0].cells[c][1];\n    }\n    log(\"total\", total, acc[m - 1].v[n - 1]);\n    assert(rows[1].head == rows[1].head);\n}\n\ntemplate Main(n, m) {\n    Row(n, m) input grid[2][2];\n    signal input k[2][2];\n    signal output o[2];\n    Cell(n) output last[2][m];\n    component sums[2];\n    for (var i = 0; i < 2; i++) {\n        sums[i] = Sum(n, m);\n        sums[i].rows <== grid[i];\n        for (var a = 0; a < 2; a++) {\n            sums[i].k[a] <== k[1 - a];\n        }\n        o[i] <== sums[i].total;\n        for (var c = 0; c < m; c++) {\n            last[i][c].v <== sums[i].acc[c].v;\n            last[i][c].t <== sums[i].acc[c].t + grid[i][1].cells[c][0].v[n - 1];\n        }\n    }\n    last[1][0] === sums[1].acc[0];\n    grid[0][0].head === grid[0][0].cells[0][0].t;\n}\n\ncomponent main {public [k]} = Main(2, 3);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 128\npublic inputs: 4\nprivate inputs: 76\npublic outputs: 20\nwires: 205\nlabels: 205\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "c10c38c37bb6bd69b06c9e2fdfbfeaa6ef4f75ce6efb81042aa2f233e94647e8",
+     "byte_length": 14160,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "2d236f3f6a3ad108ed770a4c86ebbdddd41fb78a509f65bd8a56b5ceccdca7b1",
+     "byte_length": 8050,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "64ef7c9a84e610c16e0087a59e108ed612e90419c73f9eec5f5c5e041fb175dc",
+     "byte_length": 37863,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "6a6e4965f13a7e51d95723e48d27ec25de1cd5ad0c8ef348de9873a595a394f4",
+     "byte_length": 222642,
      "stable": true,
      "entries_sha256": null,
      "constants_sha256": null,
