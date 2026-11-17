@@ -106,7 +106,10 @@ pub const Address = union(enum) {
     /// A subcomponent's signal: the component's slot, and the header of its instance (unused for a mixed
     /// array, whose location is `mapped`).
     /// B40: the component's name, whether the signal is an input, and `build_inputs_info`'s status.
-    subcmp: struct { cmp: *Inst, header: []const u8, name: []const u8 = "", input: bool = false, status: Status = .unknown, needs_decrement: bool = true },
+    /// `anonymous`: the component of an anonymous call, whose inputs `build_inputs_info` follows by name.
+    /// B40b: whether the signal is an output, and `uniform_parallel_value`: whether every created cell of
+    /// the component runs in parallel, null when they differ.
+    subcmp: struct { cmp: *Inst, header: []const u8, name: []const u8 = "", input: bool = false, status: Status = .unknown, needs_decrement: bool = true, anonymous: bool = false, output: bool = false, parallel: ?bool = false },
 };
 
 /// `StatusInput`: whether a store into a subcomponent input is the last one before it runs.
@@ -119,8 +122,10 @@ pub const Inst = union(enum) {
     /// `eq_size` is `Eq(SizeOption::Single(n))` for `.eq`.
     /// `line` is the expression's, which the C producer prints.
     compute: struct { op: Op, eq_size: usize = 1, op_aux_no: usize = 0, line: usize = 0, stack: []*Inst },
-    load: struct { address: Address, location: *Inst },
-    store: struct { line: usize, message_id: usize, address: Address, location: *Inst, size: usize, src_size: usize, src: *Inst },
+    /// `size` is the cells read (`InstrContext`), which a parallel subcomponent's outputs are awaited by.
+    load: struct { address: Address, location: *Inst, size: usize = 1 },
+    /// `dest_is_output`: a store to an output signal of the template, which a parallel run announces.
+    store: struct { line: usize, message_id: usize, address: Address, location: *Inst, size: usize, src_size: usize, src: *Inst, dest_is_output: bool = false },
     branch: struct { cond: *Inst, yes: []*Inst, no: []*Inst },
     loop: struct { line: usize, cond: *Inst, body: []*Inst },
     /// `constraint` is `is_constraint_equality` (a `===`), which the C producer drops at `--sanity_check 0`.
@@ -143,7 +148,7 @@ pub const Inst = union(enum) {
         final: ?Final,
         op_aux_no: usize = 0,
     };
-    pub const Final = struct { address: Address, location: *Inst, size: usize };
+    pub const Final = struct { address: Address, location: *Inst, size: usize, dest_is_output: bool = false };
 
     pub const LogArg = union(enum) { exp: *Inst, string: usize };
 
@@ -162,6 +167,11 @@ pub const Inst = union(enum) {
         dims: []const usize = &.{},
         component_offset: usize = 0,
         component_offset_jump: usize = 0,
+        /// B40b: whether each defined position runs in parallel, `uniform_parallel` when they all agree, and
+        /// `is_part_mixed_array_not_uniform_parallel` for a cell of a mixed array whose cells differ.
+        parallel_positions: []const bool = &.{},
+        uniform_parallel: ?bool = false,
+        mixed_not_uniform_parallel: bool = false,
     };
 };
 
@@ -185,6 +195,8 @@ const Inputs = struct {
     status: std.AutoHashMapUnmanaged(usize, struct { decrement: bool, found_last: bool }) = .empty,
     /// Components a store reached through an unknown slot.
     unknown: std.StringHashMapUnmanaged(void) = .empty,
+    /// Anonymous components whose last store was found.
+    anonymous: std.StringHashMapUnmanaged(void) = .empty,
 
     fn visitList(self: *Inputs, list: []*Inst, inside_loop: bool) error{OutOfMemory}!void {
         var level: std.AutoHashMapUnmanaged(usize, void) = .empty;
@@ -207,6 +219,13 @@ const Inputs = struct {
     fn visitAddress(self: *Inputs, address: *Address, level: *std.AutoHashMapUnmanaged(usize, void), inside_loop: bool) error{OutOfMemory}!void {
         if (address.* != .subcmp or !address.subcmp.input) return;
         const sub = &address.subcmp;
+        if (sub.anonymous) {
+            // The first store met, the last to run, runs the component; none decrements.
+            const entry = try self.anonymous.getOrPut(self.arena, sub.name);
+            sub.status = if (entry.found_existing) .no_last else .last;
+            sub.needs_decrement = false;
+            return;
+        }
         if (sub.cmp.* != .value) {
             sub.status = .unknown;
             sub.needs_decrement = true;

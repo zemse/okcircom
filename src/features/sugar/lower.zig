@@ -490,6 +490,8 @@ const Lowering = struct {
         const line = std.mem.count(u8, bytes[0..span.start], "\n") + 1;
         const name = try self.intern(try std.fmt.allocPrint(self.arena, "anon_var_{d}_{d}", .{ line, span.start }));
         try self.loops.append(self.arena, .{ .name = name });
+        // The reference declares a loop's counter before those of the loops inside it.
+        const before = self.counters.items.len;
         const rewritten = self.anonymousStatement(body) catch |err| {
             _ = self.loops.pop();
             return err;
@@ -498,7 +500,7 @@ const Lowering = struct {
         if (!counter.used) return rewritten;
         if (self.loops.items.len > 0) self.loops.items[self.loops.items.len - 1].used = true;
         // The reference declares the counter with `build_declaration`, without the parser's zero store.
-        try self.counters.append(self.arena, try self.append(span, .{ .declaration = .{ .kind = .variable, .name = name, .dimensions = &.{}, .initializer = null } }));
+        try self.counters.insert(self.arena, before, try self.append(span, .{ .declaration = .{ .kind = .variable, .name = name, .dimensions = &.{}, .initializer = null } }));
         const zero = try self.append(span, .{ .literal = .{ .little_endian = @splat(0) } });
         try self.resets.append(self.arena, try self.append(span, .{ .assignment = .{ .kind = .variable, .target = try self.append(span, .{ .name = name }), .value = zero } }));
         var one: [32]u8 = @splat(0);

@@ -35,6 +35,50 @@ pub const Instance = struct {
     parameters: []const translate.Parameter = &.{},
     /// An `extern_c` custom template: the C producer calls a user-written function for its body.
     extern_c: bool = false,
+    /// B40b: a `template parallel`; created by a `parallel` call somewhere, and by a plain one (main counts);
+    /// one of its subcomponents runs in parallel.
+    is_parallel: bool = false,
+    is_parallel_component: bool = false,
+    is_not_parallel_component: bool = false,
+    has_parallel_sub_cmp: bool = false,
+};
+
+/// What `parallel` marks in the program as parsed, which the sugar lane's lowering erases (B40b).
+pub const Parallel = struct {
+    /// The templates declared `parallel`.
+    templates: []const []const u8 = &.{},
+    /// The `parallel` nodes over a template call: the lowering puts the call in their place.
+    calls: []const api.NodeId = &.{},
+    /// The anonymous components under `parallel`: the lowering's call takes their span.
+    anonymous: []const api.Span = &.{},
+
+    pub fn of(arena: std.mem.Allocator, program: api.Program) error{OutOfMemory}!Parallel {
+        var templates: std.ArrayList([]const u8) = .empty;
+        var calls: std.ArrayList(api.NodeId) = .empty;
+        var anonymous: std.ArrayList(api.Span) = .empty;
+        for (program.nodes, 0..) |node, index| switch (node.data) {
+            .template => |t| if (t.parallel) try templates.append(arena, try arena.dupe(u8, program.names[t.name.index()])),
+            .parallel => |operand| {
+                const inner = program.nodes[operand.index()];
+                switch (inner.data) {
+                    .call => try calls.append(arena, api.NodeId.fromIndex(index) catch continue),
+                    .anonymous_component => try anonymous.append(arena, inner.span),
+                    else => {},
+                }
+            },
+            else => {},
+        };
+        return .{ .templates = templates.items, .calls = calls.items, .anonymous = anonymous.items };
+    }
+
+    pub fn any(self: Parallel) bool {
+        return self.templates.len + self.calls.len + self.anonymous.len > 0;
+    }
+
+    fn template(self: Parallel, name: []const u8) bool {
+        for (self.templates) |declared| if (std.mem.eql(u8, declared, name)) return true;
+        return false;
+    }
 };
 
 pub const Generator = struct {
@@ -51,6 +95,8 @@ pub const Generator = struct {
     buses: std.ArrayList(translate.Bus) = .empty,
     /// The first construct outside the v1 subset, if any.
     reason: ?[]const u8 = null,
+    /// Set by the C producer's caller before elaboration; the wasm producer ignores `parallel`.
+    parallel: Parallel = .{},
 
     /// Program the observed frames run, set by `begin`.
     program: ?api.Program = null,
@@ -66,7 +112,30 @@ pub const Generator = struct {
     /// first statement run while the call is innermost: arguments' calls are closed by then.
     const Call = struct { body: ?*Frame = null, dirty: bool = false };
 
-    const State = struct { first: ?api.NodeId = null, source: ?elaborate.execute.Template = null, parameters: ?[]const translate.Parameter = null };
+    /// `statement` is the last one the frame began and `links` whether each component cell it created so
+    /// far came from a `parallel` call.
+    const State = struct { first: ?api.NodeId = null, source: ?elaborate.execute.Template = null, parameters: ?[]const translate.Parameter = null, statement: ?api.NodeId = null, links: std.ArrayList(bool) = .empty };
+
+    /// The component cells created since the last statement began are that statement's.
+    fn attribute(self: *Generator, frame: *Frame, state: *State) error{OutOfMemory}!void {
+        while (state.links.items.len < frame.links.items.len) try state.links.append(self.arena, self.parallelStatement(state.statement));
+    }
+
+    /// Whether a statement creates its component from a `parallel` call.
+    fn parallelStatement(self: *Generator, statement_id: ?api.NodeId) bool {
+        const program = self.program orelse return false;
+        const id = statement_id orelse return false;
+        const value = switch (program.nodes[id.index()].data) {
+            .assignment => |a| a.value,
+            .declaration => |d| d.initializer orelse return false,
+            else => return false,
+        };
+        for (self.parallel.calls) |call| if (call == value) return true;
+        const node = program.nodes[value.index()];
+        if (node.data != .call) return false;
+        for (self.parallel.anonymous) |span| if (std.meta.eql(span, node.span)) return true;
+        return false;
+    }
 
     pub fn observer(self: *Generator) elaborate.execute.Observer {
         return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
@@ -116,6 +185,10 @@ pub const Generator = struct {
         };
         const analysis = self.frames.get(frame) orelse return;
         try analysis.reached.put(self.arena, id, {});
+        if (self.states.getPtr(frame)) |state| {
+            try self.attribute(frame, state);
+            state.statement = id;
+        }
         if (self.states.getPtr(frame)) |state| if (state.parameters == null and state.first != null and state.first.? == id) {
             state.parameters = self.parameterValues(frame, state.source.?) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
@@ -162,10 +235,13 @@ pub const Generator = struct {
         };
         _ = self.frames.remove(frame);
         if (index != self.instances.items.len) return self.fail("instances finished out of order");
+        if (self.states.getPtr(frame)) |state| try self.attribute(frame, state);
         self.add(executor, frame, index, analysis) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
             error.Unsupported => {},
         };
+        // `temp_instances[dag.main_id()].is_not_parallel_component = true`.
+        if (frame.is_main and index < self.instances.items.len) self.instances.items[index].is_not_parallel_component = true;
         // Main finishes last: every function instance a template calls exists, and the program is alive.
         if (frame.is_main and self.reason == null) self.addFunctions(executor) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
@@ -215,7 +291,7 @@ pub const Generator = struct {
         const source = originalOf(executor, definition);
         const name = executor.nameText(source.name);
         const header = try std.fmt.allocPrint(a, "{s}_{d}", .{ name, index });
-        var placeholder: Instance = .{ .template = try a.dupe(u8, name), .header = header, .wires = &.{}, .inputs = node.inputs, .outputs = node.outputs, .number_of_components = 0, .created = 1, .needed_indexes = 0, .total = node.total };
+        var placeholder: Instance = .{ .template = try a.dupe(u8, name), .header = header, .wires = &.{}, .inputs = node.inputs, .outputs = node.outputs, .number_of_components = 0, .created = 1, .needed_indexes = 0, .total = node.total, .is_parallel = self.parallel.template(name) };
         // Keep the instance list aligned with the nodes even when this one is outside the subset.
         try self.instances.append(a, placeholder);
         const slot = &self.instances.items[index];
@@ -245,36 +321,79 @@ pub const Generator = struct {
         slot.wires = wires.items;
         placeholder = slot.*;
 
+        // The arrays lane's copy of main may hold copies of its statements, which `Parallel` does not name.
+        if (definition.original != null and self.parallel.any()) {
+            self.fail("parallel in a main component with array arguments");
+            return error.Unsupported;
+        }
+        // `build_triggers`, `add_edge`: a cell created by a `parallel` call marks its instance and this one.
+        const link_flags = frame_state.links.items;
+        for (node.edges) |edge| {
+            const at = linkIndexOfEdge(frame, edge) orelse continue;
+            const flag = at < link_flags.len and link_flags[at];
+            const sub = &self.instances.items[edge.child];
+            sub.is_parallel_component = sub.is_parallel_component or flag;
+            sub.is_not_parallel_component = sub.is_not_parallel_component or !flag;
+            placeholder.has_parallel_sub_cmp = placeholder.has_parallel_sub_cmp or flag or sub.is_parallel;
+        }
         // Triggers in `build_connexions` order, which `finish` gave the edges.
         var components: std.ArrayList(translate.Component) = .empty;
         var created: usize = 1;
         var needed: usize = 0;
-        for (frame.components.items) |component| {
-            if (component.anonymous) {
-                self.fail("anonymous components");
-                return error.Unsupported;
+        // `execute_delayed_declarations`: the anonymous component arrays follow the declared components, in
+        // name order (a `BTreeMap`), each as long as its loop's counter ended.
+        var ordered: std.ArrayList(*elaborate.execute.Component) = .empty;
+        for (frame.components.items) |component| if (!component.anonymous) try ordered.append(a, component);
+        const declared_count = ordered.items.len;
+        for (frame.components.items) |component| if (component.anonymous) try ordered.append(a, component);
+        const ByName = struct {
+            executor: *Executor,
+            fn less(context: @This(), l: *elaborate.execute.Component, r: *elaborate.execute.Component) bool {
+                return std.mem.lessThan(u8, context.executor.nameText(l.name), context.executor.nameText(r.name));
             }
+        };
+        std.mem.sort(*elaborate.execute.Component, ordered.items[declared_count..], ByName{ .executor = executor }, ByName.less);
+        for (ordered.items) |declared_component| {
+            var resized = declared_component.*;
+            if (resized.anonymous) resized.dims = try a.dupe(usize, &.{anonymousLength(executor, frame, source.body, declared_component) orelse {
+                self.fail("an anonymous component array of unknown length");
+                return error.Unsupported;
+            }});
+            const component = &resized;
+            const is_anonymous = resized.anonymous or hoisted(executor, source.body, declared_component);
             var child: ?usize = null;
             var mixed = false;
             var first_edge: ?usize = null;
-            var positions: std.ArrayList(usize) = .empty;
+            const Position = struct { at: usize, parallel: bool };
+            var positions: std.ArrayList(Position) = .empty;
+            // `ParallelClusters`: `uniform_parallel_value` while every trigger of the component agrees.
+            var uniform: ?bool = null;
+            var differs = false;
             for (node.edges, 0..) |edge, edge_index| {
-                const link = linkOfEdge(executor, frame, edge) orelse continue;
-                if (link.component != component) continue;
+                const at = linkIndexOfEdge(frame, edge) orelse continue;
+                const link = frame.links.items[at];
+                if (link.component != declared_component) continue;
                 if (first_edge == null) first_edge = edge_index;
                 if (child) |c| {
                     if (c != edge.child) mixed = true;
                 } else child = edge.child;
-                try positions.append(a, flatten(component.dims, link.indexes));
+                const flag = (at < link_flags.len and link_flags[at]) or self.instances.items[edge.child].is_parallel;
+                if (uniform) |value| {
+                    if (value != flag) differs = true;
+                } else uniform = flag;
+                try positions.append(a, .{ .at = flatten(component.dims, link.indexes), .parallel = flag });
             }
+            const uniform_parallel: ?bool = if (differs) null else uniform;
             const instance = child orelse continue;
             if (mixed) {
                 var cells: std.ArrayList(ir.Inst.Create) = .empty;
                 var kinds: std.ArrayList(usize) = .empty;
                 for (node.edges, 0..) |edge, edge_index| {
-                    const link = linkOfEdge(executor, frame, edge) orelse continue;
-                    if (link.component != component) continue;
+                    const at = linkIndexOfEdge(frame, edge) orelse continue;
+                    const link = frame.links.items[at];
+                    if (link.component != declared_component) continue;
                     const sub = &self.instances.items[edge.child];
+                    const cell_parallel = uniform_parallel orelse ((at < link_flags.len and link_flags[at]) or sub.is_parallel);
                     var cell_name: std.ArrayList(u8) = .empty;
                     try cell_name.appendSlice(a, executor.nameText(component.name));
                     for (link.indexes) |i| try cell_name.print(a, "[{d}]", .{i});
@@ -293,6 +412,9 @@ pub const Generator = struct {
                         .name = cell_name.items,
                         .dims = try a.dupe(usize, component.dims),
                         .component_offset = self.componentOffset(node.edges[0..edge_index]),
+                        .parallel_positions = try a.dupe(bool, &.{cell_parallel}),
+                        .uniform_parallel = cell_parallel,
+                        .mixed_not_uniform_parallel = uniform_parallel == null,
                     });
                 }
                 try components.append(a, .{
@@ -303,12 +425,24 @@ pub const Generator = struct {
                     .instances = kinds.items,
                     .template = self.instances.items[instance].template,
                     .mixed = cells.items,
+                    .anonymous = is_anonymous,
+                    .parallel = uniform_parallel,
                 });
                 placeholder.number_of_components += translate.product(component.dims);
                 continue;
             }
             const sub = self.instances.items[instance];
-            std.mem.sort(usize, positions.items, {}, std.sort.asc(usize));
+            std.mem.sort(Position, positions.items, {}, struct {
+                fn less(_: void, l: Position, r: Position) bool {
+                    return l.at < r.at;
+                }
+            }.less);
+            const defined = try a.alloc(usize, positions.items.len);
+            const defined_parallel = try a.alloc(bool, positions.items.len);
+            for (positions.items, defined, defined_parallel) |position, *at, *flag| {
+                at.* = position.at;
+                flag.* = position.parallel;
+            }
             const count = translate.product(component.dims);
             try components.append(a, .{
                 .name = try a.dupe(u8, executor.nameText(component.name)),
@@ -320,14 +454,18 @@ pub const Generator = struct {
                     .cmp = undefined,
                     .signal_offset = node.edges[first_edge.?].in_number,
                     .number_of_cmp = count,
-                    .defined_positions = positions.items,
+                    .defined_positions = defined,
                     .signal_offset_jump = sub.total,
                     .has_inputs = sub.inputs > 0,
                     .name = try a.dupe(u8, executor.nameText(component.name)),
                     .dims = try a.dupe(usize, component.dims),
                     .component_offset = self.componentOffset(node.edges[0..first_edge.?]),
                     .component_offset_jump = sub.created,
+                    .parallel_positions = defined_parallel,
+                    .uniform_parallel = uniform_parallel,
                 },
+                .anonymous = is_anonymous,
+                .parallel = uniform_parallel,
             });
             placeholder.number_of_components += count;
         }
@@ -584,6 +722,57 @@ pub const Generator = struct {
     }
 };
 
+/// Whether a component is the one the sugar lane declared for an anonymous call outside a loop: a
+/// declaration of the template body named `{template}_{line}_{offset}` after its own span.
+fn hoisted(executor: *Executor, body: api.NodeId, component: *const elaborate.execute.Component) bool {
+    const program = executor.program;
+    const name = executor.nameText(component.name);
+    const block = program.nodes[body.index()].data;
+    if (block != .block) return false;
+    for (block.block) |item| {
+        const node = program.nodes[item.index()];
+        if (node.data != .declaration or node.data.declaration.kind != .component) continue;
+        if (!std.mem.eql(u8, program.names[node.data.declaration.name.index()], name)) continue;
+        const source = for (program.sources) |s| {
+            if (s.id == node.span.source) break s;
+        } else return false;
+        if (node.span.start > source.bytes.len) return false;
+        var buffer: [64]u8 = undefined;
+        const suffix = std.fmt.bufPrint(&buffer, "_{d}_{d}", .{ std.mem.count(u8, source.bytes[0..node.span.start], "\n") + 1, node.span.start }) catch return false;
+        return std.mem.endsWith(u8, name, suffix);
+    }
+    return false;
+}
+
+/// The length of an anonymous component array: the value its loop's counter ended with, the counter being
+/// the dimension of the array's hoisted declaration.
+fn anonymousLength(executor: *Executor, frame: *Frame, body: api.NodeId, component: *const elaborate.execute.Component) ?usize {
+    const program = executor.program;
+    const name = executor.nameText(component.name);
+    const block = program.nodes[body.index()].data;
+    if (block != .block) return null;
+    const counter = for (block.block) |item| {
+        const declaration = switch (program.nodes[item.index()].data) {
+            .declaration => |d| d,
+            else => continue,
+        };
+        if (!declaration.anonymous or declaration.dimensions.len != 1) continue;
+        if (!std.mem.eql(u8, program.names[declaration.name.index()], name)) continue;
+        const dimension = program.nodes[declaration.dimensions[0].index()].data;
+        if (dimension != .name) return null;
+        break program.names[dimension.name.index()];
+    } else return null;
+    var i = frame.symbols.items.len;
+    while (i > 0) {
+        i -= 1;
+        const symbol = frame.symbols.items[i];
+        if (!std.mem.eql(u8, executor.nameText(symbol.name), counter)) continue;
+        if (symbol.data != .variable or symbol.data.variable.cells.len != 1 or symbol.data.variable.cells[0] != .number) return null;
+        return std.math.cast(usize, symbol.data.variable.cells[0].number);
+    }
+    return null;
+}
+
 /// The template a frame's definition was copied from (`T` for the arrays lane's copy `T$main`), else itself.
 fn originalOf(executor: *Executor, definition: elaborate.execute.Template) elaborate.execute.Template {
     const original = definition.original orelse return definition;
@@ -593,13 +782,13 @@ fn originalOf(executor: *Executor, definition: elaborate.execute.Template) elabo
     return definition;
 }
 
-fn linkOfEdge(executor: *Executor, frame: *Frame, edge: elaborate.execute.Edge) ?elaborate.execute.Link {
-    _ = executor;
-    for (frame.links.items) |link| {
+/// The position in `frame.links` of the component cell an edge was added for.
+fn linkIndexOfEdge(frame: *Frame, edge: elaborate.execute.Edge) ?usize {
+    for (frame.links.items, 0..) |link, at| {
         const cell = link.component.cells[link.cell];
         if (cell.node == null or cell.node.? != edge.child) continue;
         if (!sameLabel(link, edge.label)) continue;
-        return link;
+        return at;
     }
     return null;
 }
