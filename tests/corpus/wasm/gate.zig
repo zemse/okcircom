@@ -35,13 +35,13 @@ const Manifest = struct { sources: []const struct { file: struct { path: []const
 
 /// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
 const minimum_exact_at = [_]struct { []const u8, u32 }{
-    .{ "bls12377", 483 },
-    .{ "bls12381", 483 },
-    .{ "goldilocks", 483 },
-    .{ "grumpkin", 483 },
-    .{ "pallas", 483 },
-    .{ "secq256r1", 483 },
-    .{ "vesta", 483 },
+    .{ "bls12377", 585 },
+    .{ "bls12381", 585 },
+    .{ "goldilocks", 585 },
+    .{ "grumpkin", 585 },
+    .{ "pallas", 585 },
+    .{ "secq256r1", 585 },
+    .{ "vesta", 585 },
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
