@@ -37,8 +37,9 @@ const specials = [_]struct { base: []const u8, special: Special }{
     .{ .base = "constraint_false_known", .special = .unsatisfiable },
     // `fixed <== 1; fixed === 2`.
     .{ .base = "probe_conflicting_constants", .special = .unsatisfiable },
-    // `s * c === o` needs (popcount(a) + 4) * s == root(a), with s = a or 7 and o * o === a.
-    .{ .base = "fn_witness", .special = .unsatisfiable },
+    // `pick` runs `pick(x - 1)` before its `x == 0 ? 7 : ...` (clean_sugar) and never returns; the reference's
+    // wasm runs out of memory.
+    .{ .base = "fn_witness", .special = .{ .fault = .depth_limit } },
     // `x * a === z` with x = 1 at a = 0, else x = 2 and z = 1 only at a = 1 or 2.
     .{ .base = "loop_condition_states", .special = .unsatisfiable },
     // `o * a === b` and `u * t === o` with o and u from witness-only loops.
