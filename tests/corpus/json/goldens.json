@@ -15796,6 +15796,134 @@
    ]
   },
   {
+   "id": "custom/custom_main_inline_array_o0",
+   "dir": "tests/corpus/custom/captures/custom_main_inline_array_o0",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "35c4e2a37b97a51b212dbbfbde84ef22e33f465ab33daf5869180fc37001eddf",
+     "byte_length": 393,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
+   "id": "custom/custom_main_inline_array_o1",
+   "dir": "tests/corpus/custom/captures/custom_main_inline_array_o1",
+   "files": [],
+   "directories": [],
+   "args": [
+    "sources/main.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--prime",
+    "bn128",
+    "-o",
+    "out",
+    "--json",
+    "--simplification_substitution"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/main_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n\u001b[32mConstraints written in:\u001b[0m out/main_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "out/main.r1cs",
+     "sha256": "35c4e2a37b97a51b212dbbfbde84ef22e33f465ab33daf5869180fc37001eddf",
+     "byte_length": 393,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main.sym",
+     "sha256": "3d3957ed5b7067ef8b1320c269b0e7885dead31aba22746bdd57c5dede633dee",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "out/main_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    },
+    {
+     "path": "out/main_substitutions.json",
+     "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede",
+     "byte_length": 3,
+     "stable": true,
+     "entries_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n}"
+    }
+   ]
+  },
+  {
    "id": "custom/custom_main_o0",
    "dir": "tests/corpus/custom/captures/custom_main_o0",
    "files": [],
