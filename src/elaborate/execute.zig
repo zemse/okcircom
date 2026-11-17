@@ -1546,7 +1546,12 @@ pub const Executor = struct {
             .conditional => |choice| {
                 const condition = try self.single(try self.eval(frame, choice.condition), node.span);
                 if (condition.value == .number) {
-                    return self.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+                    const value = try self.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+                    // `apply_computed` replaces a switch that computed one value every time by it, the calls of
+                    // its arms with it.
+                    if (frame.stale) |stale| if (value.dims.len == 0 and value.cells.len == 1)
+                        try stale.record(stale.context, self, frame, id, &.{value.cells[0].value}, &.{});
+                    return value;
                 }
                 // `InlineSwitchOp` with an unknown condition is `NonQuadratic`; the arms only feed the witness.
                 const local = try frame.emitter.local(1);

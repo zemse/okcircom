@@ -21,6 +21,7 @@ const elaborate = @import("elaborate");
 const field = @import("field");
 const algebra = @import("algebra");
 const constants = @import("constants.zig");
+const hoist = @import("hoist.zig");
 
 const execute = elaborate.execute;
 const Executor = elaborate.Executor;
@@ -82,9 +83,9 @@ fn callOf(frame: *Frame) ?*Call {
     return null;
 }
 
-/// Per-elaboration lane state: the expansions of every function, found before any body runs so the state
-/// never grows inside a call frame.
-const State = struct { expansions: constants.Expansions = .empty };
+/// Per-elaboration lane state: the expansions of every function and the calls each statement moves before
+/// it, found before any body runs so the state never grows inside a call frame.
+const State = struct { expansions: constants.Expansions = .empty, plans: hoist.Plans = .empty };
 
 fn stateOf(executor: *Executor) ?*State {
     return @ptrCast(@alignCast(executor.lanes.get(.functions) orelse return null));
@@ -96,9 +97,14 @@ fn definition(_: ?*anyopaque, executor: *Executor, id: api.NodeId) api.Failure!b
         const created = try executor.scratch.create(State);
         created.* = .{};
         executor.lanes.set(.functions, created);
+        for (executor.program.roots) |root| {
+            const node = try executor.get(root);
+            if (node.data == .template) try hoist.plan(executor, &created.expansions, node.data.template.body, &created.plans);
+        }
         break :blk created;
     };
     try constants.expand(executor.scratch, executor.program, id, &state.expansions);
+    try hoist.plan(executor, &state.expansions, (try executor.get(id)).data.function.body, &state.plans);
     return true;
 }
 
@@ -117,6 +123,13 @@ fn functionNamed(executor: *Executor, name: api.NameId) api.Failure!?api.NodeId 
 fn statement(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
     const item = try executor.get(id);
     const call = callOf(frame);
+    if (call == null or call.?.bypass != id) {
+        const moved = hoisted(executor, frame, id) catch |err| {
+            if (call) |current| if (current.settled != null) return continued(executor, err, item.span);
+            return err;
+        };
+        if (moved) return true;
+    }
     if (call) |current| {
         if (current.bypass == id) {
             current.bypass = null;
@@ -130,6 +143,167 @@ fn statement(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId)
         }
     }
     return dispatch(executor, frame, call, id, item, false);
+}
+
+// ------------------------------------------------------------------ moved calls
+
+/// The calls a frame ran before the statement under execution moved them there (hoist.zig).
+const Moved = struct {
+    entries: std.ArrayList(Entry) = .empty,
+    /// The statement run again once its calls ran.
+    bypass: ?api.NodeId = null,
+    /// The moved call being run, which must not find itself.
+    running: ?api.NodeId = null,
+
+    /// `hits` counts the reads: a loop reads the one value its call computed before the loop.
+    const Entry = struct { call: api.NodeId, value: Value, hits: u32 = 0 };
+};
+
+fn movedOf(executor: *Executor, frame: *Frame) api.Failure!*Moved {
+    if (frame.lanes.get(.functions)) |slot| return @ptrCast(@alignCast(slot));
+    const created = try executor.scratch.create(Moved);
+    created.* = .{};
+    frame.lanes.set(.functions, created);
+    return created;
+}
+
+/// What a moved call's guards make of it.
+const Run = enum { skip, normal, speculative };
+
+/// Runs the calls `clean_sugar` moves before statement `id`, then the statement, which reads them. In a
+/// template, code the reference keeps is code constraint generation ran: a call under a condition known at
+/// compile time stays where it is (an `if` or switch decided then is decided in the witness too, and a loop
+/// that never runs takes its calls with it). A function body is witness code over any arguments, so its
+/// moved calls run whatever the conditions, those constraint generation does not reach speculatively.
+fn hoisted(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    const state = stateOf(executor) orelse return false;
+    const items = state.plans.get(id) orelse return false;
+    const moved = try movedOf(executor, frame);
+    if (moved.bypass == id) {
+        moved.bypass = null;
+        return false;
+    }
+    const start = moved.entries.items.len;
+    defer moved.entries.shrinkRetainingCapacity(start);
+    const in_function = callOf(frame) != null;
+    var ran = false;
+    for (items) |item| {
+        // An enclosing statement moved it already.
+        const earlier = for (moved.entries.items[0..start]) |entry| {
+            if (entry.call == item.call) break true;
+        } else false;
+        if (earlier) continue;
+        const run = try decide(executor, frame, item.guards, in_function);
+        if (run == .skip) continue;
+        if (run == .speculative) frame.speculative += 1;
+        defer if (run == .speculative) {
+            frame.speculative -= 1;
+        };
+        const previous = moved.running;
+        moved.running = item.call;
+        defer moved.running = previous;
+        const value = try executor.eval(frame, item.call);
+        try moved.entries.append(executor.scratch, .{ .call = item.call, .value = value });
+        ran = true;
+    }
+    if (!ran) return false;
+    moved.bypass = id;
+    defer moved.bypass = null;
+    try executor.statement(frame, id);
+    return true;
+}
+
+fn decide(executor: *Executor, frame: *Frame, guards: []const hoist.Guard, in_function: bool) api.Failure!Run {
+    var run: Run = .normal;
+    for (guards) |guard| {
+        // A condition calling a function is left unevaluated here.
+        if (try callsIn(executor, guard.condition)) {
+            if (!in_function) return .skip;
+            run = .speculative;
+            continue;
+        }
+        const known = try probe(executor, frame, guard.condition) orelse {
+            // Constraint generation runs both branches of an unknown `if` and neither arm of an unknown inline
+            // switch.
+            if (guard.arm) run = .speculative;
+            continue;
+        };
+        const live = switch (guard.kind) {
+            .yes, .loop => known,
+            .no => !known,
+        };
+        if (in_function) {
+            if (!live) return .speculative;
+        } else if (guard.kind != .loop or !live) return .skip;
+    }
+    return run;
+}
+
+/// The truth of call-free `condition` when it is known; its code is dropped.
+fn probe(executor: *Executor, frame: *Frame, condition: api.NodeId) api.Failure!?bool {
+    const emitter = &frame.emitter;
+    const blocks = emitter.blocks.items.len;
+    const block = emitter.current;
+    const emitted = emitter.blocks.items[block].items.len;
+    const virtuals = emitter.virtuals;
+    const stores = emitter.stores.count();
+    const mark = executor.transientMark();
+    const span = (try executor.get(condition)).span;
+    const cell = try executor.single(try executor.eval(frame, condition), span);
+    if (emitter.blocks.items.len == blocks and emitter.current == block and emitter.stores.count() == stores)
+        emitter.blocks.items[block].shrinkRetainingCapacity(emitted);
+    emitter.forget(virtuals);
+    executor.freeTransient(mark);
+    if (cell.value != .number) return null;
+    return field.language.truth(cell.value.number);
+}
+
+/// Whether expression `id` holds a call.
+fn callsIn(executor: *Executor, id: api.NodeId) api.Failure!bool {
+    const item = try executor.get(id);
+    return switch (item.data) {
+        .call, .anonymous_component => true,
+        .unary => |unary| callsIn(executor, unary.operand),
+        .parallel => |operand| callsIn(executor, operand),
+        .binary => |binary| try callsIn(executor, binary.left) or try callsIn(executor, binary.right),
+        .conditional => |choice| try callsIn(executor, choice.condition) or try callsIn(executor, choice.yes) or try callsIn(executor, choice.no),
+        .index => |index| try callsIn(executor, index.base) or try callsIn(executor, index.index),
+        .member => |member| callsIn(executor, member.base),
+        .array_literal, .tuple => |elements| for (elements) |element| {
+            if (try callsIn(executor, element)) break true;
+        } else false,
+        .name => if (stateOf(executor)) |state| if (state.expansions.get(id)) |expansion| switch (expansion) {
+            .zero => false,
+            .node => |value| callsIn(executor, value),
+        } else false else false,
+        else => false,
+    };
+}
+
+/// The moved call a read of call `id` takes, the least read one of its occurrences.
+fn movedEntry(frame: *Frame, id: api.NodeId) ?*Moved.Entry {
+    const slot = frame.lanes.get(.functions) orelse return null;
+    const moved: *Moved = @ptrCast(@alignCast(slot));
+    if (moved.running == id) return null;
+    var found: ?*Moved.Entry = null;
+    for (moved.entries.items) |*entry| {
+        if (entry.call != id) continue;
+        if (found == null or entry.hits < found.?.hits) found = entry;
+    }
+    return found;
+}
+
+/// A later read of a moved call, a loop's: the value the call computes here, which constraint generation
+/// takes and a known value keeps in the witness too, and otherwise the moved call's run-time value.
+fn reread(executor: *Executor, frame: *Frame, entry: *const Moved.Entry, function: api.NodeId, arguments: []const Value, span: api.Span) api.Failure!Value {
+    const fresh = (try invoke(executor, frame, function, arguments, span, .values, false)).value;
+    if (fresh.cells.len != entry.value.cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
+    const cells = try executor.transient().alloc(execute.Cell, fresh.cells.len);
+    for (cells, fresh.cells, entry.value.cells) |*cell, now, moved| {
+        const register = if (now.value == .number) try executor.constant(frame, now.value.number) else moved.register;
+        cell.* = .{ .value = now.value, .register = register };
+    }
+    return .{ .dims = fresh.dims, .cells = cells };
 }
 
 fn continued(executor: *Executor, err: api.Failure, span: api.Span) api.Failure {
@@ -373,8 +547,17 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
     const name = try executor.canon(callee.data.name, callee.span);
     if (executor.templateNamed(name) != null) return null;
     const function = try functionNamed(executor, name) orelse return null;
+    const moved = movedEntry(frame, id);
+    if (moved) |entry| if (entry.hits == 0) {
+        entry.hits = 1;
+        return entry.value;
+    };
     const arguments = try executor.scratch.alloc(Value, call.arguments.len);
     for (call.arguments, arguments) |argument, *slot| slot.* = try executor.eval(frame, argument);
+    if (moved) |entry| {
+        entry.hits += 1;
+        return try reread(executor, frame, entry, function, arguments, item.span);
+    }
     // Recursion the reference never runs (after a `return` under an unknown condition, or in a ternary
     // arm it does not evaluate) would unroll forever: run one specialization with unknown arguments
     // and let deeper calls reach it.
