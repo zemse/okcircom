@@ -67,8 +67,15 @@ pub const Tracker = struct {
 
 pub const Kind = enum { input, output, intermediate };
 
-/// A `Wire::TSignal` of an instance, in wire order.
-pub const Wire = struct { name: []const u8, kind: Kind, dims: []const usize, local_id: usize, size: usize };
+/// A `Wire` of an instance, in wire order: a `TBus` has its bus instance, `dims` its array lengths and
+/// `size` every cell.
+pub const Wire = struct { name: []const u8, kind: Kind, dims: []const usize, local_id: usize, size: usize, bus: ?usize = null };
+
+/// A `FieldInfo` of a bus instance: `size` is the whole field's, `offset` its first cell in the bus.
+pub const Field = struct { name: []const u8, dims: []const usize, size: usize, offset: usize, bus: ?usize };
+
+/// A `BusInstance`: its fields in declaration order, a field's position its `field_id`.
+pub const Bus = struct { fields: []const Field, size: usize };
 
 /// One instance as the code needs to see its subcomponents.
 pub const Child = struct { header: []const u8, template: []const u8, wires: []const Wire, inputs: usize };
@@ -98,6 +105,8 @@ pub const Input = struct {
     /// Used components, in declaration order.
     components: []const Component,
     children: []const Child,
+    /// The bus instances so far, by bus ID.
+    buses: []const Bus = &.{},
     analysis: *const Analysis,
     message_id: usize,
     no_init: bool,
@@ -112,6 +121,7 @@ const Symbol = struct {
     dims: []const usize,
     size: usize,
     component: usize = 0,
+    bus: ?usize = null,
 };
 
 pub const Translator = struct {
@@ -224,7 +234,7 @@ pub const Translator = struct {
         }
         var signal_address: usize = 0;
         for (self.input.wires) |wire| {
-            try self.symbols.append(self.arena, .{ .name = wire.name, .kind = .signal, .address = signal_address, .dims = wire.dims, .size = wire.size });
+            try self.symbols.append(self.arena, .{ .name = wire.name, .kind = .signal, .address = signal_address, .dims = wire.dims, .size = wire.size, .bus = wire.bus });
             signal_address += wire.size;
         }
         for (self.input.parameters) |parameter| {
@@ -456,7 +466,7 @@ pub const Translator = struct {
     }
 
     fn declaration(self: *Translator, d: @FieldType(Data, "declaration"), span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
-        if (d.bus != null or d.anonymous) return self.unsupported("buses and anonymous components");
+        if (d.anonymous) return self.unsupported("anonymous components");
         switch (d.kind) {
             .component => {
                 if (d.initializer) |value| try self.discover(value);
@@ -537,58 +547,117 @@ pub const Translator = struct {
         try out.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = line_no, .message_id = self.input.message_id, .address = .variable, .location = location, .size = length, .src_size = product(level[1]), .src = src } }));
     }
 
-    /// A store to a tag of one of the template's own signals.
+    /// A store to a tag of one of the template's own signals or buses.
     fn isTagTarget(self: *Translator, target: api.NodeId) Error!bool {
         if ((try self.node(target)).data != .member) return false;
         const access = try self.accessOf(target);
         const symbol = self.find(self.nameText(access.name)) orelse return false;
-        return symbol.kind == .signal;
+        if (symbol.kind != .signal) return false;
+        return (try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, 0)).tag;
     }
 
     fn isComponentTarget(self: *Translator, target: api.NodeId) Error!bool {
         const access = try self.accessOf(target);
         const symbol = self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol");
-        return symbol.kind == .component and access.member == null;
+        return symbol.kind == .component and access.members.len == 0;
     }
 
     // ---------------------------------------------------------------- accesses
 
+    const Member = struct { name: api.NameId, indexes: []const api.NodeId };
+
     const Access = struct {
         name: api.NameId,
-        /// Indexes before the member (or all of them without one).
+        /// Indexes before the first member (or all of them without one).
         indexes: []const api.NodeId,
-        member: ?api.NameId = null,
-        after: []const api.NodeId = &.{},
+        /// A component's signal, then bus fields (or a tag), each with the indexes after it.
+        members: []const Member = &.{},
     };
 
     fn accessOf(self: *Translator, id: api.NodeId) Error!Access {
-        var chain: std.ArrayList(api.NodeId) = .empty;
+        const Step = union(enum) { index: api.NodeId, member: api.NameId };
+        var steps: std.ArrayList(Step) = .empty;
         var current = id;
-        var member: ?api.NameId = null;
-        var after: []const api.NodeId = &.{};
-        while (true) {
+        const name = while (true) {
             const n = try self.node(current);
             switch (n.data) {
-                .name => |name| {
-                    std.mem.reverse(api.NodeId, chain.items);
-                    if (member != null) return .{ .name = name, .indexes = chain.items, .member = member, .after = after };
-                    return .{ .name = name, .indexes = chain.items };
-                },
+                .name => |name| break name,
                 .index => |ix| {
-                    try chain.append(self.arena, ix.index);
+                    try steps.append(self.arena, .{ .index = ix.index });
                     current = ix.base;
                 },
                 .member => |m| {
-                    if (member != null) return self.unsupported("nested member accesses");
-                    member = m.name;
-                    std.mem.reverse(api.NodeId, chain.items);
-                    after = try self.arena.dupe(api.NodeId, chain.items);
-                    chain = .empty;
+                    try steps.append(self.arena, .{ .member = m.name });
                     current = m.base;
                 },
                 else => return self.unsupported("an access outside the v1 wasm subset"),
             }
+        };
+        std.mem.reverse(Step, steps.items);
+        var first: ?[]const api.NodeId = null;
+        var members: std.ArrayList(Member) = .empty;
+        var indexes: std.ArrayList(api.NodeId) = .empty;
+        var member: api.NameId = undefined;
+        for (steps.items) |step| switch (step) {
+            .index => |index| try indexes.append(self.arena, index),
+            .member => |next| {
+                if (first == null) first = indexes.items else try members.append(self.arena, .{ .name = member, .indexes = indexes.items });
+                indexes = .empty;
+                member = next;
+            },
+        };
+        if (first == null) return .{ .name = name, .indexes = indexes.items };
+        try members.append(self.arena, .{ .name = member, .indexes = indexes.items });
+        return .{ .name = name, .indexes = first.?, .members = members.items };
+    }
+
+    /// The lengths, cells and bus instance of a wire, a bus field or what indexing leaves of one.
+    const Shape = struct { dims: []const usize, size: usize, bus: ?usize };
+
+    /// `BusAccessInfo`: a field read of a bus.
+    const BusAccess = struct { offset: usize, field_id: usize, size: usize, dims: []const usize };
+
+    const Walked = struct {
+        /// What every index and field leaves.
+        rest: Shape,
+        accesses: []const BusAccess,
+        /// The last member is no field: a tag.
+        tag: bool = false,
+    };
+
+    fn indexed(self: *Translator, shape: Shape, count: usize) Error!Shape {
+        if (count > shape.dims.len) return self.unsupported("too many indexes");
+        var size = shape.size;
+        for (shape.dims[0..count]) |length| {
+            if (length == 0) return self.unsupported("an index into an empty array");
+            size /= length;
         }
+        return .{ .dims = shape.dims[count..], .size = size, .bus = shape.bus };
+    }
+
+    /// The bus fields `members` read from a wire of shape `start` indexed `first` times, each indexed by its
+    /// own indexes and the last by `extra` more (`ProcessedSymbol::new`).
+    fn walk(self: *Translator, start: Shape, first: usize, members: []const Member, extra: usize) Error!Walked {
+        var current = try self.indexed(start, first);
+        var accesses: std.ArrayList(BusAccess) = .empty;
+        var partial = false;
+        for (members, 0..) |member, k| {
+            const text = self.nameText(member.name);
+            const field_id: ?usize = if (current.bus) |bus| for (self.input.buses[bus].fields, 0..) |field, position| {
+                if (std.mem.eql(u8, field.name, text)) break position;
+            } else null else null;
+            const id = field_id orelse {
+                if (k + 1 != members.len or member.indexes.len != 0) return self.unsupported("a member access on a signal");
+                return .{ .rest = current, .accesses = accesses.items, .tag = true };
+            };
+            // Only a tag is read through a bus array that is not indexed.
+            if (current.dims.len != 0) partial = true;
+            const field = self.input.buses[current.bus.?].fields[id];
+            try accesses.append(self.arena, .{ .offset = field.offset, .field_id = id, .size = field.size, .dims = field.dims });
+            current = try self.indexed(.{ .dims = field.dims, .size = field.size, .bus = field.bus }, member.indexes.len);
+        }
+        if (partial) return self.unsupported("a field of a bus array");
+        return .{ .rest = try self.indexed(current, extra), .accesses = accesses.items };
     }
 
     /// `ProcessedSymbol`: the address type, location and length of an access.
@@ -601,81 +670,88 @@ pub const Translator = struct {
     /// `process` with constant indexes after the access's own, as `rhe_array_case` appends them.
     fn processWith(self: *Translator, access: Access, extra: []const usize) Error!Processed {
         const symbol = (self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol")).*;
+        // Every index in source order: the constants they add keep the reference's order.
+        var groups: std.ArrayList([]const *Inst) = .empty;
         var first: std.ArrayList(*Inst) = .empty;
         for (access.indexes) |index| try first.append(self.arena, try self.expression(index));
-        if (extra.len > 0 and access.member != null) return self.unsupported("an array literal stored into a component signal");
-        for (extra) |k| try first.append(self.arena, try self.bigValue(k));
-        if (access.member) |member| {
-            if (symbol.kind != .component) return self.unsupported("a member access on a non-component");
+        if (extra.len > 0 and symbol.kind == .component) return self.unsupported("an array literal stored into a component signal");
+        if (access.members.len == 0) for (extra) |k| try first.append(self.arena, try self.bigValue(k));
+        if (symbol.kind != .component) try groups.append(self.arena, first.items);
+        for (access.members, 0..) |member, position| {
+            var group: std.ArrayList(*Inst) = .empty;
+            for (member.indexes) |index| try group.append(self.arena, try self.expression(index));
+            if (position + 1 == access.members.len) for (extra) |k| try group.append(self.arena, try self.bigValue(k));
+            try groups.append(self.arena, group.items);
+        }
+        if (symbol.kind == .component) {
+            if (access.members.len == 0) return self.unsupported("a component used as a value");
             const component = self.input.components[symbol.component];
-            if (component.instance == null) return self.processMixed(symbol, component, access, first.items);
-            const child = self.input.children[component.instance.?];
-            const field = self.nameText(member);
-            const wire = for (child.wires) |w| {
-                if (std.mem.eql(u8, w.name, field)) break w;
-            } else return self.unsupported("an unknown component signal");
-            var second: std.ArrayList(*Inst) = .empty;
-            for (access.after) |index| try second.append(self.arena, try self.expression(index));
-            var length = wire.size;
-            for (0..second.items.len) |k| length /= wire.dims[k];
-            const location = try self.fullAddress(wire.local_id, wire.dims, wire.size, second.items);
-            const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first.items);
-            return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = child.header, .name = component.name, .input = wire.kind == .input } }, .location = location, .length = length };
-        }
-        if (symbol.kind == .component) return self.unsupported("a component used as a value");
-        var length = symbol.size;
-        for (0..first.items.len) |k| {
-            if (k >= symbol.dims.len) return self.unsupported("too many indexes");
-            length /= symbol.dims[k];
-        }
-        const location = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first.items);
-        return .{ .address = if (symbol.kind == .variable) .variable else .signal, .location = location, .length = length };
-    }
-
-    /// A signal of a mixed component array: `LocationRule::Mapped` by the signal's position in its template's
-    /// first instance, the indexes left for the run-time io table.
-    fn processMixed(self: *Translator, symbol: Symbol, component: Component, access: Access, first: []const *Inst) Error!Processed {
-        const field = self.nameText(access.member.?);
-        var length: ?usize = null;
-        var symbol_dim: usize = 0;
-        for (component.instances) |instance| {
-            const child = self.input.children[instance];
-            const wire = for (child.wires) |w| {
-                if (std.mem.eql(u8, w.name, field)) break w;
-            } else return self.unsupported("an unknown component signal");
-            var size = wire.size;
-            for (0..access.after.len) |k| {
-                if (k >= wire.dims.len) return self.unsupported("too many indexes");
-                size /= wire.dims[k];
+            const field = self.nameText(access.members[0].name);
+            const instances: []const usize = if (component.instance) |instance| &.{instance} else component.instances;
+            var found: ?struct { wire: Wire, walked: Walked } = null;
+            for (instances) |instance| {
+                const wire = for (self.input.children[instance].wires) |w| {
+                    if (std.mem.eql(u8, w.name, field)) break w;
+                } else return self.unsupported("an unknown component signal");
+                const walked = try self.walk(.{ .dims = wire.dims, .size = wire.size, .bus = wire.bus }, access.members[0].indexes.len, access.members[1..], 0);
+                if (walked.tag) return self.unsupported("a tag of a component signal read as a value");
+                if (found) |f| {
+                    if (f.walked.rest.size != walked.rest.size) return self.unsupported("a mixed component signal of several sizes");
+                } else found = .{ .wire = wire, .walked = walked };
             }
-            if (length) |l| if (l != size) return self.unsupported("a mixed component signal of several sizes");
-            length = size;
-            symbol_dim = wire.dims.len;
+            const wire = (found orelse return self.unsupported("a mixed component array")).wire;
+            const walked = found.?.walked;
+            const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, &.{}, &.{first.items});
+            if (component.instance) |instance| {
+                const location = try self.fullAddress(wire.local_id, wire.dims, wire.size, walked.accesses, groups.items);
+                return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = self.input.children[instance].header, .name = component.name, .input = wire.kind == .input } }, .location = location, .length = walked.rest.size };
+            }
+            // A signal of a mixed component array: `LocationRule::Mapped` by the signal's position in its
+            // template's first instance, the indexes and bus fields left for the run-time io tables.
+            const db = for (self.input.children) |child| {
+                if (std.mem.eql(u8, child.template, component.template)) break child;
+            } else return self.unsupported("a mixed component array");
+            const code = for (db.wires, 0..) |w, k| {
+                if (std.mem.eql(u8, w.name, field)) break k;
+            } else return self.unsupported("an unknown component signal");
+            var accesses: std.ArrayList(Inst.MapAccess) = .empty;
+            for (groups.items, 0..) |group, position| {
+                if (group.len > 0) {
+                    const filtered = try self.arena.alloc(*Inst, group.len);
+                    for (filtered, group) |*slot, index| slot.* = try self.toUsize(index);
+                    try accesses.append(self.arena, .{ .indexed = .{ .indexes = filtered, .symbol_dim = if (position == 0) wire.dims.len else walked.accesses[position - 1].dims.len } });
+                }
+                if (position + 1 != groups.items.len) try accesses.append(self.arena, .{ .qualified = walked.accesses[position].field_id });
+            }
+            const location = try ir.new(self.arena, .{ .mapped = .{ .signal_code = code, .accesses = accesses.items } });
+            return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = "", .name = component.name, .input = db.wires[code].kind == .input } }, .location = location, .length = walked.rest.size };
         }
-        const db = for (self.input.children) |child| {
-            if (std.mem.eql(u8, child.template, component.template)) break child;
-        } else return self.unsupported("a mixed component array");
-        const code = for (db.wires, 0..) |w, k| {
-            if (std.mem.eql(u8, w.name, field)) break k;
-        } else return self.unsupported("an unknown component signal");
-        var indexes: std.ArrayList(*Inst) = .empty;
-        for (access.after) |index| try indexes.append(self.arena, try self.toUsize(try self.expression(index)));
-        const location = try ir.new(self.arena, .{ .mapped = .{ .signal_code = code, .indexes = indexes.items, .symbol_dim = symbol_dim } });
-        const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, first);
-        return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = "", .name = component.name, .input = db.wires[code].kind == .input } }, .location = location, .length = length orelse 1 };
+        const walked = try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, extra.len);
+        if (walked.tag) return self.unsupported("a tag read as a value");
+        const location = try self.fullAddress(symbol.address, symbol.dims, symbol.size, walked.accesses, groups.items);
+        return .{ .address = if (symbol.kind == .variable) .variable else .signal, .location = location, .length = walked.rest.size };
     }
 
-    /// `compute_full_address` without bus accesses.
-    fn fullAddress(self: *Translator, at: usize, dims: []const usize, size: usize, indexes: []const *Inst) Error!*Inst {
+    /// `compute_full_address`: the wire's own indexes, then every bus field's offset and indexes.
+    fn fullAddress(self: *Translator, at: usize, dims: []const usize, size: usize, accesses: []const BusAccess, groups: []const []const *Inst) Error!*Inst {
         var stack: std.ArrayList(*Inst) = .empty;
-        var linear = size;
-        for (indexes, 0..) |index, k| {
-            if (k >= dims.len) return self.unsupported("too many indexes");
-            linear /= dims[k];
-            try stack.append(self.arena, try self.compute(.mul_address, &.{ try self.u32Value(linear), try self.toUsize(index) }));
+        try self.jumps(&stack, dims, size, groups[0]);
+        for (accesses, groups[1..]) |access, group| {
+            if (access.offset != 0) try stack.append(self.arena, try self.u32Value(access.offset));
+            try self.jumps(&stack, access.dims, access.size, group);
         }
         try stack.append(self.arena, try self.u32Value(at));
         return self.fold(stack.items);
+    }
+
+    fn jumps(self: *Translator, stack: *std.ArrayList(*Inst), dims: []const usize, size: usize, indexes: []const *Inst) Error!void {
+        var linear = size;
+        for (indexes, 0..) |index, k| {
+            if (k >= dims.len) return self.unsupported("too many indexes");
+            if (dims[k] == 0) return self.unsupported("an index into an empty array");
+            linear /= dims[k];
+            try stack.append(self.arena, try self.compute(.mul_address, &.{ try self.u32Value(linear), try self.toUsize(index) }));
+        }
     }
 
     fn fold(self: *Translator, stack: []const *Inst) Error!*Inst {
@@ -767,7 +843,7 @@ pub const Translator = struct {
                 for (a.extra) |k| try indexes.append(self.arena, try self.bigValue(k));
                 var length = product(a.dims);
                 for (0..a.extra.len) |k| length /= a.dims[k];
-                return .{ .address = .variable, .location = try self.fullAddress(a.address, a.dims, product(a.dims), indexes.items), .length = length };
+                return .{ .address = .variable, .location = try self.fullAddress(a.address, a.dims, product(a.dims), &.{}, &.{indexes.items}), .length = length };
             },
         }
     }
@@ -1030,18 +1106,17 @@ pub const Translator = struct {
             .name, .index, .member => {
                 const access = try self.accessOf(id);
                 const symbol = self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol");
-                if (access.member) |member| {
+                if (symbol.kind == .component) {
+                    if (access.members.len == 0) return self.unsupported("a component used as a value");
                     const component = self.input.components[symbol.component];
                     const child = self.input.children[component.instance orelse component.instances[0]];
-                    const field = self.nameText(member);
+                    const field = self.nameText(access.members[0].name);
                     for (child.wires) |w| if (std.mem.eql(u8, w.name, field)) {
-                        if (access.after.len > w.dims.len) return self.unsupported("too many indexes");
-                        return w.dims[access.after.len..];
+                        return (try self.walk(.{ .dims = w.dims, .size = w.size, .bus = w.bus }, access.members[0].indexes.len, access.members[1..], 0)).rest.dims;
                     };
                     return self.unsupported("an unknown component signal");
                 }
-                if (access.indexes.len > symbol.dims.len) return self.unsupported("too many indexes");
-                return symbol.dims[access.indexes.len..];
+                return (try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, 0)).rest.dims;
             },
             .call => {
                 const index = try self.callee(id);
@@ -1162,7 +1237,7 @@ pub const Translator = struct {
     fn extendAccess(self: *Translator, id: api.NodeId, pending: *std.ArrayList(api.NodeId)) Error!void {
         const access = try self.accessOf(id);
         for (access.indexes) |index| try self.extendFiltered(index, pending);
-        for (access.after) |index| try self.extendFiltered(index, pending);
+        for (access.members) |member| for (member.indexes) |index| try self.extendFiltered(index, pending);
     }
 
     /// `sugar_filter` of one element: a call is extracted.

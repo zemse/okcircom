@@ -48,6 +48,7 @@ pub const Circuit = struct {
     witness_size: usize,
     constants: usize,
     io_map_size: usize,
+    bus_instances: usize = 0,
     /// `size_32_bit <= 2` includes `fr.hpp` in the circuit file.
     small_field: bool,
     /// The goldilocks producer: field elements are `u64` values, constants `ull` literals.
@@ -285,18 +286,25 @@ const Producer = struct {
             const m = l.location.mapped;
             const def = try std.fmt.allocPrint(a, "ctx->templateInsId2IOSignalInfo[ctx->componentMemory[mySubcomponents[{s}]].templateId].defs[{d}]", .{ cmp, m.signal_code });
             var access = try std.fmt.allocPrint(a, "{s}.offset", .{def});
-            if (m.indexes.len > 0) {
-                var index = try self.produce(out, m.indexes[0]);
-                for (m.indexes[1..], 1..) |i, k| {
-                    const next = try self.produce(out, i);
-                    index = try std.fmt.allocPrint(a, "({s})*({s}.lengths[{d}])+{s}", .{ index, def, k - 1, next });
-                }
-                if (m.symbol_dim > m.indexes.len) {
-                    try self.print(out, "//There is a difference {d};", .{m.symbol_dim - m.indexes.len});
-                    for (m.indexes.len..m.symbol_dim) |k| index = try std.fmt.allocPrint(a, "{s}*{s}.lengths[{d}]", .{ index, def, k - 1 });
-                }
-                access = try std.fmt.allocPrint(a, "{s}+({s})*{s}.size", .{ access, index, def });
-            }
+            var cur_def = def;
+            for (m.accesses) |item| switch (item) {
+                .indexed => |ix| {
+                    var index = try self.produce(out, ix.indexes[0]);
+                    for (ix.indexes[1..], 1..) |i, k| {
+                        const next = try self.produce(out, i);
+                        index = try std.fmt.allocPrint(a, "({s})*({s}.lengths[{d}])+{s}", .{ index, cur_def, k - 1, next });
+                    }
+                    if (ix.symbol_dim > ix.indexes.len) {
+                        try self.print(out, "//There is a difference {d};", .{ix.symbol_dim - ix.indexes.len});
+                        for (ix.indexes.len..ix.symbol_dim) |k| index = try std.fmt.allocPrint(a, "{s}*{s}.lengths[{d}]", .{ index, cur_def, k - 1 });
+                    }
+                    access = try std.fmt.allocPrint(a, "{s}+({s})*{s}.size", .{ access, index, cur_def });
+                },
+                .qualified => |field| {
+                    cur_def = try std.fmt.allocPrint(a, "ctx->busInsId2FieldInfo[{s}.busId].defs[{d}]", .{ cur_def, field });
+                    access = try std.fmt.allocPrint(a, "{s}+{s}.offset", .{ access, cur_def });
+                },
+            };
             break :blk access;
         } else try self.produce(out, l.location);
         const amp = self.reference();
@@ -319,28 +327,38 @@ const Producer = struct {
         const m = location.mapped;
         const template_id = "ctx->componentMemory[mySubcomponents[cmp_index_ref]].templateId";
         var access = try std.fmt.allocPrint(a, "ctx->templateInsId2IOSignalInfo[{s}].defs[{d}].offset", .{ template_id, m.signal_code });
-        if (m.indexes.len > 0) {
+        if (m.accesses.len > 0) {
             try self.push(out, "{");
-            try self.push(out, "uint map_accesses_aux[1];");
+            try self.print(out, "uint map_accesses_aux[{d}];", .{m.accesses.len});
             try self.push(out, "{");
             try self.print(out, "IOFieldDef *cur_def = &(ctx->templateInsId2IOSignalInfo[{s}].defs[{d}]);", .{ template_id, m.signal_code });
-            try self.push(out, "{");
-            try self.print(out, "uint map_index_aux[{d}];", .{m.indexes.len});
-            const first = try self.produce(out, m.indexes[0]);
-            try self.print(out, "map_index_aux[0]={s};", .{first});
-            var index: []const u8 = "map_index_aux[0]";
-            for (m.indexes[1..], 1..) |i, k| {
-                const next = try self.produce(out, i);
-                try self.print(out, "map_index_aux[{d}]={s};", .{ k, next });
-                index = try std.fmt.allocPrint(a, "({s})*cur_def->lengths[{d}]+map_index_aux[{d}]", .{ index, k - 1, k });
+            for (m.accesses, 0..) |item, position| {
+                switch (item) {
+                    .indexed => |ix| {
+                        try self.push(out, "{");
+                        try self.print(out, "uint map_index_aux[{d}];", .{ix.indexes.len});
+                        const first = try self.produce(out, ix.indexes[0]);
+                        try self.print(out, "map_index_aux[0]={s};", .{first});
+                        var index: []const u8 = "map_index_aux[0]";
+                        for (ix.indexes[1..], 1..) |i, k| {
+                            const next = try self.produce(out, i);
+                            try self.print(out, "map_index_aux[{d}]={s};", .{ k, next });
+                            index = try std.fmt.allocPrint(a, "({s})*cur_def->lengths[{d}]+map_index_aux[{d}]", .{ index, k - 1, k });
+                        }
+                        if (ix.symbol_dim > ix.indexes.len) {
+                            try self.print(out, "//There is a difference {d};", .{ix.symbol_dim - ix.indexes.len});
+                            for (ix.indexes.len..ix.symbol_dim) |k| index = try std.fmt.allocPrint(a, "{s}*cur_def->lengths[{d}]", .{ index, k - 1 });
+                        }
+                        try self.print(out, "map_accesses_aux[{d}] = {s}*cur_def->size;", .{ position, index });
+                        try self.push(out, "}");
+                    },
+                    .qualified => |field| {
+                        try self.print(out, "cur_def = &(ctx->busInsId2FieldInfo[cur_def->busId].defs[{d}]);", .{field});
+                        try self.print(out, "map_accesses_aux[{d}] = cur_def->offset;", .{position});
+                    },
+                }
+                access = try std.fmt.allocPrint(a, "{s}+map_accesses_aux[{d}]", .{ access, position });
             }
-            if (m.symbol_dim > m.indexes.len) {
-                try self.print(out, "//There is a difference {d};", .{m.symbol_dim - m.indexes.len});
-                for (m.indexes.len..m.symbol_dim) |k| index = try std.fmt.allocPrint(a, "{s}*cur_def->lengths[{d}]", .{ index, k - 1 });
-            }
-            try self.print(out, "map_accesses_aux[0] = {s}*cur_def->size;", .{index});
-            try self.push(out, "}");
-            access = try std.fmt.allocPrint(a, "{s}+map_accesses_aux[0]", .{access});
             try self.push(out, "}");
         }
         return .{ access, template_id };
@@ -417,7 +435,7 @@ const Producer = struct {
         } else try self.print(out, "Fr_copy(aux_dest,{s});", .{src});
         if (!goldilocks) try self.push(out, "}");
         try self.runSubcomponent(out, s.address, size, mapped);
-        if (s.location.* == .mapped and s.location.mapped.indexes.len > 0) try self.push(out, "}");
+        if (s.location.* == .mapped and s.location.mapped.accesses.len > 0) try self.push(out, "}");
         if (s.address == .subcmp) try self.push(out, "}");
     }
 
@@ -451,7 +469,7 @@ const Producer = struct {
             const index, const mapped = try self.destination(out, f.location);
             const dest = try self.target(f.address, index);
             try self.print(out, "{s}(ctx,lvarcall,myId,{s},{s});", .{ c.symbol, dest, size });
-            if (f.location.* == .mapped and f.location.mapped.indexes.len > 0) try self.push(out, "}");
+            if (f.location.* == .mapped and f.location.mapped.accesses.len > 0) try self.push(out, "}");
             try self.runSubcomponent(out, f.address, size, mapped);
             if (f.address == .subcmp) try self.push(out, "}");
         } else {
@@ -661,7 +679,7 @@ pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
     try producer.print(&code, "uint get_size_of_witness() {{return {d};}}\n", .{circuit.witness_size});
     try producer.print(&code, "uint get_size_of_constants() {{return {d};}}\n", .{circuit.constants});
     try producer.print(&code, "uint get_size_of_io_map() {{return {d};}}\n", .{circuit.io_map_size});
-    try producer.print(&code, "uint get_size_of_bus_field_map() {{return {d};}}\n", .{0});
+    try producer.print(&code, "uint get_size_of_bus_field_map() {{return {d};}}\n", .{circuit.bus_instances});
     try code.appendSlice(a, &release_memory_component);
 
     var out: std.ArrayList(u8) = .empty;

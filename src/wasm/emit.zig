@@ -13,7 +13,9 @@ pub const Error = error{ OutOfMemory, Unsupported };
 pub const InputInfo = struct { name: []const u8, start: usize, size: usize };
 
 /// `IODef`: an io signal of an instance in a mixed array.
-pub const IoDef = struct { code: usize, offset: usize, lengths: []const usize, size: usize };
+pub const IoDef = struct { code: usize, offset: usize, lengths: []const usize, size: usize, bus: ?usize = null };
+/// `FieldData` of a bus instance's field: `size` is one element's.
+pub const FieldDef = struct { offset: usize, dims: []const usize, size: usize, bus: ?usize };
 
 pub const Function = struct { header: []const u8, var_stack_depth: usize, expression_depth: usize, code: []const *Inst };
 
@@ -52,6 +54,8 @@ pub const Circuit = struct {
     functions: []const Function = &.{},
     /// Per template instance, its io table when created in a mixed array.
     io_map: []const ?[]const IoDef = &.{},
+    /// Per bus instance, its fields in declaration order (`busid_field_info`).
+    buses: []const []const FieldDef = &.{},
     comments: bool,
     support: Support,
 
@@ -118,6 +122,7 @@ pub const Circuit = struct {
         var n: usize = 0;
         for (self.io_map) |entry| if (entry) |list| for (list) |s| {
             n += if (s.lengths.len == 0) 1 else s.lengths.len + 1;
+            if (s.bus != null) n += 1;
         };
         return n * 4;
     }
@@ -127,8 +132,21 @@ pub const Circuit = struct {
     fn busToFieldStart(self: Circuit) usize {
         return self.ioInfoStart() + self.ioInfoSize();
     }
+    fn fieldToInfoStart(self: Circuit) usize {
+        return self.busToFieldStart() + self.buses.len * 4;
+    }
+    fn fieldInfoStart(self: Circuit) usize {
+        var n: usize = 0;
+        for (self.buses) |fields| n += fields.len;
+        return self.fieldToInfoStart() + n * 4;
+    }
     fn messageCounter(self: Circuit) usize {
-        return self.busToFieldStart();
+        var n: usize = 0;
+        for (self.buses) |fields| for (fields) |f| {
+            n += if (f.dims.len == 0) 1 else f.dims.len + 1;
+            if (f.bus != null) n += 1;
+        };
+        return self.fieldInfoStart() + n * 4;
     }
     fn messageBufferStart(self: Circuit) usize {
         return self.messageCounter() + 4;
@@ -850,6 +868,7 @@ fn data(w: *Writer) Error!void {
     for (c.io_map) |entry| if (entry) |list| for (list) |s| {
         try hexa(a, &buf, 4, info_pointer);
         info_pointer += if (s.lengths.len == 0) 4 else s.lengths.len * 4 + 4;
+        if (s.bus != null) info_pointer += 4;
     };
     try w.line(";; io_signals_to_info");
     try w.print("(data (i32.const {d}) \"{s}\")", .{ c.ioToInfoStart(), buf.items });
@@ -860,13 +879,38 @@ fn data(w: *Writer) Error!void {
             for (s.lengths[1..]) |l| try hexa(a, &buf, 4, l);
             try hexa(a, &buf, 4, s.size);
         }
+        if (s.bus) |id| try hexa(a, &buf, 4, id);
     };
     try w.line(";; io_signals_info");
     try w.print("(data (i32.const {d}) \"{s}\")", .{ c.ioInfoStart(), buf.items });
-    for ([_][]const u8{ "bus_instance_to_field", "field_to_info", "field_info" }) |name| {
-        try w.print(";; {s}", .{name});
-        try w.print("(data (i32.const {d}) \"\")", .{c.busToFieldStart()});
+    buf.clearRetainingCapacity();
+    var field_pointer = c.fieldToInfoStart();
+    for (c.buses) |fields| {
+        try hexa(a, &buf, 4, field_pointer);
+        field_pointer += fields.len * 4;
     }
+    try w.line(";; bus_instance_to_field");
+    try w.print("(data (i32.const {d}) \"{s}\")", .{ c.busToFieldStart(), buf.items });
+    buf.clearRetainingCapacity();
+    var field_info_pointer = c.fieldInfoStart();
+    for (c.buses) |fields| for (fields) |f| {
+        try hexa(a, &buf, 4, field_info_pointer);
+        field_info_pointer += if (f.dims.len == 0) 4 else f.dims.len * 4 + 4;
+        if (f.bus != null) field_info_pointer += 4;
+    };
+    try w.line(";; field_to_info");
+    try w.print("(data (i32.const {d}) \"{s}\")", .{ c.fieldToInfoStart(), buf.items });
+    buf.clearRetainingCapacity();
+    for (c.buses) |fields| for (fields) |f| {
+        try hexa(a, &buf, 4, f.offset * c.fieldBytes());
+        if (f.dims.len > 0) {
+            for (f.dims[1..]) |l| try hexa(a, &buf, 4, l);
+            try hexa(a, &buf, 4, f.size);
+        }
+        if (f.bus) |id| try hexa(a, &buf, 4, id);
+    };
+    try w.line(";; field_info");
+    try w.print("(data (i32.const {d}) \"{s}\")", .{ c.fieldInfoStart(), buf.items });
     try w.line(";; messages_in_bytes");
     for (c.messages, 0..) |m, k| {
         const text = if (m.len < Circuit.message_bytes) m else m[0 .. Circuit.message_bytes - 1];
@@ -1439,7 +1483,7 @@ fn runSubcomponent(w: *Writer, header: []const u8, mapped: bool) Error!void {
 /// The run-time offset of a mapped signal from its io table entry (load, store and call buckets).
 fn mappedOffset(w: *Writer, m: @FieldType(Inst, "mapped"), store: bool) Error!void {
     const c = w.circuit;
-    if (m.indexes.len == 0) {
+    if (m.accesses.len == 0) {
         if (store) try w.line(";; has no indexes");
         try w.load(null);
         return;
@@ -1447,37 +1491,67 @@ fn mappedOffset(w: *Writer, m: @FieldType(Inst, "mapped"), store: bool) Error!vo
     if (store) try w.line(";; has indexes");
     try w.tee("$ioinfo");
     try w.load(null);
-    var infopos: usize = 0;
-    try bucket(w, m.indexes[0]);
-    for (m.indexes[1..]) |index| {
+    // A bus: its instance follows the offset.
+    if (m.accesses[0] == .qualified) {
         try w.get("$ioinfo");
-        infopos += 4;
-        try w.load(infopos);
-        try w.line("i32.mul");
-        try bucket(w, index);
-        try w.line("i32.add");
+        try w.load(4);
     }
-    if (m.indexes.len > m.symbol_dim) return error.Unsupported;
-    const diff = m.symbol_dim - m.indexes.len;
-    if (diff > 0) {
-        try w.get("$ioinfo");
-        infopos += 4;
-        try w.load(infopos);
-        for (1..diff) |_| {
-            try w.get("$ioinfo");
-            infopos += 4;
-            try w.load(infopos);
-            try w.line("i32.mul");
+    for (m.accesses, 0..) |access, position| {
+        const more = position + 1 < m.accesses.len;
+        switch (access) {
+            .indexed => |ix| {
+                var infopos: usize = 0;
+                try bucket(w, ix.indexes[0]);
+                for (ix.indexes[1..]) |index| {
+                    try w.get("$ioinfo");
+                    infopos += 4;
+                    try w.load(infopos);
+                    try w.line("i32.mul");
+                    try bucket(w, index);
+                    try w.line("i32.add");
+                }
+                if (ix.indexes.len > ix.symbol_dim) return error.Unsupported;
+                const diff = ix.symbol_dim - ix.indexes.len;
+                if (diff > 0) {
+                    try w.get("$ioinfo");
+                    infopos += 4;
+                    try w.load(infopos);
+                    for (1..diff) |_| {
+                        try w.get("$ioinfo");
+                        infopos += 4;
+                        try w.load(infopos);
+                        try w.line("i32.mul");
+                    }
+                }
+                try w.constant(c.fieldBytes());
+                try w.get("$ioinfo");
+                infopos += 4;
+                try w.load(infopos);
+                try w.line("i32.mul");
+                if (diff > 0) try w.line("i32.mul");
+                try w.line("i32.mul");
+                try w.line("i32.add");
+                if (more) {
+                    try w.get("$ioinfo");
+                    infopos += 4;
+                    try w.load(infopos);
+                }
+            },
+            .qualified => |field| {
+                try w.constant(4);
+                try w.line("i32.mul");
+                try w.load(c.busToFieldStart());
+                try w.load(field * 4);
+                if (more) try w.tee("$ioinfo");
+                try w.load(null);
+                try w.line("i32.add");
+                if (more and m.accesses[position + 1] == .qualified) {
+                    try w.get("$ioinfo");
+                    try w.load(4);
+                }
+            },
         }
     }
-    try w.constant(c.fieldBytes());
-    try w.get("$ioinfo");
-    infopos += 4;
-    try w.load(infopos);
-    try w.line("i32.mul");
-    if (diff > 0) try w.line("i32.mul");
-    try w.line("i32.mul");
-    try w.line("i32.add");
 }
 
 /// A store or call destination in a mixed array: the signal address, `$subcmp` set.

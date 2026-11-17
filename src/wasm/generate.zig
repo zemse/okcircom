@@ -8,6 +8,7 @@ const ir = @import("ir.zig");
 const translate = @import("translate.zig");
 const emit = @import("emit.zig");
 const functions = @import("functions.zig");
+const bus_lane = @import("buses").elaboration_handler;
 
 const Executor = elaborate.execute.Executor;
 const Frame = elaborate.execute.Frame;
@@ -46,6 +47,8 @@ pub const Generator = struct {
     tracker: translate.Tracker = .{},
     strings: translate.Strings = .{},
     functions: functions.Functions = .{},
+    /// The bus instances created so far, by bus ID (`vcp.buses`).
+    buses: std.ArrayList(translate.Bus) = .empty,
     /// The first construct outside the v1 subset, if any.
     reason: ?[]const u8 = null,
 
@@ -217,16 +220,15 @@ pub const Generator = struct {
         try self.instances.append(a, placeholder);
         const slot = &self.instances.items[index];
 
-        for (frame.signals.items) |signal| if (signal.layout != null) {
-            self.fail("buses");
-            return error.Unsupported;
-        };
+        try self.addBuses(executor);
         if (frame.symbols.items.len < source.parameters.len) {
             self.fail("malformed template frame");
             return error.Unsupported;
         }
         var wires: std.ArrayList(translate.Wire) = .empty;
         for (node.declared) |declared| {
+            // A bus signal's lengths end with its element size.
+            const bus = if (bus_lane.peek(executor)) |state| state.wire(declared.dims) else null;
             try wires.append(a, .{
                 .name = try a.dupe(u8, executor.nameText(declared.name)),
                 .kind = switch (declared.kind) {
@@ -234,9 +236,10 @@ pub const Generator = struct {
                     .output => .output,
                     .intermediate => .intermediate,
                 },
-                .dims = try a.dupe(usize, declared.dims),
+                .dims = try a.dupe(usize, if (bus) |b| b.dims else declared.dims),
                 .local_id = declared.first,
                 .size = translate.product(declared.dims),
+                .bus = if (bus) |b| @as(usize, b.instance) else null,
             });
         }
         slot.wires = wires.items;
@@ -365,6 +368,7 @@ pub const Generator = struct {
                 .wires = wires.items,
                 .components = components.items,
                 .children = children.items,
+                .buses = self.buses.items,
                 .analysis = analysis,
                 .message_id = index,
                 .no_init = self.no_init,
@@ -377,6 +381,86 @@ pub const Generator = struct {
         slot.code = out.code;
         slot.var_stack_depth = out.var_stack_depth;
         slot.expression_depth = out.expression_depth;
+    }
+
+    /// The bus instances the lane created since the last template, as `build_bus_info` describes them.
+    fn addBuses(self: *Generator, executor: *Executor) translate.Error!void {
+        const state = bus_lane.peek(executor) orelse return;
+        const a = self.arena;
+        for (state.instances.items[self.buses.items.len..]) |instance| {
+            const fields = try a.alloc(translate.Field, instance.fields.len);
+            for (fields, instance.fields) |*slot, field| {
+                const count = translate.product(field.dims);
+                // The reference divides a field's size by its element count (`get_info_buses`) and panics.
+                if (count == 0) {
+                    self.fail("a bus field of no elements");
+                    return error.Unsupported;
+                }
+                slot.* = .{ .name = try a.dupe(u8, field.text), .dims = try a.dupe(usize, field.dims), .size = count * field.element, .offset = field.offset, .bus = if (field.bus) |inner| @as(usize, inner) else null };
+            }
+            try self.buses.append(a, .{ .fields = fields, .size = instance.size });
+        }
+    }
+
+    /// `main_input_list`: main's inputs by name, a bus input as every signal it holds under its qualified
+    /// name, then the bus itself.
+    pub fn mainInputs(self: *Generator, a: std.mem.Allocator) error{ OutOfMemory, Unsupported }![]const emit.InputInfo {
+        const instances = self.instances.items;
+        const main = instances[instances.len - 1];
+        var list: std.ArrayList(emit.InputInfo) = .empty;
+        for (main.wires) |wire| {
+            if (wire.kind != .input) continue;
+            const bus = wire.bus orelse {
+                try list.append(a, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });
+                continue;
+            };
+            const count = translate.product(wire.dims);
+            // The reference divides the bus array's size by its element count and panics.
+            if (count == 0) {
+                self.fail("a bus array of no elements");
+                return error.Unsupported;
+            }
+            var names: std.ArrayList(Element) = .empty;
+            try elements(a, &names, wire.dims, "", 0);
+            for (names.items) |element| try self.qualified(a, &list, bus, wire.local_id + 1 + element.position * (wire.size / count), try std.mem.concat(a, u8, &.{ wire.name, element.text }));
+        }
+        for (main.wires) |wire| if (wire.kind == .input and wire.bus != null) try list.append(a, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });
+        return list.items;
+    }
+
+    const Element = struct { text: []const u8, position: usize };
+
+    /// `get_accesses`: every element of an array as its index text and row-major position.
+    fn elements(a: std.mem.Allocator, out: *std.ArrayList(Element), dims: []const usize, prefix: []const u8, base: usize) error{OutOfMemory}!void {
+        if (dims.len == 0) return out.append(a, .{ .text = prefix, .position = base });
+        const jump = translate.product(dims[1..]);
+        for (0..dims[0]) |i| try elements(a, out, dims[1..], try std.fmt.allocPrint(a, "{s}[{d}]", .{ prefix, i }), base + i * jump);
+    }
+
+    /// `get_qualified_names`.
+    fn qualified(self: *Generator, a: std.mem.Allocator, list: *std.ArrayList(emit.InputInfo), bus: usize, start: usize, prefix: []const u8) error{OutOfMemory}!void {
+        for (self.buses.items[bus].fields) |field| {
+            const name = try std.mem.concat(a, u8, &.{ prefix, ".", field.name });
+            const inner = field.bus orelse {
+                try list.append(a, .{ .name = name, .start = start + field.offset, .size = field.size });
+                continue;
+            };
+            var names: std.ArrayList(Element) = .empty;
+            try elements(a, &names, field.dims, "", 0);
+            const element = field.size / translate.product(field.dims);
+            for (names.items) |item| try self.qualified(a, list, inner, start + field.offset + item.position * element, try std.mem.concat(a, u8, &.{ name, item.text }));
+        }
+    }
+
+    /// `get_info_buses`: per bus instance, its fields in declaration order.
+    pub fn busFields(self: *Generator, a: std.mem.Allocator) error{OutOfMemory}![]const []const emit.FieldDef {
+        const out = try a.alloc([]const emit.FieldDef, self.buses.items.len);
+        for (out, self.buses.items) |*slot, bus| {
+            const fields = try a.alloc(emit.FieldDef, bus.fields.len);
+            for (fields, bus.fields) |*def, field| def.* = .{ .offset = field.offset, .dims = field.dims, .size = field.size / translate.product(field.dims), .bus = field.bus };
+            slot.* = fields;
+        }
+        return out;
     }
 
     /// The DAG component offset after `edges`: every subtree's component count (`add_edge`).
@@ -433,8 +517,7 @@ pub const Generator = struct {
         const instances = self.instances.items;
         if (instances.len == 0) return error.Unsupported;
         const main = instances[instances.len - 1];
-        var inputs: std.ArrayList(emit.InputInfo) = .empty;
-        for (main.wires) |wire| if (wire.kind == .input) try inputs.append(a, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });
+        const inputs = try self.mainInputs(a);
         const witness_list = try a.alloc(usize, witness.len);
         for (witness_list, witness) |*slot, signal| slot.* = signal.index();
         var messages: std.ArrayList([]const u8) = .empty;
@@ -460,7 +543,7 @@ pub const Generator = struct {
                 const code = for (first.wires, 0..) |w, k| {
                     if (std.mem.eql(u8, w.name, wire.name)) break k;
                 } else return error.Unsupported;
-                try list.append(a, .{ .code = code, .offset = wire.local_id, .lengths = wire.dims, .size = wire.size / translate.product(wire.dims) });
+                try list.append(a, .{ .code = code, .offset = wire.local_id, .lengths = wire.dims, .size = wire.size / translate.product(wire.dims), .bus = wire.bus });
             }
             entry.* = list.items;
         }
@@ -482,7 +565,7 @@ pub const Generator = struct {
             .main_header = main.header,
             .main_inputs = main.inputs,
             .main_outputs = main.outputs,
-            .input_list = inputs.items,
+            .input_list = inputs,
             .witness = witness_list,
             .total_signals = main.total + 1,
             .component_tree_size = main.created * 3 + main.needed_indexes,
@@ -493,6 +576,7 @@ pub const Generator = struct {
             .templates = templates.items,
             .functions = function_list.items,
             .io_map = io_map,
+            .buses = try self.busFields(a),
             .comments = comments,
             .support = support,
         };

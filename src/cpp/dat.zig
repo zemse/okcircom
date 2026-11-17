@@ -4,7 +4,9 @@
 const std = @import("std");
 
 pub const Input = struct { name: []const u8, start: usize, size: usize };
-pub const IoDef = struct { offset: usize, lengths: []const usize, size: usize };
+pub const IoDef = struct { offset: usize, lengths: []const usize, size: usize, bus: ?usize = null };
+/// `FieldData` of a bus instance's field: `size` is one element's.
+pub const FieldDef = IoDef;
 pub const IoEntry = struct { template: usize, defs: []const IoDef };
 
 pub const Data = struct {
@@ -14,6 +16,8 @@ pub const Data = struct {
     constants: []const []const u8,
     /// By template ID, ascending (`TemplateInstanceIOMap` is a `BTreeMap`).
     io_map: []const IoEntry,
+    /// Per bus instance, its fields in declaration order; written only with an io map.
+    buses: []const []const FieldDef = &.{},
     prime: u256,
 };
 
@@ -37,6 +41,14 @@ fn put(out: *std.ArrayList(u8), a: std.mem.Allocator, comptime T: type, value: T
     var bytes: [@sizeOf(T)]u8 = undefined;
     std.mem.writeInt(T, &bytes, value, .little);
     try out.appendSlice(a, &bytes);
+}
+
+fn putDef(out: *std.ArrayList(u8), a: std.mem.Allocator, def: IoDef) !void {
+    try put(out, a, u32, @intCast(def.offset));
+    try put(out, a, u32, @intCast(if (def.lengths.len > 0) def.lengths.len - 1 else 0));
+    for (def.lengths[@min(1, def.lengths.len)..]) |length| try put(out, a, u32, @intCast(length));
+    try put(out, a, u32, @intCast(def.size));
+    try put(out, a, u32, @intCast(def.bus orelse 0));
 }
 
 /// 32-bit words of the prime, `size_32_bit`.
@@ -95,14 +107,12 @@ pub fn write(a: std.mem.Allocator, data: Data) error{ OutOfMemory, InvalidConsta
     for (data.io_map) |entry| try put(&out, a, u32, @intCast(entry.template));
     for (data.io_map) |entry| {
         try put(&out, a, u32, @intCast(entry.defs.len));
-        for (entry.defs) |def| {
-            try put(&out, a, u32, @intCast(def.offset));
-            try put(&out, a, u32, @intCast(if (def.lengths.len > 0) def.lengths.len - 1 else 0));
-            for (def.lengths[@min(1, def.lengths.len)..]) |length| try put(&out, a, u32, @intCast(length));
-            try put(&out, a, u32, @intCast(def.size));
-            try put(&out, a, u32, 0);
-        }
+        for (entry.defs) |def| try putDef(&out, a, def);
     }
+    if (data.io_map.len > 0) for (data.buses) |fields| {
+        try put(&out, a, u32, @intCast(fields.len));
+        for (fields) |def| try putDef(&out, a, def);
+    };
     return out.items;
 }
 

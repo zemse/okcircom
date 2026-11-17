@@ -115,7 +115,7 @@ pub const Status = enum { last, no_last, unknown };
 pub const Inst = union(enum) {
     value: struct { parse_as: ValueType, value: usize, op_aux_no: usize = 0 },
     /// `LocationRule::Mapped` of a mixed component array's signal, used as a location.
-    mapped: struct { signal_code: usize, indexes: []*Inst, symbol_dim: usize },
+    mapped: struct { signal_code: usize, accesses: []const MapAccess },
     /// `eq_size` is `Eq(SizeOption::Single(n))` for `.eq`.
     /// `line` is the expression's, which the C producer prints.
     compute: struct { op: Op, eq_size: usize = 1, op_aux_no: usize = 0, line: usize = 0, stack: []*Inst },
@@ -129,6 +129,9 @@ pub const Inst = union(enum) {
     create: Create,
     call: Call,
     @"return": struct { size: usize, value: *Inst },
+
+    /// `AccessType`: the indexes into a signal or a bus field of `symbol_dim` dimensions, or a bus field.
+    pub const MapAccess = union(enum) { indexed: struct { indexes: []*Inst, symbol_dim: usize }, qualified: usize };
 
     pub const Call = struct {
         line: usize,
@@ -243,7 +246,10 @@ const Inputs = struct {
 pub fn reduce(inst: *Inst) void {
     switch (inst.*) {
         .value => {},
-        .mapped => |m| reduceList(m.indexes),
+        .mapped => |m| for (m.accesses) |access| switch (access) {
+            .indexed => |i| reduceList(i.indexes),
+            .qualified => {},
+        },
         .compute => |*c| {
             for (c.stack) |s| reduce(s);
             if (!c.op.isAddress() or c.op == .to_address) return;
@@ -400,11 +406,14 @@ fn buildAddressInst(inst: *Inst, start: usize) [2]usize {
         .mapped => |m| {
             var fresh = start;
             var max = start;
-            for (m.indexes) |i| {
-                const depth, const next = buildAddressInst(i, fresh);
-                max = @max(max, depth);
-                fresh = next;
-            }
+            for (m.accesses) |access| switch (access) {
+                .indexed => |indexed| for (indexed.indexes) |i| {
+                    const depth, const next = buildAddressInst(i, fresh);
+                    max = @max(max, depth);
+                    fresh = next;
+                },
+                .qualified => {},
+            };
             return .{ max, fresh };
         },
         .compute => |c| {

@@ -140,7 +140,18 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
     }
     const main = instances[instances.len - 1];
     var inputs: std.ArrayList(dat.Input) = .empty;
-    for (main.wires) |wire| if (wire.kind == .input) try inputs.append(arena, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });
+    const main_inputs = generator.mainInputs(arena) catch |err| {
+        if (generator.reason) |why| reason.* = why;
+        return err;
+    };
+    for (main_inputs) |input| try inputs.append(arena, .{ .name = input.name, .start = input.start, .size = input.size });
+    const bus_fields = try generator.busFields(arena);
+    const buses = try arena.alloc([]const dat.FieldDef, bus_fields.len);
+    for (buses, bus_fields) |*slot, fields| {
+        const defs = try arena.alloc(dat.FieldDef, fields.len);
+        for (defs, fields) |*def, field| def.* = .{ .offset = field.offset, .lengths = field.dims, .size = field.size, .bus = field.bus };
+        slot.* = defs;
+    }
     const witness_list = try arena.alloc(usize, witness.len);
     for (witness_list, witness) |*slot, signal| slot.* = signal.index();
 
@@ -152,7 +163,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
             if (wire.kind == .intermediate) continue;
             var count: usize = 1;
             for (wire.dims) |d| count *= d;
-            try defs.append(arena, .{ .offset = wire.local_id, .lengths = wire.dims, .size = wire.size / count });
+            try defs.append(arena, .{ .offset = wire.local_id, .lengths = wire.dims, .size = wire.size / count, .bus = wire.bus });
         }
         try io_map.append(arena, .{ .template = id, .defs = defs.items });
     }
@@ -191,6 +202,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         .witness_size = witness_list.len,
         .constants = constants.len,
         .io_map_size = io_map.items.len,
+        .bus_instances = buses.len,
         .small_field = dat.words(prime) <= 2,
         .goldilocks = options.prime == .goldilocks,
         .constant_values = constants,
@@ -201,7 +213,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
     };
     // Goldilocks circuits inline their constants as `ull` literals; the `.dat` has none.
     const data_constants = if (options.prime == .goldilocks) &.{} else constants;
-    const data = dat.write(arena, .{ .inputs = inputs.items, .witness = witness_list, .constants = data_constants, .io_map = io_map.items, .prime = prime }) catch |err| switch (err) {
+    const data = dat.write(arena, .{ .inputs = inputs.items, .witness = witness_list, .constants = data_constants, .io_map = io_map.items, .buses = buses, .prime = prime }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidConstant => {
             reason.* = "a constant outside the field";

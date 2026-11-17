@@ -38,10 +38,10 @@ const Declaration = @FieldType(Data, "declaration");
 const Definition = struct { name: api.NameId, parameters: []const api.NameId, body: []const api.NodeId, span: api.Span };
 
 /// A field of a bus instance; `element` cells per array element, from cell `offset` of the instance.
-const Field = struct { name: api.NameId, text: []const u8, dims: []const usize, bus: ?u32, offset: usize, element: usize, tags: []const api.NameId };
+pub const Field = struct { name: api.NameId, text: []const u8, dims: []const usize, bus: ?u32, offset: usize, element: usize, tags: []const api.NameId };
 
 /// An `ExecutedBus`: one bus definition under one parameter vector.
-const Instance = struct {
+pub const Instance = struct {
     definition: u32,
     key: []const u256,
     fields: []const Field,
@@ -60,20 +60,27 @@ const Instance = struct {
 };
 
 /// The bus of a bus signal: its instance and bus array lengths.
-const Wire = struct { instance: u32, dims: []const usize };
+pub const Wire = struct { instance: u32, dims: []const usize };
 
 /// Per-elaboration state in the `Executor.lanes` slot.
-const State = struct {
+pub const State = struct {
     definitions: std.ArrayList(Definition) = .empty,
     instances: std.ArrayList(Instance) = .empty,
     /// Bus signals by the address of their `dims`.
     wires: std.AutoHashMapUnmanaged(usize, Wire) = .empty,
 
-    fn wire(self: *State, dims: []const usize) ?Wire {
+    pub fn wire(self: *State, dims: []const usize) ?Wire {
         if (dims.len == 0) return null;
         return self.wires.get(@intFromPtr(dims.ptr));
     }
 };
+
+/// The lane's state once a bus was declared, for the wasm and C producers (B39): `instances` in creation
+/// order are circom's `vcp.buses`.
+pub fn peek(ex: *Executor) ?*State {
+    const slot = ex.lanes.get(.buses) orelse return null;
+    return @ptrCast(@alignCast(slot));
+}
 
 fn stateOf(ex: *Executor) api.Failure!*State {
     if (ex.lanes.get(.buses)) |slot| return @ptrCast(@alignCast(slot));
