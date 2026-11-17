@@ -167,6 +167,9 @@ pub const Node = struct {
             /// `anon_var` counter, its single dimension that counter, unevaluated at the declaration. Each
             /// creation at the next index adds a cell.
             anonymous: bool = false,
+            /// A `var` starts as zeros before its initializer (`split_declaration_into_single_nodes` adds
+            /// `x = 0` without one and for every array); `--no_init` omits that, leaving it `NonQuadratic`.
+            zeroed: bool = true,
         },
         /// The nodes one declaration splits into (declarations and their initializing assignments) where no
         /// enclosing block can splice them: a `parseStatement` result or a `for` initializer. No new scope.
@@ -227,6 +230,8 @@ pub const ParseContext = struct {
     statement: ?FragmentParser = null,
     max_depth: u32 = 256,
     depth: u32 = 0,
+    /// `--no_init`: declarations of `var`s are not `zeroed`.
+    no_init: bool = false,
 };
 
 pub const FragmentParser = struct {
@@ -280,6 +285,8 @@ pub const CompileOptions = struct {
     rounds: usize = std.math.maxInt(usize),
     /// `--use_old_simplification_heuristics`; O2 only.
     old_heuristics: bool = false,
+    /// `--no_init`: `var` declarations start unset instead of zero.
+    no_init: bool = false,
 };
 pub const ArtifactKind = enum { r1cs, sym, wtns, json_constraints, json_substitutions };
 pub const ArtifactMetadata = struct { kind: ArtifactKind, path: []const u8, sha256: [32]u8, byte_length: u64 };

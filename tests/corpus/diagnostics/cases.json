@@ -572,6 +572,16 @@
     {"name": "inspect_tag_instances", "args": ["main.circom", "--r1cs", "--inspect"]},
     {"name": "inspect_tag_bus", "args": ["main.circom", "--r1cs", "--inspect"]},
     {"name": "inspect_tag_bus_fields", "args": ["main.circom", "--r1cs", "--inspect"]},
-    {"name": "inspect_tag_inputs", "args": ["main.circom", "--r1cs", "--inspect"]}
+    {"name": "inspect_tag_inputs", "args": ["main.circom", "--r1cs", "--inspect"]},
+    {"name": "no_init_unset", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_array_unset", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_index", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_loop_bound", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_condition", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_function_length", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_dimension", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_component_length", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_undeclared_length", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]},
+    {"name": "no_init_function_return", "args": ["main.circom", "--r1cs", "--sym", "--no_init"]}
   ]
 }

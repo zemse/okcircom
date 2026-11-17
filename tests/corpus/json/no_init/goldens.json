@@ -1,0 +1,2002 @@
+{
+ "binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+ "version": "circom compiler 2.2.3",
+ "repetitions": 3,
+ "cases": [
+  {
+   "id": "no_init/basic_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; var y[2]; x = 3; y[0] = 1; y[1] = 2; c <== a * (x + y[0] + y[1]); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "95fdddc7eaeb25e319a8d036922a788239c12ec0ebaeba10f8aca177555c34c7",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "71a1566c768bcc6380010fdcb09f9f94af8527e2c025beaa07c2fd8942a2bfd9",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"6\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/basic_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; var y[2]; x = 3; y[0] = 1; y[1] = 2; c <== a * (x + y[0] + y[1]); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "95fdddc7eaeb25e319a8d036922a788239c12ec0ebaeba10f8aca177555c34c7",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "71a1566c768bcc6380010fdcb09f9f94af8527e2c025beaa07c2fd8942a2bfd9",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"6\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/basic_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; var y[2]; x = 3; y[0] = 1; y[1] = 2; c <== a * (x + y[0] + y[1]); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "13433e2ab30bb51823fd2b47c7d15a222840832e0eca8370d16d1d5d7d607365",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "b2e8626ae0462b85b071ad549f87b060726aa617542e339c9861e2cbae59ad8b",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/unset_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <== a * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:56\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; var x; \u001b[0m\u001b[31mc <== a * x\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                        \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/unset_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <== a * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:56\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; var x; \u001b[0m\u001b[31mc <== a * x\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                        \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/unset_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <== a * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:56\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; var x; \u001b[0m\u001b[31mc <== a * x\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                        \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/unset_witness_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <-- a * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "ccb08e21f952f3694dc95ea94172b957ee58196f1daec6a918730d486a35c1c6",
+     "byte_length": 136,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/unset_witness_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <-- a * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "b2e8626ae0462b85b071ad549f87b060726aa617542e339c9861e2cbae59ad8b",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/unset_witness_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <-- a * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "13433e2ab30bb51823fd2b47c7d15a222840832e0eca8370d16d1d5d7d607365",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "b2e8626ae0462b85b071ad549f87b060726aa617542e339c9861e2cbae59ad8b",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/array_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var y[2]; y[0] = 5; c <== a * y[0]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "78fa1c8015f796407a1a19ed22f1e2aca575d65ab7eaa9b3209475533c9114f4",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "dd3f3661e356a2c3bc18ec411719fcbaa04448ba8ab90b5200a2bb7701f0bd4b",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"5\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/array_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var y[2]; y[0] = 5; c <== a * y[0]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "78fa1c8015f796407a1a19ed22f1e2aca575d65ab7eaa9b3209475533c9114f4",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "dd3f3661e356a2c3bc18ec411719fcbaa04448ba8ab90b5200a2bb7701f0bd4b",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"5\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/array_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var y[2]; y[0] = 5; c <== a * y[0]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "13433e2ab30bb51823fd2b47c7d15a222840832e0eca8370d16d1d5d7d607365",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "b2e8626ae0462b85b071ad549f87b060726aa617542e339c9861e2cbae59ad8b",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/array_unset_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var y[2]; y[0] = 5; c <== a * y[1]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; var y[2]; y[0] = 5; \u001b[0m\u001b[31mc <== a * y[1]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/array_unset_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var y[2]; y[0] = 5; c <== a * y[1]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; var y[2]; y[0] = 5; \u001b[0m\u001b[31mc <== a * y[1]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/array_unset_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var y[2]; y[0] = 5; c <== a * y[1]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; var y[2]; y[0] = 5; \u001b[0m\u001b[31mc <== a * y[1]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/function_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\nfunction f(n) { var r; var i; for (i = 0; i < n; i++) { r = i; } return r; }\ntemplate T() { signal input a; signal output c; c <== a * f(3); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "52f3b8b5bbd392bb57b9c2ce7719a5c497b5eec8f112a119d0d7fdfd04852d42",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "eb1140d65c39aec5d8fa922050947a923132ed74eda49396b5ebfd2d740b7bcc",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"2\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/function_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\nfunction f(n) { var r; var i; for (i = 0; i < n; i++) { r = i; } return r; }\ntemplate T() { signal input a; signal output c; c <== a * f(3); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "52f3b8b5bbd392bb57b9c2ce7719a5c497b5eec8f112a119d0d7fdfd04852d42",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "eb1140d65c39aec5d8fa922050947a923132ed74eda49396b5ebfd2d740b7bcc",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"2\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/function_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\nfunction f(n) { var r; var i; for (i = 0; i < n; i++) { r = i; } return r; }\ntemplate T() { signal input a; signal output c; c <== a * f(3); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "13433e2ab30bb51823fd2b47c7d15a222840832e0eca8370d16d1d5d7d607365",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "b2e8626ae0462b85b071ad549f87b060726aa617542e339c9861e2cbae59ad8b",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/idx_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a[2];\n    signal output c;\n    var i;\n    c <== a[i] * 2;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc <== a[i] * 2\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/idx_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a[2];\n    signal output c;\n    var i;\n    c <== a[i] * 2;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc <== a[i] * 2\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/idx_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a[2];\n    signal output c;\n    var i;\n    c <== a[i] * 2;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc <== a[i] * 2\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/loop_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var n;\n    var s = 0;\n    for (var i = 0; i < n; i++) s = s + i;\n    c <== a * s;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc <== a * s\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/loop_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var n;\n    var s = 0;\n    for (var i = 0; i < n; i++) s = s + i;\n    c <== a * s;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc <== a * s\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/loop_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var n;\n    var s = 0;\n    for (var i = 0; i < n; i++) s = s + i;\n    c <== a * s;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc <== a * s\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/cond_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var x;\n    if (x == 0) { c <== a * 2; } else { c <== a * 3; }\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: There are constraints depending on the value of a condition that can be unknown during the constraint generation phase\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":6:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (x == 0) { \u001b[0m\u001b[31mc <== a * 2\u001b[0m; } else { c <== a * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/cond_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var x;\n    if (x == 0) { c <== a * 2; } else { c <== a * 3; }\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: There are constraints depending on the value of a condition that can be unknown during the constraint generation phase\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":6:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (x == 0) { \u001b[0m\u001b[31mc <== a * 2\u001b[0m; } else { c <== a * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/cond_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var x;\n    if (x == 0) { c <== a * 2; } else { c <== a * 3; }\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: There are constraints depending on the value of a condition that can be unknown during the constraint generation phase\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":6:19\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     if (x == 0) { \u001b[0m\u001b[31mc <== a * 2\u001b[0m; } else { c <== a * 3; }\n  \u001b[0m\u001b[34m│\u001b[0m                   \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/fnlen_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(k) { var n; var a[n]; return k; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    c <== a * f(2);\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:30\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(k) { var n; var a[\u001b[0m\u001b[31mn\u001b[0m]; return k; }\n  \u001b[0m\u001b[34m│\u001b[0m                              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/fnlen_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(k) { var n; var a[n]; return k; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    c <== a * f(2);\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:30\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(k) { var n; var a[\u001b[0m\u001b[31mn\u001b[0m]; return k; }\n  \u001b[0m\u001b[34m│\u001b[0m                              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/fnlen_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(k) { var n; var a[n]; return k; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    c <== a * f(2);\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:30\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(k) { var n; var a[\u001b[0m\u001b[31mn\u001b[0m]; return k; }\n  \u001b[0m\u001b[34m│\u001b[0m                              \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/fnret_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(k) { var r; if (k > 5) r = 1; return r; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    signal output d;\n    c <== a * f(7);\n    d <-- a * f(2);\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6461974726f57fcd2f186a670c91bbf752637f2344fed914d384e2177d126aad",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "28902e7dd4b896db040ebf5b7e95cbf5f951d2d1cdcb1576feac98692ea1a104",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"1\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/fnret_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(k) { var r; if (k > 5) r = 1; return r; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    signal output d;\n    c <== a * f(7);\n    d <-- a * f(2);\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "2f2b65ff633a1afd8135ff3b66d7355aa632719b56de9d7332757b2f5622ef09",
+     "byte_length": 136,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "68197a1d376d9b9e4c777c175eebe160bdd915e347919426de24f50ec71c4839",
+     "byte_length": 40,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/fnret_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(k) { var r; if (k > 5) r = 1; return r; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    signal output d;\n    c <== a * f(7);\n    d <-- a * f(2);\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "2f2b65ff633a1afd8135ff3b66d7355aa632719b56de9d7332757b2f5622ef09",
+     "byte_length": 136,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e6e50130de6e4597181faac52291d1b73b716de4768e7bfeadeb69adee32d90b",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "68197a1d376d9b9e4c777c175eebe160bdd915e347919426de24f50ec71c4839",
+     "byte_length": 40,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/dim_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    var n;\n    signal input a[n];\n    signal output c;\n    c <== a[0];\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Array dimension with unknown size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal input a[n]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/dim_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    var n;\n    signal input a[n];\n    signal output c;\n    c <== a[0];\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Array dimension with unknown size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal input a[n]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/dim_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    var n;\n    signal input a[n];\n    signal output c;\n    c <== a[0];\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Array dimension with unknown size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":4:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31msignal input a[n]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/arr2_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T(N) {\n    signal input a[N];\n    signal output c[N];\n    var acc[N];\n    for (var i = 0; i < N; i++) { acc[i] = i * 2; }\n    var t;\n    t = acc[1];\n    for (var i = 0; i < N; i++) { c[i] <== a[i] * acc[i] + t; }\n    var u[2][3];\n    u[1][2] = 5;\n    log(u[1][2]);\n}\ncomponent main = T(3);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 3\nwires: 7\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "3258e236eb96419e733e2d8630ba304f99e5c6a3f38e6827a092e77edfd2413a",
+     "byte_length": 492,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "d3e8180d691e55581d57d589dfc81c1ce6341a62c12b6a65a040abeb6fdbd51a",
+     "byte_length": 96,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "6f77699d565d351f1dc26c9d150e4a7804f84de7ae789d9d904a54764350c117",
+     "byte_length": 346,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"0\":\"2\",\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"0\":\"2\",\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"2\"}],\n[{},{},{\"0\":\"2\",\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"6\":\"4\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/arr2_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T(N) {\n    signal input a[N];\n    signal output c[N];\n    var acc[N];\n    for (var i = 0; i < N; i++) { acc[i] = i * 2; }\n    var t;\n    t = acc[1];\n    for (var i = 0; i < N; i++) { c[i] <== a[i] * acc[i] + t; }\n    var u[2][3];\n    u[1][2] = 5;\n    log(u[1][2]);\n}\ncomponent main = T(3);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 3 (2 belong to witness)\npublic outputs: 3\nwires: 6\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "e1bbb0f81101187e0140e18044a55c8a72f5313e75f7b14b20090d6fafb9a97e",
+     "byte_length": 484,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "284fdec1bbad9d291e07d5356834d2de5359fa9ff77bc0b5d2777d536036f68d",
+     "byte_length": 97,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "8b55bc909162daf6498f67ac818061a3d63f4bbe8dd5f0fa96316280532175e2",
+     "byte_length": 346,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"0\":\"2\",\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}],\n[{},{},{\"0\":\"2\",\"2\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"4\":\"2\"}],\n[{},{},{\"0\":\"2\",\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"5\":\"4\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/arr2_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T(N) {\n    signal input a[N];\n    signal output c[N];\n    var acc[N];\n    for (var i = 0; i < N; i++) { acc[i] = i * 2; }\n    var t;\n    t = acc[1];\n    for (var i = 0; i < N; i++) { c[i] <== a[i] * acc[i] + t; }\n    var u[2][3];\n    u[1][2] = 5;\n    log(u[1][2]);\n}\ncomponent main = T(3);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 3 (none belong to witness)\npublic outputs: 3\nwires: 4\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6cad72d89daadb800c44d13a2bd6bfcc362b397b30eb6159a434faab5fe6e43c",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "8ee9519fec6ad8ce78e278c976681c2d786045bf725861476d62195e51cd2c76",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "0cc81f7f5eaa3206ba7ac299dfd7cff0da0f19f08ac8b97cc14b28af999cfb80",
+     "byte_length": 99,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "e673d95a2141c34f8931336c999437aed4855e13e26256ec023f669817c39611",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "216b3e98545cc7ccd113216f83a519f7e841a675f8c378888f6836d588f59e65",
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"0\":\"2\",\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/t2034_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate A() { signal input x; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    component k = A();\n    var arr[k];\n    c <== a;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":7:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var arr[\u001b[0m\u001b[31mk\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mArray indexes and lengths must be single arithmetic expressions.\n Found component instead of expression.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/t2034_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate A() { signal input x; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    component k = A();\n    var arr[k];\n    c <== a;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":7:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var arr[\u001b[0m\u001b[31mk\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mArray indexes and lengths must be single arithmetic expressions.\n Found component instead of expression.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/t2034_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate A() { signal input x; }\ntemplate T() {\n    signal input a;\n    signal output c;\n    component k = A();\n    var arr[k];\n    c <== a;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":7:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var arr[\u001b[0m\u001b[31mk\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mArray indexes and lengths must be single arithmetic expressions.\n Found component instead of expression.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/undef_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var arr[m];\n    c <== a;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":5:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var arr[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/undef_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var arr[m];\n    c <== a;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":5:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var arr[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/undef_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    var arr[m];\n    c <== a;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 1,
+   "stdout": "",
+   "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2021]\u001b[0m\u001b[1m: Undeclared symbol\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":5:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     var arr[\u001b[0m\u001b[31mm\u001b[0m];\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mUsing unknown symbol\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "no_init/tup_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    signal output d;\n    var (p, q) = (1, 2);\n    var (u, v);\n    u = 3;\n    c <== a * (p + q + u);\n    d <-- a * v;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "888a9e1b5859d4d5ed4bad6e09189476c352ba8aa634cf42f3431b150a072e6d",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "9118488d80c843c5d66fe547dca740967668cea0d17fa7a946c1bf1ebacde5b9",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"6\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/tup_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    signal output d;\n    var (p, q) = (1, 2);\n    var (u, v);\n    u = 3;\n    c <== a * (p + q + u);\n    d <-- a * v;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "888a9e1b5859d4d5ed4bad6e09189476c352ba8aa634cf42f3431b150a072e6d",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "9118488d80c843c5d66fe547dca740967668cea0d17fa7a946c1bf1ebacde5b9",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"3\":\"6\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "no_init/tup_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output c;\n    signal output d;\n    var (p, q) = (1, 2);\n    var (u, v);\n    u = 3;\n    c <== a * (p + q + u);\n    d <-- a * v;\n}\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--no_init",
+    "--O2",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "2f2b65ff633a1afd8135ff3b66d7355aa632719b56de9d7332757b2f5622ef09",
+     "byte_length": 136,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e6e50130de6e4597181faac52291d1b73b716de4768e7bfeadeb69adee32d90b",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "68197a1d376d9b9e4c777c175eebe160bdd915e347919426de24f50ec71c4839",
+     "byte_length": 40,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  }
+ ]
+}

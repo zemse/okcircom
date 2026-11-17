@@ -1147,8 +1147,9 @@ pub const Executor = struct {
                     try self.storeVariable(frame, variable, &.{}, initializer, span);
                 } else {
                     // `split_declaration_into_single_nodes` adds `x = 0`, so the cells are zero unless the
-                    // store happens in an unknown block.
-                    if (!frame.unknown) @memset(cells, .{ .number = 0 });
+                    // store happens in an unknown block. Under `--no_init` they stay `NonQuadratic` and the
+                    // witness reads zero.
+                    if (!frame.unknown and declaration.zeroed) @memset(cells, .{ .number = 0 });
                     const zero = try frame.emitter.constant(self.scratch, element(0));
                     for (0..count) |index| try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(index))), .value = zero } });
                 }

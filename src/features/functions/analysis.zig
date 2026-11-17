@@ -425,8 +425,8 @@ const Constants = struct {
         }
     }
 
-    /// Every scalar `var` is initialized in its block (to 0 without an initializer), except by a tuple
-    /// initializer, which is no `Substitution`.
+    /// Every scalar `var` is initialized in its block (to 0 without an initializer unless `--no_init`), except
+    /// by a tuple initializer, which is no `Substitution`.
     fn declareGroup(self: *Constants, items: []const api.NodeId) api.Failure!void {
         const tuple = for (items) |other| {
             const assigned = try self.analyzer.get(other);
@@ -436,7 +436,7 @@ const Constants = struct {
             const declaration_node = try self.analyzer.get(declared);
             if (declaration_node.data != .declaration) continue;
             const declaration = declaration_node.data.declaration;
-            try self.declare(try self.analyzer.canon(declaration.name, declaration_node.span), declaration.dimensions.len == 0 and declaration.kind == .variable and !tuple);
+            try self.declare(try self.analyzer.canon(declaration.name, declaration_node.span), declaration.dimensions.len == 0 and declaration.kind == .variable and !tuple and (declaration.zeroed or declaration.initializer != null));
         }
     }
 

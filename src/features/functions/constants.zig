@@ -120,7 +120,7 @@ const Pass = struct {
             if (n.data != .declaration) continue;
             const d: Declaration = n.data.declaration;
             // Only a declaration its statement initializes (`initialized_signals`) can be constant.
-            const initialized = d.initializer != null or !self.no_init;
+            const initialized = d.initializer != null or (!self.no_init and d.zeroed);
             try self.flags.append(self.arena, .{ .name = self.text(d.name), .constant = d.dimensions.len == 0 and d.kind == .variable and !tuple and initialized });
         }
     }

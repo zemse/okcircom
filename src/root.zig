@@ -112,10 +112,12 @@ const Tracker = struct {
     sources: []const api.Source = &.{},
     /// Reports circom prints before a later stage's failure: the P1004 warnings of the parsed sources.
     prelude: []const api.Reference = &.{},
+    /// `CompileOptions.no_init`, for the parser.
+    no_init: bool = false,
 
     fn init(options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report) api.Failure!Tracker {
         if (options.observer != null and clock == null) return error.InvalidCircuit;
-        return .{ .observer = options.observer, .clock = clock, .report = report };
+        return .{ .observer = options.observer, .clock = clock, .report = report, .no_init = options.no_init };
     }
 
     fn begin(self: *const Tracker, stage: api.Stage) void {
@@ -503,7 +505,7 @@ fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const
     if (try firstFileFailure(allocator, kept, scratch_state.allocator(), sources, tokens, 0)) |rejection|
         return tracker.fail(.parse, rejection.err, parseCode(rejection.err), rejection.diagnostic);
     var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = if (tracker.report) |out| out.arena else null };
-    const program = semantic.parseReport(allocator, sources, tokens, &diagnostic) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
+    const program = semantic.parseWith(allocator, sources, tokens, &diagnostic, tracker.no_init) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
     tracker.end(.parse);
     return program;
 }

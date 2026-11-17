@@ -12,6 +12,7 @@
 //! on (20 runs each, `entries_variants`); a log matches any set seen. A case marked `row_order_varies` holds a
 //! program whose unbounded `--O2` rows the reference orders by thread completion (COMPATIBILITY.md §9), so its
 //! `.r1cs` and `--json` match by their sorted rows too.
+//! B39: `tests/corpus/json/no_init/goldens.json` holds the same for `--no_init` at O0, O1 and O2.
 //! B36a: `tests/corpus/json/primes/<prime>.json`, `tests/corpus/o2/primes/<prime>.json` and
 //! `tests/corpus/o2/variants/primes/<prime>.json` (20 runs each) hold the same plans captured at every other
 //! prime (`PRIME=<prime> tools/reference/json_capture.sh`), with stdout and stderr by digest; they are checked
@@ -144,6 +145,10 @@ test "--json and --simplification_substitution match the reference's goldens thr
 
 test "--O2, --O2round and the old heuristics match the reference's goldens through the executable" {
     try checkGoldens("o2", @embedFile("../corpus/o2/goldens.json"), 200);
+}
+
+test "--no_init matches the reference's goldens through the executable" {
+    try checkGoldens("no_init", @embedFile("../corpus/json/no_init/goldens.json"), 21);
 }
 
 test "an O2 log whose entry set the reference varies matches one of the sets it gave" {

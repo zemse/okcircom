@@ -1131,7 +1131,7 @@ fn dimensions(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api
 }
 
 /// `execute_declaration`: array variables start as zeros (`split_declaration_into_single_nodes`) before
-/// their initializer; signals and components as in the core.
+/// their initializer, unless `--no_init`; signals and components as in the core.
 fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Span) api.Failure!void {
     const name = try ex.canon(declaration.name, span);
     const dims = try dimensions(ex, frame, declaration.dimensions, span);
@@ -1144,7 +1144,9 @@ fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Spa
             variable.* = .{ .dims = dims, .cells = values, .first_local = try frame.emitter.local(cells) };
             try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .variable = variable } });
             const zeros = try ex.scratch.alloc(Cell, cells);
-            if (cells > 0) @memset(zeros, .{ .value = .{ .number = 0 }, .register = try ex.constant(frame, 0) });
+            // Under `--no_init` the cells stay `NonQuadratic`; the witness reads zero.
+            const zero: Expression = if (declaration.zeroed) .{ .number = 0 } else .non_quadratic;
+            if (cells > 0) @memset(zeros, .{ .value = zero, .register = try ex.constant(frame, 0) });
             try storeVariable(ex, frame, variable, &.{}, .{ .dims = dims, .cells = zeros }, span);
             if (declaration.initializer) |initializer| try storeNode(ex, frame, variable, &.{}, initializer, span);
         },

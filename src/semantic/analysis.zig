@@ -1158,7 +1158,7 @@ pub const Analyzer = struct {
                 for (declaration.dimensions) |dimension| try self.symbolExpression(scope, dimension);
                 try self.declareSymbol(scope, try self.canon(declaration.name, node.span), node.span);
                 // A `var` array's implicit initialization to zeros: its lengths again, innermost first.
-                if (declaration.kind == .variable) {
+                if (declaration.kind == .variable and declaration.zeroed) {
                     var index = declaration.dimensions.len;
                     while (index > 0) {
                         index -= 1;
@@ -1294,7 +1294,7 @@ pub const Analyzer = struct {
                 } });
                 for (declaration.dimensions) |dimension| _ = try self.reduceExpression(scope, dimension);
                 // A `var` array's implicit initialization to zeros repeats its lengths.
-                if (declaration.kind == .variable) for (declaration.dimensions) |dimension| {
+                if (declaration.kind == .variable and declaration.zeroed) for (declaration.dimensions) |dimension| {
                     _ = try self.reduceExpression(scope, dimension);
                 };
                 if (declaration.initializer) |value| try self.reduceStore(scope, name, false, value);
@@ -1626,7 +1626,7 @@ pub const Analyzer = struct {
                     .declaration = id,
                 });
                 if (try self.declarationType(id, declaration)) |value_type| try self.declared.put(self.scratch, id, value_type);
-                if (declaration.kind == .variable and declaration.dimensions.len > 0)
+                if (declaration.kind == .variable and declaration.zeroed and declaration.dimensions.len > 0)
                     self.typeZeros(scope, node.span, declaration.dimensions) catch |err| try self.absorb(err);
                 if (declaration.initializer) |value| {
                     // The initialization block's own substitution, a statement of its own.

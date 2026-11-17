@@ -68,6 +68,11 @@ pub fn parse(allocator: std.mem.Allocator, sources: []const api.Source, tokens: 
 /// one node pool and name table. `tokens[i]` lexes `sources[i]`, and source IDs index `sources`. Roots keep
 /// source order. On a parse failure a non-null `report` receives the parser's diagnostic.
 pub fn parseReport(allocator: std.mem.Allocator, sources: []const api.Source, tokens: []const []const api.Token, report: ?*api.Diagnostic) api.Failure!api.Owned(api.Program) {
+    return parseWith(allocator, sources, tokens, report, false);
+}
+
+/// `parseReport`, under `--no_init` when `no_init`.
+pub fn parseWith(allocator: std.mem.Allocator, sources: []const api.Source, tokens: []const []const api.Token, report: ?*api.Diagnostic, no_init: bool) api.Failure!api.Owned(api.Program) {
     if (tokens.len != sources.len) {
         if (report) |out| out.* = .{ .kind = .invalid_source, .span = null, .message = "one token list is required per source" };
         return error.InvalidSource;
@@ -97,6 +102,7 @@ pub fn parseReport(allocator: std.mem.Allocator, sources: []const api.Source, to
             .sources = copies,
             .names = .{ .context = &pool, .internFn = Pool.intern, .lookupFn = Pool.lookup },
             .expression = .{ .context = &adapter, .parseFn = Expression.parse },
+            .no_init = no_init,
         };
         var parsed = try program.parseProgramReport(allocator, &context, report);
         defer parsed.deinit();

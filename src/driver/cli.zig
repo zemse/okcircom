@@ -519,9 +519,9 @@ pub const Command = struct {
     /// The compile options the simplification flags select.
     pub fn options(self: Command) api.CompileOptions {
         return switch (self.simplification) {
-            .O0 => .{ .optimization = .O0, .field = self.prime },
-            .O1 => .{ .optimization = .O1, .field = self.prime },
-            .O2 => |rounds| .{ .optimization = .O2, .field = self.prime, .rounds = rounds, .old_heuristics = self.old_heuristics },
+            .O0 => .{ .optimization = .O0, .field = self.prime, .no_init = self.no_init },
+            .O1 => .{ .optimization = .O1, .field = self.prime, .no_init = self.no_init },
+            .O2 => |rounds| .{ .optimization = .O2, .field = self.prime, .rounds = rounds, .old_heuristics = self.old_heuristics, .no_init = self.no_init },
         };
     }
 };
@@ -619,7 +619,7 @@ pub const Missing = struct { flag: []const u8, bucket: []const u8 };
 /// output is then the same without them.
 pub fn missing(command: Command) ?Missing {
     if ((command.wasm or command.wat) and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --wasm or --wat", .bucket = "B39" };
-    if (command.no_init) return .{ .flag = "--no_init", .bucket = "B39" };
+    if (command.no_init and (command.wasm or command.wat or command.c)) return .{ .flag = "--no_init with --wasm, --wat or --c", .bucket = "B39" };
     if (command.c and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --c", .bucket = "B40" };
     if (command.strict_witness and command.wtns == null) return .{ .flag = "--strict-witness without --wtns", .bucket = "okcircom extensions" };
     return null;
@@ -774,7 +774,7 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
     const cases = [_]Case{
         .{ &.{"--O2"}, null },                                               .{ &.{ "--O2round", "3" }, null },                                  .{ &.{"--json"}, null },
         .{ &.{"--simplification_substitution"}, null },                      .{ &.{"--wasm"}, null },                                            .{ &.{ "--wat", "--irout" }, "B39" },
-        .{ &.{"--no_init"}, "B39" },                                         .{ &.{ "-c", "-p", "vesta" }, null },                               .{ &.{"--inspect"}, null },
+        .{ &.{ "--no_init", "--wasm" }, "B39" },                             .{ &.{ "-c", "-p", "vesta" }, null },                               .{ &.{"--inspect"}, null },
         .{ &.{ "-p", "goldilocks" }, null },                                 .{ &.{ "--sanity_check", "0", "--no_asm" }, null },                 .{ &.{ "--irout", "--inputs", "--parallel" }, null },
         .{ &.{ "--use_old_simplification_heuristics", "--verbose" }, null }, .{ &.{ "--O2", "--json", "--simplification_substitution" }, null }, .{ &.{ "--wasm", "-p", "vesta" }, null },
     };

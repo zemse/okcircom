@@ -619,6 +619,7 @@ const Parser = struct {
                 .initializer = if (signal) null else symbol.initializer,
                 .tags = tags.items,
                 .bus = bus,
+                .zeroed = !self.context.no_init,
             } });
             try out.append(scratch, declared.node);
             if (!signal) continue;
@@ -700,6 +701,7 @@ const Parser = struct {
                 .dimensions = dimensions.items[symbol.dimensions[0]..symbol.dimensions[1]],
                 .initializer = null,
                 .tags = tags,
+                .zeroed = !self.context.no_init,
             } });
             try out.append(scratch, declared.node);
             try targets.append(scratch, (try self.append(symbol.name, symbol.name, .{ .name = name })).node);
