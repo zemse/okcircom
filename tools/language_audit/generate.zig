@@ -13,6 +13,10 @@ pub const Options = struct {
     /// Share of seeds, in percent, that also declare buses and tagged templates and use them in the main body.
     /// Their draws come from a stream of their own, so with 0 every seed gives the bytes it gave before.
     bus_percent: u8 = 0,
+    /// Share of seeds, in percent, that also declare two to four unused definitions that each carry an error of
+    /// their own, so the reference reports several at once in its hash map order. Their draws come from a stream
+    /// of their own, so with 0 every seed gives the bytes it gave before.
+    multi_error_percent: u8 = 0,
 };
 
 pub const Mutation = enum {
@@ -50,10 +54,32 @@ pub const BusMutation = enum {
     bus_input_tag_read,
 };
 
+/// An error in a definition that nothing instantiates, so circom's per-definition analyses report it.
+pub const ExtraError = enum {
+    template_undeclared,
+    template_unknown_call,
+    template_unknown_template,
+    template_declared_twice,
+    template_return,
+    function_undeclared,
+    function_unknown_call,
+    function_declared_twice,
+    function_no_return,
+    function_signal,
+    function_template_operator,
+    bus_unknown_bus,
+    bus_declared_twice,
+    bus_io_signal,
+    bus_undeclared,
+};
+
 pub const Program = struct {
     source: []u8,
     mutation: Mutation,
     bus_mutation: BusMutation = .none,
+    /// Kinds of the extra failing definitions, in source order (`multi_error_percent`).
+    extra_errors: std.EnumSet(ExtraError) = .empty,
+    extra_count: u8 = 0,
 };
 
 const prime = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
@@ -90,6 +116,10 @@ const Generator = struct {
     bus_mutation: BusMutation = .none,
     /// Readable `Pt` buses of the main body, for whole-bus wiring.
     points: std.ArrayList([]const u8) = .empty,
+    /// Draws for the extra failing definitions alone.
+    extra_random: std.Random,
+    extra_count: u8 = 0,
+    extra_errors: std.EnumSet(ExtraError) = .empty,
 
     fn chance(self: *Generator, percent: u8) bool {
         return self.random.uintLessThan(u8, 100) < percent;
@@ -680,6 +710,35 @@ const Generator = struct {
         try w.writeAll("}\n\n");
     }
 
+    /// Unused definitions `E{k}`, `e{k}` and `EB{k}`, each with one error of the kind drawn for it.
+    fn extraDefinitions(self: *Generator) !void {
+        const w = self.out;
+        const r = self.extra_random;
+        for (0..self.extra_count) |k| {
+            const kinds = std.enums.values(ExtraError);
+            const kind = kinds[r.uintLessThan(usize, kinds.len)];
+            self.extra_errors.insert(kind);
+            const c = r.uintAtMost(u8, 9);
+            switch (kind) {
+                .template_undeclared => try w.print("template E{d}() {{\n    signal input a;\n    signal output b;\n    b <== a * missing{d};\n}}\n\n", .{ k, k }),
+                .template_unknown_call => try w.print("template E{d}() {{\n    signal input a;\n    signal output b;\n    b <== nofn{d}(a) + {d};\n}}\n\n", .{ k, k, c }),
+                .template_unknown_template => try w.print("template E{d}() {{\n    signal input a;\n    component c = NoT{d}({d});\n    c.x <== a;\n}}\n\n", .{ k, k, c }),
+                .template_declared_twice => try w.print("template E{d}() {{\n    signal input a;\n    var a = {d};\n}}\n\n", .{ k, c }),
+                .template_return => try w.print("template E{d}(n) {{\n    signal input a;\n    signal output b;\n    b <== a * n;\n    return n + {d};\n}}\n\n", .{ k, c }),
+                .function_undeclared => try w.print("function e{d}(x) {{\n    var r = x * {d};\n    return r + missing{d};\n}}\n\n", .{ k, c, k }),
+                .function_unknown_call => try w.print("function e{d}(x) {{\n    return nofn{d}(x, {d});\n}}\n\n", .{ k, k, c }),
+                .function_declared_twice => try w.print("function e{d}(x) {{\n    var r = x;\n    var r = {d};\n    return r;\n}}\n\n", .{ k, c }),
+                .function_no_return => try w.print("function e{d}(x) {{\n    if (x > {d}) {{ return 1; }}\n}}\n\n", .{ k, c }),
+                .function_signal => try w.print("function e{d}(x) {{\n    signal s;\n    return x + {d};\n}}\n\n", .{ k, c }),
+                .function_template_operator => try w.print("function e{d}(x) {{\n    var r = x;\n    r <== {d};\n    return r;\n}}\n\n", .{ k, c }),
+                .bus_unknown_bus => try w.print("bus EB{d}() {{\n    signal x;\n    NoB{d}() y;\n}}\n\n", .{ k, k }),
+                .bus_declared_twice => try w.print("bus EB{d}() {{\n    signal x;\n    signal x;\n}}\n\n", .{k}),
+                .bus_io_signal => try w.print("bus EB{d}() {{\n    signal input x;\n    signal y;\n}}\n\n", .{k}),
+                .bus_undeclared => try w.print("bus EB{d}() {{\n    signal x;\n    var y = missing{d} + {d};\n}}\n\n", .{ k, k, c }),
+            }
+        }
+    }
+
     fn program(self: *Generator, options: Options) !void {
         const w = self.out;
         if (self.chance(90)) try w.writeAll("pragma circom 2.2.3;\n\n");
@@ -706,6 +765,7 @@ const Generator = struct {
         for (0..self.family) |k| {
             try w.print("template K{d}(p) {{\n    signal input x;\n    signal output y;\n    var c = kf(p + {d});\n    y <== x * c + {d};\n}}\n\n", .{ k, k, k });
         }
+        try self.extraDefinitions();
         const inputs = self.random.intRangeAtMost(u8, 1, 3);
         try w.writeAll("template Main(n) {\n");
         for (0..inputs) |index| {
@@ -773,7 +833,8 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     var output: std.Io.Writer.Allocating = .init(allocator);
     defer output.deinit();
     var bus_prng: std.Random.DefaultPrng = .init(seed ^ 0x3c6ef372fe94f82b);
-    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
+    var extra_prng: std.Random.DefaultPrng = .init(seed ^ 0xa54ff53a5f1d36f1);
+    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
         const mutations = std.enums.values(Mutation);
         generator.mutation = mutations[1 + generator.random.uintLessThan(usize, mutations.len - 1)];
@@ -783,6 +844,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
         const mutations = std.enums.values(BusMutation);
         generator.bus_mutation = mutations[1 + generator.bus_random.uintLessThan(usize, mutations.len - 1)];
     }
+    if (generator.extra_random.uintLessThan(u8, 100) < options.multi_error_percent) generator.extra_count = generator.extra_random.intRangeAtMost(u8, 2, 4);
     generator.program(options) catch |err| return switch (err) {
         error.WriteFailed, error.OutOfMemory => error.OutOfMemory,
     };
@@ -797,7 +859,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
             source = shorter;
         }
     }
-    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation };
+    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation, .extra_errors = generator.extra_errors, .extra_count = generator.extra_count };
 }
 
 test "generation is deterministic per seed and varies across seeds" {
@@ -870,4 +932,36 @@ test "buses and their mutations only appear with bus_percent, and every bus muta
     }
     try std.testing.expectEqual(std.enums.values(BusMutation).len, seen.count());
     try std.testing.expect(with > 200);
+}
+
+test "extra failing definitions only appear with multi_error_percent and leave the rest of the program unchanged" {
+    const allocator = std.testing.allocator;
+    var seen: std.EnumSet(ExtraError) = .empty;
+    var with: usize = 0;
+    for (0..2000) |seed| {
+        const options: Options = .{ .bus_percent = 20 };
+        const plain = try generate(allocator, seed, options);
+        defer allocator.free(plain.source);
+        try std.testing.expectEqual(@as(u8, 0), plain.extra_count);
+        var multi_options = options;
+        multi_options.multi_error_percent = 100;
+        const multi = try generate(allocator, seed, multi_options);
+        defer allocator.free(multi.source);
+        try std.testing.expect(multi.extra_count >= 2 and multi.extra_count <= 4);
+        try std.testing.expectEqual(plain.mutation, multi.mutation);
+        try std.testing.expectEqual(plain.bus_mutation, multi.bus_mutation);
+        // The extra definitions sit as one block right before the main template.
+        const plain_at = std.mem.indexOf(u8, plain.source, "template Main(n) {").?;
+        const multi_at = std.mem.indexOf(u8, multi.source, "template Main(n) {").?;
+        try std.testing.expectEqualStrings(plain.source[0..plain_at], multi.source[0..plain_at]);
+        try std.testing.expectEqualStrings(plain.source[plain_at..], multi.source[multi_at..]);
+        seen.setUnion(multi.extra_errors);
+        var partial_options = options;
+        partial_options.multi_error_percent = 10;
+        const partial = try generate(allocator, seed, partial_options);
+        defer allocator.free(partial.source);
+        if (partial.extra_count > 0) with += 1;
+    }
+    try std.testing.expectEqual(std.enums.values(ExtraError).len, seen.count());
+    try std.testing.expect(with > 100 and with < 300);
 }

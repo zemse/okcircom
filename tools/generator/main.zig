@@ -13,11 +13,14 @@
 //!                             [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N]
 //!                             [--reduce-per-signature N] [--dump yes] [--prime NAME]
 //!                             [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
+//!                             [--multi-error-percent P]
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
 //! Outputs: OUT/summary.json, OUT/reproducers/<seed>-<mode>.{json,circom} (`<seed>-malformed` for a mutated
 //! program); OUT/work is reused scratch. A `--bus-percent` share of seeds (default 20) also declares buses and tagged
-//! templates; `--bus-percent 0` gives every seed the program it gave before buses were generated.
+//! templates; `--bus-percent 0` gives every seed the program it gave before buses were generated. A
+//! `--multi-error-percent` share (default 10) also declares two to four unused definitions that each fail, so circom
+//! reports several errors in its hash map order; `--multi-error-percent 0` gives the programs from before.
 const std = @import("std");
 const audit = @import("language_audit");
 const reference = @import("reference");
@@ -77,6 +80,8 @@ const Config = struct {
     malformed_percent: u8 = 20,
     /// Share of seeds, in percent, whose program also uses buses and tags (`generate.Options.bus_percent`).
     bus_percent: u8 = 20,
+    /// Share of seeds, in percent, that also declare several failing definitions (`generate.Options.multi_error_percent`).
+    multi_error_percent: u8 = 10,
     /// Reference runs a differing stderr is checked against, for reports in hash map order, and differing O2 outputs.
     stderr_runs: u32 = 8,
 };
@@ -223,15 +228,20 @@ fn o2Run(runner: *Runner, arena: std.mem.Allocator, source: []const u8, ours: Ou
 /// Circom walks definitions in hash map order, and with several of them reporting, one order can come up once in
 /// dozens of runs (five templates with a T2021 each: 20 orders in 20 runs), so when the runs disagree among
 /// themselves, `ours` also passes holding the same reports as `first` in another order, counted in `stderr_order`.
+/// Two reporting definitions give one order in all 8 runs about once in 128 programs, so while `ours` holds the
+/// same reports the runs go on, up to four times as many, until they disagree.
 fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
     if (std.mem.eql(u8, ours, first)) return true;
+    const same = try sameReports(arena, ours, first);
+    const limit = if (same) runner.config.stderr_runs * 4 else runner.config.stderr_runs;
     var varies = false;
-    for (1..runner.config.stderr_runs) |_| {
+    for (1..limit) |index| {
+        if (varies and index >= runner.config.stderr_runs) break;
         const again = try runner.run(arena, runner.config.reference, source, mode);
         if (std.mem.eql(u8, ours, again.stderr)) return true;
         varies = varies or !std.mem.eql(u8, first, again.stderr);
     }
-    if (varies and try sameReports(arena, ours, first)) {
+    if (varies and same) {
         runner.stderr_order += 1;
         return true;
     }
@@ -319,6 +329,7 @@ fn usage() noreturn {
         \\usage: differential OKCIRCOM --reference PATH [--seed N] [--cases N] [--invalid-percent P]
         \\       [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--dump yes]
         \\       [--prime NAME] [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
+        \\       [--multi-error-percent P]
         \\
     , .{});
     std.process.exit(2);
@@ -360,6 +371,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.malformed_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--bus-percent")) {
             config.bus_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
+        } else if (std.mem.eql(u8, flag, "--multi-error-percent")) {
+            config.multi_error_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--stderr-runs")) {
             config.stderr_runs = @max(1, try std.fmt.parseUnsigned(u32, value, 10));
         } else if (std.mem.eql(u8, flag, "--reduce-per-signature")) {
@@ -420,6 +433,9 @@ const Reproducer = struct {
     mutation: audit.generate.Mutation,
     bus_percent: u8,
     bus_mutation: audit.generate.BusMutation,
+    multi_error_percent: u8,
+    /// How many extra failing definitions the program declares.
+    extra_errors: u8,
     /// The first token edit of a malformed program, null for the generated one.
     malformed: ?audit.malform.Edit,
     kind: Kind,
@@ -433,7 +449,7 @@ const Reproducer = struct {
 
 const Group = struct { signature: []const u8, seeds: std.ArrayList(u64) = .empty, reduced: u32 = 0 };
 
-const Totals = struct { programs: u32 = 0, malformed: u32 = 0, compared: u32 = 0, agree_accepted: u32 = 0, agree_rejected: u32 = 0, reference_failures: u32 = 0, mismatches: u32 = 0 };
+const Totals = struct { programs: u32 = 0, malformed: u32 = 0, multi_error: u32 = 0, compared: u32 = 0, agree_accepted: u32 = 0, agree_rejected: u32 = 0, reference_failures: u32 = 0, mismatches: u32 = 0 };
 
 /// One program at one mode: compares, counts, and reduces and records a new mismatch.
 fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.ArrayList(Group), totals: *Totals, seed: u64, program: audit.generate.Program, malformed: ?audit.malform.Edit, source: []const u8, mode: Mode) !void {
@@ -448,6 +464,7 @@ fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.Array
     const found = (try compare(runner, scratch, source, result, mode)) orelse {
         if (result.theirs.class == .crash or result.theirs.class == .timeout) {
             totals.reference_failures += 1;
+            std.debug.print("seed {d} {t}: reference {t}{s}\n", .{ seed, mode, result.theirs.class, if (malformed != null) " (malformed)" else "" });
         } else if (result.theirs.class == .accepted) {
             totals.agree_accepted += 1;
         } else {
@@ -480,6 +497,8 @@ fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.Array
         .mutation = program.mutation,
         .bus_percent = config.bus_percent,
         .bus_mutation = program.bus_mutation,
+        .multi_error_percent = config.multi_error_percent,
+        .extra_errors = program.extra_count,
         .malformed = malformed,
         .kind = mismatch.kind,
         .signature = mismatch.signature,
@@ -532,7 +551,7 @@ pub fn main(init: std.process.Init) !void {
 
     for (0..config.cases) |offset| {
         const seed = config.seed + offset;
-        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent });
+        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent });
         if (fixed) |source| {
             gpa.free(program.source);
             program.source = try gpa.dupe(u8, source);
@@ -544,6 +563,7 @@ pub fn main(init: std.process.Init) !void {
         }
         defer gpa.free(program.source);
         totals.programs += 1;
+        if (fixed == null and program.extra_count > 0) totals.multi_error += 1;
         if (config.dump) {
             try out.createDirPath(io, "programs");
             var name_buffer: [64]u8 = undefined;
@@ -573,6 +593,7 @@ pub fn main(init: std.process.Init) !void {
         .invalid_percent = config.invalid_percent,
         .malformed_percent = config.malformed_percent,
         .bus_percent = config.bus_percent,
+        .multi_error_percent = config.multi_error_percent,
         .max_statements = config.max_statements,
         .reference = config.reference,
         .timeout_ms = config.timeout_ms,
@@ -580,6 +601,7 @@ pub fn main(init: std.process.Init) !void {
         .wall_ms = elapsed,
         .programs = totals.programs,
         .malformed = totals.malformed,
+        .multi_error = totals.multi_error,
         .compared = totals.compared,
         .agree_accepted = totals.agree_accepted,
         .agree_rejected = totals.agree_rejected,
@@ -591,7 +613,7 @@ pub fn main(init: std.process.Init) !void {
     };
     const json = try std.json.Stringify.valueAlloc(arena, summary, .{ .whitespace = .indent_2 });
     try out.writeFile(io, .{ .sub_path = "summary.json", .data = json });
-    std.debug.print("programs={d} malformed={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} o2_row_order={d} stderr_order={d} runs={d} wall_ms={d}\n", .{
-        totals.programs, totals.malformed, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.o2_row_order, runner.stderr_order, runner.runs, elapsed,
+    std.debug.print("programs={d} malformed={d} multi_error={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} o2_row_order={d} stderr_order={d} runs={d} wall_ms={d}\n", .{
+        totals.programs, totals.malformed, totals.multi_error, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.o2_row_order, runner.stderr_order, runner.runs, elapsed,
     });
 }
