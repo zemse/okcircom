@@ -14,7 +14,11 @@ const testing = std.testing;
 const Case = struct { id: []const u8, source: []const u8, input: []const u8, wtns: []const u8, outcome: []const u8, r1cs: []const u8, sym: []const u8, stdout: []const u8 };
 
 fn embed(comptime id: []const u8, comptime logs: bool) Case {
-    const dir = "witness/" ++ id ++ "/";
+    return embedFrom("witness/", id, logs);
+}
+
+fn embedFrom(comptime root: []const u8, comptime id: []const u8, comptime logs: bool) Case {
+    const dir = root ++ id ++ "/";
     return .{
         .id = id,
         .source = @embedFile(dir ++ "sources/main.circom"),
@@ -49,10 +53,20 @@ const cases = [_]Case{
     embed("template_shadow_o0", false),
 };
 
+/// `clean_sugar` (src/features/functions/hoist.zig): calls moved before their statement, out of `if` and
+/// `while` bodies that are not blocks and out of both arms of an inline switch, and a switch decided at
+/// compile time folded with its calls. Captured the same way under `moved/`; okcircom's `--wasm` does not
+/// move them yet, so `zig build wasm-witness` does not read them.
+const moved = [_]Case{
+    embedFrom("moved/", "moved_if_body_o1", true),
+    embedFrom("moved/", "moved_switch_arms_o1", true),
+    embedFrom("moved/", "moved_while_body_o1", true),
+};
+
 const Outcome = struct { case_id: []const u8, mode: []const u8, wtns_sha256: []const u8, wtns_bytes: u64 };
 
-test "functions run as the reference expands their constants" {
-    for (cases) |case| {
+test "functions run as the reference expands their constants and moves their calls" {
+    for (cases ++ moved) |case| {
         errdefer std.debug.print("case {s}\n", .{case.id});
         const outcome = try std.json.parseFromSlice(Outcome, testing.allocator, case.outcome, .{ .ignore_unknown_fields = true });
         defer outcome.deinit();

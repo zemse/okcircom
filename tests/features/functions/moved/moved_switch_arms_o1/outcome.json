@@ -1,0 +1,10 @@
+{
+  "case_id": "moved_switch_arms_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "f36cb5ad69b678a2682271365b72f545760fb0c02b6f2f4bb8b11653eed6d306",
+  "wtns_sha256": "f312ba0b9efe089356a19fd2f2f4bf1505cfbee1b68c34302a9cf574c104f244",
+  "wtns_bytes": 364
+}
