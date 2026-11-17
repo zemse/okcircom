@@ -322,3 +322,7 @@ Wall in ms (median, IQR, range), peak RSS median in MiB. Pair IQR is over per-pa
 | `witness/eddsaposeidon_o1_signed` | generated_rust | 11 | 80.53 (80.22 to 81.50; 78.90 to 83.33) | 7.90 (7.80 to 8.01; 7.68 to 8.23) | 10.19 | 10.11 to 10.28 | 75.1 | 4.5 | 0.06 |  |
 | `witness/smtverifier_10_o1_inclusion` | generated_zig | 11 | 60.05 (58.95 to 60.63; 58.25 to 62.10) | 3.38 (3.24 to 3.49; 3.16 to 3.61) | 17.78 | 17.15 to 18.48 | 74.6 | 3.8 | 0.05 |  |
 | `witness/smtverifier_10_o1_inclusion` | generated_rust | 11 | 58.92 (58.59 to 60.97; 56.67 to 62.49) | 3.30 (3.16 to 3.39; 3.11 to 3.66) | 17.83 | 17.69 to 18.31 | 74.6 | 4.0 | 0.05 |  |
+
+## Parser rerun
+
+The parser rows above are the baseline's B50 crash. They were rerun on 2026-11-17 after the fix (`batches/parser-rerun.json`, summarized in `parser-rerun.md`): 1.30, 1.47 and 0.99, every artifact byte-identical. The harness will not pool that batch with these (a different okcircom build and protocol digest), so this summary stays as recorded; with the rerun ratios in place of the failed rows the headline geometric mean is 2.34 over 110 cases (see `README.md`).

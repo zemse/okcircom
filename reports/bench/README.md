@@ -1,11 +1,12 @@
 # B28 benchmark baseline
 
-Status: harness, frozen corpus and [protocol](../../docs/bench-protocol.md) committed before this baseline; baseline recorded 2026-11-15 on unoptimized main. **The 10x headline gate is not met: the headline geometric mean is 2.38, with 3 failed cases, 2 regressions and 1 case over the memory budget.** Optimization (B29, B30) starts from here.
+Status: harness, frozen corpus and [protocol](../../docs/bench-protocol.md) committed before this baseline; baseline recorded 2026-11-15 on unoptimized main. **The 10x headline gate is not met: the headline geometric mean is 2.34, with 0 failed cases, 3 regressions and 1 case over the memory budget** (2.38 over 107 cases before the parser rerun of 2026-11-17, below). Optimization (B29, B30) starts from here.
 
 Files:
 
 - `batches/baseline-*.json`: every raw sample (warmups included) of each batch, with host, pins, okcircom SHA, build mode, git HEAD, seed and `uptime` before and after.
-- `baseline.json`, `baseline.md`: `okcircom-bench summarize` over all batches; `baseline.md` lists every unit with medians, quartiles, ranges, ratios and RSS.
+- `baseline.json`, `baseline.md`: `okcircom-bench summarize` over all baseline batches; `baseline.md` lists every unit with medians, quartiles, ranges, ratios and RSS.
+- `batches/parser-rerun.json`, `parser-rerun.json`, `parser-rerun.md`: the parser group rerun after the B50 fix, summarized on its own (see [Parser rerun](#parser-rerun-2026-11-17)).
 
 Reproduce: `zig build bench -Doptimize=ReleaseFast -- run --group G --batch-id ID`, then `okcircom-bench summarize --json baseline.json --markdown baseline.md batches/*.json` (see the protocol).
 
@@ -20,6 +21,7 @@ okcircom `fa9961739dd9…` (`zig build bench -Doptimize=ReleaseFast`, Zig 0.17.1
 | `baseline-c`: circomlib `r1cs`, `sym` | 10 | 260 | 02:48 to 02:50 | 9.88 8.05 7.48 | 6.26 7.51 7.34 |
 | `baseline-d`: witness end to end | 9 | 234 | 02:52 to 02:53 | 7.06 7.51 7.37 | 9.63 8.15 7.62 |
 | `baseline-e`: generated Zig and Rust binaries against node | 10 | 260 | 03:38 to 03:39 | 7.74 8.31 8.61 | 7.39 8.21 8.57 |
+| `parser-rerun` (2026-11-17): parser, all modes | 9 | 234 | 22:16 to 22:20 | 7.39 13.73 12.84 | 22.37 18.74 15.28 |
 
 Each unit: 2 warmup pairs and 11 measured pairs, order and first tool from the recorded seed. Every successful unit's okcircom artifacts matched the reference's byte for byte in every run, and every fixture's reference artifacts matched its capture. No unit was flagged noisy.
 
@@ -27,18 +29,19 @@ Each unit: 2 warmup pairs and 11 measured pairs, order and first tool from the r
 
 | Aggregate | Cases | Successful | Failed | Geomean | Min | Max | Below 1 | Over memory budget | Gate |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| O1 `.r1cs`+`.sym`, frozen corpus (headline) | 110 | 107 | 3 | 2.38 | 0.78 | 60.78 | 2 | 1 | not met |
-| headline cases with reference median >= 100 ms | 30 | 28 | 2 | 3.33 | 0.78 | 60.78 | 2 | 1 | informational |
+| O1 `.r1cs`+`.sym`, frozen corpus (headline) | 110 | 110 | 0 | 2.34 | 0.78 | 60.78 | 3 | 1 | not met |
+| headline cases with reference median >= 100 ms | 30 | 30 | 0 | 3.11 | 0.78 | 60.78 | 3 | 1 | informational |
 | O0 `.r1cs`+`.sym` | 101 | 101 | 0 | 2.33 | 1.21 | 61.15 | 0 | 0 | informational |
-| O1 `.r1cs` only | 14 | 11 | 3 | 2.61 | 0.78 | 6.05 | 2 | 1 | informational |
-| O1 `.sym` only | 14 | 11 | 3 | 2.55 | 0.78 | 6.01 | 2 | 1 | informational |
+| O1 `.r1cs` only | 14 | 14 | 0 | 2.23 | 0.78 | 6.05 | 2 | 1 | informational |
+| O1 `.sym` only | 14 | 14 | 0 | 2.20 | 0.78 | 6.01 | 2 | 1 | informational |
 | witness end to end | 9 | 9 | 0 | 6.75 | 3.10 | 11.21 | 0 | 0 | informational |
 | generated Zig witness binary against node | 5 | 5 | 0 | 15.58 | 11.11 | 30.56 | 0 | 0 | informational |
 | generated Rust witness binary against node | 5 | 5 | 0 | 15.27 | 10.19 | 33.27 | 0 | 0 | informational |
 
 Failures, regressions and budget breaches in the headline:
 
-- `parser/parser_200`, `parser_2000`, `parser_8000` fail: okcircom dies with SIGBUS (exit status 138) and writes nothing, in every run and every mode; the reference compiles them. Minimal trigger found so far: a main that instantiates 7 or more different templates from the generated libraries (6 work, 8 copies of one template work). A real okcircom bug, outside B28's scope; it counts as a failed case until fixed.
+- `parser/parser_200`, `parser_2000`, `parser_8000` failed in the baseline: okcircom died with SIGBUS (exit status 138) and wrote nothing, in every run and every mode (B50, a main instantiating 7 or more different templates). Since fixed; the rerun gives 1.30, 1.47 and 0.99, every artifact byte-identical.
+- `parser/parser_8000` (0.99, pair IQR 0.96 to 1.07) is at parity with the reference, inside the run's noise.
 - `arith/arith_10000` (0.80) and `arith/arith_100000` (0.78) are slower than the reference: known-value field division, which okcircom does by exponentiation (B24a follow-up).
 - `output/output_4000` uses 475 MiB against the reference's 116 MiB (budget 239 MiB); `output_200` is at 28 against 13 (within the 8 MiB slack).
 
@@ -49,7 +52,7 @@ By group (successful cases):
 | foundation | 22 | 22 | 1.94 | 1.37 | 60.78 | 382 | 80 |
 | mixed | 6 | 6 | 1.57 | 1.40 | 1.79 | 33 | 21 |
 | circomlib | 73 | 73 | 2.60 | 1.18 | 5.14 | 11540 | 4133 |
-| parser | 3 | 0 | | | | | |
+| parser (rerun) | 3 | 3 | 1.24 | 0.99 | 1.47 | 3152 | 2977 |
 | arith | 2 | 2 | 0.79 | 0.78 | 0.80 | 1159 | 1475 |
 | alias | 2 | 2 | 3.88 | 3.19 | 4.72 | 1161 | 251 |
 | output | 2 | 2 | 5.84 | 5.48 | 6.21 | 2203 | 357 |
@@ -60,6 +63,7 @@ Slowest headline ratios:
 | --- | --- | --- | --- | --- | --- | --- |
 | `arith/arith_100000` | 1048.90 | 1338.47 | 0.78 | 0.78 to 0.79 | 7.7 | 3.2 |
 | `arith/arith_10000` | 109.62 | 136.60 | 0.80 | 0.80 to 0.81 | 7.7 | 3.2 |
+| `parser/parser_8000` (rerun) | 2547.39 | 2561.82 | 0.99 | 0.96 to 1.07 | 1754.5 | 518.4 |
 | `circomlib/pedersen_old_500_o1` | 784.74 | 667.51 | 1.18 | 1.17 to 1.18 | 59.0 | 46.4 |
 | `foundation/constants_folding_o1` | 4.27 | 3.12 | 1.37 | 1.30 to 1.45 | 7.5 | 3.3 |
 | `foundation/alias_cancellation_o1` | 4.09 | 2.97 | 1.38 | 1.32 to 1.42 | 7.5 | 3.3 |
@@ -73,6 +77,7 @@ Headline cases where the reference takes at least 100 ms:
 
 | Case | Reference ms | okcircom ms | Ratio | Reference MiB | okcircom MiB |
 | --- | --- | --- | --- | --- | --- |
+| `parser/parser_8000` (rerun) | 2547.4 | 2561.8 | 0.99 | 1754.5 | 518.4 |
 | `output/output_4000` | 2093.3 | 337.0 | 6.21 | 115.7 | 475.4 |
 | `circomlib/sha256_448_o1` | 1897.2 | 628.0 | 3.02 | 665.3 | 848.9 |
 | `circomlib/sha256_2_o1` | 1200.3 | 372.6 | 3.22 | 381.0 | 436.4 |
@@ -81,6 +86,7 @@ Headline cases where the reference takes at least 100 ms:
 | `alias/alias_20000` | 1115.2 | 236.1 | 4.72 | 324.0 | 345.2 |
 | `arith/arith_100000` | 1048.9 | 1338.5 | 0.78 | 7.7 | 3.2 |
 | `circomlib/pedersen_old_500_o1` | 784.7 | 667.5 | 1.18 | 59.0 | 46.4 |
+| `parser/parser_2000` (rerun) | 548.5 | 372.6 | 1.47 | 469.3 | 124.4 |
 | `circomlib/eddsa_256_o1` | 438.1 | 105.2 | 4.17 | 93.4 | 145.8 |
 | `circomlib/eddsa_o1` | 406.1 | 95.3 | 4.26 | 83.6 | 129.3 |
 | `circomlib/smtprocessor_20_o1` | 354.1 | 108.5 | 3.26 | 164.5 | 133.8 |
@@ -104,19 +110,33 @@ Headline cases where the reference takes at least 100 ms:
 
 Over all successful headline cases okcircom's median peak RSS is 0.58 of the reference's (geometric mean); the largest ratio is `output_4000` (4.11).
 
+## Parser rerun (2026-11-17)
+
+The baseline's parser cases crashed (B50). After the fix, `parser-rerun` reran only the parser group, every mode, under the same protocol and corpus: one compute-lock hold, 22:16 to 22:20 IST, load before 7.39 13.73 12.84, after 22.37 18.74 15.28 (other sessions; well above the baseline's). okcircom `dbaeae56bbb9` (ReleaseFast, main `006e33f`, clean tree), reference pinned, protocol digest `4b2b23b1ffaf` (the baseline's `1759d96c16a5` predates the Threads section), default thread series with 1 effective thread. 9 units, 0 failed runs, every okcircom artifact matched the reference's.
+
+| Case | Mode | Reference ms | okcircom ms | Ratio | Pair IQR | Reference MiB | okcircom MiB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `parser/parser_200` | both | 56.03 | 43.03 | 1.30 | 1.26 to 1.36 | 55.8 | 18.1 |
+| `parser/parser_2000` | both | 548.45 | 372.64 | 1.47 | 1.43 to 1.54 | 469.3 | 124.4 |
+| `parser/parser_8000` | both | 2547.39 | 2561.82 | 0.99 | 0.96 to 1.07 | 1754.5 | 518.4 |
+
+`r1cs` and `sym` alone: 1.30, 1.49, 1.00 and 1.34, 1.53, 1.01. The reference itself ran about 20% slower than in `baseline-b` (`parser_200` 56.0 against 46.0 ms), consistent with the higher load; ratios are paired per round.
+
+The harness refuses to pool this batch with the baseline batches (`MixedBuilds`: a different okcircom binary, and a different protocol digest), so `baseline.json` and `baseline.md` stay the tool's summary of the baseline batches, parser rows failed. The headline figures above substitute the three rerun ratios for the failed rows, computed from `baseline.json` and `parser-rerun.json`: geometric mean 2.38 over 107 cases becomes 2.34 over 110 (down 0.04, 1.7%), because the parser ratios (geomean 1.24) sit below the rest. This mixes two okcircom builds, each ratio paired within its own batch; it is informational, not an acceptance summary, and a full rerun of every group on one binary replaces it.
+
 ## Distance to 10x
 
-The headline needs another factor of 4.2 on the geometric mean, with the parser crash fixed, arithmetic at least on par and `output_4000`'s memory under budget.
+The headline needs another factor of 4.3 on the geometric mean, with arithmetic and `parser_8000` at least on par and `output_4000`'s memory under budget.
 
-The corpus caps what any okcircom can reach. 42 of the 110 headline cases take the reference under 10 ms, so a cold okcircom process spends most of its time starting. Measured floors in `baseline-b`: okcircom `--help` 2.63 ms, okcircom compiling the one-constraint circuit 3.17 ms, reference `--version` 2.34 ms. If every okcircom run took only the `--help` floor, the headline geometric mean would be 10.38; at the trivial-compile floor it would be 8.63. So 10x on this corpus needs okcircom to start and write a small circuit in under about 2.6 ms of process wall time while making every large case far faster than the reference, which no change to compilation alone can do. By reference time band (successful headline cases; ceiling at the 2.63 ms floor):
+The corpus caps what any okcircom can reach. 42 of the 110 headline cases take the reference under 10 ms, so a cold okcircom process spends most of its time starting. Measured floors in `baseline-b`: okcircom `--help` 2.63 ms, okcircom compiling the one-constraint circuit 3.17 ms, reference `--version` 2.34 ms. If every okcircom run took only the `--help` floor, the headline geometric mean would be 11.19 with the rerun's parser cases (10.38 over the baseline's 107); at the trivial-compile floor it would be 9.30 (8.63). So 10x on this corpus needs okcircom to start and write a small circuit in under about 2.6 ms of process wall time while making every large case far faster than the reference, which no change to compilation alone can do. By reference time band (all 110 headline cases, the parser cases from the rerun; ceiling at the 2.63 ms floor):
 
 | Reference median | Cases | Geomean now | Ceiling |
 | --- | --- | --- | --- |
 | under 10 ms | 42 | 1.58 | 1.97 |
 | 10 to 50 ms | 27 | 3.03 | 6.90 |
-| 50 to 200 ms | 18 | 2.69 | 35.58 |
-| 200 to 1000 ms | 13 | 4.06 | 116.74 |
-| 1 s and more | 7 | 3.00 | 505.07 |
+| 50 to 200 ms | 19 | 2.59 | 34.63 |
+| 200 to 1000 ms | 14 | 3.78 | 121.67 |
+| 1 s and more | 8 | 2.62 | 547.83 |
 
 This is a property of the preregistered gate, recorded here before any optimization; changing the corpus or the metric needs a user decision.
 
