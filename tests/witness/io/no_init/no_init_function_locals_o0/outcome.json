@@ -1,0 +1,11 @@
+{
+  "case_id": "no_init_function_locals_o0",
+  "mode": "O0",
+  "flags": "--no_init",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "9cff986d464770de84ea750b6aea209241901e4a01427f4bc84cfb3df08b06fe",
+  "wtns_sha256": "cdf28af01a55031b3710953796552c8f3187148fbefe0ef0cf8a6411af3b9575",
+  "wtns_bytes": 204
+}

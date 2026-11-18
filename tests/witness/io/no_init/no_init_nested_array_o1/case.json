@@ -1,0 +1,6 @@
+{
+  "case_id": "no_init_nested_array_o1",
+  "mode": "O1",
+  "flags": "--no_init",
+  "provenance": "Copied from the no_init/nested_array_o1 case of tests/corpus/wasm/extra-cases.json"
+}

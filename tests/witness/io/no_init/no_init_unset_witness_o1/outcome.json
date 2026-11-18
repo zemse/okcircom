@@ -1,0 +1,11 @@
+{
+  "case_id": "no_init_unset_witness_o1",
+  "mode": "O1",
+  "flags": "--no_init",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "9eabb5f6c0afb644909c494c3bc8b3880f8c20d7dc9ee1497e4851a100aadd97",
+  "wtns_sha256": "244ffcf68f81474d005d91296caba6ccbba3c6b4633d304a6f57407e58060606",
+  "wtns_bytes": 204
+}

@@ -1,0 +1,11 @@
+{
+  "case_id": "no_init_components_o1",
+  "mode": "O1",
+  "flags": "--no_init",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "4cdaed51dfc16690f0901abbd52acc44dfe77d827965462a240a20749916f6f8",
+  "wtns_sha256": "d52576e304cef0384534a96828127b86e142fb791b4f7c2b1c06dcb04510ff05",
+  "wtns_bytes": 204
+}

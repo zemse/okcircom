@@ -1,0 +1,6 @@
+{
+  "case_id": "no_init_function_locals_o1",
+  "mode": "O1",
+  "flags": "--no_init",
+  "provenance": "Copied from the no_init/function_locals_o1 case of tests/corpus/wasm/extra-cases.json"
+}

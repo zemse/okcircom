@@ -1,0 +1,11 @@
+{
+  "case_id": "no_init_array_partial_o0",
+  "mode": "O0",
+  "flags": "--no_init",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "e11ead41f895b582ffcaeff41dafe8539db285679bcafcec205ec3db6fbb3108",
+  "wtns_sha256": "50f752048d87b0144b74e81ed3ae69987d500fc74f1f4449c9f37074198cb2a7",
+  "wtns_bytes": 204
+}

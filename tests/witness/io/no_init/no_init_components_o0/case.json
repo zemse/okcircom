@@ -1,0 +1,6 @@
+{
+  "case_id": "no_init_components_o0",
+  "mode": "O0",
+  "flags": "--no_init",
+  "provenance": "Copied from the no_init/components_o0 case of tests/corpus/wasm/extra-cases.json"
+}

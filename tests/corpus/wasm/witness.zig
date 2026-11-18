@@ -1,6 +1,6 @@
 //! B39 witness gate, `zig build wasm-witness`: compiles every case of the witness corpora
 //! (`tests/corpus/real/circomlib/witness`, `tests/witness/io/golden`, `tests/witness/io/o2`,
-//! `tests/features/arrays/witness`, `tests/features/functions/witness`, `tests/features/functions/moved`) with
+//! `tests/features/arrays/witness`, `tests/features/functions/witness`, `tests/features/functions/moved`, `tests/witness/io/no_init`) with
 //! okcircom as `tools/witness_reference/capture.sh` compiles them with the reference (`--wasm --r1cs --sym`,
 //! the case's mode and flags, bn128), checks the `main.wasm` digest against the captured one, then runs the
 //! generated `generate_witness.js` under node and compares the exit status, the error line and the
@@ -19,7 +19,7 @@ const Record = struct { prime: []const u8, cases: []const Outcome };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 820;
+const minimum_exact = 832;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{
@@ -32,7 +32,7 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
     .{ "vesta", 137 },
 };
 
-const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", o2_corpus, "tests/features/arrays/witness", "tests/features/functions/witness", "tests/features/functions/moved" };
+const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", o2_corpus, "tests/features/arrays/witness", "tests/features/functions/witness", "tests/features/functions/moved", "tests/witness/io/no_init" };
 
 /// Holds the O2 outcomes of `tests/witness/io/golden` cases: `<golden>.<variant>` takes its sources and input
 /// from `tests/witness/io/golden/<golden>`.

@@ -1,0 +1,11 @@
+{
+  "case_id": "no_init_nested_array_o0",
+  "mode": "O0",
+  "flags": "--no_init",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "afabebd8908980071a99c38544f03a95c18926bf7c79f1d32b3cd32ef87aff8b",
+  "wtns_sha256": "6209f676bb89c26d8dc040d41a43a91264835bc3e39df49c3b863066197d8846",
+  "wtns_bytes": 172
+}

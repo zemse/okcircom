@@ -1,0 +1,11 @@
+{
+  "case_id": "no_init_signal_vars_o0",
+  "mode": "O0",
+  "flags": "--no_init",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d08ab75b33e1925a18460c8edae54139d114f52fd283a2148bbb27b272c86d31",
+  "wtns_sha256": "218fff1e78ec8e5e76c868ff79195eb114d1e23b82aa582113e521da677384d0",
+  "wtns_bytes": 204
+}
