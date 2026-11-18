@@ -12,6 +12,8 @@ pub const writeSymbols = sym_format.write;
 pub const symbolsLength = sym_format.check;
 /// `--json` and `--simplification_substitution` files.
 pub const json = @import("json.zig");
+/// `u256` decimal text, as `{d}` prints it.
+pub const decimal = @import("decimal.zig");
 /// `--json-bin`: the `--json` rows in binary form, and its reader.
 pub const constraints_bin = @import("constraints_bin.zig");
 
@@ -53,6 +55,7 @@ test {
     _ = r1cs_format;
     _ = sym_format;
     _ = json;
+    _ = decimal;
     _ = constraints_bin;
 }
 
