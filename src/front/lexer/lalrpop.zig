@@ -139,7 +139,7 @@ fn lex(text: []const u8, from: usize) union(enum) { token: Token, eof, invalid: 
         var longest: usize = 0;
         var terminal: u8 = 0;
         const literals = table.terminals.len - 4;
-        for (0..table.terminals.len) |lexer_index| {
+        for (candidates[text[at]]) |lexer_index| {
             const column: u8 = @intCast(if (lexer_index < 4) literals + lexer_index else lexer_index - 4);
             const length = match(text[at..], column);
             if (length > 0 and length >= longest) {
@@ -172,6 +172,28 @@ const literal_texts = blk: {
         slot.* = &copy;
     }
     break :blk texts;
+};
+
+/// Per first byte, the lexer indexes, ascending, of the terminals whose match can start with it.
+const candidates: [256][]const u8 = blk: {
+    @setEvalBranchQuota(1_000_000);
+    var lists: [256][]const u8 = undefined;
+    for (&lists, 0..) |*slot, byte| {
+        var list: []const u8 = &.{};
+        for (0..table.terminals.len) |lexer_index| {
+            const starts = switch (lexer_index) {
+                0 => byte == '"',
+                1 => byte == '0',
+                2 => byte == '$' or byte == '_' or std.ascii.isAlphabetic(byte),
+                3 => std.ascii.isDigit(byte),
+                else => literal_texts[lexer_index - 4][0] == byte,
+            };
+            if (starts) list = list ++ [_]u8{lexer_index};
+        }
+        const copy = list[0..list.len].*;
+        slot.* = &copy;
+    }
+    break :blk lists;
 };
 
 /// The length of terminal `column`'s match at the start of `text`, 0 for none.
@@ -283,12 +305,30 @@ const Parser = struct {
         return table.action[@intCast(state)][table.width - 1];
     }
 
+    /// `__goto` by state and nonterminal: an entry's first matching case, else its default, else 0.
+    const gotos: [table.states][nonterminals]i16 = blk: {
+        @setEvalBranchQuota(10_000_000);
+        var dense: [table.states][nonterminals]i16 = @splat(@splat(0));
+        for (table.gotos) |entry| {
+            for (&dense) |*row| row[entry.nonterminal] = entry.default;
+            var index = entry.cases.len;
+            while (index > 0) {
+                index -= 1;
+                dense[@intCast(entry.cases[index][0])][entry.nonterminal] = entry.cases[index][1];
+            }
+        }
+        break :blk dense;
+    };
+
+    const nonterminals = blk: {
+        var count: usize = 0;
+        for (table.gotos) |entry| count = @max(count, entry.nonterminal + 1);
+        for (table.reduces) |rule| count = @max(count, rule.nonterminal + 1);
+        break :blk count;
+    };
+
     fn goto(state: i16, nonterminal: u16) i16 {
-        for (table.gotos) |entry| if (entry.nonterminal == nonterminal) {
-            for (entry.cases) |case| if (case[0] == state) return case[1];
-            return entry.default;
-        };
-        return 0;
+        return gotos[@intCast(state)][nonterminal];
     }
 
     fn nextToken(self: *Parser) Next {
