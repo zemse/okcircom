@@ -3,8 +3,6 @@
 const std = @import("std");
 const api = @import("api");
 
-const Writer = std.Io.Writer;
-
 const Entry = struct {
     key: u64,
     value: u256,
@@ -14,26 +12,172 @@ const Entry = struct {
     }
 };
 
+/// Adds up the bytes a rendering takes, so the file is allocated once at its exact length.
+const Count = struct {
+    len: usize = 0,
+
+    const writes = false;
+
+    fn bytes(self: *Count, text: []const u8) void {
+        self.len += text.len;
+    }
+
+    fn decimal(self: *Count, value: u256) void {
+        self.len += decimalLength(value);
+    }
+};
+
+/// Writes a rendering into the buffer `Count` sized.
+const Fill = struct {
+    buffer: []u8,
+    end: usize = 0,
+
+    const writes = true;
+
+    fn bytes(self: *Fill, text: []const u8) void {
+        @memcpy(self.buffer[self.end..][0..text.len], text);
+        self.end += text.len;
+    }
+
+    fn decimal(self: *Fill, value: u256) void {
+        const length = decimalLength(value);
+        writeDecimal(self.buffer[self.end..][0..length], value);
+        self.end += length;
+    }
+};
+
 /// `hashmap_as_json(..).to_string()`: keys ascending as numbers, each value a decimal string, no spaces.
 /// A repeated key has no map form and is rejected.
-fn writeObject(writer: *Writer, entries: []Entry) (api.Failure || Writer.Error)!void {
-    std.mem.sort(Entry, entries, {}, Entry.less);
-    if (entries.len > 1) for (entries[1..], entries[0 .. entries.len - 1]) |entry, prior| {
-        if (entry.key == prior.key) return error.InvalidCircuit;
-    };
-    try writer.writeByte('{');
-    for (entries, 0..) |entry, index| {
-        if (index > 0) try writer.writeByte(',');
-        try writer.print("\"{d}\":\"", .{entry.key});
-        try writeDecimal(writer, entry.value);
-        try writer.writeByte('"');
+fn writeObject(sink: anytype, entries: []Entry) api.Failure!void {
+    if (@TypeOf(sink.*).writes) {
+        std.mem.sort(Entry, entries, {}, Entry.less);
+        if (entries.len > 1) for (entries[1..], entries[0 .. entries.len - 1]) |entry, prior| {
+            if (entry.key == prior.key) return error.InvalidCircuit;
+        };
     }
-    try writer.writeByte('}');
+    sink.bytes("{");
+    for (entries, 0..) |entry, index| {
+        sink.bytes(if (index > 0) ",\"" else "\"");
+        sink.decimal(entry.key);
+        sink.bytes("\":\"");
+        sink.decimal(entry.value);
+        sink.bytes("\"");
+    }
+    sink.bytes("}");
 }
 
-/// `value` in decimal, as `{d}` prints it, from at most four `u256` divisions: base 10^19 limbs printed as `u64`.
-fn writeDecimal(writer: *Writer, value: u256) Writer.Error!void {
-    const base: u256 = 10_000_000_000_000_000_000;
+/// 10^19, the largest power of ten in a `u64`. It is above 2^63, so it divides without normalizing.
+const limb_base: u64 = 10_000_000_000_000_000_000;
+/// floor((2^128 - 1) / `limb_base`) - 2^64, the reciprocal `divideLimb` multiplies by.
+const limb_reciprocal: u64 = ((1 << 128) - 1) / 10_000_000_000_000_000_000 - (1 << 64);
+
+/// (`high` 2^64 + `low`) / `limb_base` as quotient and remainder, for `high` < `limb_base`
+/// (Möller and Granlund, "Improved division by invariant integers", algorithm 4).
+fn divideLimb(high: u64, low: u64) struct { u64, u64 } {
+    const product = @as(u128, limb_reciprocal) * high +% ((@as(u128, high) << 64) | low);
+    var quotient: u64 = @as(u64, @truncate(product >> 64)) +% 1;
+    var remainder = low -% quotient *% limb_base;
+    if (remainder > @as(u64, @truncate(product))) {
+        quotient -%= 1;
+        remainder +%= limb_base;
+    }
+    if (remainder >= limb_base) {
+        quotient += 1;
+        remainder -= limb_base;
+    }
+    return .{ quotient, remainder };
+}
+
+/// 10^k for every k a `u256` has room for.
+const powers: [78]u256 = blk: {
+    var table: [78]u256 = undefined;
+    table[0] = 1;
+    for (table[1..], table[0 .. table.len - 1]) |*power, prior| power.* = prior * 10;
+    break :blk table;
+};
+
+/// The `powers` a `u64` holds.
+const small_powers: [20]u64 = blk: {
+    var table: [20]u64 = undefined;
+    for (&table, powers[0..20]) |*power, wide| power.* = wide;
+    break :blk table;
+};
+
+/// The number of decimal digits `{d}` prints for `value`.
+fn decimalLength(value: u256) usize {
+    if (value >> 64 == 0) return u64Length(@intCast(value));
+    const bits = 256 - @as(usize, @clz(value));
+    // bits * log10(2) rounded down is the digit count or one less.
+    const guess = bits * 1233 >> 12;
+    return guess + @intFromBool(value >= powers[guess]);
+}
+
+fn u64Length(value: u64) usize {
+    if (value == 0) return 1;
+    const bits = 64 - @as(usize, @clz(value));
+    const guess = bits * 1233 >> 12;
+    return guess + @intFromBool(value >= small_powers[guess]);
+}
+
+/// `value` in decimal into `dest`, which is `decimalLength(value)` bytes long: base 10^19 limbs split off by
+/// 64-bit divisions, low limbs zero padded.
+fn writeDecimal(dest: []u8, value: u256) void {
+    if (value >> 64 == 0) return writeDigits(dest, @intCast(value));
+    var words: [4]u64 = undefined;
+    for (&words, 0..) |*word, index| word.* = @truncate(value >> @intCast(64 * index));
+    var top: usize = 4;
+    while (words[top - 1] == 0) top -= 1;
+    var end = dest.len;
+    while (top > 1 or words[0] >= limb_base) {
+        var remainder: u64 = 0;
+        var index = top;
+        while (index > 0) {
+            index -= 1;
+            words[index], remainder = divideLimb(remainder, words[index]);
+        }
+        while (top > 1 and words[top - 1] == 0) top -= 1;
+        writeDigits(dest[end - 19 .. end], remainder);
+        end -= 19;
+    }
+    writeDigits(dest[0..end], words[0]);
+}
+
+const digit_pairs = blk: {
+    var table: [200]u8 = undefined;
+    for (0..100) |pair| table[2 * pair ..][0..2].* = .{ '0' + pair / 10, '0' + pair % 10 };
+    break :blk table;
+};
+
+/// `value` in exactly `dest.len` digits, zero padded; `value` < 10^`dest.len`.
+fn writeDigits(dest: []u8, value: u64) void {
+    var rest = value;
+    var end = dest.len;
+    while (end > 8) {
+        writeEight(dest[end - 8 ..][0..8], @intCast(rest % 100_000_000));
+        rest /= 100_000_000;
+        end -= 8;
+    }
+    var small: u32 = @intCast(rest);
+    while (end >= 2) {
+        end -= 2;
+        dest[end..][0..2].* = digit_pairs[2 * (small % 100) ..][0..2].*;
+        small /= 100;
+    }
+    if (end == 1) dest[0] = '0' + @as(u8, @intCast(small));
+}
+
+fn writeEight(dest: *[8]u8, value: u32) void {
+    const high = value / 10_000;
+    const low = value % 10_000;
+    dest[0..2].* = digit_pairs[2 * (high / 100) ..][0..2].*;
+    dest[2..4].* = digit_pairs[2 * (high % 100) ..][0..2].*;
+    dest[4..6].* = digit_pairs[2 * (low / 100) ..][0..2].*;
+    dest[6..8].* = digit_pairs[2 * (low % 100) ..][0..2].*;
+}
+
+/// The limb printer `writeDecimal` replaced, as the reference its tests compare against.
+fn limbDecimal(buffer: []u8, value: u256) []const u8 {
+    const base: u256 = limb_base;
     var limbs: [5]u64 = undefined;
     var count: usize = 0;
     var rest = value;
@@ -43,21 +187,72 @@ fn writeDecimal(writer: *Writer, value: u256) Writer.Error!void {
         rest /= base;
         if (rest == 0) break;
     }
-    try writer.print("{d}", .{limbs[count - 1]});
+    var writer: std.Io.Writer = .fixed(buffer);
+    writer.print("{d}", .{limbs[count - 1]}) catch unreachable;
     var index = count - 1;
     while (index > 0) {
         index -= 1;
-        try writer.print("{d:0>19}", .{limbs[index]});
+        writer.print("{d:0>19}", .{limbs[index]}) catch unreachable;
+    }
+    return writer.buffered();
+}
+
+fn expectDecimal(value: u256) !void {
+    var expected: [80]u8 = undefined;
+    var old: [80]u8 = undefined;
+    var buffer: [80]u8 = undefined;
+    const text = try std.fmt.bufPrint(&expected, "{d}", .{value});
+    try std.testing.expectEqualStrings(text, limbDecimal(&old, value));
+    try std.testing.expectEqual(text.len, decimalLength(value));
+    writeDecimal(buffer[0..text.len], value);
+    try std.testing.expectEqualStrings(text, buffer[0..text.len]);
+}
+
+test "decimals print as {d} does" {
+    for ([_]u256{
+        0,                                1,                                    9,             10,                   99,                    100,
+        limb_base - 1,                    limb_base,                            limb_base + 1, std.math.maxInt(u64), 1 << 64,               (1 << 64) + 1,
+        @as(u256, limb_base) * limb_base, @as(u256, limb_base) * limb_base - 1, 1 << 253,      (1 << 254) - 1,       1 << 254,              (1 << 255) + 12345,
+        std.math.maxInt(u256),            std.math.maxInt(u256) - 1,            powers[77],    powers[77] - 1,       std.math.maxInt(u128), @as(u256, std.math.maxInt(u128)) + 1,
+    }) |value| try expectDecimal(value);
+    for (powers) |power| {
+        try expectDecimal(power);
+        try expectDecimal(power - 1);
+        if (power > 1) try expectDecimal(power + 1);
+    }
+    for ([_]api.Prime{ .bn128, .goldilocks, .secq256r1, .bls12381 }) |prime| {
+        const modulus = prime.modulus();
+        for (1..300) |small| try expectDecimal(modulus - small);
+        if (modulus > std.math.maxInt(u64)) try expectDecimal(modulus - std.math.maxInt(u64));
+        try expectDecimal(modulus >> 1);
+        try expectDecimal(modulus);
     }
 }
 
-test "decimal limbs print as {d} does" {
-    var buffer: [128]u8 = undefined;
-    for ([_]u256{ 0, 1, 9, 10, 10_000_000_000_000_000_000, 10_000_000_000_000_000_001, 9_999_999_999_999_999_999, api.field_modulus - 1, std.math.maxInt(u256) }) |value| {
-        var writer: Writer = .fixed(&buffer);
-        try writeDecimal(&writer, value);
-        var expected: [128]u8 = undefined;
-        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&expected, "{d}", .{value}), writer.buffered());
+test "random decimals print as the limb printer did" {
+    var prng = std.Random.DefaultPrng.init(0x6f6a_6a73_6f6e);
+    const random = prng.random();
+    for ([_]api.Prime{ .bn128, .goldilocks, .secq256r1 }) |prime| {
+        const modulus = prime.modulus();
+        for (0..20_000) |_| {
+            const bits = random.uintAtMost(u16, 256);
+            const value = if (bits == 256) random.int(u256) else random.int(u256) & ((@as(u256, 1) << @intCast(bits)) - 1);
+            try expectDecimal(value % modulus);
+            try expectDecimal(modulus - 1 - value % modulus);
+        }
+    }
+}
+
+test "the limb division matches u128 division" {
+    var prng = std.Random.DefaultPrng.init(19);
+    const random = prng.random();
+    for (0..100_000) |round| {
+        const high = if (round % 3 == 0) limb_base - 1 - random.uintAtMost(u64, 1000) else random.uintLessThan(u64, limb_base);
+        const low = if (round % 5 == 0) std.math.maxInt(u64) - random.uintAtMost(u64, 1000) else random.int(u64);
+        const quotient, const remainder = divideLimb(high, low);
+        const whole = (@as(u128, high) << 64) | low;
+        try std.testing.expectEqual(whole / limb_base, quotient);
+        try std.testing.expectEqual(whole % limb_base, remainder);
     }
 }
 
@@ -77,67 +272,50 @@ fn fill(entries: *std.ArrayList(Entry), allocator: std.mem.Allocator, circuit: a
 
 /// `<stem>_constraints.json`: the rows `.r1cs` holds, in its order and wire numbering, as
 /// `[{A},{B},{C}]` lines between `{\n"constraints": [` and `\n]\n}`.
-pub fn writeConstraints(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, writer: *Writer) api.Failure!void {
-    var entries: std.ArrayList(Entry) = .empty;
-    defer entries.deinit(allocator);
-    emitConstraints(allocator, circuit, writer, &entries) catch |err| return switch (err) {
-        error.WriteFailed => error.Io,
-        else => |other| other,
-    };
-}
-
-fn emitConstraints(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, writer: *Writer, entries: *std.ArrayList(Entry)) (api.Failure || Writer.Error)!void {
-    try writer.writeAll("{\n\"constraints\": [");
+fn emitConstraints(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, sink: anytype, entries: *std.ArrayList(Entry)) api.Failure!void {
+    sink.bytes("{\n\"constraints\": [");
     for (circuit.constraints, 0..) |row, index| {
-        try writer.writeAll(if (index == 0) "\n[" else ",\n[");
+        sink.bytes(if (index == 0) "\n[" else ",\n[");
         for ([_]api.LinearCombination{ row.a, row.b, row.c }, 0..) |combination, factor| {
-            if (factor > 0) try writer.writeByte(',');
+            if (factor > 0) sink.bytes(",");
             try fill(entries, allocator, circuit, combination);
-            try writeObject(writer, entries.items);
+            try writeObject(sink, entries.items);
         }
-        try writer.writeByte(']');
+        sink.bytes("]");
     }
-    try writer.writeAll("\n]\n}");
+    sink.bytes("\n]\n}");
 }
 
 /// `<stem>_substitutions.json`: one `"signal" : {value}` line per logged substitution, in `log` order, between
 /// `{` and `\n}`. Signals are the original (pre-compaction) IDs; the constant is signal 0.
-pub fn writeSubstitutions(allocator: std.mem.Allocator, log: []const api.Substitution, writer: *Writer) api.Failure!void {
-    var entries: std.ArrayList(Entry) = .empty;
-    defer entries.deinit(allocator);
-    emitSubstitutions(allocator, log, writer, &entries) catch |err| return switch (err) {
-        error.WriteFailed => error.Io,
-        else => |other| other,
-    };
-}
-
-fn emitSubstitutions(allocator: std.mem.Allocator, log: []const api.Substitution, writer: *Writer, entries: *std.ArrayList(Entry)) (api.Failure || Writer.Error)!void {
-    try writer.writeByte('{');
+fn emitSubstitutions(allocator: std.mem.Allocator, log: []const api.Substitution, sink: anytype, entries: *std.ArrayList(Entry)) api.Failure!void {
+    sink.bytes("{");
     for (log, 0..) |substitution, index| {
-        try writer.writeAll(if (index == 0) "\n" else ",\n");
-        try writer.print("\"{d}\" : ", .{substitution.signal.index()});
+        sink.bytes(if (index == 0) "\n\"" else ",\n\"");
+        sink.decimal(substitution.signal.index());
+        sink.bytes("\" : ");
         entries.clearRetainingCapacity();
         try entries.ensureTotalCapacity(allocator, substitution.value.terms.len);
         for (substitution.value.terms) |term| {
             entries.appendAssumeCapacity(.{ .key = term.signal.index(), .value = residue(term.coefficient) });
         }
-        try writeObject(writer, entries.items);
+        try writeObject(sink, entries.items);
     }
-    try writer.writeAll("\n}");
+    sink.bytes("\n}");
 }
 
-/// Renders with `emit` into an owned buffer; the allocating writer fails only when out of memory.
+/// Renders with `emit` twice: once to count the bytes, once into one buffer of exactly that length.
 fn render(allocator: std.mem.Allocator, context: anytype, comptime emit: anytype) api.Failure!api.Owned([]const u8) {
-    var owner = try api.Owned([]const u8).init(allocator);
-    errdefer owner.deinit();
-    var out: Writer.Allocating = .init(owner.arena.allocator());
     var entries: std.ArrayList(Entry) = .empty;
     defer entries.deinit(allocator);
-    emit(allocator, context, &out.writer, &entries) catch |err| return switch (err) {
-        error.WriteFailed => error.OutOfMemory,
-        else => |other| other,
-    };
-    owner.value = out.written();
+    var count: Count = .{};
+    try emit(allocator, context, &count, &entries);
+    var owner = try api.Owned([]const u8).init(allocator);
+    errdefer owner.deinit();
+    var out: Fill = .{ .buffer = try owner.arena.allocator().alloc(u8, count.len) };
+    try emit(allocator, context, &out, &entries);
+    std.debug.assert(out.end == out.buffer.len);
+    owner.value = out.buffer;
     return owner;
 }
 
@@ -203,10 +381,4 @@ test "substitutions print one spaced line each in log order" {
     var empty = try substitutions(std.testing.allocator, &.{});
     defer empty.deinit();
     try std.testing.expectEqualStrings("{\n}", empty.value);
-}
-
-test "a failing writer reports Io" {
-    var buffer: [4]u8 = undefined;
-    var writer: Writer = .fixed(&buffer);
-    try std.testing.expectError(error.Io, writeSubstitutions(std.testing.allocator, &.{.{ .signal = @fromBackingInt(1), .value = .{ .terms = &.{} } }}, &writer));
 }
