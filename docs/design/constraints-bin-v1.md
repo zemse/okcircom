@@ -52,10 +52,10 @@ All 5,287 accepted `--json` golden cases, from `constraints-bin-gate --sizes` (b
 
 | Set | Cases | `--json` | `.r1cs` | `.bin` | json / bin | r1cs / bin |
 | --- | --- | --- | --- | --- | --- | --- |
-| circomlib O0 | 73 | 207,561,029 | 160,368,864 | 4,905,317 | 42.3x | 32.7x |
-| circomlib O1 | 73 | 86,994,323 | 62,757,108 | 2,513,676 | 34.6x | 25.0x |
-| circomlib O2 (`--O2`, old heuristics, `--O2round 1`, `2`) | 292 | 457,467,753 | 279,146,580 | 14,207,300 | 32.2x | 19.6x |
-| json, o2, no_init, variants corpora, 8 primes | 4,849 | 10,267,366 | 13,095,136 | 816,449 | 12.6x | 16.0x |
+| circomlib O0 | 73 | 207,561,029 | 160,368,864 | 4,905,299 | 42.3x | 32.7x |
+| circomlib O1 | 73 | 86,994,323 | 62,757,108 | 2,513,643 | 34.6x | 25.0x |
+| circomlib O2 (`--O2`, old heuristics, `--O2round 1`, `2`) | 292 | 457,467,753 | 279,146,580 | 14,207,156 | 32.2x | 19.6x |
+| json, o2, no_init, variants corpora, 8 primes | 4,849 | 10,267,366 | 13,095,136 | 808,361 | 12.7x | 16.2x |
 
 Largest cases:
 
@@ -69,7 +69,7 @@ Largest cases:
 | sha256_448 O1 | 18,698,764 | 13,988,736 | 365,984 | 51x | 38x |
 | sha256_2 O1, `--O2round 1` | 13,945,628 | 8,686,820 | 206,566 | 68x | 42x |
 
-- The per-case median is 6.7x smaller than `--json`; the smallest ratio, 1.2x, is a 22-byte `--json` file, where the 8-byte header and table dominate.
+- The per-case median is 6.7x smaller than `--json`; the smallest ratio, 2.2x, is a 22-byte `--json` file, where the 8-byte header dominates. 1,600 tiny cases keep a plain body.
 - The corpora's `.r1cs` exceeds their `--json` because tiny circuits pay its fixed header and label map.
 
 ## Alternatives measured
