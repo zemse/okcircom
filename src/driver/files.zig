@@ -13,6 +13,27 @@ const Dir = Io.Dir;
 pub const max_artifacts = std.enums.values(api.ArtifactKind).len;
 pub const stage_prefix = ".okcircom-stage-";
 
+/// Largest single write: Darwin's `write` and `writev` fail with EINVAL past `maxInt(i32)` bytes, and Linux
+/// moves at most this many per call. Zig 0.17.1's streaming file write passes the whole slice as one iovec.
+pub const max_write = 0x7ffff000;
+
+/// `File.writeStreamingAll` in chunks of at most `max_write` bytes.
+pub fn writeAll(io: Io, file: Io.File, bytes: []const u8) Io.File.Writer.Error!void {
+    var index: usize = 0;
+    while (index < bytes.len) {
+        const end = index + @min(bytes.len - index, max_write);
+        try file.writeStreamingAll(io, bytes[index..end]);
+        index = end;
+    }
+}
+
+/// `Dir.writeFile` through `writeAll`.
+pub fn writeFile(io: Io, dir: Dir, sub_path: []const u8, bytes: []const u8) Dir.WriteFileError!void {
+    const file = try dir.createFile(io, sub_path, .{});
+    defer file.close(io);
+    try writeAll(io, file, bytes);
+}
+
 pub const Directory = struct {
     io: Io,
     /// The output directory; borrowed, not closed.
@@ -57,7 +78,7 @@ pub const Directory = struct {
         self.count += 1;
         const file = staging.createFile(self.io, metadata.path, .{ .exclusive = true }) catch return error.Io;
         defer file.close(self.io);
-        file.writeStreamingAll(self.io, bytes) catch return error.Io;
+        writeAll(self.io, file, bytes) catch return error.Io;
         file.sync(self.io) catch return error.Io;
     }
 

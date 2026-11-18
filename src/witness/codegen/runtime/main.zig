@@ -94,9 +94,22 @@ fn run(init: std.process.Init) u8 {
         },
     };
     defer gpa.free(bytes);
-    cwd.writeFile(init.io, .{ .sub_path = args[2], .data = bytes }) catch |e| {
+    writeFile(init.io, cwd, args[2], bytes) catch |e| {
         err.print("error: cannot write {s}: {t}\n", .{ args[2], e }) catch {};
         return 4;
     };
     return 0;
+}
+
+/// `Dir.writeFile` in chunks of at most `0x7ffff000` bytes: Darwin's `writev` fails with EINVAL past
+/// `maxInt(i32)` bytes, and Zig 0.17.1's streaming file write passes the whole slice as one iovec.
+fn writeFile(io: std.Io, dir: std.Io.Dir, sub_path: []const u8, bytes: []const u8) std.Io.Dir.WriteFileError!void {
+    const file = try dir.createFile(io, sub_path, .{});
+    defer file.close(io);
+    var index: usize = 0;
+    while (index < bytes.len) {
+        const end = index + @min(bytes.len - index, 0x7ffff000);
+        try file.writeStreamingAll(io, bytes[index..end]);
+        index = end;
+    }
 }

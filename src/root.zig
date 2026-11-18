@@ -490,7 +490,7 @@ fn writeIrLog(io: std.Io, files: []const IrLogFile) !void {
     try cwd.createDir(io, "ir_log", .default_dir);
     var dir = try cwd.openDir(io, "ir_log", .{});
     defer dir.close(io);
-    for (files) |file| try dir.writeFile(io, .{ .sub_path = file.name, .data = file.bytes });
+    for (files) |file| try driver.files.writeFile(io, dir, file.name, file.bytes);
 }
 
 /// Writes `<stem>_cpp/` as `write_c` does: an existing folder is removed first.
@@ -503,9 +503,9 @@ fn writeCpp(io: std.Io, c_folder: []const u8, stem: []const u8, files: cpp.Outpu
     var dir = try cwd.openDir(io, c_folder, .{});
     defer dir.close(io);
     var name_buffer: [std.fs.max_name_bytes]u8 = undefined;
-    for (files.support) |file| try dir.writeFile(io, .{ .sub_path = file.name, .data = file.bytes });
-    try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.dat", .{stem}), .data = files.data });
-    try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.cpp", .{stem}), .data = files.circuit });
+    for (files.support) |file| try driver.files.writeFile(io, dir, file.name, file.bytes);
+    try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.dat", .{stem}), files.data);
+    try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.cpp", .{stem}), files.circuit);
 }
 
 /// Writes `<stem>_js/` as `write_wasm` does: an existing folder is removed first, then the JS files and the
@@ -519,10 +519,10 @@ fn writeWasm(io: std.Io, js_folder: []const u8, stem: []const u8, files: WasmFil
     var dir = try cwd.openDir(io, js_folder, .{});
     defer dir.close(io);
     var name_buffer: [std.fs.max_name_bytes]u8 = undefined;
-    try dir.writeFile(io, .{ .sub_path = "generate_witness.js", .data = files.generate_witness });
-    try dir.writeFile(io, .{ .sub_path = "witness_calculator.js", .data = files.witness_calculator });
-    if (files.wat) |text| try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.wat", .{stem}), .data = text });
-    if (files.wasm) |bytes| try dir.writeFile(io, .{ .sub_path = try std.fmt.bufPrint(&name_buffer, "{s}.wasm", .{stem}), .data = bytes });
+    try driver.files.writeFile(io, dir, "generate_witness.js", files.generate_witness);
+    try driver.files.writeFile(io, dir, "witness_calculator.js", files.witness_calculator);
+    if (files.wat) |text| try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.wat", .{stem}), text);
+    if (files.wasm) |bytes| try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.wasm", .{stem}), bytes);
 }
 
 fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const api.Source) api.Failure!api.Owned(api.Program) {
@@ -878,7 +878,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     if (cmd.json) console.constraintsWritten(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, constraints_suffix))) catch {};
     // `build_circuit` writes the `--inputs` logs into the working directory before the C and wasm folders.
     if (inputs_log) |logs| {
-        for ([_][]const u8{ "log_input_signals.txt", "log_input_signals_new.txt" }, logs) |name, bytes| std.Io.Dir.cwd().writeFile(io, .{ .sub_path = name, .data = bytes }) catch |e| {
+        for ([_][]const u8{ "log_input_signals.txt", "log_input_signals_new.txt" }, logs) |name, bytes| driver.files.writeFile(io, std.Io.Dir.cwd(), name, bytes) catch |e| {
             complain(err, @errorName(e), "cannot write the input log", name);
             return failedRun(err);
         };
@@ -1006,7 +1006,7 @@ fn writeProject(io: std.Io, output_dir: []const u8, project: witness_codegen.Pro
     defer root.close(io);
     for (project.files) |file| {
         if (std.fs.path.dirname(file.path)) |parent| try root.createDirPath(io, parent);
-        try root.writeFile(io, .{ .sub_path = file.path, .data = file.bytes });
+        try driver.files.writeFile(io, root, file.path, file.bytes);
     }
 }
 

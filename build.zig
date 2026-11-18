@@ -91,6 +91,14 @@ pub fn build(b: *std.Build) void {
         const tests = b.addTest(.{ .root_module = mod });
         unit.dependOn(&b.addRunArtifact(tests).step);
     }
+    // Writes over 2 GiB to a temp file, so it stays out of `test`.
+    const big_write = b.addTest(.{ .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/big_write/root.zig"),
+        .target = target,
+        .optimize = optimize,
+        .imports = &.{.{ .name = "driver", .module = driver }},
+    }) });
+    b.step("big-write", "Write files over 2 GiB through the driver's file writers (needs 2 GiB of memory and 4 GiB of disk)").dependOn(&b.addRunArtifact(big_write).step);
     const all = b.createModule(.{ .root_source_file = b.path("tests/all.zig"), .target = target, .optimize = optimize });
     all.addImport("api", api);
     all.addImport("circom", core);
