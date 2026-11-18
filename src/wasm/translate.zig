@@ -149,6 +149,8 @@ pub const Translator = struct {
     pad_levels: std.AutoHashMapUnmanaged(api.NodeId, struct { address: usize, dims: []const usize }) = .empty,
     /// The declaration being translated gets its value from a later substitution of its own statement.
     valued: bool = false,
+    /// Branches and loop bodies whose extensions went before their `if` or `while`.
+    hoisted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     /// Set with `error.Unsupported`.
     reason: *[]const u8,
     symbols: std.ArrayList(Symbol) = .empty,
@@ -380,13 +382,14 @@ pub const Translator = struct {
         return false;
     }
 
-    /// A branch or loop body: a block keeps its scope, any other statement runs as its own.
+    /// A branch or loop body: a block keeps its scope, any other statement runs as its own, reached or not
+    /// (`clean_dead_code` only drops the unreached statements of a block).
     fn bodyOf(self: *Translator, id: api.NodeId) Error![]*Inst {
         var out: std.ArrayList(*Inst) = .empty;
         const n = try self.node(id);
         if (n.data == .block) {
             try self.block(n.data.block, &out);
-        } else if (self.reached(id)) {
+        } else {
             try self.statement(id, &out);
         }
         return out.items;
@@ -1266,29 +1269,58 @@ pub const Translator = struct {
     /// `sugar_cleaner`: every call that is not the whole right-hand side of its statement moves into a fresh
     /// variable (declared, then assigned the call) just before the statement, innermost first.
     fn extract(self: *Translator, id: api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
+        // Already moved before the `if` or `while` whose body it is.
+        if (self.hoisted.contains(id)) return;
         var pending: std.ArrayList(Pending) = .empty;
+        try self.extendStatement(id, &pending);
+        try self.emitPending(pending.items, out);
+    }
+
+    /// `extend_statement`: what the statement leaves before itself. A block keeps its own; a branch or a
+    /// loop body that is no block hands its extensions to the `if` or `while`, before the condition's, so
+    /// they run once and whatever the condition is.
+    fn extendStatement(self: *Translator, id: api.NodeId, pending: *std.ArrayList(Pending)) Error!void {
         const n = try self.node(id);
         switch (n.data) {
             .assignment => |a| {
                 if ((try self.node(a.target)).data == .underscore) return;
                 if (try self.isComponentTarget(a.target) or try self.isTagTarget(a.target)) return;
-                try self.extendTop(a.value, &pending);
-                try self.extendAccess(a.target, &pending);
+                try self.extendTop(a.value, pending);
+                try self.extendAccess(a.target, pending);
             },
             .constraint => |c| {
-                try self.extendTop(c.left, &pending);
-                try self.extendTop(c.right, &pending);
+                try self.extendTop(c.left, pending);
+                try self.extendTop(c.right, pending);
             },
-            .return_statement => |value| if (value) |v| try self.extendTop(v, &pending),
-            .assert_statement => |argument| try self.extendTop(argument, &pending),
+            .return_statement => |value| if (value) |v| try self.extendTop(v, pending),
+            .assert_statement => |argument| try self.extendTop(argument, pending),
             .log_statement => |arguments| for (arguments) |argument| {
-                if ((try self.node(argument)).data != .string) try self.extendTop(argument, &pending);
+                if ((try self.node(argument)).data != .string) try self.extendTop(argument, pending);
             },
-            .if_statement => |b| if (self.knownValue(b.condition) == null) try self.extendFiltered(b.condition, &pending),
-            .while_statement => |l| try self.extendFiltered(l.condition, &pending),
+            .if_statement => |b| if (self.knownValue(b.condition)) |value| {
+                // `apply_unused` left the branch taken in the statement's place.
+                const taken = if (value != 0) b.yes else b.no orelse return;
+                try self.hoist(taken, pending);
+            } else {
+                try self.hoist(b.yes, pending);
+                if (b.no) |no| try self.hoist(no, pending);
+                try self.extendFiltered(b.condition, pending);
+            },
+            .while_statement => |l| {
+                try self.hoist(l.body, pending);
+                try self.extendFiltered(l.condition, pending);
+            },
             else => {},
         }
-        try self.emitPending(pending.items, out);
+    }
+
+    fn hoist(self: *Translator, id: api.NodeId, pending: *std.ArrayList(Pending)) Error!void {
+        switch ((try self.node(id)).data) {
+            .assignment, .constraint, .return_statement, .assert_statement, .log_statement, .if_statement, .while_statement => {},
+            else => return,
+        }
+        try self.hoisted.put(self.arena, id, {});
+        try self.extendStatement(id, pending);
     }
 
     fn extractValue(self: *Translator, value: api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
