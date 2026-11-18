@@ -359,30 +359,21 @@ const cluster_retained = 64 << 20;
 /// O1's `buildClusters` over every row of `rows`, with the signal table kept in `state`.
 fn buildClusters(state: *State, rows: []const Row) error{OutOfMemory}![]const []const u32 {
     const gpa = state.gpa;
-    var arena: std.ArrayList(?std.ArrayList(u32)) = .empty;
-    var current: std.ArrayList(u32) = .empty;
+    var chains: o1.Chains = .{};
     var touched: std.ArrayList(api.SignalId) = .empty;
     var signals: std.ArrayList(api.SignalId) = .empty;
     for (rows, 0..) |row, member| {
         if (row.isEmpty()) continue;
         try o1.signalsOf(gpa, row, &signals);
-        const dest: u32 = @intCast(arena.items.len);
-        var cluster: std.ArrayList(u32) = .empty;
-        try cluster.append(gpa, @intCast(member));
-        try arena.append(gpa, cluster);
-        try current.append(gpa, dest);
+        const dest = try chains.add(gpa, @intCast(member));
         for (signals.items) |signal| {
             const previous = state.signal_to_cluster[signal.index()];
             state.signal_to_cluster[signal.index()] = dest;
-            if (previous != none) try o1.merge(gpa, arena.items, current.items, previous, dest) else try touched.append(gpa, signal);
+            if (previous != none) chains.merge(previous, dest) else try touched.append(gpa, signal);
         }
     }
     for (touched.items) |signal| state.signal_to_cluster[signal.index()] = none;
-    var clusters: std.ArrayList([]const u32) = .empty;
-    for (arena.items) |slot| {
-        if (slot) |cluster| if (cluster.items.len != 0) try clusters.append(gpa, cluster.items);
-    }
-    return clusters.items;
+    return chains.collect(gpa);
 }
 
 /// `linear_simplification`: `build_clusters` over `rows`, then every cluster in cluster order.

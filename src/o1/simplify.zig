@@ -110,8 +110,7 @@ pub fn classify(gpa: std.mem.Allocator, rows: []const Row) error{OutOfMemory}!Cl
 /// `build_clusters`: union of rows sharing a signal. A merge appends the older cluster after the
 /// destination's rows; surviving clusters are listed by arena slot, the slot of their newest row.
 pub fn buildClusters(gpa: std.mem.Allocator, rows: []const Row, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
-    var arena: std.ArrayList(?std.ArrayList(u32)) = .empty;
-    var current: std.ArrayList(u32) = .empty;
+    var chains: Chains = .{};
     const signal_to_cluster = try gpa.alloc(u32, signal_count);
     @memset(signal_to_cluster, none);
     var signals: std.ArrayList(api.SignalId) = .empty;
@@ -119,47 +118,87 @@ pub fn buildClusters(gpa: std.mem.Allocator, rows: []const Row, members: []const
         const row = rows[member];
         if (row.isEmpty()) continue;
         try signalsOf(gpa, row, &signals);
-        const dest: u32 = @intCast(arena.items.len);
-        var cluster: std.ArrayList(u32) = .empty;
-        try cluster.append(gpa, member);
-        try arena.append(gpa, cluster);
-        try current.append(gpa, dest);
+        const dest = try chains.add(gpa, member);
         for (signals.items) |signal| {
             const previous = signal_to_cluster[signal.index()];
             signal_to_cluster[signal.index()] = dest;
-            if (previous != none) try merge(gpa, arena.items, current.items, previous, dest);
+            if (previous != none) chains.merge(previous, dest);
         }
     }
-    var clusters: std.ArrayList([]const u32) = .empty;
-    for (arena.items) |slot| {
-        if (slot) |cluster| if (cluster.items.len != 0) try clusters.append(gpa, cluster.items);
-    }
-    return clusters.items;
+    return chains.collect(gpa);
 }
 
-pub fn find(current: []u32, origin: u32) u32 {
-    var root = origin;
-    while (current[root] != root) root = current[root];
-    var walk = origin;
-    while (current[walk] != root) {
-        const next = current[walk];
-        current[walk] = root;
-        walk = next;
-    }
-    return root;
-}
+/// `build_clusters`' arena of `LinkedList`s: slot `i` holds one row, and a cluster is a chain of slots from
+/// its root's `head` to its `tail`, so a merge appends the older cluster in constant time.
+pub const Chains = struct {
+    member: std.ArrayList(u32) = .empty,
+    next: std.ArrayList(u32) = .empty,
+    head: std.ArrayList(u32) = .empty,
+    tail: std.ArrayList(u32) = .empty,
+    /// Union-find parent of each slot; a root's chain is its cluster.
+    current: std.ArrayList(u32) = .empty,
 
-pub fn merge(gpa: std.mem.Allocator, arena: []?std.ArrayList(u32), current: []u32, src: u32, dest: u32) error{OutOfMemory}!void {
-    const root_dest = find(current, dest);
-    const root_src = find(current, src);
-    var merged = arena[root_dest] orelse std.ArrayList(u32).empty;
-    arena[root_dest] = null;
-    const older = arena[root_src];
-    arena[root_src] = null;
-    if (older) |rows| try merged.appendSlice(gpa, rows.items);
-    arena[root_dest] = merged;
-    current[root_src] = root_dest;
-}
+    /// A one-row cluster in a new slot.
+    pub fn add(self: *Chains, gpa: std.mem.Allocator, member: u32) error{OutOfMemory}!u32 {
+        const slot: u32 = @intCast(self.member.items.len);
+        try self.member.append(gpa, member);
+        try self.next.append(gpa, none);
+        try self.head.append(gpa, slot);
+        try self.tail.append(gpa, slot);
+        try self.current.append(gpa, slot);
+        return slot;
+    }
+
+    fn find(self: *Chains, origin: u32) u32 {
+        const current = self.current.items;
+        var root = origin;
+        while (current[root] != root) root = current[root];
+        var walk = origin;
+        while (current[walk] != root) {
+            const next = current[walk];
+            current[walk] = root;
+            walk = next;
+        }
+        return root;
+    }
+
+    /// Appends the cluster of `src` after the cluster of `dest`.
+    pub fn merge(self: *Chains, src: u32, dest: u32) void {
+        const root_dest = self.find(dest);
+        const root_src = self.find(src);
+        if (root_src == root_dest) return;
+        const head = self.head.items;
+        const tail = self.tail.items;
+        if (head[root_src] != none) {
+            if (head[root_dest] == none) {
+                head[root_dest] = head[root_src];
+            } else {
+                self.next.items[tail[root_dest]] = head[root_src];
+            }
+            tail[root_dest] = tail[root_src];
+            head[root_src] = none;
+        }
+        self.current.items[root_src] = root_dest;
+    }
+
+    /// Every non-empty cluster by slot, each row in chain order.
+    pub fn collect(self: *const Chains, gpa: std.mem.Allocator) error{OutOfMemory}![]const []const u32 {
+        const flat = try gpa.alloc(u32, self.member.items.len);
+        var clusters: std.ArrayList([]const u32) = .empty;
+        var used: usize = 0;
+        for (self.head.items) |first| {
+            if (first == none) continue;
+            const start = used;
+            var slot = first;
+            while (slot != none) : (slot = self.next.items[slot]) {
+                flat[used] = self.member.items[slot];
+                used += 1;
+            }
+            try clusters.append(gpa, flat[start..used]);
+        }
+        return clusters.items;
+    }
+};
 
 pub const Forbidden = struct {
     bits: std.DynamicBitSetUnmanaged,
