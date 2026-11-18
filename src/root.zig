@@ -399,7 +399,7 @@ pub fn elaborateSourcesWith(allocator: std.mem.Allocator, sources: []const api.S
 /// uses a construct the generator does not reproduce, `error.Io` when Circom's support files are missing.
 pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calculator: []const u8, generate_witness: []const u8 };
 
-pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: struct { wat: bool, wasm: bool, no_init: bool }, reason: *[]const u8) api.Failure!WasmFiles {
+pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: struct { wat: bool, wasm: bool }, reason: *[]const u8) api.Failure!WasmFiles {
     const files = wasm.loadFiles(arena, io, request.options.field) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => {
@@ -409,11 +409,11 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     };
     var sources = try resolveSources(allocator, io, request, null);
     defer sources.deinit();
-    var tracker: Tracker = try .init(.{}, null, null);
+    var tracker: Tracker = try .init(.{ .no_init = request.options.no_init }, null, null);
     tracker.sources = sources.value;
     var program = try parse(allocator, &tracker, sources.value);
     defer program.deinit();
-    var generator: wasm.Generator = .{ .arena = arena, .no_init = want.no_init, .prime = request.options.field };
+    var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     elaborated.deinit();
     var out: WasmFiles = .{ .wat = null, .wasm = null, .witness_calculator = files.witness_calculator, .generate_witness = files.generate_witness };
@@ -436,7 +436,7 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
 
 /// B40: `<stem>_cpp/` as `circom --c` writes it, for an already compiled request, from the same observed
 /// elaboration as `generateWasm`; `error.UnsupportedFeature` with `reason` set outside the C subset.
-pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, options: cpp.Options, no_init: bool, reason: *[]const u8) api.Failure!cpp.Output {
+pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, options: cpp.Options, reason: *[]const u8) api.Failure!cpp.Output {
     const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => {
@@ -446,11 +446,11 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     };
     var sources = try resolveSources(allocator, io, request, null);
     defer sources.deinit();
-    var tracker: Tracker = try .init(.{}, null, null);
+    var tracker: Tracker = try .init(.{ .no_init = request.options.no_init }, null, null);
     tracker.sources = sources.value;
     var program = try parse(allocator, &tracker, sources.value);
     defer program.deinit();
-    var generator: wasm.Generator = .{ .arena = arena, .no_init = no_init, .prime = request.options.field };
+    var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
     // The lowering erases `parallel`, which only the C producer reads.
     generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
@@ -780,7 +780,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var wasm_files: ?WasmFiles = null;
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
-        wasm_files = generateWasm(arena, allocator, io, request, compiled.wire_signals, .{ .wat = cmd.wat, .wasm = cmd.wasm, .no_init = cmd.no_init }, &reason) catch |e| {
+        wasm_files = generateWasm(arena, allocator, io, request, compiled.wire_signals, .{ .wat = cmd.wat, .wasm = cmd.wasm }, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
@@ -792,7 +792,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var cpp_files: ?cpp.Output = null;
     if (cmd.c) {
         var reason: []const u8 = "";
-        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, cmd.no_init, &reason) catch |e| {
+        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
