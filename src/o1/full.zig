@@ -62,6 +62,8 @@ const State = struct {
     eliminated: std.DynamicBitSetUnmanaged,
     /// Scratch for `buildClusters`, indexed by signal, `none` between passes, so a round costs its rows only.
     signal_to_cluster: []u32,
+    /// Scratch for one cluster, reset after it: what `simplifyCluster` keeps is copied to `gpa`.
+    cluster: *std.heap.ArenaAllocator,
 
     fn takeable(self: *const State, signal: api.SignalId) bool {
         return !self.forbidden.has(signal);
@@ -149,7 +151,7 @@ fn clear(gpa: std.mem.Allocator, c: Map, out: api.SignalId) api.Failure!Held {
 /// `substitution_process_3`: rows from the last, each eliminating its largest unprotected signal. A row's C is
 /// worked in `work`, merged into `spare` and swapped back.
 fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), pass: *Pass) api.Failure!void {
-    const gpa = state.gpa;
+    const gpa = state.cluster.allocator();
     var work: Map = .empty;
     var spare: Map = .empty;
     var index = rows.len;
@@ -159,7 +161,7 @@ fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
         try copyInto(gpa, &work, rows[index].c);
         while (work.count() != 0) {
             const out = largest(state, work) orelse {
-                try pass.remaining.append(gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(gpa) });
+                try pass.remaining.append(state.gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(state.gpa) });
                 break;
             };
             if (holder.get(out)) |held| {
@@ -207,7 +209,7 @@ fn fewest(state: *const State, occurrences: *const Occurrences, c: Map) api.Fail
 /// `substitution_process_4`: first every signal occurring in one row only, ascending, from that row; then the
 /// remaining rows from the last. `order` receives the eliminated signals, oldest first.
 fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), order: *std.ArrayList(api.SignalId), pass: *Pass) api.Failure!void {
-    const gpa = state.gpa;
+    const gpa = state.cluster.allocator();
     for (rows) |row| if (!row.isLinear()) return error.InvalidCircuit;
     // Rows the first phase took, which the second skips.
     var taken: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, rows.len);
@@ -250,7 +252,7 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
         forget(state, &occurrences, work);
         while (work.count() != 0) {
             const out = try fewest(state, &occurrences, work) orelse {
-                try pass.remaining.append(gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(gpa) });
+                try pass.remaining.append(state.gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(state.gpa) });
                 break;
             };
             if (holder.get(out)) |held| {
@@ -325,7 +327,8 @@ fn nonOverlapping(gpa: std.mem.Allocator, normalized: *std.AutoArrayHashMapUnman
 /// `full_simplification` of one cluster, appending its substitutions by ascending signal and its rows over
 /// protected signals in elimination order.
 fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!void {
-    const gpa = state.gpa;
+    const gpa = state.cluster.allocator();
+    defer _ = state.cluster.reset(.{ .retain_with_limit = cluster_retained });
     const fewest_occurrences = rows.len >= min_cluster and rows.len < max_cluster and !state.old_heuristics;
     var holder: std.AutoArrayHashMapUnmanaged(api.SignalId, Held) = .empty;
     var done: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = undefined;
@@ -342,12 +345,16 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
     }
     sortBySignal(Substitution, &done);
     for (done.values()) |substitution| {
-        try pass.substitutions.append(gpa, substitution);
-        try state.log.append(gpa, .{ .signal = substitution.from, .value = try algebra.combinationFrom(gpa, substitution.to) });
+        const kept: Substitution = .{ .from = substitution.from, .to = try substitution.to.clone(state.gpa) };
+        try pass.substitutions.append(state.gpa, kept);
+        try state.log.append(state.gpa, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.gpa, kept.to) });
     }
 }
 
 const none = std.math.maxInt(u32);
+
+/// Bytes of the cluster scratch kept between clusters.
+const cluster_retained = 64 << 20;
 
 /// O1's `buildClusters` over every row of `rows`, with the signal table kept in `state`.
 fn buildClusters(state: *State, rows: []const Row) error{OutOfMemory}![]const []const u32 {
@@ -528,6 +535,8 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
         if (try o1.applyFrame(gpa, &rows[index], constant_frame, &signals)) try constraint.fix(gpa, &rows[index]);
     }
 
+    var cluster = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer cluster.deinit();
     var state: State = .{
         .gpa = gpa,
         .forbidden = forbidden,
@@ -536,6 +545,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
         .log = &log,
         .eliminated = try .initEmpty(gpa, signal_count),
         .signal_to_cluster = try gpa.alloc(u32, signal_count),
+        .cluster = &cluster,
     };
     @memset(state.signal_to_cluster, none);
 
