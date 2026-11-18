@@ -290,6 +290,21 @@ pub fn build(b: *std.Build) void {
     run_codegen_bench.addPassthruArgs();
     b.step("codegen-bench", "Time the witness interpreter on one circuit and input (see reports/witness-codegen)").dependOn(&run_codegen_bench.step);
 
+    // Profiling probes (reports/bench/headroom.md): in-process stage timers and machine intrinsics.
+    const probes_step = b.step("profile-probes", "Build the stage, pipeline and intrinsics probes of tools/profile (reports/bench/headroom.md)");
+    for ([_][]const u8{ "stage-probe", "pipeline-probe", "intrinsics-probe" }, [_][]const u8{ "tools/profile/stages.zig", "tools/profile/pipeline.zig", "tools/profile/intrinsics.zig" }) |name, path| {
+        const probe = b.addExecutable(.{ .name = name, .root_module = b.createModule(.{
+            .root_source_file = b.path(path),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{.{ .name = "circom", .module = core }},
+        }) });
+        for (lanes.entries, modules) |lane, mod| {
+            if (std.mem.eql(u8, lane.name, "output") or std.mem.eql(u8, lane.name, "source") or std.mem.eql(u8, lane.name, "field")) probe.root_module.addImport(lane.name, mod);
+        }
+        probes_step.dependOn(&b.addInstallArtifact(probe, .{}).step);
+    }
+
     // `--json-bin` reader (docs/design/constraints-bin-v1.md) and its round-trip gate over the `--json` goldens.
     const constraints_bin = b.addExecutable(.{ .name = "constraints-bin", .root_module = b.createModule(.{
         .root_source_file = b.path("tools/constraints_bin/main.zig"),

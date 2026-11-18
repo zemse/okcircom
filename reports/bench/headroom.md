@@ -153,7 +153,7 @@ Not in the top 5 by absolute time but cheap: drop the second SHA-256 and the per
 
 ## Reproducing
 
-The probes are not wired into `build.zig` (outside this lane's files). They ran with this step added after `codegen_bench`, built with `-Doptimize=ReleaseFast` in its own hold:
+`zig build profile-probes -Doptimize=ReleaseFast` now builds them, with `tools/profile/pipeline.zig` (every stage of an `--O2 --simplification_substitution --r1cs --sym --wasm --c` run, with allocator bytes and peak footprint per stage). For P1 they ran with this step added after `codegen_bench`, built with `-Doptimize=ReleaseFast` in its own hold:
 
 ```zig
 const stage_probe = b.addExecutable(.{ .name = "stage-probe", .root_module = b.createModule(.{

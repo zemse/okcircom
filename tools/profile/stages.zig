@@ -1,6 +1,6 @@
 //! P1 stage probe (reports/bench/headroom.md): compiles one circuit in process with the stage observer, then
 //! writes its artifacts as `emit` in src/root.zig does, and prints one JSON line of per-segment nanoseconds.
-//! Not wired into build.zig yet; headroom.md has the build step it ran with (imports `circom` and `output`).
+//! Built by `zig build profile-probes`.
 //!   stage-probe ENTRY O0|O1|O2 json|nojson [-l DIR]...
 const std = @import("std");
 const circom = @import("circom");

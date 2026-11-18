@@ -1,6 +1,6 @@
 //! P1 machine intrinsics for the floors in reports/bench/headroom.md: field arithmetic, copy bandwidth, page
 //! faults, SHA-256, hash maps, small allocations and file writes. Prints one tab-separated line per measurement.
-//! Not wired into build.zig yet; headroom.md has the build step it ran with (imports `field`).
+//! Built by `zig build profile-probes`.
 const std = @import("std");
 const field = @import("field");
 const bn = field.bn128;
