@@ -85,47 +85,89 @@ fn sortBySignal(comptime V: type, map: *std.AutoArrayHashMapUnmanaged(api.Signal
     for (keys[0..keys.len -| 1], keys[@min(keys.len, 1)..]) |left, right| std.debug.assert(left.index() < right.index());
 }
 
-/// `clear_signal_from_linear_not_normalized` of `work` for `out`, merged with an earlier substitution for
-/// `out` when there is one (`treat_constraint_3`/`_4`): the scaled difference of both right-hand sides.
-fn mergeConflict(gpa: std.mem.Allocator, held: Held, cleared: constraint.Cleared) api.Failure!Row {
-    const left = try expression.fromMap(gpa, cleared.substitution.to);
-    const right = try expression.fromMap(gpa, try held.to.clone(gpa));
-    const new_left = try expression.mul(gpa, .{ .number = held.coefficient }, left);
-    const new_right = try expression.mul(gpa, .{ .number = cleared.coefficient }, right);
-    const merged = try expression.sub(gpa, new_left, new_right);
-    var work = (try constraint.fromExpression(gpa, merged)) orelse return error.InvalidCircuit;
-    try constraint.removeZeroes(gpa, &work);
-    return work;
+/// `clear_signal_from_linear_not_normalized` of C for `out`, merged with an earlier substitution for `out`
+/// (`treat_constraint_3`/`_4`): the C of the scaled difference of both right-hand sides, cleaned of zero
+/// entries, written into `into` in one pass. Entry order is the reference's: the earlier right-hand side
+/// first unless it is a lone constant, then the new signals of C.
+fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: api.SignalId) api.Failure!void {
+    const coefficient = c.get(out) orelse return error.InvalidCircuit;
+    if (coefficient == 0) return error.InvalidCircuit;
+    const right = try field.prepare(field.neg(coefficient));
+    const left = try field.prepare(held.coefficient);
+    into.clearRetainingCapacity();
+    try into.ensureTotalCapacity(gpa, held.to.count() + c.count());
+    if (held.to.count() > 1) {
+        for (held.to.keys(), held.to.values()) |signal, value| {
+            var merged = try field.mulPrepared(value, right);
+            if (signal != out) if (c.get(signal)) |own| {
+                merged = field.sub(merged, try field.mulPrepared(own, left));
+            };
+            if (merged != 0) into.putAssumeCapacity(signal, merged);
+        }
+        for (c.keys(), c.values()) |signal, value| {
+            if (signal == out or held.to.contains(signal)) continue;
+            const merged = field.neg(try field.mulPrepared(value, left));
+            if (merged != 0) into.putAssumeCapacity(signal, merged);
+        }
+        return;
+    }
+    // A lone constant earlier right-hand side is a number, so C keeps its own order.
+    std.debug.assert(held.to.count() == 1 and held.to.keys()[0] == expression.constant);
+    const number = try field.mulPrepared(held.to.values()[0], right);
+    for (c.keys(), c.values()) |signal, value| {
+        if (signal == out) continue;
+        var merged = field.neg(try field.mulPrepared(value, left));
+        if (signal == expression.constant) merged = field.add(merged, number);
+        if (merged != 0) into.putAssumeCapacity(signal, merged);
+    }
+    if (!c.contains(expression.constant) and number != 0) into.putAssumeCapacity(expression.constant, number);
 }
 
 /// `take_signal_3`: the largest unprotected signal of C.
-fn largest(state: *const State, work: Row) ?api.SignalId {
+fn largest(state: *const State, c: Map) ?api.SignalId {
     var found: ?api.SignalId = null;
-    for (work.c.keys()) |signal| {
+    for (c.keys()) |signal| {
         if (!state.takeable(signal)) continue;
         if (found == null or signal.index() > found.?.index()) found = signal;
     }
     return found;
 }
 
-/// `substitution_process_3`: rows from the last, each eliminating its largest unprotected signal.
+/// Copies `source` into `into`, keeping its capacity.
+fn copyInto(gpa: std.mem.Allocator, into: *Map, source: Map) error{OutOfMemory}!void {
+    into.clearRetainingCapacity();
+    try into.ensureTotalCapacity(gpa, source.count());
+    for (source.keys(), source.values()) |signal, value| into.putAssumeCapacity(signal, value);
+}
+
+/// The held substitution `clear_signal_from_linear_not_normalized` gives for `out` of C.
+fn clear(gpa: std.mem.Allocator, c: Map, out: api.SignalId) api.Failure!Held {
+    const cleared = try constraint.clearSignalNotNormalized(gpa, .{ .a = .empty, .b = .empty, .c = c }, out);
+    return .{ .coefficient = cleared.coefficient, .to = cleared.substitution.to };
+}
+
+/// `substitution_process_3`: rows from the last, each eliminating its largest unprotected signal. A row's C is
+/// worked in `work`, merged into `spare` and swapped back.
 fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), pass: *Pass) api.Failure!void {
     const gpa = state.gpa;
+    var work: Map = .empty;
+    var spare: Map = .empty;
     var index = rows.len;
     while (index > 0) {
         index -= 1;
-        var work = try rows[index].clone(gpa);
-        while (!work.isEmpty()) {
+        if (!rows[index].isLinear()) return error.InvalidCircuit;
+        try copyInto(gpa, &work, rows[index].c);
+        while (work.count() != 0) {
             const out = largest(state, work) orelse {
-                try pass.remaining.append(gpa, work);
+                try pass.remaining.append(gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(gpa) });
                 break;
             };
-            const cleared = try constraint.clearSignalNotNormalized(gpa, work, out);
             if (holder.get(out)) |held| {
-                work = try mergeConflict(gpa, held, cleared);
+                try mergeConflict(gpa, &spare, held, work, out);
+                std.mem.swap(Map, &work, &spare);
                 continue;
             }
-            try holder.put(gpa, out, .{ .coefficient = cleared.coefficient, .to = cleared.substitution.to });
+            try holder.put(gpa, out, try clear(gpa, work, out));
             break;
         }
     }
@@ -134,8 +176,8 @@ fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
 const Occurrences = std.AutoHashMapUnmanaged(api.SignalId, u32);
 
 /// `SignalsInformation::remove_constraint`.
-fn forget(state: *const State, occurrences: *Occurrences, row: Row) void {
-    for (row.c.keys()) |signal| {
+fn forget(state: *const State, occurrences: *Occurrences, c: Map) void {
+    for (c.keys()) |signal| {
         if (!state.takeable(signal)) continue;
         if (occurrences.getPtr(signal)) |count| count.* -%= 1;
     }
@@ -143,11 +185,11 @@ fn forget(state: *const State, occurrences: *Occurrences, row: Row) void {
 
 /// `take_signal_4`: an eliminated signal of C if there is one (the lowest; the reference takes the first its
 /// hash map yields), else the unprotected signal of fewest occurrences, the largest among equals.
-fn fewest(state: *const State, occurrences: *const Occurrences, work: Row) api.Failure!?api.SignalId {
+fn fewest(state: *const State, occurrences: *const Occurrences, c: Map) api.Failure!?api.SignalId {
     var eliminated: ?api.SignalId = null;
     var found: ?api.SignalId = null;
     var count: u32 = 0;
-    for (work.c.keys()) |signal| {
+    for (c.keys()) |signal| {
         if (!state.takeable(signal)) continue;
         if (state.eliminated.isSet(signal.index())) {
             if (eliminated == null or signal.index() < eliminated.?.index()) eliminated = signal;
@@ -166,11 +208,12 @@ fn fewest(state: *const State, occurrences: *const Occurrences, work: Row) api.F
 /// remaining rows from the last. `order` receives the eliminated signals, oldest first.
 fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), order: *std.ArrayList(api.SignalId), pass: *Pass) api.Failure!void {
     const gpa = state.gpa;
-    const work_rows = try gpa.alloc(Row, rows.len);
-    for (rows, work_rows) |row, *copy| copy.* = try row.clone(gpa);
+    for (rows) |row| if (!row.isLinear()) return error.InvalidCircuit;
+    // Rows the first phase took, which the second skips.
+    var taken: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, rows.len);
     var occurrences: Occurrences = .empty;
     var first_row: std.AutoHashMapUnmanaged(api.SignalId, u32) = .empty;
-    for (work_rows, 0..) |row, position| {
+    for (rows, 0..) |row, position| {
         for (row.c.keys()) |signal| {
             if (!state.takeable(signal)) continue;
             const entry = try occurrences.getOrPut(gpa, signal);
@@ -186,37 +229,38 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
     var iterator = occurrences.iterator();
     while (iterator.next()) |entry| if (entry.value_ptr.* == 1) try uniques.append(gpa, entry.key_ptr.*);
     std.mem.sortUnstable(api.SignalId, uniques.items, {}, lessSignal);
-    const empty: Row = .{ .a = .empty, .b = .empty, .c = .empty };
     for (uniques.items) |signal| {
         const position = first_row.get(signal).?;
-        if (work_rows[position].isEmpty()) continue;
-        const actual = work_rows[position];
-        work_rows[position] = empty;
+        if (taken.isSet(position) or rows[position].isEmpty()) continue;
+        const actual = rows[position].c;
+        taken.set(position);
         forget(state, &occurrences, actual);
-        const cleared = try constraint.clearSignalNotNormalized(gpa, actual, signal);
-        try holder.put(gpa, signal, .{ .coefficient = cleared.coefficient, .to = cleared.substitution.to });
+        try holder.put(gpa, signal, try clear(gpa, actual, signal));
         _ = occurrences.remove(signal);
         state.eliminated.set(signal.index());
         try order.append(gpa, signal);
     }
-    var index = work_rows.len;
+    var work: Map = .empty;
+    var spare: Map = .empty;
+    var index = rows.len;
     while (index > 0) {
         index -= 1;
-        var work = work_rows[index];
+        if (taken.isSet(index)) continue;
+        try copyInto(gpa, &work, rows[index].c);
         forget(state, &occurrences, work);
-        while (!work.isEmpty()) {
+        while (work.count() != 0) {
             const out = try fewest(state, &occurrences, work) orelse {
-                try pass.remaining.append(gpa, work);
+                try pass.remaining.append(gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(gpa) });
                 break;
             };
-            const cleared = try constraint.clearSignalNotNormalized(gpa, work, out);
             if (holder.get(out)) |held| {
-                work = try mergeConflict(gpa, held, cleared);
+                try mergeConflict(gpa, &spare, held, work, out);
+                std.mem.swap(Map, &work, &spare);
                 continue;
             }
             state.eliminated.set(out.index());
             _ = occurrences.remove(out);
-            try holder.put(gpa, out, .{ .coefficient = cleared.coefficient, .to = cleared.substitution.to });
+            try holder.put(gpa, out, try clear(gpa, work, out));
             try order.append(gpa, out);
             break;
         }
