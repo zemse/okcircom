@@ -7,7 +7,8 @@
 //! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/wasm/primes/NAME*.json`,
 //! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
 //! `--shard K/N` runs the cases whose position is K modulo N. `--irout` checks `tests/corpus/wasm/irout.json`
-//! instead (`irout-cases.json`, the wasm corpora with `--irout`), whose `ir_log/` files are compared as well.
+//! instead (`irout-cases.json`, the wasm corpora with `--irout`), whose `ir_log/` files are compared as well,
+//! or with `--prime NAME` its record at that prime, `tests/corpus/wasm/primes/NAME-irout.json`.
 //!
 //!   wasm-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--irout]
 const std = @import("std");
@@ -34,8 +35,11 @@ const Case = struct {
 const Goldens = struct { binary_sha256: []const u8, version: []const u8, prime: []const u8 = "bn128", repetitions: u32, cases: []const Case };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
+/// A prime's name and its floor.
+const Floor = struct { []const u8, u32 };
+
 /// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
-const minimum_exact_at = [_]struct { []const u8, u32 }{
+const minimum_exact_at = [_]Floor{
     .{ "bls12377", 623 },
     .{ "bls12381", 623 },
     .{ "goldilocks", 623 },
@@ -50,6 +54,17 @@ const minimum_exact = 623;
 
 /// The fewest exact `--irout` cases.
 const minimum_exact_irout = 606;
+
+/// The fewest exact `--irout` cases at each other prime (`--irout --prime`).
+const minimum_exact_irout_at = [_]Floor{
+    .{ "bls12377", 606 },
+    .{ "bls12381", 606 },
+    .{ "goldilocks", 606 },
+    .{ "grumpkin", 606 },
+    .{ "pallas", 606 },
+    .{ "secq256r1", 606 },
+    .{ "vesta", 606 },
+};
 
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
 /// A listed case fails if it starts matching or writes a file.
@@ -208,7 +223,6 @@ pub fn main(init: std.process.Init) !void {
         } else if (filter == null) filter = args[rest] else usage();
     }
     const bn128 = std.mem.eql(u8, prime, "bn128");
-    if (irout and !bn128) usage();
     var position: usize = 0;
 
     var reasons: std.StringArrayHashMapUnmanaged(u32) = .empty;
@@ -216,7 +230,7 @@ pub fn main(init: std.process.Init) !void {
     const primed = [_][]const u8{ "tests/corpus/wasm/primes/{s}.json", "tests/corpus/wasm/primes/{s}-extra.json", "tests/corpus/wasm/primes/{s}-circomlib.json" };
     var golden_paths: std.ArrayList([]const u8) = .empty;
     if (irout) {
-        try golden_paths.append(arena, "tests/corpus/wasm/irout.json");
+        try golden_paths.append(arena, if (bn128) "tests/corpus/wasm/irout.json" else try std.fmt.allocPrint(arena, "tests/corpus/wasm/primes/{s}-irout.json", .{prime}));
     } else if (bn128) {
         try golden_paths.appendSlice(arena, &.{ "tests/corpus/wasm/goldens.json", "tests/corpus/wasm/extra.json", "tests/corpus/real/wasm.json" });
     } else for (primed) |pattern| try golden_paths.append(arena, try std.mem.replaceOwned(u8, arena, pattern, "{s}", prime));
@@ -283,7 +297,8 @@ pub fn main(init: std.process.Init) !void {
     for (reasons.keys(), reasons.values()) |reason, count| std.debug.print("gap {d}: {s}\n", .{ count, reason });
     std.debug.print("wasm {s}{s}: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ prime, if (irout) " irout" else "", totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
     if (totals.failures != 0) std.process.exit(1);
-    const floor: u32 = if (irout) minimum_exact_irout else if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
+    const floors: []const Floor = if (irout) &minimum_exact_irout_at else &minimum_exact_at;
+    const floor: u32 = if (bn128) (if (irout) minimum_exact_irout else minimum_exact) else for (floors) |entry| {
         if (std.mem.eql(u8, entry[0], prime)) break entry[1];
     } else 0;
     if (filter == null and shards == 1 and totals.exact < floor) {
