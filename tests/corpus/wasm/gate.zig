@@ -35,17 +35,17 @@ const Manifest = struct { sources: []const struct { file: struct { path: []const
 
 /// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
 const minimum_exact_at = [_]struct { []const u8, u32 }{
-    .{ "bls12377", 609 },
-    .{ "bls12381", 609 },
-    .{ "goldilocks", 609 },
-    .{ "grumpkin", 609 },
-    .{ "pallas", 609 },
-    .{ "secq256r1", 609 },
-    .{ "vesta", 609 },
+    .{ "bls12377", 615 },
+    .{ "bls12381", 615 },
+    .{ "goldilocks", 615 },
+    .{ "grumpkin", 615 },
+    .{ "pallas", 615 },
+    .{ "secq256r1", 615 },
+    .{ "vesta", 615 },
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 609;
+const minimum_exact = 615;
 
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
 /// A listed case fails if it starts matching or writes a file.

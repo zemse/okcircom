@@ -35,17 +35,17 @@ const Manifest = struct { sources: []const struct { file: struct { path: []const
 
 /// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
 const minimum_exact_at = [_]struct { []const u8, u32 }{
-    .{ "bls12377", 615 },
-    .{ "bls12381", 615 },
-    .{ "goldilocks", 615 },
-    .{ "grumpkin", 615 },
-    .{ "pallas", 615 },
-    .{ "secq256r1", 615 },
-    .{ "vesta", 615 },
+    .{ "bls12377", 621 },
+    .{ "bls12381", 621 },
+    .{ "goldilocks", 621 },
+    .{ "grumpkin", 621 },
+    .{ "pallas", 621 },
+    .{ "secq256r1", 621 },
+    .{ "vesta", 621 },
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 615;
+const minimum_exact = 621;
 
 /// Cases okcircom writes although they differ. It must stay empty: a circuit the C producer cannot
 /// reproduce is refused before anything is written, as a gap.
