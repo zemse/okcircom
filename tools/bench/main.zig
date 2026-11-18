@@ -248,12 +248,14 @@ fn artifactKinds(mode: bench.Mode) []const []const u8 {
         .witness => &.{ "r1cs", "sym", "wtns" },
         .generated_zig, .generated_rust => &.{"wtns"},
         .startup => &.{},
+        .json => &.{"json"},
     };
 }
 
 fn artifactPath(arena: std.mem.Allocator, unit: *const Unit, tool: bench.Tool, kind: []const u8) ![]const u8 {
     // node writes the reference witness under a fixed name; okcircom and the generated binaries use the stem.
     if (std.mem.eql(u8, kind, "wtns") and tool == .reference) return "out/witness.wtns";
+    if (std.mem.eql(u8, kind, "json")) return std.fmt.allocPrint(arena, "out/{s}_constraints.json", .{unit.stem});
     return std.fmt.allocPrint(arena, "out/{s}.{s}", .{ unit.stem, kind });
 }
 
@@ -269,7 +271,11 @@ const Paths = struct {
 
 /// The processes of one sample, in order.
 fn commands(arena: std.mem.Allocator, unit: *const Unit, tool: bench.Tool, paths: Paths) ![]const []const []const u8 {
-    const optimization: []const u8 = if (unit.case.optimization == .O0) "--O0" else "--O1";
+    const optimization: []const u8 = switch (unit.case.optimization) {
+        .O0 => "--O0",
+        .O1 => "--O1",
+        .O2 => "--O2",
+    };
     var argv: std.ArrayList([]const u8) = .empty;
     const bin = if (tool == .reference) paths.reference else paths.okcircom;
     switch (unit.mode) {
@@ -298,6 +304,7 @@ fn commands(arena: std.mem.Allocator, unit: *const Unit, tool: bench.Tool, paths
         .both => try argv.appendSlice(arena, &.{ "--r1cs", "--sym" }),
         .r1cs => try argv.append(arena, "--r1cs"),
         .sym => try argv.append(arena, "--sym"),
+        .json => try argv.append(arena, "--json"),
         .witness => if (tool == .reference)
             try argv.appendSlice(arena, &.{ "--wasm", "--r1cs", "--sym" })
         else

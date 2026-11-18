@@ -17,12 +17,13 @@ pub const Tool = enum { reference, okcircom };
 
 /// `both`, `r1cs` and `sym` compile with those artifacts. `witness` is end to end: the reference compiles with
 /// `--wasm` and runs node, okcircom compiles with `--wtns`. `generated_zig` and `generated_rust` time a prebuilt
-/// generated witness binary against node on the reference's prebuilt wasm. `startup` runs `--version`.
-pub const Mode = enum { both, r1cs, sym, witness, generated_zig, generated_rust, startup };
+/// generated witness binary against node on the reference's prebuilt wasm. `startup` runs `--version`. `json`
+/// compiles with `--json` alone (the constraints JSON).
+pub const Mode = enum { both, r1cs, sym, witness, generated_zig, generated_rust, startup, json };
 
-pub const Optimization = enum { O0, O1 };
+pub const Optimization = enum { O0, O1, O2 };
 
-pub const GeneratorKind = enum { parser, arith, alias, output, trivial };
+pub const GeneratorKind = enum { parser, arith, alias, output, trivial, linear };
 
 pub const Generator = struct {
     kind: GeneratorKind,
@@ -224,6 +225,28 @@ pub fn generate(arena: std.mem.Allocator, kind: GeneratorKind, n: u32) !Generate
             \\}}
             \\
             \\component main {{public [x]}} = Wide({d}, 32);
+            \\
+        , .{n}),
+        // A chain of 16-term linear constraints that O2 eliminates one by one into the last quadratic row.
+        .linear => try w.print(
+            \\template Lin(n, w) {{
+            \\    signal input x[w];
+            \\    signal output y;
+            \\    signal s[n];
+            \\    for (var i = 0; i < n; i++) {{
+            \\        var lc = 0;
+            \\        for (var j = 0; j < w; j++) {{
+            \\            lc += x[(i + j) % w] * (i + j + 1);
+            \\        }}
+            \\        if (i > 0) {{
+            \\            lc += 2 * s[i - 1];
+            \\        }}
+            \\        s[i] <== lc;
+            \\    }}
+            \\    y <== s[n - 1] * x[0];
+            \\}}
+            \\
+            \\component main = Lin({d}, 16);
             \\
         , .{n}),
         // Startup and I/O floor: one constraint.
@@ -704,6 +727,8 @@ pub const frozen_filters = [_]Filter{
     .{ .label = "generated Zig witness binary vs node (informational)", .mode = .generated_zig },
     .{ .label = "generated Rust witness binary vs node (informational)", .mode = .generated_rust },
     .{ .label = "startup (informational)", .mode = .startup },
+    .{ .label = "O2 .r1cs+.sym (informational)", .mode = .both, .optimization = .O2 },
+    .{ .label = "O2 --json (informational)", .mode = .json, .optimization = .O2 },
 };
 
 pub fn summarize(arena: std.mem.Allocator, batches: []const Batch, corpus: Corpus, options: CompareOptions, policy: Policy) !Summary {

@@ -1,5 +1,5 @@
 {
- "corpus_version": 1,
+ "corpus_version": 2,
  "frozen": "2026-11-15",
  "warmups": 2,
  "rounds": 11,
@@ -2639,6 +2639,942 @@
    "fixture": "tests/corpus/real/circomlib/fixtures/sha256_64_o1",
    "golden": "tests/corpus/real/circomlib/captures/sha256_64_o1",
    "witness": "tests/corpus/real/circomlib/witness/sha256_64_o1.derived"
+  },
+  {
+   "id": "o2/aliascheck",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/aliascheck_o1"
+  },
+  {
+   "id": "o2/babyjub_add",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/babyjub_add_o1"
+  },
+  {
+   "id": "o2/babyjub_check",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/babyjub_check_o1"
+  },
+  {
+   "id": "o2/babyjub_dbl",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/babyjub_dbl_o1"
+  },
+  {
+   "id": "o2/babyjub_pbk",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/babyjub_pbk_o1"
+  },
+  {
+   "id": "o2/binsub",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/binsub_o1"
+  },
+  {
+   "id": "o2/binsum",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/binsum_o1"
+  },
+  {
+   "id": "o2/bitify_bits2num",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/bitify_bits2num_o1"
+  },
+  {
+   "id": "o2/bitify_bits2num_strict",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/bitify_bits2num_strict_o1"
+  },
+  {
+   "id": "o2/bitify_num2bits_254",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/bitify_num2bits_254_o1"
+  },
+  {
+   "id": "o2/bitify_num2bits",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/bitify_num2bits_o1"
+  },
+  {
+   "id": "o2/bitify_num2bits_strict",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/bitify_num2bits_strict_o1"
+  },
+  {
+   "id": "o2/bitify_num2bitsneg",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/bitify_num2bitsneg_o1"
+  },
+  {
+   "id": "o2/comparators_forceequal",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/comparators_forceequal_o1"
+  },
+  {
+   "id": "o2/comparators_greatereqthan",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/comparators_greatereqthan_o1"
+  },
+  {
+   "id": "o2/comparators_greaterthan",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/comparators_greaterthan_o1"
+  },
+  {
+   "id": "o2/comparators_isequal",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/comparators_isequal_o1"
+  },
+  {
+   "id": "o2/comparators_iszero",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/comparators_iszero_o1"
+  },
+  {
+   "id": "o2/comparators_lesseqthan",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/comparators_lesseqthan_o1"
+  },
+  {
+   "id": "o2/comparators_lessthan",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/comparators_lessthan_o1"
+  },
+  {
+   "id": "o2/compconstant",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/compconstant_o1"
+  },
+  {
+   "id": "o2/eddsa_256",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/eddsa_256_o1"
+  },
+  {
+   "id": "o2/eddsa",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/eddsa_o1"
+  },
+  {
+   "id": "o2/eddsamimc",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/eddsamimc_o1"
+  },
+  {
+   "id": "o2/eddsamimcsponge",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/eddsamimcsponge_o1"
+  },
+  {
+   "id": "o2/eddsaposeidon",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/eddsaposeidon_o1"
+  },
+  {
+   "id": "o2/escalarmul_old",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/escalarmul_old_o1"
+  },
+  {
+   "id": "o2/escalarmulany",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/escalarmulany_o1"
+  },
+  {
+   "id": "o2/escalarmulfix",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/escalarmulfix_o1"
+  },
+  {
+   "id": "o2/escalarmulw4table",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/escalarmulw4table_o1"
+  },
+  {
+   "id": "o2/gates_all",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/gates_all_o1"
+  },
+  {
+   "id": "o2/gates_multiand",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/gates_multiand_o1"
+  },
+  {
+   "id": "o2/mimc_multi",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mimc_multi_o1"
+  },
+  {
+   "id": "o2/mimc",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mimc_o1"
+  },
+  {
+   "id": "o2/mimcsponge_feistel",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mimcsponge_feistel_o1"
+  },
+  {
+   "id": "o2/mimcsponge",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mimcsponge_o1"
+  },
+  {
+   "id": "o2/montgomery",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/montgomery_o1"
+  },
+  {
+   "id": "o2/multiplexer_decoder",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/multiplexer_decoder_o1"
+  },
+  {
+   "id": "o2/multiplexer",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/multiplexer_o1"
+  },
+  {
+   "id": "o2/mux1_multi",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux1_multi_o1"
+  },
+  {
+   "id": "o2/mux1",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux1_o1"
+  },
+  {
+   "id": "o2/mux2_multi",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux2_multi_o1"
+  },
+  {
+   "id": "o2/mux2",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux2_o1"
+  },
+  {
+   "id": "o2/mux3_multi",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux3_multi_o1"
+  },
+  {
+   "id": "o2/mux3",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux3_o1"
+  },
+  {
+   "id": "o2/mux4_multi",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux4_multi_o1"
+  },
+  {
+   "id": "o2/mux4",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/mux4_o1"
+  },
+  {
+   "id": "o2/pedersen_256",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/pedersen_256_o1"
+  },
+  {
+   "id": "o2/pedersen",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/pedersen_o1"
+  },
+  {
+   "id": "o2/pedersen_old_500",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/pedersen_old_500_o1"
+  },
+  {
+   "id": "o2/pedersen_old",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/pedersen_old_o1"
+  },
+  {
+   "id": "o2/pointbits",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/pointbits_o1"
+  },
+  {
+   "id": "o2/poseidon_16",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_16_o1"
+  },
+  {
+   "id": "o2/poseidon_1",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_1_o1"
+  },
+  {
+   "id": "o2/poseidon_2",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_2_o1"
+  },
+  {
+   "id": "o2/poseidon_3",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_3_o1"
+  },
+  {
+   "id": "o2/poseidon_5",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_5_o1"
+  },
+  {
+   "id": "o2/poseidon_8",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_8_o1"
+  },
+  {
+   "id": "o2/poseidon_ex",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_ex_o1"
+  },
+  {
+   "id": "o2/poseidon_old_2",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_old_2_o1"
+  },
+  {
+   "id": "o2/poseidon_old_5",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/poseidon_old_5_o1"
+  },
+  {
+   "id": "o2/sha256_2",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/sha256_2_o1"
+  },
+  {
+   "id": "o2/sha256_448",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/sha256_448_o1"
+  },
+  {
+   "id": "o2/sha256_64",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/sha256_64_o1"
+  },
+  {
+   "id": "o2/sha256_compression",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/sha256_compression_o1"
+  },
+  {
+   "id": "o2/sign",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/sign_o1"
+  },
+  {
+   "id": "o2/smthash_mimc",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/smthash_mimc_o1"
+  },
+  {
+   "id": "o2/smtprocessor_10",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/smtprocessor_10_o1"
+  },
+  {
+   "id": "o2/smtprocessor_20",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/smtprocessor_20_o1"
+  },
+  {
+   "id": "o2/smtprocessor_4",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/smtprocessor_4_o1"
+  },
+  {
+   "id": "o2/smtverifier_10",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/smtverifier_10_o1"
+  },
+  {
+   "id": "o2/smtverifier_4",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/smtverifier_4_o1"
+  },
+  {
+   "id": "o2/switcher",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "circomlib": true,
+   "fixture": "tests/corpus/real/circomlib/fixtures/switcher_o1"
+  },
+  {
+   "id": "o2/alias_500",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "generator": {
+    "kind": "alias",
+    "n": 500,
+    "sha256": "c87952e4c7e72a78f44755692e368ebf6abc60be77714136477003724bcb28fb"
+   }
+  },
+  {
+   "id": "o2/alias_1000",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "generator": {
+    "kind": "alias",
+    "n": 1000,
+    "sha256": "a8ea42aad2b4dca2a2e4d3099fb4d089fcafdf9aab3b8a85b05176f8919cbea2"
+   }
+  },
+  {
+   "id": "o2/linear_2000",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "generator": {
+    "kind": "linear",
+    "n": 2000,
+    "sha256": "a423b56edba3af92694368ecc459aff31f521fa910de5f551d3d8aa9db5b5bf1"
+   }
+  },
+  {
+   "id": "o2/linear_20000",
+   "group": "o2",
+   "headline": false,
+   "optimization": "O2",
+   "modes": [
+    "both",
+    "json"
+   ],
+   "generator": {
+    "kind": "linear",
+    "n": 20000,
+    "sha256": "dce45c47786a928cb6c054d6e1c2ffae8250084ebfa55d9ca391f06795f82c16"
+   }
   }
  ]
 }

@@ -4,7 +4,7 @@ Frozen 2026-11-15, before any optimization and before the baseline in [reports/b
 
 ## Corpus
 
-The corpus is [tools/bench/corpus.json](../tools/bench/corpus.json) (corpus version 1, 221 cases, 260 case/mode units). The harness embeds it; its SHA-256 is in every batch.
+The corpus is [tools/bench/corpus.json](../tools/bench/corpus.json) (corpus version 2: the 221 cases and 260 case/mode units of version 1 unchanged, plus the 77 O2 cases and 154 units of the [O2 series](#o2-series-user-decision-2026-11-18)). The harness embeds it; its SHA-256 is in every batch.
 
 | Group | Cases | Source | Headline |
 | --- | --- | --- | --- |
@@ -17,10 +17,11 @@ The corpus is [tools/bench/corpus.json](../tools/bench/corpus.json) (corpus vers
 | `output` | 200, 4000 rows | generated: quadratic rows with 32-term linear combinations (large `.r1cs` and `.sym`) | yes |
 | `startup` | trivial circuit | generated: one constraint; also `--version` (reference) against `--help` (okcircom) | no |
 | `witness` | 9 circomlib inputs | `tests/corpus/real/circomlib/witness` accepted O1 inputs | no |
+| `o2` | 73 circomlib wrappers, `alias` 500 and 1000, `linear` 2000 and 20000 | the O1 circomlib fixtures and generated workloads, compiled with `--O2` | no |
 
 Generated sources are produced by `tools/bench/root.zig` (`generate`); the corpus freezes each workload's SHA-256 and the harness refuses a workload whose bytes changed. Scales were chosen from one calibration round so the reference takes roughly 20 ms to 2.5 s per scale. Rejected, crashing and timing-out reference cases are not in the corpus: they have no compilation to time.
 
-Modes: `both` (`--r1cs --sym`) for every compile case; `r1cs` and `sym` alone for the generated workloads and `sha256_64`, `pedersen_old_500`, `poseidon_16`, `eddsaposeidon`, `smtprocessor_20`; `witness` for the witness cases; `generated_zig` and `generated_rust` for `mimc`, `poseidon_16`, `pedersen`, `eddsaposeidon`, `smtverifier_10`; `startup`.
+Modes: `both` (`--r1cs --sym`) for every compile case; `r1cs` and `sym` alone for the generated workloads and `sha256_64`, `pedersen_old_500`, `poseidon_16`, `eddsaposeidon`, `smtprocessor_20`; `witness` for the witness cases; `generated_zig` and `generated_rust` for `mimc`, `poseidon_16`, `pedersen`, `eddsaposeidon`, `smtverifier_10`; `startup`; `json` (`--json` alone) for the O2 cases.
 
 ## Environment
 
@@ -39,6 +40,17 @@ Added 2026-11-15 after the baseline, by user decision: okcircom will become mult
 - Every batch records the series (requested, flag supported, effective threads) and every okcircom sample its effective thread count. `summarize` refuses to pool batches of different series, so each series gets its own summary and geometric mean; they are never mixed.
 - The headline gate below is measured end-to-end wall time in the default series. The 1-thread series is recorded and reported beside it once okcircom has `--threads`, never substituted for it.
 - Until then both series are the same single-threaded binary. Batches recorded before this section existed (the B28 baseline) have no thread record and count as the default series with 1 effective thread, which is what they ran.
+
+## O2 series (USER DECISION 2026-11-18)
+
+Added 2026-11-18 by user decision, before any O2 batch was timed. It is a secondary, informational series and never a gate: the headline, its cases, the acceptance threshold and the regression budget are unchanged.
+
+- Cases (group `o2`, corpus version 2): every O1 circomlib wrapper of the `circomlib` group compiled with `--O2` instead of `--O1` (73 cases, ids `o2/<wrapper>`), and four generated workloads at two scales each: `alias` 500 and 1000 (the headline `alias` shape, whose linear accumulator O2 eliminates) and `linear` 2000 and 20000 (a chain of 16-term linear rows feeding one quadratic row; `tools/bench/root.zig` `generate`).
+- Modes: `both` (`--r1cs --sym --O2`) and `json` (`--json --O2`, the constraints JSON alone), one row each.
+- Validation as for every unit, without goldens: the reference's first run is the oracle and every other run of both tools must match it byte for byte. B38 measured the reference's O2 `.r1cs` and constraints JSON as stable at unbounded rounds.
+- Aggregates: geometric mean of the per-case ratios of O2 `both` and of O2 `json`, each with every ratio, regression and failure listed, like the other secondary aggregates.
+- Scales came from one unpaired calibration round on 2026-11-18 (reference and okcircom once each). `alias` 5000 and 20000 were rejected: at O2 the reference took more than 60 s and more than 3 minutes. Every circomlib wrapper was kept, small ones included, so the series covers the same circuits as the O1 group.
+- This edit changes the protocol and corpus digests. Batches recorded under it are summarized on their own, never pooled with earlier batches.
 
 ## Method
 
@@ -60,7 +72,7 @@ Added 2026-11-15 after the baseline, by user decision: okcircom will become mult
 - Per unit and tool: median, inclusive quartiles, minimum and maximum of wall, CPU (user + system) and peak RSS. Samples beyond 3 interquartile ranges outside the quartiles are counted as outliers; a unit with more than 20% outliers on either side is flagged noisy but kept (medians are robust to them).
 - Per unit ratio: reference median wall divided by okcircom median wall (above 1 means okcircom is faster), plus the spread of per-pair ratios. RSS ratio: okcircom median peak RSS over the reference's.
 - Headline aggregate: geometric mean of the per-case ratios over the successful headline cases (O1, `both`, groups foundation, mixed, circomlib, parser, arith, alias, output; 110 cases). Every per-case ratio, every case below 1 and every failed case are published with it.
-- Secondary aggregates, informational only and never a gate: headline cases whose reference median is at least 100 ms, O0 `both`, `r1cs` only, `sym` only, witness end to end, generated Zig and Rust binaries, startup.
+- Secondary aggregates, informational only and never a gate: headline cases whose reference median is at least 100 ms, O0 `both`, `r1cs` only, `sym` only, witness end to end, generated Zig and Rust binaries, startup, O2 `both`, O2 `json`.
 
 ## Acceptance (USER DECISION 2026-11-15)
 
