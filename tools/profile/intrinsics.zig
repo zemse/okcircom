@@ -56,7 +56,7 @@ fn report(name: []const u8, value: f64, unit: []const u8) void {
 pub fn main(init: std.process.Init) !void {
     io_g = init.io;
     const gpa = init.gpa;
-    // Field multiplication, the project's path (std.crypto.ff with Montgomery conversions).
+    // Field multiplication, the project's path.
     {
         var x: u256 = 123456789;
         const y: u256 = 987654321987654321;
@@ -64,6 +64,15 @@ pub fn main(init: std.process.Init) !void {
         const t = now();
         for (0..n) |_| x = try bn.mul(x, y);
         report("bn128.mul (src)", @as(f64, @floatFromInt(now() - t)) / @as(f64, @floatFromInt(n)), "ns/op");
+        std.mem.doNotOptimizeAway(x);
+    }
+    {
+        var x: u256 = 123456789;
+        const y = try bn.prepare(987654321987654321);
+        const n: u64 = 20_000_000;
+        const t = now();
+        for (0..n) |_| x = try bn.mulPrepared(x, y);
+        report("bn128.mulPrepared (src)", @as(f64, @floatFromInt(now() - t)) / @as(f64, @floatFromInt(n)), "ns/op");
         std.mem.doNotOptimizeAway(x);
     }
     {

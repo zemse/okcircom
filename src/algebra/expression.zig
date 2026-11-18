@@ -77,9 +77,11 @@ pub fn addInto(gpa: std.mem.Allocator, source: Map, target: *Map) Error!void {
     for (source.keys(), source.values()) |signal, coefficient| try addTerm(gpa, target, signal, coefficient);
 }
 
-/// Scales every entry, zero entries included.
+/// Scales every entry, zero entries included; a non-canonical factor fails only for a non-empty map.
 pub fn scale(map: *Map, factor: u256) Error!void {
-    for (map.values()) |*value| value.* = try field.mul(value.*, factor);
+    if (map.count() == 0) return;
+    const prepared = try field.prepare(factor);
+    for (map.values()) |*value| value.* = try field.mulPrepared(value.*, prepared);
 }
 
 /// Multiplies by the inverse; a zero divisor fails even for an all-zero map.

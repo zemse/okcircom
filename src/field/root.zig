@@ -77,6 +77,33 @@ fn mulIn(comptime prime: api.Prime, a: u256, b: u256) error{NonCanonical}!u256 {
     return Modular(prime).mul(a, b);
 }
 
+/// `b` for `mulPrepared`, which multiplies by it more cheaply than `mul` when one factor repeats.
+pub inline fn prepare(b: u256) error{NonCanonical}!u256 {
+    if (api.prime == .bn128) return Modular(.bn128).prepare(b);
+    return prepareOther(b);
+}
+
+noinline fn prepareOther(b: u256) error{NonCanonical}!u256 {
+    return other(prepareIn, .{b});
+}
+
+fn prepareIn(comptime prime: api.Prime, b: u256) error{NonCanonical}!u256 {
+    return Modular(prime).prepare(b);
+}
+
+pub inline fn mulPrepared(a: u256, prepared: u256) error{NonCanonical}!u256 {
+    if (api.prime == .bn128) return Modular(.bn128).mulPrepared(a, prepared);
+    return mulPreparedOther(a, prepared);
+}
+
+noinline fn mulPreparedOther(a: u256, prepared: u256) error{NonCanonical}!u256 {
+    return other(mulPreparedIn, .{ a, prepared });
+}
+
+fn mulPreparedIn(comptime prime: api.Prime, a: u256, prepared: u256) error{NonCanonical}!u256 {
+    return Modular(prime).mulPrepared(a, prepared);
+}
+
 pub inline fn div(a: u256, b: u256) Error!u256 {
     if (api.prime == .bn128) return Modular(.bn128).div(a, b);
     return divOther(a, b);
