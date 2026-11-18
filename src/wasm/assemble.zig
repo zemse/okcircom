@@ -168,6 +168,24 @@ fn stringBytes(out: *std.ArrayList(u8), gpa: std.mem.Allocator, text: []const u8
             '"' => try out.append(gpa, '"'),
             '\'' => try out.append(gpa, '\''),
             '\\' => try out.append(gpa, '\\'),
+            'u' => {
+                // `\u{hexnum}`, the UTF-8 encoding of a scalar value; `_` may separate digits.
+                if (i + 1 >= text.len or text[i + 1] != '{') return error.Unsupported;
+                i += 2;
+                var value: u32 = 0;
+                var digits: usize = 0;
+                while (i < text.len and text[i] != '}') : (i += 1) {
+                    if (text[i] == '_' and digits > 0 and i + 1 < text.len and text[i + 1] != '}' and text[i + 1] != '_') continue;
+                    const digit = std.fmt.charToDigit(text[i], 16) catch return error.Unsupported;
+                    value = std.math.add(u32, std.math.mul(u32, value, 16) catch return error.Unsupported, digit) catch return error.Unsupported;
+                    digits += 1;
+                }
+                if (i >= text.len or digits == 0) return error.Unsupported;
+                const scalar = std.math.cast(u21, value) orelse return error.Unsupported;
+                var buffer: [4]u8 = undefined;
+                const length = std.unicode.utf8Encode(scalar, &buffer) catch return error.Unsupported;
+                try out.appendSlice(gpa, buffer[0..length]);
+            },
             else => {
                 if (i + 1 >= text.len) return error.Unsupported;
                 const hi = std.fmt.charToDigit(text[i], 16) catch return error.Unsupported;

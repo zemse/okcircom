@@ -63,3 +63,17 @@ test "text outside the subset fails rather than encoding differently" {
     try testing.expectError(error.Unsupported, lane.assemble(testing.allocator, "(module (global i32))"));
     try testing.expectError(error.Unsupported, lane.assemble(testing.allocator, "(module"));
 }
+
+test "a data string decodes \\u{hexnum} to the UTF-8 of its scalar value" {
+    try expectAssembles(
+        \\(module(memory 1)
+        \\(data (i32.const 0) "\u{263a}\u{e9}\u{1_0000}\41")
+        \\)
+    ,
+        "\x00asm\x01\x00\x00\x00" ++
+            "\x05\x03\x01\x00\x01" ++
+            "\x0b\x10\x01\x00\x41\x00\x0b\x0a\xe2\x98\xba\xc3\xa9\xf0\x90\x80\x80\x41",
+    );
+    try testing.expectError(error.Unsupported, lane.assemble(testing.allocator, "(module (memory 1) (data (i32.const 0) \"\\u{d800}\"))"));
+    try testing.expectError(error.Unsupported, lane.assemble(testing.allocator, "(module (memory 1) (data (i32.const 0) \"\\u{}\"))"));
+}
