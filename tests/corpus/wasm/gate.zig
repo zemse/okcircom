@@ -6,9 +6,10 @@
 //!
 //! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/wasm/primes/NAME*.json`,
 //! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
-//! `--shard K/N` runs the cases whose position is K modulo N.
+//! `--shard K/N` runs the cases whose position is K modulo N. `--irout` checks `tests/corpus/wasm/irout.json`
+//! instead (`irout-cases.json`, the wasm corpora with `--irout`), whose `ir_log/` files are compared as well.
 //!
-//!   wasm-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N]
+//!   wasm-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--irout]
 const std = @import("std");
 
 const Dir = std.Io.Dir;
@@ -47,6 +48,9 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
 const minimum_exact = 615;
 
+/// The fewest exact `--irout` cases.
+const minimum_exact_irout = 598;
+
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
 /// A listed case fails if it starts matching or writes a file.
 const known_gaps = [_][]const u8{};
@@ -55,6 +59,8 @@ const known_gaps = [_][]const u8{};
 const deliberate = [_]struct { []const u8, []const u8 }{
     .{ "buses/bus_edges_o0", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
     .{ "buses/bus_edges_o1", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
+    .{ "irout/buses/bus_edges_o0", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
+    .{ "irout/buses/bus_edges_o1", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
 };
 
 /// Cases whose stderr differs for reasons the console gates own; their files are still compared.
@@ -162,7 +168,7 @@ fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, std
 }
 
 fn usage() noreturn {
-    std.log.err("usage: wasm-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N]", .{});
+    std.log.err("usage: wasm-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--irout]", .{});
     std.process.exit(2);
 }
 
@@ -185,9 +191,12 @@ pub fn main(init: std.process.Init) !void {
     var prime: []const u8 = "bn128";
     var shard: usize = 0;
     var shards: usize = 1;
+    var irout = false;
     var rest: usize = 5;
     while (rest < args.len) : (rest += 1) {
-        if (std.mem.eql(u8, args[rest], "--prime") and rest + 1 < args.len) {
+        if (std.mem.eql(u8, args[rest], "--irout")) {
+            irout = true;
+        } else if (std.mem.eql(u8, args[rest], "--prime") and rest + 1 < args.len) {
             rest += 1;
             prime = args[rest];
         } else if (std.mem.eql(u8, args[rest], "--shard") and rest + 1 < args.len) {
@@ -199,13 +208,16 @@ pub fn main(init: std.process.Init) !void {
         } else if (filter == null) filter = args[rest] else usage();
     }
     const bn128 = std.mem.eql(u8, prime, "bn128");
+    if (irout and !bn128) usage();
     var position: usize = 0;
 
     var reasons: std.StringArrayHashMapUnmanaged(u32) = .empty;
     var totals = struct { cases: u32 = 0, exact: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, deliberate: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
     const primed = [_][]const u8{ "tests/corpus/wasm/primes/{s}.json", "tests/corpus/wasm/primes/{s}-extra.json", "tests/corpus/wasm/primes/{s}-circomlib.json" };
     var golden_paths: std.ArrayList([]const u8) = .empty;
-    if (bn128) {
+    if (irout) {
+        try golden_paths.append(arena, "tests/corpus/wasm/irout.json");
+    } else if (bn128) {
         try golden_paths.appendSlice(arena, &.{ "tests/corpus/wasm/goldens.json", "tests/corpus/wasm/extra.json", "tests/corpus/real/wasm.json" });
     } else for (primed) |pattern| try golden_paths.append(arena, try std.mem.replaceOwned(u8, arena, pattern, "{s}", prime));
     for (golden_paths.items) |golden_path| {
@@ -269,9 +281,9 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     for (reasons.keys(), reasons.values()) |reason, count| std.debug.print("gap {d}: {s}\n", .{ count, reason });
-    std.debug.print("wasm {s}: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
+    std.debug.print("wasm {s}{s}: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ prime, if (irout) " irout" else "", totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
     if (totals.failures != 0) std.process.exit(1);
-    const floor: u32 = if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
+    const floor: u32 = if (irout) minimum_exact_irout else if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
         if (std.mem.eql(u8, entry[0], prime)) break entry[1];
     } else 0;
     if (filter == null and shards == 1 and totals.exact < floor) {
