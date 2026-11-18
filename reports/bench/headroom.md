@@ -150,3 +150,30 @@ By absolute time startup is last, but it is the largest lever on the preregister
 - Gates: `circomlib` json=146, `tests/corpus/json` 285 exact, O2 json goldens, `differential`.
 
 Not in the top 5 by absolute time but cheap: drop the second SHA-256 and the per-file `fsync` in `emit` (`src/root.zig`, `src/driver/files.zig`; 31 ms on `sha256_448`, 0.3 ms on every small case), and look at the 0.9 ms between an empty Zig `std.process.Init` main and `/usr/bin/true`, the biggest single lever on the headline geomean.
+
+## Reproducing
+
+The probes are not wired into `build.zig` (outside this lane's files). They ran with this step added after `codegen_bench`, built with `-Doptimize=ReleaseFast` in its own hold:
+
+```zig
+const stage_probe = b.addExecutable(.{ .name = "stage-probe", .root_module = b.createModule(.{
+    .root_source_file = b.path("tools/profile/stages.zig"),
+    .target = target,
+    .optimize = optimize,
+    .imports = &.{.{ .name = "circom", .module = core }},
+}) });
+const intrinsics_probe = b.addExecutable(.{ .name = "intrinsics-probe", .root_module = b.createModule(.{
+    .root_source_file = b.path("tools/profile/intrinsics.zig"),
+    .target = target,
+    .optimize = optimize,
+}) });
+for (lanes.entries, modules) |lane, mod| {
+    if (std.mem.eql(u8, lane.name, "output")) stage_probe.root_module.addImport(lane.name, mod);
+    if (std.mem.eql(u8, lane.name, "field")) intrinsics_probe.root_module.addImport(lane.name, mod);
+}
+const probe_step = b.step("stage-probe", "Build the P1 stage and intrinsics probes (reports/bench/headroom.md)");
+probe_step.dependOn(&b.addInstallArtifact(stage_probe, .{}).step);
+probe_step.dependOn(&b.addInstallArtifact(intrinsics_probe, .{}).step);
+```
+
+Stage times: `stage-probe ENTRY O1 nojson [-l DIR]` in the case's staged directory (`zig-out/bench/work/<unit>/okcircom` after a bench run), median of 5 runs. Profiles: `sample <name> <seconds> 1 -wait -mayDie -file OUT` started before a uniquely named copy of the okcircom binary, one run per workload.
