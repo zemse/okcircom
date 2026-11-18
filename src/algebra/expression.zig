@@ -89,16 +89,20 @@ pub fn divide(map: *Map, divisor: u256) Error!void {
     try scale(map, try field.div(1, divisor));
 }
 
-/// `remove_zero_value_coefficients`: drops every zero entry, the constant one included.
+/// `remove_zero_value_coefficients`: drops every zero entry, the constant one included, in place.
 pub fn removeZeroes(gpa: std.mem.Allocator, map: *Map) Error!void {
-    var clean: Map = .empty;
-    errdefer clean.deinit(gpa);
-    try clean.ensureTotalCapacity(gpa, map.count());
-    for (map.keys(), map.values()) |signal, coefficient| {
-        if (coefficient != 0) clean.putAssumeCapacity(signal, coefficient);
+    const keys = map.keys();
+    const values = map.values();
+    var kept: usize = 0;
+    for (keys, values) |signal, coefficient| {
+        if (coefficient == 0) continue;
+        keys[kept] = signal;
+        values[kept] = coefficient;
+        kept += 1;
     }
-    map.deinit(gpa);
-    map.* = clean;
+    if (kept == keys.len) return;
+    map.entries.shrinkRetainingCapacity(kept);
+    if (map.index_header != null) try map.reIndex(gpa);
 }
 
 fn single(gpa: std.mem.Allocator, signal: api.SignalId, coefficient: u256) Error!Map {
@@ -333,15 +337,16 @@ pub fn residue(value: api.FieldElement) u256 {
 
 // Substitutions.
 
-/// `raw_substitution`: materializes the constant entry, then replaces `from`; no zero cleanup.
+/// `raw_substitution`: materializes the constant entry, then replaces `from` by `to` scaled by its
+/// coefficient, `to` with a constant entry; no zero cleanup.
 pub fn substituteRaw(gpa: std.mem.Allocator, map: *Map, substitution: Substitution) Error!void {
     try ensureConstant(gpa, map);
     const removed = map.fetchOrderedRemove(substitution.from) orelse return;
-    var replacement = try substitution.to.clone(gpa);
-    defer replacement.deinit(gpa);
-    try ensureConstant(gpa, &replacement);
-    try scale(&replacement, removed.value);
-    try addInto(gpa, replacement, map);
+    const prepared = try field.prepare(removed.value);
+    for (substitution.to.keys(), substitution.to.values()) |signal, coefficient| {
+        try addTerm(gpa, map, signal, try field.mulPrepared(coefficient, prepared));
+    }
+    if (!substitution.to.contains(constant)) try ensureConstant(gpa, map);
 }
 
 pub const Substitution = struct {

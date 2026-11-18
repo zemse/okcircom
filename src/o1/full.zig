@@ -292,10 +292,12 @@ fn normalize(gpa: std.mem.Allocator, holder: *std.AutoArrayHashMapUnmanaged(api.
     var normalized: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
     try normalized.ensureTotalCapacity(gpa, holder.count());
     for (holder.keys(), holder.values(), inverse) |signal, held, factor| {
-        const value = try expression.fromMap(gpa, try held.to.clone(gpa));
-        const scaled = try expression.mul(gpa, value, .{ .number = factor });
-        const substitution = (try Substitution.init(gpa, signal, scaled)) orelse return error.InvalidCircuit;
-        normalized.putAssumeCapacity(signal, substitution);
+        // A held right-hand side has a constant entry, so it is a number or linear, and either scales entrywise.
+        std.debug.assert(held.to.contains(expression.constant));
+        if (held.to.contains(signal)) return error.InvalidCircuit;
+        var to = try held.to.clone(gpa);
+        try expression.scale(&to, factor);
+        normalized.putAssumeCapacity(signal, .{ .from = signal, .to = to });
     }
     return normalized;
 }
