@@ -153,6 +153,8 @@ pub const Translator = struct {
     valued: bool = false,
     /// Branches and loop bodies whose extensions went before their `if` or `while`.
     hoisted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    /// `inside_mixed_component`: extending the indexes of an access to a mixed component array.
+    inside_mixed: bool = false,
     /// Set with `error.Unsupported`.
     reason: *[]const u8,
     symbols: std.ArrayList(Symbol) = .empty,
@@ -1333,7 +1335,7 @@ pub const Translator = struct {
                 if ((try self.node(a.target)).data == .underscore) return;
                 if (try self.isComponentTarget(a.target) or try self.isTagTarget(a.target)) return;
                 try self.extendTop(a.value, pending);
-                try self.extendAccess(a.target, pending);
+                try self.extendIndexes(a.target, pending);
             },
             .constraint => |c| {
                 try self.extendTop(c.left, pending);
@@ -1481,11 +1483,29 @@ pub const Translator = struct {
         try self.filter(id, pending);
     }
 
-    /// The indexes of an access, each extended then filtered.
+    /// `extend_variable`: the indexes of an access, each extended then filtered, and the access itself
+    /// extracted when it reads a mixed component array inside an index of another.
     fn extendAccess(self: *Translator, id: api.NodeId, pending: *std.ArrayList(Pending)) Error!void {
+        const mixed = try self.isMixed(id);
+        const outer = self.inside_mixed;
+        self.inside_mixed = outer or mixed;
+        try self.extendIndexes(id, pending);
+        self.inside_mixed = outer;
+        if (outer and mixed) try pending.append(self.arena, .{ .node = id });
+    }
+
+    /// The indexes of an access, each extended then filtered.
+    fn extendIndexes(self: *Translator, id: api.NodeId, pending: *std.ArrayList(Pending)) Error!void {
         const access = try self.accessOf(id);
         for (access.indexes) |index| try self.extendFiltered(index, pending);
         for (access.members) |member| for (member.indexes) |index| try self.extendFiltered(index, pending);
+    }
+
+    /// Whether an access names a component array of mixed instances (`ClusterType::Mixed`).
+    fn isMixed(self: *Translator, id: api.NodeId) Error!bool {
+        const access = try self.accessOf(id);
+        const symbol = self.find(self.nameText(access.name)) orelse return false;
+        return symbol.kind == .component and self.input.components[symbol.component].instance == null;
     }
 
     /// `sugar_filter` of one element: a call is extracted.
