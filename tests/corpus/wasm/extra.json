@@ -15456,6 +15456,714 @@
      "bytes": null
     }
    ]
+  },
+  {
+   "id": "moved/moved_if_body_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// `clean_sugar` moves a call that is not the whole expression of its statement into a variable assigned\n// just before it. An `if` body that is not a block hands its moved calls to the `if`, so the witness runs\n// them before the condition, whatever it gives; a block keeps them. A template's `if` decided at compile\n// time keeps its calls in place.\nfunction h(n) { log(\"h\", n); return n + 1; }\nfunction plusIf(x) { var s = 0; if (x == 5) s = s + h(x); return s; }\nfunction bothArms(x) { var s = 0; if (x == 5) s = 2 + h(x + 10); else s = 3 + h(x + 20); return s; }\nfunction nested(x) { var s = 0; if (x == 5) if (x == 6) s = 1 + h(x + 30); return s; }\nfunction blockArm(x) { var s = 0; if (x == 5) { s = 2 + h(x + 40); } else s = 3 + h(x + 50); return s; }\nfunction asserted(x) { if (x == 5) assert(h(x + 60) == 66); return x; }\nfunction returned(x) { if (x == 5) return h(x + 70) + 1; return 0; }\nfunction condition(x) { var s = 0; if (h(x + 80) == 2) s = h(x + 90) * 2; return s; }\nfunction decided(x) { var s = 0; var c = 0; if (c == 1) s = h(100) + x; return s + x; }\n\ntemplate MovedIfBody() {\n    signal input i;\n    signal output o[11];\n    o[0] <-- plusIf(i);\n    o[1] <-- bothArms(i);\n    o[2] <-- nested(i);\n    o[3] <-- blockArm(i);\n    o[4] <-- asserted(i);\n    o[5] <-- returned(i);\n    o[6] <-- condition(i);\n    o[7] <-- decided(i);\n    var s = 0;\n    if (i == 5) s = 1 + h(i + 110);\n    o[8] <-- s;\n    var t = 0;\n    if (1 == 0) t = 1 + h(120);\n    o[9] <-- t + i;\n    var u = 0;\n    if (i == 5) { u = 1 + h(i + 130); }\n    o[10] <-- u;\n}\n\ncomponent main = MovedIfBody();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 11\nwires: 12\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "eead7906cf3e6b1903c344a37da2c874fbaa84c7b6781678ad2dfa79da76bbf8",
+     "byte_length": 208,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "342cb951bdbfa4b243eb4590d853f5bd052f43958d1bc122dd43472980173875",
+     "byte_length": 196,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "d5a771f8f22e7cf0cae764e8815384d6cfccdbc0cf2563037ded7409440a711f",
+     "byte_length": 39607,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "0a059f8bd310ff26723b62a69dd24204d45877dbbdb543c8bd14572c935f8319",
+     "byte_length": 224604,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "moved/moved_if_body_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// `clean_sugar` moves a call that is not the whole expression of its statement into a variable assigned\n// just before it. An `if` body that is not a block hands its moved calls to the `if`, so the witness runs\n// them before the condition, whatever it gives; a block keeps them. A template's `if` decided at compile\n// time keeps its calls in place.\nfunction h(n) { log(\"h\", n); return n + 1; }\nfunction plusIf(x) { var s = 0; if (x == 5) s = s + h(x); return s; }\nfunction bothArms(x) { var s = 0; if (x == 5) s = 2 + h(x + 10); else s = 3 + h(x + 20); return s; }\nfunction nested(x) { var s = 0; if (x == 5) if (x == 6) s = 1 + h(x + 30); return s; }\nfunction blockArm(x) { var s = 0; if (x == 5) { s = 2 + h(x + 40); } else s = 3 + h(x + 50); return s; }\nfunction asserted(x) { if (x == 5) assert(h(x + 60) == 66); return x; }\nfunction returned(x) { if (x == 5) return h(x + 70) + 1; return 0; }\nfunction condition(x) { var s = 0; if (h(x + 80) == 2) s = h(x + 90) * 2; return s; }\nfunction decided(x) { var s = 0; var c = 0; if (c == 1) s = h(100) + x; return s + x; }\n\ntemplate MovedIfBody() {\n    signal input i;\n    signal output o[11];\n    o[0] <-- plusIf(i);\n    o[1] <-- bothArms(i);\n    o[2] <-- nested(i);\n    o[3] <-- blockArm(i);\n    o[4] <-- asserted(i);\n    o[5] <-- returned(i);\n    o[6] <-- condition(i);\n    o[7] <-- decided(i);\n    var s = 0;\n    if (i == 5) s = 1 + h(i + 110);\n    o[8] <-- s;\n    var t = 0;\n    if (1 == 0) t = 1 + h(120);\n    o[9] <-- t + i;\n    var u = 0;\n    if (i == 5) { u = 1 + h(i + 130); }\n    o[10] <-- u;\n}\n\ncomponent main = MovedIfBody();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 11\nwires: 13\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "09edf2ce5eb0de401fe10657bcf2d853d5cbfeef01e03a7aa0fb6dbe2b2b9254",
+     "byte_length": 216,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "08da9895d7a7e389aee191b2aed105fc017a28d7446253934ca0cbaaed9279fd",
+     "byte_length": 196,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "74ffb23028bbfdfc6a7020db6777cf5f6302730ce84d0627946be7bddc3fe637",
+     "byte_length": 39612,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "ca1b0c641b2c6e7357e6e2e9812fab3c9d14a59fdfdbfd21055e215225e94182",
+     "byte_length": 224616,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "moved/moved_loop_values_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Calls moved out of a template loop. A `while` body that is not a block runs its call once before the\n// loop, so where constraint generation reads a new value each iteration the witness loop reads the moved one\n// and runs another number of times (k is 3, 3, 5 where constraint generation computed 4, 3, 5). An `if` or\n// inline switch whose condition changes between iterations stays in the reference's code, so its moved calls\n// run every iteration, with the arguments it computed the one time constraint generation ran them; one whose\n// condition computed one value every time does not, and a loop that never runs still runs its moved call.\nfunction h(n) { log(\"h\", n); return 2 * n + 1; }\nfunction g(n) { return 2 * n + 1; }\nfunction stepped(x) { log(\"stepped\", x); var k = x; while (k < 3) k = k + g(k); return k; }\n\ntemplate MovedLoopValues() {\n    signal input i;\n    signal output o[8];\n    var s = 0;\n    var t = 0;\n    for (var j = 0; j < 3; j++) {\n        var k = 0;\n        while (k < 3) k = k + g(k + j);\n        log(\"k\", k);\n        o[j] <-- i * k;\n        if (j != 1) s = s + h(j + 20);\n        t = t + (j == 1 ? h(j + 30) : h(j + 40));\n        if (j != 1) s = s + h(50);\n        s = s + (j == 9 ? h(60) : h(61));\n        if (j == 7) s = s + h(j + 70);\n    }\n    var q = 5;\n    while (q < 3) q = q + h(q + 80);\n    var m = 0;\n    for (var j = 0; j < 2; j++) {\n        var n = 0;\n        while (n < 4) n = n + h(n + j);\n        log(\"n\", n);\n        m = m + n;\n    }\n    o[3] <-- i + s;\n    o[4] <-- i + t;\n    o[5] <-- i * m;\n    o[6] <-- stepped(0) * i;\n    var r = stepped(0);\n    o[7] <-- r * i;\n}\n\ncomponent main = MovedLoopValues();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 8\nwires: 9\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "d45d132874abe658e1e40b25522c828594e88a81d6cbc251c8c137aa00c8d2b8",
+     "byte_length": 184,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "941cf93648c872fed77f1258169ccc6d5096807422ad017265052e58eea6ee27",
+     "byte_length": 142,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "6682869e25ccbd1eb16062c2410fe69b7e86ec7d6a9f17ba90487eaefc26ec65",
+     "byte_length": 37590,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "fdb15768218f2817e491e5abb05ff728911c79088b2341b4e2fe95b2933f35e5",
+     "byte_length": 214599,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "moved/moved_loop_values_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Calls moved out of a template loop. A `while` body that is not a block runs its call once before the\n// loop, so where constraint generation reads a new value each iteration the witness loop reads the moved one\n// and runs another number of times (k is 3, 3, 5 where constraint generation computed 4, 3, 5). An `if` or\n// inline switch whose condition changes between iterations stays in the reference's code, so its moved calls\n// run every iteration, with the arguments it computed the one time constraint generation ran them; one whose\n// condition computed one value every time does not, and a loop that never runs still runs its moved call.\nfunction h(n) { log(\"h\", n); return 2 * n + 1; }\nfunction g(n) { return 2 * n + 1; }\nfunction stepped(x) { log(\"stepped\", x); var k = x; while (k < 3) k = k + g(k); return k; }\n\ntemplate MovedLoopValues() {\n    signal input i;\n    signal output o[8];\n    var s = 0;\n    var t = 0;\n    for (var j = 0; j < 3; j++) {\n        var k = 0;\n        while (k < 3) k = k + g(k + j);\n        log(\"k\", k);\n        o[j] <-- i * k;\n        if (j != 1) s = s + h(j + 20);\n        t = t + (j == 1 ? h(j + 30) : h(j + 40));\n        if (j != 1) s = s + h(50);\n        s = s + (j == 9 ? h(60) : h(61));\n        if (j == 7) s = s + h(j + 70);\n    }\n    var q = 5;\n    while (q < 3) q = q + h(q + 80);\n    var m = 0;\n    for (var j = 0; j < 2; j++) {\n        var n = 0;\n        while (n < 4) n = n + h(n + j);\n        log(\"n\", n);\n        m = m + n;\n    }\n    o[3] <-- i + s;\n    o[4] <-- i + t;\n    o[5] <-- i * m;\n    o[6] <-- stepped(0) * i;\n    var r = stepped(0);\n    o[7] <-- r * i;\n}\n\ncomponent main = MovedLoopValues();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 8\nwires: 10\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "36f4d4e746db7386de91113dbc23af4fed397820a8b31690da1c86eb086a08dc",
+     "byte_length": 192,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "8192de9818e3a9b81f8fb41f5c71fd4f80a6093b9ead6e27d5bbafff4dae112f",
+     "byte_length": 141,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "3b49d54718d49be4f8ffae23a0d64e44d533f3807001f93a365b5ab6ffedf1f9",
+     "byte_length": 37594,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "815385045ef82705374294c34b5d34da2cafc3a506873baeb266d219f40e9e1b",
+     "byte_length": 214612,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "moved/moved_switch_arms_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// The calls of both arms of an inline switch move before the statement, so the witness runs both; its\n// condition stays. A switch whose condition is known at compile time and that always computed one value\n// becomes that value, calls and all.\nfunction h(n) { log(\"h\", n); return n + 1; }\nfunction arms(x) { var s = x == 1 ? h(7) : h(8); return s; }\nfunction decided(x) { var r = (2 == 1) ? h(5) + 1 : h(x) + 2; return r; }\n\ntemplate MovedSwitchArms() {\n    signal input i;\n    signal output o[8];\n    o[0] <-- (i == 1) ? h(10) : h(11);\n    o[1] <-- h(i == 1 ? h(12) : h(13));\n    o[2] <-- h(14) + (i == 1 ? h(15) : h(16));\n    o[3] <-- arms(i);\n    o[4] <-- decided(i);\n    o[5] <-- (1 == 1) ? h(20) : h(21);\n    o[6] <-- i + ((1 == 1) ? h(22) : h(23));\n    var v = (1 == 1) ? h(24) : h(25);\n    o[7] <-- v + i;\n}\n\ncomponent main = MovedSwitchArms();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 8\nwires: 9\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "d45d132874abe658e1e40b25522c828594e88a81d6cbc251c8c137aa00c8d2b8",
+     "byte_length": 184,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "941cf93648c872fed77f1258169ccc6d5096807422ad017265052e58eea6ee27",
+     "byte_length": 142,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "f36cb5ad69b678a2682271365b72f545760fb0c02b6f2f4bb8b11653eed6d306",
+     "byte_length": 36967,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "43774d80b61944a1875ed08b9fede5e18661bb8e6ca33e46ad9fd877f744d021",
+     "byte_length": 204927,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "moved/moved_switch_arms_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// The calls of both arms of an inline switch move before the statement, so the witness runs both; its\n// condition stays. A switch whose condition is known at compile time and that always computed one value\n// becomes that value, calls and all.\nfunction h(n) { log(\"h\", n); return n + 1; }\nfunction arms(x) { var s = x == 1 ? h(7) : h(8); return s; }\nfunction decided(x) { var r = (2 == 1) ? h(5) + 1 : h(x) + 2; return r; }\n\ntemplate MovedSwitchArms() {\n    signal input i;\n    signal output o[8];\n    o[0] <-- (i == 1) ? h(10) : h(11);\n    o[1] <-- h(i == 1 ? h(12) : h(13));\n    o[2] <-- h(14) + (i == 1 ? h(15) : h(16));\n    o[3] <-- arms(i);\n    o[4] <-- decided(i);\n    o[5] <-- (1 == 1) ? h(20) : h(21);\n    o[6] <-- i + ((1 == 1) ? h(22) : h(23));\n    var v = (1 == 1) ? h(24) : h(25);\n    o[7] <-- v + i;\n}\n\ncomponent main = MovedSwitchArms();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 8\nwires: 10\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "36f4d4e746db7386de91113dbc23af4fed397820a8b31690da1c86eb086a08dc",
+     "byte_length": 192,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "8192de9818e3a9b81f8fb41f5c71fd4f80a6093b9ead6e27d5bbafff4dae112f",
+     "byte_length": 141,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "5ef8428ce2b85f0781a853cece5392bd6e09718361a0cf00b8a0243fe10dd8a5",
+     "byte_length": 36971,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "550c5b7b6ba6d4ab7fe67454fd76493b04853af7d4dfc319e007bf960108a741",
+     "byte_length": 204940,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "moved/moved_while_body_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// A `while` body that is not a block hands its moved calls to the loop: the witness runs them once, before\n// the loop, and every iteration reads that value (`stepped` adds h(x - 1) each time). Constraint generation\n// still calls them each iteration.\nfunction h(n) { log(\"h\", n); return n + 1; }\nfunction stepped(x) { var k = x - 1; while (k < 5) k = k + h(k); return k; }\nfunction counted(x) { var k = 0; while (k < 3) k = k + h(1); return k + x; }\nfunction twice(x) { var k = 0; while (k < 2) k = k + h(x + 10) - h(x + 20) + 11; return k; }\nfunction blockBody(x) { var k = 0; while (k < 2) { k = k + h(x + 30) - x - 30; } return k; }\n\ntemplate MovedWhileBody() {\n    signal input i;\n    signal output o[6];\n    o[0] <-- stepped(i);\n    o[1] <-- counted(i);\n    o[2] <-- twice(i);\n    o[3] <-- blockBody(i);\n    var k = 0;\n    while (k < 3) k = k + h(k + 40) - 40;\n    o[4] <-- k + i;\n    var j = 0;\n    while (j < i) j = j + h(j + 50) - j - 50;\n    o[5] <-- j;\n}\n\ncomponent main = MovedWhileBody();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 6\nwires: 7\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "622333d3f5809f34263f8ee97ef4728710c338690dba9660c66d333608673eaf",
+     "byte_length": 168,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "1e1ee0dfcabf84a6820fdc46dbbe9154cacb485c126ca6bbb405988fff859c41",
+     "byte_length": 110,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "6b978d7f91c716228c5959271b655175c6fc1bb75b9aed7f763428cdc8794fc0",
+     "byte_length": 37398,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "39a369afc3229b67d79df7caba9e1a251ddef5d59efd2c5aa644904a031955b9",
+     "byte_length": 208846,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "moved/moved_while_body_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// A `while` body that is not a block hands its moved calls to the loop: the witness runs them once, before\n// the loop, and every iteration reads that value (`stepped` adds h(x - 1) each time). Constraint generation\n// still calls them each iteration.\nfunction h(n) { log(\"h\", n); return n + 1; }\nfunction stepped(x) { var k = x - 1; while (k < 5) k = k + h(k); return k; }\nfunction counted(x) { var k = 0; while (k < 3) k = k + h(1); return k + x; }\nfunction twice(x) { var k = 0; while (k < 2) k = k + h(x + 10) - h(x + 20) + 11; return k; }\nfunction blockBody(x) { var k = 0; while (k < 2) { k = k + h(x + 30) - x - 30; } return k; }\n\ntemplate MovedWhileBody() {\n    signal input i;\n    signal output o[6];\n    o[0] <-- stepped(i);\n    o[1] <-- counted(i);\n    o[2] <-- twice(i);\n    o[3] <-- blockBody(i);\n    var k = 0;\n    while (k < 3) k = k + h(k + 40) - 40;\n    o[4] <-- k + i;\n    var j = 0;\n    while (j < i) j = j + h(j + 50) - j - 50;\n    o[5] <-- j;\n}\n\ncomponent main = MovedWhileBody();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 6\nwires: 8\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "9658d04f1be9f44261588a9969702a08ee7b5ebc0470164c8e418a6fe2579a74",
+     "byte_length": 176,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "813a6b1c0d1ee0fbf772c0e67461f6312289aae2dc55cc13166bc6057dd6359e",
+     "byte_length": 109,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "1539937b7c47f8d2e398a357e035493875e730606717bb84ac64e0b8cee4a1f3",
+     "byte_length": 37402,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "23be8d06c90b844cc3db502df64aab0b0e1617c80c9129c6ffcb184b26538172",
+     "byte_length": 208858,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
   }
  ]
 }
