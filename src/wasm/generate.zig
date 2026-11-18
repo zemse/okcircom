@@ -601,6 +601,37 @@ pub const Generator = struct {
         return out;
     }
 
+    /// `--inputs`: `log_input_signals.txt` (`write_main_inputs_log_old`) and `log_input_signals_new.txt`
+    /// (`write_main_inputs_log_new`, a bus's fields in name order as its `BTreeMap` keeps them).
+    pub fn inputsLog(self: *Generator, a: std.mem.Allocator) error{OutOfMemory}![2][]const u8 {
+        const instances = self.instances.items;
+        const main = instances[instances.len - 1];
+        var old: std.Io.Writer.Allocating = .init(a);
+        var new: std.Io.Writer.Allocating = .init(a);
+        for (main.wires) |wire| {
+            if (wire.kind != .input) continue;
+            old.writer.print("main.{s} {d}\n", .{ wire.name, wire.size }) catch return error.OutOfMemory;
+            try self.inputLine(a, &new.writer, wire.name, wire.dims, wire.bus);
+        }
+        return .{ old.written(), new.written() };
+    }
+
+    fn inputLine(self: *Generator, a: std.mem.Allocator, out: *std.Io.Writer, name: []const u8, dims: []const usize, bus: ?usize) error{OutOfMemory}!void {
+        const length = translate.product(dims);
+        const id = bus orelse {
+            out.print("{s} {d} 0\n", .{ name, length }) catch return error.OutOfMemory;
+            return;
+        };
+        const fields = try a.dupe(translate.Field, self.buses.items[id].fields);
+        out.print("{s} {d} {d}\n", .{ name, length, fields.len }) catch return error.OutOfMemory;
+        std.mem.sort(translate.Field, fields, {}, struct {
+            fn less(_: void, x: translate.Field, y: translate.Field) bool {
+                return std.mem.lessThan(u8, x.name, y.name);
+            }
+        }.less);
+        for (fields) |field| try self.inputLine(a, out, field.name, field.dims, field.bus);
+    }
+
     /// The DAG component offset after `edges`: every subtree's component count (`add_edge`).
     fn componentOffset(self: *Generator, edges: []const elaborate.execute.Edge) usize {
         var offset: usize = 0;

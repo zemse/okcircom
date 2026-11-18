@@ -397,9 +397,9 @@ pub fn elaborateSourcesWith(allocator: std.mem.Allocator, sources: []const api.S
 /// B39: `<stem>_js/` as `circom --wasm`/`--wat` writes it, for an already compiled request. The circuit is
 /// elaborated again under the wasm generator's observer; `error.UnsupportedFeature` with `reason` set when it
 /// uses a construct the generator does not reproduce, `error.Io` when Circom's support files are missing.
-pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calculator: []const u8, generate_witness: []const u8 };
+pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calculator: []const u8, generate_witness: []const u8, inputs_log: ?[2][]const u8 = null };
 
-pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: struct { wat: bool, wasm: bool }, reason: *[]const u8) api.Failure!WasmFiles {
+pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: struct { wat: bool, wasm: bool, inputs: bool = false }, reason: *[]const u8) api.Failure!WasmFiles {
     const files = wasm.loadFiles(arena, io, request.options.field) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => {
@@ -417,6 +417,7 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     elaborated.deinit();
     var out: WasmFiles = .{ .wat = null, .wasm = null, .witness_calculator = files.witness_calculator, .generate_witness = files.generate_witness };
+    if (want.inputs and generator.reason == null) out.inputs_log = try generator.inputsLog(arena);
     for ([_]bool{ true, false }) |comments| {
         if (comments and !want.wat) continue;
         if (!comments and !want.wasm) continue;
@@ -435,8 +436,9 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
 }
 
 /// B40: `<stem>_cpp/` as `circom --c` writes it, for an already compiled request, from the same observed
-/// elaboration as `generateWasm`; `error.UnsupportedFeature` with `reason` set outside the C subset.
-pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, options: cpp.Options, reason: *[]const u8) api.Failure!cpp.Output {
+/// elaboration as `generateWasm`; `error.UnsupportedFeature` with `reason` set outside the C subset. With
+/// `inputs_log`, also the `--inputs` logs.
+pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, reason: *[]const u8) api.Failure!cpp.Output {
     const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => {
@@ -455,13 +457,15 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     defer elaborated.deinit();
-    return cpp.generate(arena, &generator, wire_signals, support, options, reason) catch |err| switch (err) {
+    const files = cpp.generate(arena, &generator, wire_signals, support, options, reason) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Unsupported => {
             if (reason.len == 0) reason.* = "this circuit";
             return error.UnsupportedFeature;
         },
     };
+    if (inputs_log) |slot| slot.* = try generator.inputsLog(arena);
+    return files;
 }
 
 /// Writes `<stem>_cpp/` as `write_c` does: an existing folder is removed first.
@@ -780,7 +784,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var wasm_files: ?WasmFiles = null;
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
-        wasm_files = generateWasm(arena, allocator, io, request, compiled.wire_signals, .{ .wat = cmd.wat, .wasm = cmd.wasm }, &reason) catch |e| {
+        wasm_files = generateWasm(arena, allocator, io, request, compiled.wire_signals, .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs }, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
@@ -789,10 +793,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return reportFailure(out, err, cmd, &report, e);
         };
     }
+    var inputs_log: ?[2][]const u8 = if (wasm_files) |files| files.inputs_log else null;
     var cpp_files: ?cpp.Output = null;
     if (cmd.c) {
         var reason: []const u8 = "";
-        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, &reason) catch |e| {
+        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
@@ -845,6 +850,13 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     }
     if (cmd.sym) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".sym"))) catch {};
     if (cmd.json) console.constraintsWritten(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, constraints_suffix))) catch {};
+    // `build_circuit` writes the `--inputs` logs into the working directory before the C and wasm folders.
+    if (inputs_log) |logs| {
+        for ([_][]const u8{ "log_input_signals.txt", "log_input_signals_new.txt" }, logs) |name, bytes| std.Io.Dir.cwd().writeFile(io, .{ .sub_path = name, .data = bytes }) catch |e| {
+            complain(err, @errorName(e), "cannot write the input log", name);
+            return failedRun(err);
+        };
+    }
     if (cpp_files) |files| {
         const c_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ cmd.stem, "_cpp" }));
         writeCpp(io, c_folder, cmd.stem, files) catch |e| {

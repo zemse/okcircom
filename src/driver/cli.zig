@@ -618,8 +618,8 @@ pub const Missing = struct { flag: []const u8, bucket: []const u8 };
 /// `--wat`, `--parallel`, `--use_old_simplification_heuristics` below O2) are accepted, as the reference
 /// output is then the same without them.
 pub fn missing(command: Command) ?Missing {
-    if ((command.wasm or command.wat) and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --wasm or --wat", .bucket = "B39" };
-    if (command.c and (command.irout or command.inputs)) return .{ .flag = "--irout and --inputs with --c", .bucket = "B40" };
+    if ((command.wasm or command.wat) and command.irout) return .{ .flag = "--irout with --wasm or --wat", .bucket = "B39" };
+    if (command.c and command.irout) return .{ .flag = "--irout with --c", .bucket = "B40" };
     if (command.strict_witness and command.wtns == null) return .{ .flag = "--strict-witness without --wtns", .bucket = "okcircom extensions" };
     return null;
 }
