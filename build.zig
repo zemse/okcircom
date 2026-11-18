@@ -290,6 +290,35 @@ pub fn build(b: *std.Build) void {
     run_codegen_bench.addPassthruArgs();
     b.step("codegen-bench", "Time the witness interpreter on one circuit and input (see reports/witness-codegen)").dependOn(&run_codegen_bench.step);
 
+    // `--json-bin` reader (docs/design/constraints-bin-v1.md) and its round-trip gate over the `--json` goldens.
+    const constraints_bin = b.addExecutable(.{ .name = "constraints-bin", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/constraints_bin/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const constraints_bin_gate = b.addExecutable(.{ .name = "constraints-bin-gate", .root_module = b.createModule(.{
+        .root_source_file = b.path("tools/constraints_bin/gate.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    for (lanes.entries, modules) |lane, mod| {
+        if (std.mem.eql(u8, lane.name, "output")) {
+            constraints_bin.root_module.addImport(lane.name, mod);
+            constraints_bin_gate.root_module.addImport(lane.name, mod);
+        }
+        if (std.mem.eql(u8, lane.name, "reference")) constraints_bin_gate.root_module.addImport(lane.name, mod);
+    }
+    const run_constraints_bin = b.addRunArtifact(constraints_bin);
+    run_constraints_bin.addPassthruArgs();
+    b.step("constraints-bin", "Read a --json-bin file: dump FILE.bin prints its --json text, info FILE.bin its counts, check FILE.bin FILE.json compares").dependOn(&run_constraints_bin.step);
+    const run_constraints_bin_gate = b.addRunArtifact(constraints_bin_gate);
+    run_constraints_bin_gate.addFileArg(exe.getEmittedBin());
+    run_constraints_bin_gate.addArg(b.root.joinString(b.graph.arena, "") catch @panic("OOM"));
+    run_constraints_bin_gate.addArg(circomlib_clone);
+    run_constraints_bin_gate.has_side_effects = true;
+    run_constraints_bin_gate.addPassthruArgs();
+    b.step("constraints-bin-gate", "Check that every --json golden case's --json-bin file reads back as the --json file of the same run (circomlib cases need the clone)").dependOn(&run_constraints_bin_gate.step);
+
     // B28 benchmark runner: times the pinned reference against this okcircom, so it stays out of `test`.
     const bench_options = b.addOptions();
     bench_options.addOptionPath("okcircom", exe.getEmittedBin());
@@ -313,7 +342,7 @@ pub fn build(b: *std.Build) void {
     bench_step.dependOn(&b.addInstallArtifact(bench, .{}).step);
     bench_step.dependOn(&run_bench.step);
 
-    const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile") }, .check = true });
+    const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile"), b.path("tools/constraints_bin") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
 }
 

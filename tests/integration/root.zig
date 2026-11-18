@@ -156,6 +156,7 @@ test "standalone fragment adapters allocate temporary lists and sinks retain cop
 
 test {
     _ = @import("console.zig");
+    _ = @import("constraints_bin.zig");
     _ = @import("diagnostics.zig");
     _ = @import("json.zig");
     _ = @import("primes.zig");
