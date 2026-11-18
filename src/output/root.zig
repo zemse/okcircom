@@ -12,6 +12,8 @@ pub const writeSymbols = sym_format.write;
 pub const symbolsLength = sym_format.check;
 /// `--json` and `--simplification_substitution` files.
 pub const json = @import("json.zig");
+/// `--json-bin`: the `--json` rows in binary form, and its reader.
+pub const constraints_bin = @import("constraints_bin.zig");
 
 pub fn checkSupport() api.Failure!void {}
 
@@ -51,6 +53,7 @@ test {
     _ = r1cs_format;
     _ = sym_format;
     _ = json;
+    _ = constraints_bin;
 }
 
 test "support is enabled and declarations compile" {

@@ -863,7 +863,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
     };
-    if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution) emit(allocator, io, cmd, compiled, witness_bytes, debug) catch |e| {
+    if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution or cmd.json_bin) emit(allocator, io, cmd, compiled, witness_bytes, debug) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
@@ -909,6 +909,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     }
     // Extensions, after Circom's own lines.
     if (witness_bytes != null) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".wtns"))) catch {};
+    if (cmd.json_bin) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, constraints_bin_suffix))) catch {};
     for (projects) |project| {
         const directory = project orelse continue;
         console.written(out, try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ directory, "/" }))) catch {};
@@ -1016,14 +1017,17 @@ fn complain(err: *std.Io.Writer, name: []const u8, message: []const u8, argument
 /// Circom's `--json` and `--simplification_substitution` file names after the output stem.
 const constraints_suffix = "_constraints.json";
 const substitutions_suffix = "_substitutions.json";
+/// The `--json-bin` extension's file name after the output stem.
+const constraints_bin_suffix = "_constraints.bin";
 
-/// The requested `--json` and `--simplification_substitution` file contents, in `arena`.
-const Debug = struct { constraints: ?[]const u8 = null, substitutions: ?[]const u8 = null };
+/// The requested `--json`, `--simplification_substitution` and `--json-bin` file contents, in `arena`.
+const Debug = struct { constraints: ?[]const u8 = null, substitutions: ?[]const u8 = null, constraints_bin: ?[]const u8 = null };
 
 fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled) api.Failure!Debug {
     var debug: Debug = .{};
     if (command.json) debug.constraints = (try output.json.constraints(arena, compiled.circuit)).value;
     if (command.simplification_substitution) debug.substitutions = (try output.json.substitutions(arena, compiled.substitutions)).value;
+    if (command.json_bin) debug.constraints_bin = (try output.constraints_bin.constraints(arena, command.prime, .smaller, compiled.circuit)).value;
     return debug;
 }
 
@@ -1042,6 +1046,7 @@ fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled
         .{ command.sym, .sym, ".sym", compiled.sym },
         .{ debug.constraints != null, .json_constraints, constraints_suffix, debug.constraints orelse "" },
         .{ wtns != null, .wtns, ".wtns", wtns orelse "" },
+        .{ debug.constraints_bin != null, .constraints_bin, constraints_bin_suffix, debug.constraints_bin orelse "" },
     };
     for (requested) |entry| {
         const wanted, const kind, const extension, const bytes = entry;

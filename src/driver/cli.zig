@@ -1,7 +1,8 @@
 //! `okcircom` arguments: the command line of Circom v2.2.3 as clap 2.34 parses it (circom/src/input_user.rs,
 //! clap's app/parser.rs, validator.rs, usage.rs and errors.rs), with the same flags, options, defaults, value
 //! forms, `--` handling, help, version and error texts, plus the okcircom extensions `--wtns`,
-//! `--strict-witness`, `--zig` and `--rust`. `settle` then applies circom's own input checks in its order.
+//! `--strict-witness`, `--zig`, `--rust` and `--json-bin`. `settle` then applies circom's own input checks in
+//! its order.
 const std = @import("std");
 const api = @import("api");
 
@@ -51,10 +52,11 @@ const args = [_]Arg{
     .{ .name = "okcircom_strict_witness", .long = "strict-witness", .extension = true },
     .{ .name = "okcircom_zig", .long = "zig", .extension = true },
     .{ .name = "okcircom_rust", .long = "rust", .extension = true },
+    .{ .name = "okcircom_json_bin", .long = "json-bin", .extension = true },
 };
 
 /// `args` positions, in the same order.
-const Id = enum { O0, O1, O2, json, irout, inspect, simplification_substitution, sym, r1cs, wasm, wat, no_asm, c, parallel, inputs, verbose, no_init, old_heuristics, help, version, O2round, output, sanity_check, link, prime, wtns, strict_witness, zig, rust };
+const Id = enum { O0, O1, O2, json, irout, inspect, simplification_substitution, sym, r1cs, wasm, wat, no_asm, c, parallel, inputs, verbose, no_init, old_heuristics, help, version, O2round, output, sanity_check, link, prime, wtns, strict_witness, zig, rust, json_bin };
 
 comptime {
     std.debug.assert(std.enums.values(Id).len == args.len);
@@ -473,6 +475,8 @@ pub const extensions_help =
     \\                               never assigned, which Circom reads as 0, overwrites or leaves 0
     \\        --zig                  Writes the Zig witness generator project <stem>_zig/
     \\        --rust                 Writes the Rust (cargo) witness generator project <stem>_rust/
+    \\        --json-bin             Writes the --json constraints in compact binary form, <stem>_constraints.bin
+    \\                               (docs/design/constraints-bin-v1.md)
     \\
 ;
 
@@ -515,6 +519,8 @@ pub const Command = struct {
     strict_witness: bool,
     zig: bool,
     rust: bool,
+    /// `--json-bin`: the `--json` rows as `<stem>_constraints.bin`.
+    json_bin: bool,
 
     /// The compile options the simplification flags select.
     pub fn options(self: Command) api.CompileOptions {
@@ -607,6 +613,7 @@ pub fn settle(allocator: std.mem.Allocator, matches: *const Matches, probe: anyt
         .strict_witness = matches.flag(.strict_witness),
         .zig = matches.flag(.zig),
         .rust = matches.flag(.rust),
+        .json_bin = matches.flag(.json_bin),
     } };
 }
 
@@ -689,9 +696,9 @@ test "extensions parse beside Circom's flags" {
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const witness = (try settleTest(arena, &.{ "c.circom", "--wtns", "in.json", "--r1cs", "--strict-witness", "--zig", "--rust" })).command;
+    const witness = (try settleTest(arena, &.{ "c.circom", "--wtns", "in.json", "--r1cs", "--strict-witness", "--zig", "--rust", "--json-bin" })).command;
     try std.testing.expectEqualStrings("in.json", witness.wtns.?);
-    try std.testing.expect(witness.r1cs and witness.strict_witness and witness.zig and witness.rust);
+    try std.testing.expect(witness.r1cs and witness.strict_witness and witness.zig and witness.rust and witness.json_bin and !witness.json);
     const attached = (try settleTest(arena, &.{ "--wtns=in.json", "c.circom" })).command;
     try std.testing.expectEqualStrings("in.json", attached.wtns.?);
     const strict = (try settleTest(arena, &.{ "c.circom", "--strict-witness" })).command;
