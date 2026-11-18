@@ -8,6 +8,7 @@ const ir = @import("ir.zig");
 const translate = @import("translate.zig");
 const emit = @import("emit.zig");
 const functions = @import("functions.zig");
+const irlog = @import("irlog.zig");
 const bus_lane = @import("buses").elaboration_handler;
 
 const Executor = elaborate.execute.Executor;
@@ -600,6 +601,21 @@ pub const Generator = struct {
         }
         return out;
     }
+
+    /// `--irout`: `ir_log/template_<id>.txt` for every template instance, then `ir_log/function_<id>.txt`.
+    pub fn irLog(self: *Generator, a: std.mem.Allocator) error{ OutOfMemory, Unsupported }![]const LogFile {
+        if (self.reason != null) return error.Unsupported;
+        var files: std.ArrayList(LogFile) = .empty;
+        for (self.instances.items, 0..) |instance, id| {
+            try files.append(a, .{ .name = try std.fmt.allocPrint(a, "template_{d}.txt", .{id}), .bytes = try irlog.body(a, "TEMPLATE", instance.header, instance.code) });
+        }
+        for (self.functions.list.items, 0..) |f, id| {
+            try files.append(a, .{ .name = try std.fmt.allocPrint(a, "function_{d}.txt", .{id}), .bytes = try irlog.body(a, "FUNCTION", f.header, f.code) });
+        }
+        return files.items;
+    }
+
+    pub const LogFile = struct { name: []const u8, bytes: []const u8 };
 
     /// `--inputs`: `log_input_signals.txt` (`write_main_inputs_log_old`) and `log_input_signals_new.txt`
     /// (`write_main_inputs_log_new`, a bus's fields in name order as its `BTreeMap` keeps them).

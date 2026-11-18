@@ -128,6 +128,8 @@ const Symbol = struct {
     bus: ?usize = null,
     /// An output signal of the template.
     output: bool = false,
+    /// The `line` and `message_id` of the symbol's access instruction.
+    origin: ir.Origin = .{},
 };
 
 pub const Translator = struct {
@@ -157,6 +159,8 @@ pub const Translator = struct {
     var_stack: usize = 0,
     max_var_stack: usize = 0,
     code: std.ArrayList(*Inst) = .empty,
+    /// The `line` and `message_id` of the statement or expression being translated.
+    origin: ir.Origin = .{},
     line_starts: std.AutoHashMapUnmanaged(api.SourceId, []const u32) = .empty,
 
     fn unsupported(self: *Translator, why: []const u8) Error {
@@ -226,21 +230,42 @@ pub const Translator = struct {
         return null;
     }
 
+    /// The line of `span` in this template or function.
+    fn here(self: *Translator, span: api.Span) Error!ir.Origin {
+        return .{ .line = try self.line(span), .message_id = self.input.message_id };
+    }
+
     fn u32Value(self: *Translator, value: usize) Error!*Inst {
-        return ir.new(self.arena, .{ .value = .{ .parse_as = .u32, .value = value } });
+        return self.u32At(self.origin, value);
+    }
+
+    fn u32At(self: *Translator, origin: ir.Origin, value: usize) Error!*Inst {
+        return ir.new(self.arena, .{ .value = .{ .parse_as = .u32, .value = value, .line = origin.line, .message_id = origin.message_id } });
     }
 
     fn bigValue(self: *Translator, value: u256) Error!*Inst {
-        return ir.new(self.arena, .{ .value = .{ .parse_as = .bigint, .value = try self.tracker.insert(self.arena, value) } });
+        return self.bigAt(self.origin, value);
+    }
+
+    fn bigAt(self: *Translator, origin: ir.Origin, value: u256) Error!*Inst {
+        return ir.new(self.arena, .{ .value = .{ .parse_as = .bigint, .value = try self.tracker.insert(self.arena, value), .line = origin.line, .message_id = origin.message_id } });
     }
 
     fn compute(self: *Translator, op: ir.Op, stack: []const *Inst) Error!*Inst {
-        return ir.new(self.arena, .{ .compute = .{ .op = op, .stack = try self.arena.dupe(*Inst, stack) } });
+        return self.computeAt(self.origin, op, stack);
+    }
+
+    fn computeAt(self: *Translator, origin: ir.Origin, op: ir.Op, stack: []const *Inst) Error!*Inst {
+        return ir.new(self.arena, .{ .compute = .{ .op = op, .line = origin.line, .message_id = origin.message_id, .stack = try self.arena.dupe(*Inst, stack) } });
     }
 
     /// A field operation of the expression at `span`, with its line.
     fn lineCompute(self: *Translator, op: ir.Op, stack: []const *Inst, span: api.Span) Error!*Inst {
-        return ir.new(self.arena, .{ .compute = .{ .op = op, .line = try self.line(span), .stack = try self.arena.dupe(*Inst, stack) } });
+        return self.computeAt(try self.here(span), op, stack);
+    }
+
+    fn loadBucket(self: *Translator, address: ir.Address, location: *Inst, size: usize) Error!*Inst {
+        return ir.new(self.arena, .{ .load = .{ .address = address, .location = location, .size = size, .line = self.origin.line, .message_id = self.origin.message_id } });
     }
 
     pub fn run(self: *Translator) Error!Output {
@@ -248,12 +273,12 @@ pub const Translator = struct {
         // take their own stacks, template arguments the first variables, stored in name order.
         var component_address: usize = 0;
         for (self.input.components, 0..) |component, index| {
-            try self.symbols.append(self.arena, .{ .name = component.name, .kind = .component, .address = component_address, .dims = component.dims, .size = product(component.dims), .component = index });
+            try self.symbols.append(self.arena, .{ .name = component.name, .kind = .component, .address = component_address, .dims = component.dims, .size = product(component.dims), .component = index, .origin = .{ .message_id = self.input.message_id } });
             component_address += product(component.dims);
         }
         var signal_address: usize = 0;
         for (self.input.wires) |wire| {
-            try self.symbols.append(self.arena, .{ .name = wire.name, .kind = .signal, .address = signal_address, .dims = wire.dims, .size = wire.size, .bus = wire.bus, .output = wire.kind == .output });
+            try self.symbols.append(self.arena, .{ .name = wire.name, .kind = .signal, .address = signal_address, .dims = wire.dims, .size = wire.size, .bus = wire.bus, .output = wire.kind == .output, .origin = .{ .message_id = self.input.message_id } });
             signal_address += wire.size;
         }
         for (self.input.parameters) |parameter| {
@@ -262,7 +287,8 @@ pub const Translator = struct {
             try self.symbols.append(self.arena, .{ .name = parameter.name, .kind = .variable, .address = address, .dims = parameter.dims, .size = size });
             for (parameter.values, 0..) |value, index| {
                 const src_cid = try self.tracker.insert(self.arena, value);
-                const location = try self.compute(.add_address, &.{ try self.u32Value(address), try self.u32Value(index) });
+                // `initialize_constants`: every bucket has line 0 and message 0.
+                const location = try self.computeAt(.{}, .add_address, &.{ try self.u32At(.{}, address), try self.u32At(.{}, index) });
                 const src = try ir.new(self.arena, .{ .value = .{ .parse_as = .bigint, .value = src_cid } });
                 try self.code.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = 0, .message_id = 0, .address = .variable, .location = location, .size = 1, .src_size = 1, .src = src } }));
             }
@@ -272,12 +298,13 @@ pub const Translator = struct {
             const address = self.find(component.name).?.address;
             for (component.mixed) |cell| {
                 var create = cell;
-                create.cmp = try self.compute(.add_address, &.{ try self.u32Value(address), try self.u32Value(cell.signal_offset_jump) });
+                const origin: ir.Origin = .{ .message_id = self.input.message_id };
+                create.cmp = try self.computeAt(origin, .add_address, &.{ try self.u32At(origin, address), try self.u32At(origin, cell.signal_offset_jump) });
                 create.signal_offset_jump = 0;
                 try self.code.append(self.arena, try ir.new(self.arena, .{ .create = create }));
             }
             var create = component.create orelse continue;
-            create.cmp = try self.u32Value(address);
+            create.cmp = try self.u32At(.{ .message_id = self.input.message_id }, address);
             try self.code.append(self.arena, try ir.new(self.arena, .{ .create = create }));
         }
         const body = try self.node(self.input.body);
@@ -397,6 +424,9 @@ pub const Translator = struct {
 
     fn statement(self: *Translator, id: api.NodeId, out: *std.ArrayList(*Inst)) Error!void {
         const n = try self.node(id);
+        const saved = self.origin;
+        defer self.origin = saved;
+        self.origin = try self.here(n.span);
         try self.extract(id, out);
         switch (n.data) {
             .block => |items| try self.block(items, out),
@@ -433,7 +463,7 @@ pub const Translator = struct {
                 const cond = try self.expression(branch.condition);
                 const yes = try self.bodyOf(branch.yes);
                 const no: []*Inst = if (branch.no) |no| try self.bodyOf(no) else &.{};
-                try out.append(self.arena, try ir.new(self.arena, .{ .branch = .{ .cond = cond, .yes = yes, .no = no } }));
+                try out.append(self.arena, try ir.new(self.arena, .{ .branch = .{ .cond = cond, .yes = yes, .no = no, .line = try self.line(n.span), .message_id = self.input.message_id } }));
             },
             .for_statement => |loop| {
                 const saved_vars = self.var_stack;
@@ -461,7 +491,7 @@ pub const Translator = struct {
                     }
                     self.symbols.shrinkRetainingCapacity(inner_symbols);
                     self.var_stack = inner_vars;
-                    try out.append(self.arena, try ir.new(self.arena, .{ .loop = .{ .line = try self.line(n.span), .cond = cond, .body = items.items } }));
+                    try out.append(self.arena, try ir.new(self.arena, .{ .loop = .{ .line = try self.line(n.span), .message_id = self.input.message_id, .cond = cond, .body = items.items } }));
                 }
                 self.symbols.shrinkRetainingCapacity(saved_symbols);
                 self.var_stack = saved_vars;
@@ -477,8 +507,8 @@ pub const Translator = struct {
                     const address = self.reserveVariable(size);
                     const location = try self.u32Value(address);
                     try out.append(self.arena, try self.callBucket(v, .{ .address = .variable, .location = location, .size = size }, line_no));
-                    const load = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
-                    try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load } }));
+                    const load = try self.loadBucket(.variable, try self.u32Value(address), 1);
+                    try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load, .line = line_no, .message_id = self.input.message_id } }));
                     return;
                 }
                 if (vn.data == .array_literal or vn.data == .conditional) {
@@ -486,13 +516,13 @@ pub const Translator = struct {
                     const size = product(dims);
                     const address = self.reserveVariable(size);
                     try self.storeValue(.{ .auto = .{ .address = address, .dims = dims } }, v, n.span, out);
-                    const load = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
-                    try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load } }));
+                    const load = try self.loadBucket(.variable, try self.u32Value(address), 1);
+                    try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load, .line = line_no, .message_id = self.input.message_id } }));
                     return;
                 }
                 const size = try self.expressionSize(v);
                 const value_inst = try self.expression(v);
-                try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = value_inst } }));
+                try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = value_inst, .line = line_no, .message_id = self.input.message_id } }));
             },
             .assert_statement => |argument| {
                 const line_no = try self.line(n.span);
@@ -520,12 +550,12 @@ pub const Translator = struct {
                         try args.append(self.arena, .{ .exp = try self.expression(argument) });
                     }
                 }
-                try out.append(self.arena, try ir.new(self.arena, .{ .log = args.items }));
+                try out.append(self.arena, try ir.new(self.arena, .{ .log = .{ .args = args.items, .line = try self.line(n.span), .message_id = self.input.message_id } }));
             },
             .while_statement => |loop| {
                 const cond = try self.expression(loop.condition);
                 const items = try self.bodyOf(loop.body);
-                try out.append(self.arena, try ir.new(self.arena, .{ .loop = .{ .line = try self.line(n.span), .cond = cond, .body = items } }));
+                try out.append(self.arena, try ir.new(self.arena, .{ .loop = .{ .line = try self.line(n.span), .message_id = self.input.message_id, .cond = cond, .body = items } }));
             },
             else => return self.unsupported("a statement outside the v1 wasm subset"),
         }
@@ -559,7 +589,7 @@ pub const Translator = struct {
         }
         const size = product(dims.items);
         const address = self.reserveVariable(size);
-        try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size });
+        try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size, .origin = try self.here(span) });
         // `split_declaration_into_single_nodes`: zero first unless initialized (scalars) or `--no_init`. The
         // counter of a loop creating anonymous components is declared by `build_declaration`, without it.
         if (!self.input.no_init and (d.initializer == null or dims.items.len > 0) and !(valued and dims.items.len == 0) and !try self.loopSpan(span)) {
@@ -629,7 +659,7 @@ pub const Translator = struct {
         const length = product(dims) / dims[0];
         const index = try self.toUsize(try self.bigValue(k));
         const location = try self.fold(&.{ try self.compute(.mul_address, &.{ try self.u32Value(length), index }), try self.u32Value(address) });
-        const src = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(level[0]) } });
+        const src = try self.loadBucket(.variable, try self.u32Value(level[0]), 1);
         try out.append(self.arena, try ir.new(self.arena, .{ .store = .{ .line = line_no, .message_id = self.input.message_id, .address = .variable, .location = location, .size = length, .src_size = product(level[1]), .src = src } }));
     }
 
@@ -786,9 +816,10 @@ pub const Translator = struct {
             }
             const wire = (found orelse return self.unsupported("a mixed component array")).wire;
             const walked = found.?.walked;
-            const cmp = try self.fullAddress(symbol.address, symbol.dims, symbol.size, &.{}, &.{first.items});
+            const cmp = try self.fullAddress(symbol.origin, symbol.address, symbol.dims, symbol.size, &.{}, &.{first.items});
             if (component.instance) |instance| {
-                const location = try self.fullAddress(wire.local_id, wire.dims, wire.size, walked.accesses, groups.items);
+                // The child's signal addresses come from its own `initialize_signals`.
+                const location = try self.fullAddress(.{ .message_id = instance }, wire.local_id, wire.dims, wire.size, walked.accesses, groups.items);
                 return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = self.input.children[instance].header, .name = component.name, .input = wire.kind == .input, .anonymous = component.anonymous, .output = wire.kind == .output, .parallel = component.parallel } }, .location = location, .length = walked.rest.size };
             }
             // A signal of a mixed component array: `LocationRule::Mapped` by the signal's position in its
@@ -813,42 +844,44 @@ pub const Translator = struct {
         }
         const walked = try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, extra.len);
         if (walked.tag) return self.unsupported("a tag read as a value");
-        const location = try self.fullAddress(symbol.address, symbol.dims, symbol.size, walked.accesses, groups.items);
+        const location = try self.fullAddress(symbol.origin, symbol.address, symbol.dims, symbol.size, walked.accesses, groups.items);
         return .{ .address = if (symbol.kind == .variable) .variable else .signal, .location = location, .length = walked.rest.size, .output = symbol.output };
     }
 
     /// `compute_full_address`: the wire's own indexes, then every bus field's offset and indexes.
-    fn fullAddress(self: *Translator, at: usize, dims: []const usize, size: usize, accesses: []const BusAccess, groups: []const []const *Inst) Error!*Inst {
+    /// `origin` is the symbol's access instruction's, which every jump and offset copies.
+    fn fullAddress(self: *Translator, origin: ir.Origin, at: usize, dims: []const usize, size: usize, accesses: []const BusAccess, groups: []const []const *Inst) Error!*Inst {
         var stack: std.ArrayList(*Inst) = .empty;
-        try self.jumps(&stack, dims, size, groups[0]);
+        try self.jumps(&stack, origin, dims, size, groups[0]);
         for (accesses, groups[1..]) |access, group| {
-            if (access.offset != 0) try stack.append(self.arena, try self.u32Value(access.offset));
-            try self.jumps(&stack, access.dims, access.size, group);
+            if (access.offset != 0) try stack.append(self.arena, try self.u32At(origin, access.offset));
+            try self.jumps(&stack, origin, access.dims, access.size, group);
         }
-        try stack.append(self.arena, try self.u32Value(at));
+        try stack.append(self.arena, try self.u32At(origin, at));
         return self.fold(stack.items);
     }
 
-    fn jumps(self: *Translator, stack: *std.ArrayList(*Inst), dims: []const usize, size: usize, indexes: []const *Inst) Error!void {
+    fn jumps(self: *Translator, stack: *std.ArrayList(*Inst), origin: ir.Origin, dims: []const usize, size: usize, indexes: []const *Inst) Error!void {
         var linear = size;
         for (indexes, 0..) |index, k| {
             if (k >= dims.len) return self.unsupported("too many indexes");
             if (dims[k] == 0) return self.unsupported("an index into an empty array");
             linear /= dims[k];
-            try stack.append(self.arena, try self.compute(.mul_address, &.{ try self.u32Value(linear), try self.toUsize(index) }));
+            try stack.append(self.arena, try self.computeAt(origin, .mul_address, &.{ try self.u32At(origin, linear), try self.toUsize(index) }));
         }
     }
 
+    /// Each `ADD_ADDRESS` takes the line and message of the instruction it adds last.
     fn fold(self: *Translator, stack: []const *Inst) Error!*Inst {
         const last = stack[stack.len - 1];
         if (stack.len == 1) return last;
-        return self.compute(.add_address, &.{ try self.fold(stack[0 .. stack.len - 1]), last });
+        return self.computeAt(ir.originOf(last), .add_address, &.{ try self.fold(stack[0 .. stack.len - 1]), last });
     }
 
     /// `indexing_instructions_filter` for one index.
     fn toUsize(self: *Translator, index: *Inst) Error!*Inst {
         if (self.usizeCheck(index)[0]) return self.convert(index);
-        return self.compute(.to_address, &.{index});
+        return self.computeAt(ir.originOf(index), .to_address, &.{index});
     }
 
     fn usizeCheck(self: *Translator, index: *Inst) [2]bool {
@@ -897,7 +930,7 @@ pub const Translator = struct {
                 c.op = if (c.op == .add) .add_address else .mul_address;
                 return index;
             },
-            else => return self.compute(.to_address, &.{index}),
+            else => return self.computeAt(ir.originOf(index), .to_address, &.{index}),
         }
     }
 
@@ -928,7 +961,7 @@ pub const Translator = struct {
                 for (a.extra) |k| try indexes.append(self.arena, try self.bigValue(k));
                 var length = product(a.dims);
                 for (0..a.extra.len) |k| length /= a.dims[k];
-                return .{ .address = .variable, .location = try self.fullAddress(a.address, a.dims, product(a.dims), &.{}, &.{indexes.items}), .length = length };
+                return .{ .address = .variable, .location = try self.fullAddress(self.origin, a.address, a.dims, product(a.dims), &.{}, &.{indexes.items}), .length = length };
             },
         }
     }
@@ -941,6 +974,9 @@ pub const Translator = struct {
     /// branch with one store in each arm, a call writes its result in place.
     fn storeValue(self: *Translator, target: Dest, value: api.NodeId, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
         const value_node = try self.node(value);
+        const saved = self.origin;
+        defer self.origin = saved;
+        self.origin = try self.here(span);
         if (self.knownValue(value) == null and !self.auto.contains(value)) switch (value_node.data) {
             .array_literal => |elements| {
                 for (elements, 0..) |element, k| {
@@ -963,7 +999,7 @@ pub const Translator = struct {
                                 .location = dest.location,
                                 .size = dest.length,
                                 .src_size = product(dims[1..]),
-                                .src = try ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } }),
+                                .src = try self.loadBucket(.variable, try self.u32Value(address), 1),
                                 .dest_is_output = dest.output,
                             } }));
                         }
@@ -991,7 +1027,7 @@ pub const Translator = struct {
                 try self.storeValue(target, choice.yes, span, &yes);
                 var no: std.ArrayList(*Inst) = .empty;
                 try self.storeValue(target, choice.no, span, &no);
-                try out.append(self.arena, try ir.new(self.arena, .{ .branch = .{ .cond = cond, .yes = yes.items, .no = no.items } }));
+                try out.append(self.arena, try ir.new(self.arena, .{ .branch = .{ .cond = cond, .yes = yes.items, .no = no.items, .line = self.origin.line, .message_id = self.origin.message_id } }));
                 return;
             },
             else => {},
@@ -1053,21 +1089,25 @@ pub const Translator = struct {
         switch ((try self.node(other)).data) {
             .name, .index, .member => {
                 const access = try self.accessOf(other);
-                for (elements, 0..) |element, index| try self.singleEquality(.{ .node = element }, .{ .element = .{ .access = access, .index = index } }, span, out);
+                for (elements, 0..) |element, index| try self.singleEquality(.{ .node = element }, .{ .element = .{ .node = other, .access = access, .index = index } }, span, out);
             },
             else => {},
         }
     }
 
     /// A side of a `===`: an expression, or one element of a variable.
-    const Side = union(enum) { node: api.NodeId, element: struct { access: Access, index: usize } };
+    const Side = union(enum) { node: api.NodeId, element: struct { node: api.NodeId, access: Access, index: usize } };
 
     fn sideExpression(self: *Translator, side: Side) Error!*Inst {
         switch (side) {
             .node => |id| return self.expression(id),
             .element => |e| {
                 const processed = try self.processWith(e.access, &.{e.index});
-                return ir.new(self.arena, .{ .load = .{ .address = processed.address, .location = processed.location, .size = processed.length } });
+                // `lhe_array_ce` keeps the variable's own meta.
+                const saved = self.origin;
+                defer self.origin = saved;
+                self.origin = try self.here((try self.node(e.node)).span);
+                return self.loadBucket(processed.address, processed.location, processed.length);
             },
         }
     }
@@ -1086,27 +1126,34 @@ pub const Translator = struct {
         };
         const lhe = try self.sideExpression(left);
         const rhe = try self.sideExpression(right);
-        const equality = try ir.new(self.arena, .{ .compute = .{ .op = .eq, .eq_size = length, .line = line_no, .stack = try self.arena.dupe(*Inst, &.{ lhe, rhe }) } });
+        const equality = try ir.new(self.arena, .{ .compute = .{ .op = .eq, .eq_size = length, .line = line_no, .message_id = self.input.message_id, .stack = try self.arena.dupe(*Inst, &.{ lhe, rhe }) } });
         try out.append(self.arena, try ir.new(self.arena, .{ .assert = .{ .line = line_no, .message_id = self.input.message_id, .evaluate = equality, .constraint = true } }));
     }
 
     // ---------------------------------------------------------------- expressions
 
     fn expression(self: *Translator, id: api.NodeId) Error!*Inst {
-        if (self.knownValue(id)) |value| return self.bigValue(value);
-        if (self.auto.get(id)) |address| return ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
         const n = try self.node(id);
+        const saved = self.origin;
+        defer self.origin = saved;
+        self.origin = try self.here(n.span);
+        // A read of the counter the sugar lane declares for a loop's anonymous components has the loop's meta,
+        // as its declaration does.
+        if (n.data == .name and isCounter(self.nameText(n.data.name))) {
+            if (self.find(self.nameText(n.data.name))) |symbol| self.origin = symbol.origin;
+        }
+        if (self.knownValue(id)) |value| return self.bigValue(value);
+        if (self.auto.get(id)) |address| return self.loadBucket(.variable, try self.u32Value(address), 1);
         switch (n.data) {
             .number, .literal => {
                 return self.bigValue(functions.literal(self.input.program, id) catch return self.unsupported("a malformed number"));
             },
             .call => {
-                if (self.auto.get(id)) |address| return ir.new(self.arena, .{ .load = .{ .address = .variable, .location = try self.u32Value(address) } });
                 return self.callBucket(id, null, try self.line(n.span));
             },
             .name, .index, .member => {
                 const processed = try self.process(try self.accessOf(id));
-                return ir.new(self.arena, .{ .load = .{ .address = processed.address, .location = processed.location, .size = processed.length } });
+                return self.loadBucket(processed.address, processed.location, processed.length);
             },
             .unary => |u| {
                 const op: ir.Op = switch (u.op) {
@@ -1335,12 +1382,15 @@ pub const Translator = struct {
     const Pending = union(enum) { node: api.NodeId, levels: api.NodeId, row: struct { literal: api.NodeId, index: usize } };
 
     fn emitPending(self: *Translator, items: []const Pending, out: *std.ArrayList(*Inst)) Error!void {
+        const saved = self.origin;
+        defer self.origin = saved;
         for (items) |item| {
             const call = switch (item) {
                 .node => |id| id,
                 .levels => |literal| {
                     const dims = (try self.typeOf(literal))[1..];
                     const line_no = try self.line((try self.node(literal)).span);
+                    self.origin = try self.here((try self.node(literal)).span);
                     var previous: ?struct { usize, []const usize } = null;
                     var level = dims.len - 1;
                     while (level > 0) : (level -= 1) {
@@ -1355,6 +1405,7 @@ pub const Translator = struct {
                 .row => |row| {
                     const dims = (try self.typeOf(row.literal))[1..];
                     const line_no = try self.line((try self.node(row.literal)).span);
+                    self.origin = try self.here((try self.node(row.literal)).span);
                     const address = self.reserveVariable(product(dims));
                     const previous: ?struct { usize, []const usize } = if (self.pad_levels.get(row.literal)) |p| .{ p.address, p.dims } else null;
                     for (0..dims[0]) |k| try self.levelStore(address, dims, k, previous, line_no, out);
@@ -1367,6 +1418,8 @@ pub const Translator = struct {
             const address = self.reserveVariable(size);
             const call_node = try self.node(call);
             const call_line = try self.line(call_node.span);
+            // `rmv_sugar`: the fresh variable's declaration and assignment take the expression's meta.
+            self.origin = try self.here(call_node.span);
             if (call_node.data == .call) {
                 const location = try self.u32Value(address);
                 try out.append(self.arena, try self.callBucket(call, .{ .address = .variable, .location = location, .size = size }, call_line));

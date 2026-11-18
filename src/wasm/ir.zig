@@ -115,25 +115,28 @@ pub const Address = union(enum) {
 /// `StatusInput`: whether a store into a subcomponent input is the last one before it runs.
 pub const Status = enum { last, no_last, unknown };
 
+/// A bucket's `line` and `message_id` (`template_id` in `--irout`).
+pub const Origin = struct { line: usize = 0, message_id: usize = 0 };
+
 pub const Inst = union(enum) {
-    value: struct { parse_as: ValueType, value: usize, op_aux_no: usize = 0 },
+    value: struct { parse_as: ValueType, value: usize, op_aux_no: usize = 0, line: usize = 0, message_id: usize = 0 },
     /// `LocationRule::Mapped` of a mixed component array's signal, used as a location.
     mapped: struct { signal_code: usize, accesses: []const MapAccess },
     /// `eq_size` is `Eq(SizeOption::Single(n))` for `.eq`.
     /// `line` is the expression's, which the C producer prints.
-    compute: struct { op: Op, eq_size: usize = 1, op_aux_no: usize = 0, line: usize = 0, stack: []*Inst },
+    compute: struct { op: Op, eq_size: usize = 1, op_aux_no: usize = 0, line: usize = 0, message_id: usize = 0, stack: []*Inst },
     /// `size` is the cells read (`InstrContext`), which a parallel subcomponent's outputs are awaited by.
-    load: struct { address: Address, location: *Inst, size: usize = 1 },
+    load: struct { address: Address, location: *Inst, size: usize = 1, line: usize = 0, message_id: usize = 0 },
     /// `dest_is_output`: a store to an output signal of the template, which a parallel run announces.
     store: struct { line: usize, message_id: usize, address: Address, location: *Inst, size: usize, src_size: usize, src: *Inst, dest_is_output: bool = false },
-    branch: struct { cond: *Inst, yes: []*Inst, no: []*Inst },
-    loop: struct { line: usize, cond: *Inst, body: []*Inst },
+    branch: struct { cond: *Inst, yes: []*Inst, no: []*Inst, line: usize = 0, message_id: usize = 0 },
+    loop: struct { line: usize, message_id: usize = 0, cond: *Inst, body: []*Inst },
     /// `constraint` is `is_constraint_equality` (a `===`), which the C producer drops at `--sanity_check 0`.
     assert: struct { line: usize, message_id: usize, evaluate: *Inst, constraint: bool = false },
-    log: []const LogArg,
+    log: struct { args: []const LogArg, line: usize = 0, message_id: usize = 0 },
     create: Create,
     call: Call,
-    @"return": struct { size: usize, value: *Inst },
+    @"return": struct { size: usize, value: *Inst, line: usize = 0, message_id: usize = 0 },
 
     /// `AccessType`: the indexes into a signal or a bus field of `symbol_dim` dimensions, or a bus field.
     pub const MapAccess = union(enum) { indexed: struct { indexes: []*Inst, symbol_dim: usize }, qualified: usize };
@@ -174,6 +177,17 @@ pub const Inst = union(enum) {
         mixed_not_uniform_parallel: bool = false,
     };
 };
+
+/// The `line` and `message_id` of an expression bucket, which `compute_full_address` and `fold` copy.
+pub fn originOf(inst: *const Inst) Origin {
+    return switch (inst.*) {
+        .value => |v| .{ .line = v.line, .message_id = v.message_id },
+        .compute => |c| .{ .line = c.line, .message_id = c.message_id },
+        .load => |l| .{ .line = l.line, .message_id = l.message_id },
+        .call => |c| .{ .line = c.line, .message_id = c.message_id },
+        else => .{},
+    };
+}
 
 pub fn new(arena: std.mem.Allocator, inst: Inst) error{OutOfMemory}!*Inst {
     const slot = try arena.create(Inst);
@@ -276,7 +290,7 @@ pub fn reduce(inst: *Inst) void {
             const b = c.stack[1].*;
             if (a == .value and b == .value and a.value.parse_as == .u32 and b.value.parse_as == .u32) {
                 const folded = if (c.op == .mul_address) a.value.value * b.value.value else a.value.value + b.value.value;
-                inst.* = .{ .value = .{ .parse_as = .u32, .value = folded, .op_aux_no = c.op_aux_no } };
+                inst.* = .{ .value = .{ .parse_as = .u32, .value = folded, .op_aux_no = c.op_aux_no, .line = c.line, .message_id = c.message_id } };
             }
         },
         .load => |*l| {
@@ -298,7 +312,7 @@ pub fn reduce(inst: *Inst) void {
             reduceList(l.body);
         },
         .assert => |a| reduce(a.evaluate),
-        .log => |args| for (args) |arg| switch (arg) {
+        .log => |l| for (l.args) |arg| switch (arg) {
             .exp => |e| reduce(e),
             .string => {},
         },
@@ -345,9 +359,9 @@ fn build(inst: *Inst, fresh: usize) usize {
             break :blk fresh + 1;
         },
         .assert => |a| build(a.evaluate, fresh),
-        .log => |args| blk: {
+        .log => |l| blk: {
             var max: usize = 0;
-            for (args) |arg| switch (arg) {
+            for (l.args) |arg| switch (arg) {
                 .exp => |e| max = @max(max, build(e, fresh)),
                 .string => {},
             };

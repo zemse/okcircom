@@ -1303,9 +1303,9 @@ fn bucket(w: *Writer, inst: *const Inst) Error!void {
             try w.line("end");
             try w.comment(";; end of assert bucket");
         },
-        .log => |args| {
+        .log => |l| {
             try w.comment(";; log bucket");
-            for (args) |arg| switch (arg) {
+            for (l.args) |arg| switch (arg) {
                 .exp => |e| {
                     try bucket(w, e);
                     try w.call("$copyFr2SharedRWMemory");

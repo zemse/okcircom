@@ -236,8 +236,8 @@ const Producer = struct {
                 try self.push(out, "}");
                 return "";
             },
-            .log => |args| {
-                for (args, 0..) |arg, k| {
+            .log => |l| {
+                for (l.args, 0..) |arg, k| {
                     switch (arg) {
                         .exp => |e| {
                             const value = try self.produce(out, e);
@@ -253,7 +253,7 @@ const Producer = struct {
                             try self.push(out, "}");
                         },
                     }
-                    if (k != args.len - 1) {
+                    if (k != l.args.len - 1) {
                         try self.push(out, "{");
                         try self.push(out, "printf(\" \");");
                         try self.push(out, "}");
