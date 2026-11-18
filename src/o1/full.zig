@@ -72,6 +72,19 @@ fn lessSignal(_: void, left: api.SignalId, right: api.SignalId) bool {
     return left.index() < right.index();
 }
 
+/// Ascending signal. Map keys are unique, so an unstable sort gives the one order a stable sort would.
+fn sortBySignal(comptime V: type, map: *std.AutoArrayHashMapUnmanaged(api.SignalId, V)) void {
+    const Context = struct {
+        keys: []const api.SignalId,
+        pub fn lessThan(self: @This(), left: usize, right: usize) bool {
+            return self.keys[left].index() < self.keys[right].index();
+        }
+    };
+    map.sortUnstable(Context{ .keys = map.keys() });
+    const keys = map.keys();
+    for (keys[0..keys.len -| 1], keys[@min(keys.len, 1)..]) |left, right| std.debug.assert(left.index() < right.index());
+}
+
 /// `clear_signal_from_linear_not_normalized` of `work` for `out`, merged with an earlier substitution for
 /// `out` when there is one (`treat_constraint_3`/`_4`): the scaled difference of both right-hand sides.
 fn mergeConflict(gpa: std.mem.Allocator, held: Held, cleared: constraint.Cleared) api.Failure!Row {
@@ -228,13 +241,7 @@ fn inverses(gpa: std.mem.Allocator, values: []const u256) api.Failure![]u256 {
 
 /// `normalize_substitutions`: each right-hand side divided by its coefficient, by ascending signal.
 fn normalize(gpa: std.mem.Allocator, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held)) api.Failure!std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) {
-    const Context = struct {
-        keys: []const api.SignalId,
-        pub fn lessThan(self: @This(), left: usize, right: usize) bool {
-            return self.keys[left].index() < self.keys[right].index();
-        }
-    };
-    holder.sort(Context{ .keys = holder.keys() });
+    sortBySignal(Held, holder);
     const coefficients = try gpa.alloc(u256, holder.count());
     for (holder.values(), coefficients) |held, *coefficient| coefficient.* = held.coefficient;
     const inverse = try inverses(gpa, coefficients);
@@ -287,13 +294,7 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
         var normalized = try normalize(gpa, &holder);
         done = try nonOverlapping(gpa, &normalized, null);
     }
-    const Context = struct {
-        keys: []const api.SignalId,
-        pub fn lessThan(self: @This(), left: usize, right: usize) bool {
-            return self.keys[left].index() < self.keys[right].index();
-        }
-    };
-    done.sort(Context{ .keys = done.keys() });
+    sortBySignal(Substitution, &done);
     for (done.values()) |substitution| {
         try pass.substitutions.append(gpa, substitution);
         try state.log.append(gpa, .{ .signal = substitution.from, .value = try algebra.combinationFrom(gpa, substitution.to) });
@@ -762,4 +763,20 @@ test "multi_inv agrees with single inversions" {
     const result = try inverses(arena_state.allocator(), &values);
     for (values, result) |value, inverse| try testing.expectEqual(@as(u256, 1), try field.mul(value, inverse));
     try testing.expectEqual(@as(usize, 0), (try inverses(arena_state.allocator(), &.{})).len);
+}
+
+test "sortBySignal orders a large map by ascending signal with values kept beside their keys" {
+    var map: std.AutoArrayHashMapUnmanaged(api.SignalId, u32) = .empty;
+    defer map.deinit(testing.allocator);
+    var prng: std.Random.DefaultPrng = .init(7);
+    for (0..5000) |_| {
+        const index = prng.random().uintLessThan(u32, 100_000);
+        try map.put(testing.allocator, signalId(index), index * 3);
+    }
+    sortBySignal(u32, &map);
+    for (map.keys(), map.values(), 0..) |signal, value, position| {
+        try testing.expectEqual(signal.index() * 3, value);
+        if (position > 0) try testing.expect(map.keys()[position - 1].index() < signal.index());
+        try testing.expectEqual(value, map.get(signal).?);
+    }
 }
