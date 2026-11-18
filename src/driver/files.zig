@@ -163,9 +163,7 @@ const publish = @import("root.zig").publish;
 const Artifact = @import("root.zig").Artifact;
 
 fn artifact(kind: api.ArtifactKind, path: []const u8, bytes: []const u8) Artifact {
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
-    return .{ .metadata = .{ .kind = kind, .path = path, .sha256 = digest, .byte_length = bytes.len }, .bytes = bytes };
+    return .{ .metadata = .{ .kind = kind, .path = path, .byte_length = bytes.len }, .bytes = bytes };
 }
 
 fn expectContents(dir: Dir, path: []const u8, expected: []const u8) !void {

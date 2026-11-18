@@ -66,9 +66,7 @@ pub fn main(init: std.process.Init) !u8 {
     };
     for (entries) |entry| {
         if (!entry[0]) continue;
-        var digest: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(entry[3], &digest, .{});
-        artifacts[count] = .{ .metadata = .{ .kind = entry[1], .path = entry[2], .sha256 = digest, .byte_length = entry[3].len }, .bytes = entry[3] };
+        artifacts[count] = .{ .metadata = .{ .kind = entry[1], .path = entry[2], .byte_length = entry[3].len }, .bytes = entry[3] };
         count += 1;
     }
     const t_hash = Rec.now(&rec);

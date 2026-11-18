@@ -429,9 +429,7 @@ const FakePublication = struct {
 };
 
 fn artifactMetadata(kind: api.ArtifactKind, path: []const u8, bytes: []const u8) api.ArtifactMetadata {
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
-    return .{ .kind = kind, .path = path, .sha256 = digest, .byte_length = bytes.len };
+    return .{ .kind = kind, .path = path, .byte_length = bytes.len };
 }
 
 /// Encodes the complete artifact set before touching publication, as the B00 contract requires.

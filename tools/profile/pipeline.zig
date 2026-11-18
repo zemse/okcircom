@@ -234,9 +234,7 @@ pub fn main(init: std.process.Init) !u8 {
     const entries = [3]struct { api.ArtifactKind, []const u8 }{ .{ .json_substitutions, subs }, .{ .r1cs, compiled.value.r1cs }, .{ .sym, compiled.value.sym } };
     var artifacts: [3]circom.driver.Artifact = undefined;
     for (entries, names, &artifacts) |item, name, *slot| {
-        var digest: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(item[1], &digest, .{});
-        slot.* = .{ .metadata = .{ .kind = item[0], .path = name, .sha256 = digest, .byte_length = item[1].len }, .bytes = item[1] };
+        slot.* = .{ .metadata = .{ .kind = item[0], .path = name, .byte_length = item[1].len }, .bytes = item[1] };
     }
     rec.stop();
     rec.start("publish");

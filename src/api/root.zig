@@ -289,7 +289,7 @@ pub const CompileOptions = struct {
     no_init: bool = false,
 };
 pub const ArtifactKind = enum { r1cs, sym, wtns, json_constraints, json_substitutions, constraints_bin };
-pub const ArtifactMetadata = struct { kind: ArtifactKind, path: []const u8, sha256: [32]u8, byte_length: u64 };
+pub const ArtifactMetadata = struct { kind: ArtifactKind, path: []const u8, byte_length: u64 };
 pub const AllocationCounters = struct { allocation_count: u64, allocated_bytes: u64, retained_bytes: u64 };
 pub const StageEvent = enum { begin, end, failed };
 pub const SourceRequest = struct { entry: []const u8, include_dirs: []const []const u8, max_bytes: u64, max_files: u32 };

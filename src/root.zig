@@ -1052,9 +1052,7 @@ fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled
         const wanted, const kind, const extension, const bytes = entry;
         if (!wanted) continue;
         names[count] = try cli.stemName(allocator, command.stem, extension);
-        var digest: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
-        artifacts[count] = .{ .metadata = .{ .kind = kind, .path = names[count], .sha256 = digest, .byte_length = bytes.len }, .bytes = bytes };
+        artifacts[count] = .{ .metadata = .{ .kind = kind, .path = names[count], .byte_length = bytes.len }, .bytes = bytes };
         count += 1;
     }
     var directory: driver.files.Directory = .init(io, dir);

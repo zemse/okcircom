@@ -65,9 +65,7 @@ test "files over 2 GiB are written whole" {
     try expectWritten(tmp.dir, "plain.bin");
     try tmp.dir.deleteFile(testing.io, "plain.bin");
 
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
     var directory: files.Directory = .init(testing.io, tmp.dir);
-    try driver.publish(directory.publication(), &.{.{ .metadata = .{ .kind = .json_substitutions, .path = "main_substitutions.json", .sha256 = digest, .byte_length = bytes.len }, .bytes = bytes }});
+    try driver.publish(directory.publication(), &.{.{ .metadata = .{ .kind = .json_substitutions, .path = "main_substitutions.json", .byte_length = bytes.len }, .bytes = bytes }});
     try expectWritten(tmp.dir, "main_substitutions.json");
 }

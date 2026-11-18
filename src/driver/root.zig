@@ -31,9 +31,6 @@ pub fn publish(publication: Publication, artifacts: []const Artifact) api.Failur
             if (prior.metadata.kind == artifact.metadata.kind or std.mem.eql(u8, prior.metadata.path, artifact.metadata.path)) return error.InvalidCircuit;
         }
         if (artifact.metadata.byte_length != artifact.bytes.len) return error.InvalidCircuit;
-        var digest: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(artifact.bytes, &digest, .{});
-        if (!std.mem.eql(u8, &digest, &artifact.metadata.sha256)) return error.InvalidCircuit;
         try publication.writeFn(publication.context, artifact.metadata, artifact.bytes);
     }
     try publication.commitFn(publication.context);
@@ -64,9 +61,7 @@ test "publication aborts on stage, write and commit failures" {
             self.aborted = true;
         }
     };
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash("data", &digest, .{});
-    const artifacts = [_]Artifact{.{ .metadata = .{ .kind = .r1cs, .path = "case.r1cs", .sha256 = digest, .byte_length = 4 }, .bytes = "data" }};
+    const artifacts = [_]Artifact{.{ .metadata = .{ .kind = .r1cs, .path = "case.r1cs", .byte_length = 4 }, .bytes = "data" }};
     for (1..5) |fail_at| {
         var fake: Fake = .{ .fail_at = fail_at };
         const result = publish(.{ .context = &fake, .stageFn = Fake.advance, .writeFn = Fake.write, .commitFn = Fake.advance, .abortFn = Fake.abort }, &artifacts);
@@ -101,26 +96,23 @@ test "invalid publication metadata aborts without committing" {
             self.aborted = true;
         }
     };
-    var digest: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash("data", &digest, .{});
-    const valid: Artifact = .{ .metadata = .{ .kind = .r1cs, .path = "case.r1cs", .sha256 = digest, .byte_length = 4 }, .bytes = "data" };
-    for (0..5) |variant| {
+    const valid: Artifact = .{ .metadata = .{ .kind = .r1cs, .path = "case.r1cs", .byte_length = 4 }, .bytes = "data" };
+    for (0..4) |variant| {
         var fake: Fake = .{};
         var artifacts = [_]Artifact{ valid, valid };
         switch (variant) {
             0 => artifacts[0].metadata.byte_length = 3,
-            1 => artifacts[0].metadata.sha256[0] ^= 1,
-            2 => artifacts[0].metadata.path = "../outside.r1cs",
+            1 => artifacts[0].metadata.path = "../outside.r1cs",
             else => {},
         }
         const selected: []const Artifact = switch (variant) {
-            3 => &artifacts,
-            4 => &.{},
+            2 => &artifacts,
+            3 => &.{},
             else => artifacts[0..1],
         };
         try std.testing.expectError(error.InvalidCircuit, publish(.{ .context = &fake, .stageFn = Fake.stage, .writeFn = Fake.write, .commitFn = Fake.commit, .abortFn = Fake.abort }, selected));
         try std.testing.expect(fake.aborted and !fake.committed);
-        try std.testing.expectEqual(@as(u32, if (variant == 3) 1 else 0), fake.writes);
+        try std.testing.expectEqual(@as(u32, if (variant == 2) 1 else 0), fake.writes);
     }
 }
 
