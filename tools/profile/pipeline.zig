@@ -241,8 +241,10 @@ pub fn main(init: std.process.Init) !u8 {
     rec.stop();
     rec.start("publish");
     var directory: circom.driver.files.Directory = .init(io, dir);
-    try circom.driver.publish(directory.publication(), &artifacts);
+    // A failed publish (one write over 2 GiB fails on macOS) is reported and the remaining segments still run.
+    const published = circom.driver.publish(directory.publication(), &artifacts);
     rec.stop();
+    if (published) |_| {} else |err| try w.interface.print("{{\"publish_error\":\"{s}\"}}\n", .{@errorName(err)});
 
     rec.start("write_c");
     const c_folder = try std.mem.concat(arena, u8, &.{ stem, "_cpp" });
