@@ -2,11 +2,15 @@
 
 Status: harness, frozen corpus and [protocol](../../docs/bench-protocol.md) committed before this baseline; baseline recorded 2026-11-15 on unoptimized main. **The 10x headline gate is not met: the headline geometric mean is 2.34, with 0 failed cases, 3 regressions and 1 case over the memory budget** (2.38 over 107 cases before the parser rerun of 2026-11-17, below). Optimization (B29, B30) starts from here.
 
+**Rebaseline 2026-11-18 (current main, one binary, every series): headline 2.13, 0 failed, 2 cases below 1, 1 over the memory budget**; see [Rebaseline](#rebaseline-2026-11-18). It replaces the figures above as the reference for later batches.
+
 Files:
 
 - `batches/baseline-*.json`: every raw sample (warmups included) of each batch, with host, pins, okcircom SHA, build mode, git HEAD, seed and `uptime` before and after.
 - `baseline.json`, `baseline.md`: `okcircom-bench summarize` over all baseline batches; `baseline.md` lists every unit with medians, quartiles, ranges, ratios and RSS.
 - `batches/parser-rerun.json`, `parser-rerun.json`, `parser-rerun.md`: the parser group rerun after the B50 fix, summarized on its own (see [Parser rerun](#parser-rerun-2026-11-17)).
+- `batches/rebaseline-*.json`, `rebaseline.json`, `rebaseline.md`: every group and series rerun on one binary of main `3af5b83`, the O2 series included (see [Rebaseline](#rebaseline-2026-11-18)).
+- [headroom.md](headroom.md): stage trace, measured intrinsics, floors and ranked headroom for O1 and O2 (P1).
 
 Reproduce: `zig build bench -Doptimize=ReleaseFast -- run --group G --batch-id ID`, then `okcircom-bench summarize --json baseline.json --markdown baseline.md batches/*.json` (see the protocol).
 
@@ -109,6 +113,60 @@ Headline cases where the reference takes at least 100 ms:
 | `circomlib/poseidon_3_o1` | 105.1 | 51.2 | 2.05 | 105.5 | 37.3 |
 
 Over all successful headline cases okcircom's median peak RSS is 0.58 of the reference's (geometric mean); the largest ratio is `output_4000` (4.11).
+
+## Rebaseline (2026-11-18)
+
+Every group and series rerun on one okcircom binary, under protocol `8b4704e3737c` and corpus version 2 `ce7ae9c0c1ec` (the [O2 series](../../docs/bench-protocol.md#o2-series-user-decision-2026-11-18) was preregistered in `1fcc132`, rebased as `7aeef77`, before any O2 batch). okcircom `0a9bf10de459` (`zig build bench -Doptimize=ReleaseFast`, tree `1fcc132`, clean; its `src/` is main `3af5b83`, before main gained `--json-bin` in `b35b1e9`), reference pinned, node v25.9.0, default thread series with 1 effective thread (no `--threads` yet). Each batch ran alone in its own compute-lock hold; 2 warmup and 11 measured pairs per unit; every okcircom artifact of every run matched the reference's byte for byte, and every fixture's reference artifacts matched its capture. No unit was flagged noisy. Load was lower than in the 2026-11-15 baseline (under 5 throughout), so no batch was rerun.
+
+| Batch | Units | Time (IST) | Load before (1, 5, 15 min) | Load after |
+| --- | --- | --- | --- | --- |
+| `rebaseline-a`: foundation, mixed, circomlib, `both` | 202 | 12:44 to 12:50 | 3.04 3.35 3.47 | 3.27 3.44 3.46 |
+| `rebaseline-b`: parser, arith, alias, output, startup, all modes | 29 | 13:05 to 13:12 | 3.29 3.54 3.71 | 3.29 3.39 3.57 |
+| `rebaseline-c`: circomlib `r1cs`, `sym` | 10 | 13:18 to 13:20 | 4.24 4.35 4.07 | 3.49 4.07 3.99 |
+| `rebaseline-d`: witness end to end | 9 | 13:36 to 13:37 | 4.44 4.76 4.70 | 4.02 4.59 4.64 |
+| `rebaseline-o2-both`: O2 `--r1cs --sym` | 77 | 13:53 to 14:01 | 3.42 3.40 3.86 | 2.65 3.88 4.26 |
+| `rebaseline-o2-json`: O2 `--json` | 77 | 14:16 to 14:25 | 4.07 4.18 4.32 | 3.89 4.25 4.43 |
+| `rebaseline-e`: generated Zig and Rust binaries against node | 10 | 14:44 | 3.96 3.65 3.89 | 3.61 3.59 3.86 |
+
+`rebaseline-e` ran after a fresh `prepare` from the same tree. `rebaseline.json` and `rebaseline.md` are the tool's summary of all seven batches.
+
+| Aggregate | Cases | Failed | Geomean | Min | Max | Below 1 | Over memory budget | 2026-11-15 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| O1 `.r1cs`+`.sym`, frozen corpus (headline) | 110 | 0 | **2.13** | 0.93 | 59.96 | 2 | 1 | 2.34 |
+| headline cases with reference median >= 100 ms | 30 | 0 | 2.90 | 0.93 | 59.96 | 1 | 1 | 3.11 |
+| O0 `.r1cs`+`.sym` | 101 | 0 | 1.99 | 0.92 | 58.61 | 1 | 0 | 2.33 |
+| O1 `.r1cs` only | 14 | 0 | 2.55 | 0.93 | 6.16 | 1 | 1 | 2.23 |
+| O1 `.sym` only | 14 | 0 | 2.51 | 0.93 | 6.11 | 1 | 1 | 2.20 |
+| witness end to end | 9 | 0 | 5.48 | 3.44 | 8.31 | 0 | 0 | 6.75 |
+| generated Zig witness binary against node | 5 | 0 | 15.25 | 11.06 | 30.27 | 0 | 0 | 15.58 |
+| generated Rust witness binary against node | 5 | 0 | 14.41 | 9.35 | 31.43 | 0 | 0 | 15.27 |
+| startup (`--help` against `--version`) | 1 | 0 | 0.99 | | | 1 | 0 | 0.89 |
+| O2 `.r1cs`+`.sym` (new) | 77 | 0 | 2.30 | 0.29 | 6.80 | 1 | 6 | |
+| O2 `--json` (new) | 77 | 0 | 2.16 | 0.28 | 6.33 | 1 | 6 | |
+
+The `r1cs` and `sym` rows had 9 cases in the 2026-11-15 summary (the parser rows failed) and have 14 now. Below 1 in the headline: `parser/parser_8000` 0.93 and `circomlib/poseidon_old_2_o1` 0.94. Over budget: `output/output_4000`, 476 MiB against the reference's 116 (budget 239); `sha256_448` is back inside its budget (900 against 587).
+
+By group (headline cases):
+
+| Group | Cases | Geomean | Min | Max | Reference total ms | okcircom total ms | 2026-11-15 geomean |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| foundation | 22 | 1.88 | 1.31 | 59.96 | 377 | 81 | 1.94 |
+| mixed | 6 | 1.50 | 1.39 | 1.59 | 33 | 22 | 1.57 |
+| circomlib | 73 | 2.23 | 0.94 | 4.50 | 11473 | 4244 | 2.60 |
+| parser | 3 | 1.17 | 0.93 | 1.35 | 2454 | 2471 | 1.24 (rerun) |
+| arith | 2 | 2.50 | 2.47 | 2.52 | 1160 | 461 | 0.79 |
+| alias | 2 | 3.83 | 3.14 | 4.67 | 1145 | 250 | 3.88 |
+| output | 2 | 5.86 | 5.51 | 6.23 | 2217 | 358 | 5.84 |
+
+Against the 2026-11-15 okcircom medians (regression budget: slower by more than 10% and 1 ms at once), across every mode:
+
+- 66 units regressed. 40 of them by 33 to 49 ms: every circuit that includes `poseidon_constants.circom` (1.9 MB) or `poseidon_constants_old.circom` (0.9 MB), that is the poseidon, smtverifier, smtprocessor and eddsaposeidon wrappers at O0 and O1, their `r1cs` and `sym` rows and their witness rows. The profile puts it in `firstFileFailure` (`src/root.zig`), which since `32fb41c` (2026-11-16, circom's parse errors from its LALRPOP state machine) runs `lexer.lalrpop.check` over every source on every compile, before okcircom's own parser: about 35 ms on `poseidon_16`. The other 26 regressed by 1.0 to 6.4 ms (babyjub, pedersen, escalarmul, pointbits, eddsamimc), the same check over smaller includes. RSS grew by up to 29 MiB on the poseidon family (34 units over the 10% and 4 MiB budget). None is listed or justified in a bucket report.
+- 22 units improved: `arith` from 1338 to 417 ms (`98f4f11`, binary extended Euclid in place of Fermat), `pedersen_old_500` from 668 to 314 ms, `parser_8000` from 2562 to 2083 ms, `sha256_448_o1` from 628 to 564 ms.
+- The reference itself ran 1.6% faster (geomean of its medians); `parser_8000`'s reference median moved from 2547 to 1935 ms with the lower load, which is why that case went from 0.99 to 0.93 while okcircom got 19% faster.
+
+O2 series (new). Geomean 2.30 (`both`) and 2.16 (`json`) over 77 cases. One case is far below 1: `o2/poseidon_16` at 0.29 (okcircom 1558 ms against 449, and 793 MiB against 203). Six are over the memory budget, every one in O2's linear elimination: `poseidon_16`, `eddsa_256` (211 against 101 MiB), `alias_500` (390 against 17), `alias_1000` (1540 against 26), `linear_2000` (111 against 42) and `linear_20000` (1647 against 344). `--json` in place of `--r1cs --sym` adds up to 239 ms for okcircom (`sha256_448` 645 to 884 ms, `smtprocessor_20` 381 to 555) and up to 343 ms for the reference (`linear_20000`; 195 on `sha256_448`).
+
+Witness end to end fell from 6.75 to 5.48: every witness row also pays the parse regression above (`poseidon_2_o1_test` 49.5 to 94.1 ms). Generated binaries are unchanged within noise. Startup: okcircom `--help` 2.37 ms against the reference's `--version` 2.34; the one-constraint compile 3.00 ms against 4.17.
 
 ## Parser rerun (2026-11-17)
 

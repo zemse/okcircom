@@ -1,0 +1,3519 @@
+{
+ "schema": "okcircom-bench/1",
+ "batch_id": "rebaseline-d",
+ "seed": 1794989189848224000,
+ "started_unix": 1794989189,
+ "finished_unix": 1794989265,
+ "uptime_before": "13:36  up 7 days,  1:16, 25 users, load averages: 4.44 4.76 4.70",
+ "uptime_after": "13:37  up 7 days,  1:17, 25 users, load averages: 4.02 4.59 4.64",
+ "conforming": true,
+ "warmups": 2,
+ "rounds": 11,
+ "host": {
+  "cpu": "Apple M2 Max",
+  "logical_cpus": 12,
+  "memory_bytes": 103079215104,
+  "os": "macOS 27.2.1 (26B131), Darwin 27.2.0",
+  "vm": "none",
+  "okcircom_threads": 1,
+  "work_dir": "/Users/sohamzemse/workspace/experimentation/circom-zig/.claude/worktrees/claude3-perf/zig-out/bench/work",
+  "zig": "0.17.1",
+  "node": "v25.9.0"
+ },
+ "reference": {
+  "path": "/Users/sohamzemse/workspace/experimentation/circom-zig/tools/local/circom-v2.2.3/target/release/circom",
+  "sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+  "pinned_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574"
+ },
+ "okcircom": {
+  "path": "/Users/sohamzemse/workspace/experimentation/circom-zig/.claude/worktrees/claude3-perf/.zig-cache/o/f93787b90266fb74d1850595b24bf4a7/okcircom",
+  "sha256": "0a9bf10de4599c5fb41b77eac2d347007f5745dcbb7cdc8b6df0f9d43984fec4",
+  "optimize": "fast",
+  "git_head": "1fcc13213c56be11138f47be3f6e11124e2b0273",
+  "git_dirty": false,
+  "instrumented": false
+ },
+ "threads": {
+  "requested": null,
+  "flag_supported": false,
+  "effective": 1
+ },
+ "corpus_sha256": "ce7ae9c0c1eca87dd63e0c285b6721e3e635c3950dd949d984c716882d888fe0",
+ "protocol_sha256": "8b4704e3737c3fb5c5a11a5ace7d85310c7ff704ed832bbccd3c93d41c80fb3c",
+ "cases": [
+  {
+   "id": "witness/comparators_lessthan_o1_ordered",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 46872541,
+     "user_ns": 35598000,
+     "sys_ns": 9036000,
+     "maxrss": 51560448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16261583,
+      30610958
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 5653417,
+     "user_ns": 2773000,
+     "sys_ns": 2007000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 5790041,
+     "user_ns": 2831000,
+     "sys_ns": 2094000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 48966417,
+     "user_ns": 37676000,
+     "sys_ns": 10101000,
+     "maxrss": 51773440,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16093917,
+      32872500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 5783875,
+     "user_ns": 2849000,
+     "sys_ns": 2175000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 47816291,
+     "user_ns": 37385000,
+     "sys_ns": 9614000,
+     "maxrss": 51838976,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16026458,
+      31789833
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 5491208,
+     "user_ns": 2756000,
+     "sys_ns": 1912000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 46459916,
+     "user_ns": 35625000,
+     "sys_ns": 9070000,
+     "maxrss": 51658752,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16244791,
+      30215125
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 5755416,
+     "user_ns": 2817000,
+     "sys_ns": 2108000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 47220458,
+     "user_ns": 35720000,
+     "sys_ns": 9309000,
+     "maxrss": 51675136,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16102333,
+      31118125
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 5795042,
+     "user_ns": 2835000,
+     "sys_ns": 2091000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 51221666,
+     "user_ns": 39552000,
+     "sys_ns": 10021000,
+     "maxrss": 51527680,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16193541,
+      35028125
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 47479292,
+     "user_ns": 36566000,
+     "sys_ns": 9626000,
+     "maxrss": 51740672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16229584,
+      31249708
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 5650541,
+     "user_ns": 2788000,
+     "sys_ns": 2032000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 5967208,
+     "user_ns": 2850000,
+     "sys_ns": 2262000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 47848292,
+     "user_ns": 35544000,
+     "sys_ns": 10056000,
+     "maxrss": 51560448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16499792,
+      31348500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 6071667,
+     "user_ns": 2877000,
+     "sys_ns": 2253000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 49679499,
+     "user_ns": 37724000,
+     "sys_ns": 10056000,
+     "maxrss": 51707904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16826333,
+      32853166
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 49046624,
+     "user_ns": 36804000,
+     "sys_ns": 9949000,
+     "maxrss": 51707904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18676666,
+      30369958
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 5959292,
+     "user_ns": 2802000,
+     "sys_ns": 2274000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 46580667,
+     "user_ns": 35514000,
+     "sys_ns": 9352000,
+     "maxrss": 51658752,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16359792,
+      30220875
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 5718666,
+     "user_ns": 2801000,
+     "sys_ns": 2071000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": true,
+     "wall_ns": 5361750,
+     "user_ns": 2667000,
+     "sys_ns": 1891000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": false,
+     "wall_ns": 46217668,
+     "user_ns": 34889000,
+     "sys_ns": 9017000,
+     "maxrss": 51740672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      15967209,
+      30250459
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 48015042,
+     "user_ns": 35973000,
+     "sys_ns": 9678000,
+     "maxrss": 51593216,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      16647084,
+      31367958
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 5673584,
+     "user_ns": 2739000,
+     "sys_ns": 2300000,
+     "maxrss": 5406720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    }
+   ]
+  },
+  {
+   "id": "witness/mimc_o1_test",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 55655417,
+     "user_ns": 42954000,
+     "sys_ns": 10701000,
+     "maxrss": 53837824,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      19769500,
+      35885917
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 6586625,
+     "user_ns": 3663000,
+     "sys_ns": 2072000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 53595251,
+     "user_ns": 41670000,
+     "sys_ns": 10219000,
+     "maxrss": 53788672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      20846459,
+      32748792
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 6389084,
+     "user_ns": 3624000,
+     "sys_ns": 1917000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 6429375,
+     "user_ns": 3536000,
+     "sys_ns": 2025000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 51293459,
+     "user_ns": 41474000,
+     "sys_ns": 9783000,
+     "maxrss": 53821440,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17794542,
+      33498917
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": true,
+     "wall_ns": 51741041,
+     "user_ns": 40225000,
+     "sys_ns": 9703000,
+     "maxrss": 53936128,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18952625,
+      32788416
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": false,
+     "wall_ns": 6528209,
+     "user_ns": 3512000,
+     "sys_ns": 1977000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 6651542,
+     "user_ns": 3587000,
+     "sys_ns": 2166000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 51299292,
+     "user_ns": 40615000,
+     "sys_ns": 9351000,
+     "maxrss": 53821440,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      17798250,
+      33501042
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 6489250,
+     "user_ns": 3571000,
+     "sys_ns": 2038000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 53159999,
+     "user_ns": 40450000,
+     "sys_ns": 11647000,
+     "maxrss": 53805056,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18470083,
+      34689916
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 6812209,
+     "user_ns": 3714000,
+     "sys_ns": 2177000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 54614292,
+     "user_ns": 43134000,
+     "sys_ns": 10364000,
+     "maxrss": 53837824,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18941917,
+      35672375
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 55480458,
+     "user_ns": 44778000,
+     "sys_ns": 9917000,
+     "maxrss": 53821440,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      19396708,
+      36083750
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 6600166,
+     "user_ns": 3596000,
+     "sys_ns": 2126000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 50879375,
+     "user_ns": 39485000,
+     "sys_ns": 9674000,
+     "maxrss": 53788672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18061792,
+      32817583
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 6356167,
+     "user_ns": 3555000,
+     "sys_ns": 1976000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 52772208,
+     "user_ns": 41242000,
+     "sys_ns": 10188000,
+     "maxrss": 53919744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18715417,
+      34056791
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 6322208,
+     "user_ns": 3516000,
+     "sys_ns": 2046000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 6424917,
+     "user_ns": 3542000,
+     "sys_ns": 2121000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 53354042,
+     "user_ns": 42204000,
+     "sys_ns": 9935000,
+     "maxrss": 53952512,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18646708,
+      34707334
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 56127625,
+     "user_ns": 42569000,
+     "sys_ns": 12144000,
+     "maxrss": 53952512,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      20623917,
+      35503708
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 6397625,
+     "user_ns": 3533000,
+     "sys_ns": 1963000,
+     "maxrss": 8159232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 6776625,
+     "user_ns": 3618000,
+     "sys_ns": 2164000,
+     "maxrss": 8175616,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 49396291,
+     "user_ns": 37802000,
+     "sys_ns": 9823000,
+     "maxrss": 53805056,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      18042333,
+      31353958
+     ],
+     "threads": null
+    }
+   ]
+  },
+  {
+   "id": "witness/poseidon_2_o1_test",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 420509624,
+     "user_ns": 381172000,
+     "sys_ns": 36712000,
+     "maxrss": 283000832,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      367088041,
+      53421583
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 96549417,
+     "user_ns": 90094000,
+     "sys_ns": 5014000,
+     "maxrss": 39059456,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 415036917,
+     "user_ns": 376709000,
+     "sys_ns": 35976000,
+     "maxrss": 316882944,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      367206750,
+      47830167
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 94229542,
+     "user_ns": 88829000,
+     "sys_ns": 3673000,
+     "maxrss": 39059456,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 416772834,
+     "user_ns": 376077000,
+     "sys_ns": 38378000,
+     "maxrss": 286900224,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      368402334,
+      48370500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 93381250,
+     "user_ns": 88094000,
+     "sys_ns": 3878000,
+     "maxrss": 39043072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 96367125,
+     "user_ns": 87935000,
+     "sys_ns": 7108000,
+     "maxrss": 39043072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 417166125,
+     "user_ns": 378564000,
+     "sys_ns": 36389000,
+     "maxrss": 300105728,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      364999458,
+      52166667
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 417432291,
+     "user_ns": 378196000,
+     "sys_ns": 36824000,
+     "maxrss": 301400064,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      367373166,
+      50059125
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 93702416,
+     "user_ns": 87882000,
+     "sys_ns": 4373000,
+     "maxrss": 39043072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 94074417,
+     "user_ns": 88682000,
+     "sys_ns": 3886000,
+     "maxrss": 39043072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 438268541,
+     "user_ns": 396453000,
+     "sys_ns": 39730000,
+     "maxrss": 318128128,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      383981125,
+      54287416
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 412747500,
+     "user_ns": 372038000,
+     "sys_ns": 38790000,
+     "maxrss": 284852224,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      362936417,
+      49811083
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 93538125,
+     "user_ns": 88156000,
+     "sys_ns": 3994000,
+     "maxrss": 39059456,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 419603209,
+     "user_ns": 379936000,
+     "sys_ns": 37483000,
+     "maxrss": 284884992,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      367562917,
+      52040292
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 109933542,
+     "user_ns": 102900000,
+     "sys_ns": 5492000,
+     "maxrss": 39059456,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 437391708,
+     "user_ns": 397989000,
+     "sys_ns": 37318000,
+     "maxrss": 285294592,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      389230583,
+      48161125
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 94227791,
+     "user_ns": 88077000,
+     "sys_ns": 4485000,
+     "maxrss": 39059456,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 416017292,
+     "user_ns": 377044000,
+     "sys_ns": 36941000,
+     "maxrss": 285016064,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      367651250,
+      48366042
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 93907458,
+     "user_ns": 87617000,
+     "sys_ns": 4758000,
+     "maxrss": 39223296,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 409192667,
+     "user_ns": 374725000,
+     "sys_ns": 30914000,
+     "maxrss": 314114048,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      360636834,
+      48555833
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 97787875,
+     "user_ns": 91298000,
+     "sys_ns": 5272000,
+     "maxrss": 39043072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 416212584,
+     "user_ns": 377146000,
+     "sys_ns": 36957000,
+     "maxrss": 289456128,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      366343917,
+      49868667
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 94265375,
+     "user_ns": 88420000,
+     "sys_ns": 4428000,
+     "maxrss": 39043072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 414859167,
+     "user_ns": 373343000,
+     "sys_ns": 39696000,
+     "maxrss": 319995904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      364083542,
+      50775625
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 93598459,
+     "user_ns": 88265000,
+     "sys_ns": 3855000,
+     "maxrss": 39043072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    }
+   ]
+  },
+  {
+   "id": "witness/poseidon_16_o1_derived",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 1027772875,
+     "user_ns": 952095000,
+     "sys_ns": 76684000,
+     "maxrss": 880820224,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      932594375,
+      95178500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 138455208,
+     "user_ns": 127132000,
+     "sys_ns": 8940000,
+     "maxrss": 161628160,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 1053622708,
+     "user_ns": 972630000,
+     "sys_ns": 85488000,
+     "maxrss": 904527872,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      957212000,
+      96410708
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 137715292,
+     "user_ns": 125741000,
+     "sys_ns": 9625000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 140721959,
+     "user_ns": 129118000,
+     "sys_ns": 9508000,
+     "maxrss": 160497664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 1045788208,
+     "user_ns": 969154000,
+     "sys_ns": 78517000,
+     "maxrss": 880082944,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      951267958,
+      94520250
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 136912291,
+     "user_ns": 125465000,
+     "sys_ns": 9339000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 1070292625,
+     "user_ns": 989549000,
+     "sys_ns": 82799000,
+     "maxrss": 889339904,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      975583917,
+      94708708
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 148503500,
+     "user_ns": 136140000,
+     "sys_ns": 10106000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 1078630125,
+     "user_ns": 1002568000,
+     "sys_ns": 77919000,
+     "maxrss": 889700352,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      981641083,
+      96989042
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 136635833,
+     "user_ns": 125372000,
+     "sys_ns": 9383000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 1042421792,
+     "user_ns": 968700000,
+     "sys_ns": 76120000,
+     "maxrss": 892583936,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      935663417,
+      106758375
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 137953458,
+     "user_ns": 125914000,
+     "sys_ns": 9949000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 1099131125,
+     "user_ns": 1015704000,
+     "sys_ns": 83579000,
+     "maxrss": 885489664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      992674167,
+      106456958
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 136665000,
+     "user_ns": 125365000,
+     "sys_ns": 9228000,
+     "maxrss": 160481280,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 1070403208,
+     "user_ns": 989558000,
+     "sys_ns": 82365000,
+     "maxrss": 888094720,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      967788000,
+      102615208
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 138198542,
+     "user_ns": 124900000,
+     "sys_ns": 10978000,
+     "maxrss": 160481280,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 1059749042,
+     "user_ns": 980105000,
+     "sys_ns": 81981000,
+     "maxrss": 883523584,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      949082792,
+      110666250
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 133868833,
+     "user_ns": 121727000,
+     "sys_ns": 9847000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 1047827750,
+     "user_ns": 970672000,
+     "sys_ns": 79397000,
+     "maxrss": 881410048,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      948922833,
+      98904917
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 1088112126,
+     "user_ns": 1009678000,
+     "sys_ns": 80342000,
+     "maxrss": 890224640,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      991773792,
+      96338334
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 137113000,
+     "user_ns": 124802000,
+     "sys_ns": 10140000,
+     "maxrss": 161611776,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": true,
+     "wall_ns": 142257958,
+     "user_ns": 130423000,
+     "sys_ns": 9748000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": false,
+     "wall_ns": 1094527667,
+     "user_ns": 1010587000,
+     "sys_ns": 85812000,
+     "maxrss": 907100160,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      992961750,
+      101565917
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 1048994001,
+     "user_ns": 970602000,
+     "sys_ns": 80084000,
+     "maxrss": 894550016,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      940186084,
+      108807917
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 155825083,
+     "user_ns": 142839000,
+     "sys_ns": 10725000,
+     "maxrss": 160464896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    }
+   ]
+  },
+  {
+   "id": "witness/pedersen_o1_derived",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 15339875,
+     "user_ns": 12111000,
+     "sys_ns": 2549000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 89737209,
+     "user_ns": 79208000,
+     "sys_ns": 14176000,
+     "maxrss": 55246848,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      48539417,
+      41197792
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 15418417,
+     "user_ns": 12108000,
+     "sys_ns": 2548000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 88374376,
+     "user_ns": 81338000,
+     "sys_ns": 13707000,
+     "maxrss": 55197696,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      49006084,
+      39368292
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 82663666,
+     "user_ns": 74058000,
+     "sys_ns": 12396000,
+     "maxrss": 55590912,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      44334750,
+      38328916
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 16243917,
+     "user_ns": 12310000,
+     "sys_ns": 2979000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 15944667,
+     "user_ns": 12413000,
+     "sys_ns": 2692000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 79367625,
+     "user_ns": 70804000,
+     "sys_ns": 12563000,
+     "maxrss": 55459840,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      43906875,
+      35460750
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 79305542,
+     "user_ns": 69688000,
+     "sys_ns": 13696000,
+     "maxrss": 55590912,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      44257208,
+      35048334
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 15834291,
+     "user_ns": 12393000,
+     "sys_ns": 2608000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": true,
+     "wall_ns": 82260791,
+     "user_ns": 72363000,
+     "sys_ns": 14141000,
+     "maxrss": 55574528,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      46798708,
+      35462083
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": false,
+     "wall_ns": 16586000,
+     "user_ns": 12446000,
+     "sys_ns": 3113000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 16325417,
+     "user_ns": 12481000,
+     "sys_ns": 2869000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 80152959,
+     "user_ns": 72889000,
+     "sys_ns": 13727000,
+     "maxrss": 55427072,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      44502917,
+      35650042
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": true,
+     "wall_ns": 80992250,
+     "user_ns": 71889000,
+     "sys_ns": 13491000,
+     "maxrss": 55394304,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      44108292,
+      36883958
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": false,
+     "wall_ns": 16118542,
+     "user_ns": 12216000,
+     "sys_ns": 2854000,
+     "maxrss": 11976704,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 83850875,
+     "user_ns": 77672000,
+     "sys_ns": 13165000,
+     "maxrss": 55230464,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      46783375,
+      37067500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 16987542,
+     "user_ns": 13387000,
+     "sys_ns": 2745000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 82157042,
+     "user_ns": 73939000,
+     "sys_ns": 13007000,
+     "maxrss": 55410688,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      44466292,
+      37690750
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 16245292,
+     "user_ns": 12564000,
+     "sys_ns": 2764000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 81548667,
+     "user_ns": 73444000,
+     "sys_ns": 13439000,
+     "maxrss": 55361536,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      44875875,
+      36672792
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 16180791,
+     "user_ns": 12479000,
+     "sys_ns": 2784000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 80680042,
+     "user_ns": 74020000,
+     "sys_ns": 13338000,
+     "maxrss": 55197696,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      44576834,
+      36103208
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 15811791,
+     "user_ns": 12319000,
+     "sys_ns": 2599000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 79654375,
+     "user_ns": 72061000,
+     "sys_ns": 12800000,
+     "maxrss": 55214080,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      43951958,
+      35702417
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 15978166,
+     "user_ns": 12345000,
+     "sys_ns": 2779000,
+     "maxrss": 10911744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    }
+   ]
+  },
+  {
+   "id": "witness/escalarmulany_o1_b8",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 125606750,
+     "user_ns": 137356000,
+     "sys_ns": 17051000,
+     "maxrss": 56934400,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      80736208,
+      44870542
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 27662292,
+     "user_ns": 22768000,
+     "sys_ns": 3831000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 124999751,
+     "user_ns": 125515000,
+     "sys_ns": 17126000,
+     "maxrss": 57262080,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      80375334,
+      44624417
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 27252959,
+     "user_ns": 22323000,
+     "sys_ns": 3638000,
+     "maxrss": 25952256,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 30279916,
+     "user_ns": 24942000,
+     "sys_ns": 4021000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 123559875,
+     "user_ns": 132652000,
+     "sys_ns": 17943000,
+     "maxrss": 57081856,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      80387625,
+      43172250
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": true,
+     "wall_ns": 124627167,
+     "user_ns": 127440000,
+     "sys_ns": 16798000,
+     "maxrss": 56967168,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      79907167,
+      44720000
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": false,
+     "wall_ns": 27384125,
+     "user_ns": 22867000,
+     "sys_ns": 3408000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 27365709,
+     "user_ns": 22685000,
+     "sys_ns": 3588000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 122790000,
+     "user_ns": 118883000,
+     "sys_ns": 18235000,
+     "maxrss": 57163776,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      78673250,
+      44116750
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": true,
+     "wall_ns": 126078917,
+     "user_ns": 125375000,
+     "sys_ns": 18532000,
+     "maxrss": 57294848,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      79432750,
+      46646167
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": false,
+     "wall_ns": 27507042,
+     "user_ns": 22739000,
+     "sys_ns": 3648000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 128078708,
+     "user_ns": 137220000,
+     "sys_ns": 17979000,
+     "maxrss": 56885248,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      80449583,
+      47629125
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 27494791,
+     "user_ns": 22767000,
+     "sys_ns": 3679000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 27823375,
+     "user_ns": 22907000,
+     "sys_ns": 3631000,
+     "maxrss": 25985024,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 123213833,
+     "user_ns": 128367000,
+     "sys_ns": 19364000,
+     "maxrss": 57196544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      79309958,
+      43903875
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 27640584,
+     "user_ns": 22799000,
+     "sys_ns": 3683000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 124268667,
+     "user_ns": 131073000,
+     "sys_ns": 18595000,
+     "maxrss": 57212928,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      80564167,
+      43704500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 27821333,
+     "user_ns": 22971000,
+     "sys_ns": 3654000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 122350417,
+     "user_ns": 129842000,
+     "sys_ns": 18053000,
+     "maxrss": 57212928,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      79993250,
+      42357167
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": true,
+     "wall_ns": 124517916,
+     "user_ns": 133341000,
+     "sys_ns": 18815000,
+     "maxrss": 57049088,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      80268375,
+      44249541
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": false,
+     "wall_ns": 27171459,
+     "user_ns": 22615000,
+     "sys_ns": 3494000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 127057292,
+     "user_ns": 133914000,
+     "sys_ns": 17385000,
+     "maxrss": 57278464,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      80690542,
+      46366750
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 27639500,
+     "user_ns": 22583000,
+     "sys_ns": 3956000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 27265916,
+     "user_ns": 22634000,
+     "sys_ns": 3463000,
+     "maxrss": 26001408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 124797208,
+     "user_ns": 128199000,
+     "sys_ns": 19937000,
+     "maxrss": 57196544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      79913666,
+      44883542
+     ],
+     "threads": null
+    }
+   ]
+  },
+  {
+   "id": "witness/eddsaposeidon_o1_signed",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 185492875,
+     "user_ns": 171745000,
+     "sys_ns": 11402000,
+     "maxrss": 119963648,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 828064667,
+     "user_ns": 801425000,
+     "sys_ns": 69768000,
+     "maxrss": 423624704,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      739699750,
+      88364917
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 833828791,
+     "user_ns": 803008000,
+     "sys_ns": 75474000,
+     "maxrss": 434356224,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      737439250,
+      96389541
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 161931417,
+     "user_ns": 149244000,
+     "sys_ns": 10205000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 176072875,
+     "user_ns": 164612000,
+     "sys_ns": 8939000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 842061000,
+     "user_ns": 818517000,
+     "sys_ns": 70011000,
+     "maxrss": 430440448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      754704416,
+      87356584
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": true,
+     "wall_ns": 173607958,
+     "user_ns": 161628000,
+     "sys_ns": 9623000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": false,
+     "wall_ns": 778139166,
+     "user_ns": 761252000,
+     "sys_ns": 67875000,
+     "maxrss": 445743104,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      687622833,
+      90516333
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 805898376,
+     "user_ns": 775735000,
+     "sys_ns": 72662000,
+     "maxrss": 462602240,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      707857667,
+      98040709
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 192107959,
+     "user_ns": 180154000,
+     "sys_ns": 9557000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": true,
+     "wall_ns": 165687959,
+     "user_ns": 153982000,
+     "sys_ns": 9046000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": false,
+     "wall_ns": 806854834,
+     "user_ns": 784866000,
+     "sys_ns": 70433000,
+     "maxrss": 423968768,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      710279042,
+      96575792
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 179231083,
+     "user_ns": 167045000,
+     "sys_ns": 9593000,
+     "maxrss": 118734848,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 789638043,
+     "user_ns": 765104000,
+     "sys_ns": 72607000,
+     "maxrss": 470319104,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      701976584,
+      87661459
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 159204375,
+     "user_ns": 148410000,
+     "sys_ns": 8303000,
+     "maxrss": 120307712,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 793892833,
+     "user_ns": 758476000,
+     "sys_ns": 67879000,
+     "maxrss": 421855232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      704476292,
+      89416541
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": true,
+     "wall_ns": 796299833,
+     "user_ns": 776128000,
+     "sys_ns": 64969000,
+     "maxrss": 441745408,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      707450500,
+      88849333
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": false,
+     "wall_ns": 165420750,
+     "user_ns": 153664000,
+     "sys_ns": 9339000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": true,
+     "wall_ns": 877937375,
+     "user_ns": 854785000,
+     "sys_ns": 70280000,
+     "maxrss": 470548480,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      787062542,
+      90874833
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": false,
+     "wall_ns": 164816708,
+     "user_ns": 153345000,
+     "sys_ns": 8954000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 166450125,
+     "user_ns": 154261000,
+     "sys_ns": 9551000,
+     "maxrss": 118620160,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 792241334,
+     "user_ns": 758359000,
+     "sys_ns": 70496000,
+     "maxrss": 457818112,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      705045792,
+      87195542
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 790163250,
+     "user_ns": 758856000,
+     "sys_ns": 64199000,
+     "maxrss": 421953536,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      703159000,
+      87004250
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 164493084,
+     "user_ns": 154224000,
+     "sys_ns": 7775000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": true,
+     "wall_ns": 164419125,
+     "user_ns": 153722000,
+     "sys_ns": 8619000,
+     "maxrss": 118636544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": false,
+     "wall_ns": 844501792,
+     "user_ns": 824337000,
+     "sys_ns": 70085000,
+     "maxrss": 430931968,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      755726500,
+      88775292
+     ],
+     "threads": null
+    }
+   ]
+  },
+  {
+   "id": "witness/smtverifier_10_o1_inclusion",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": true,
+     "wall_ns": 149262333,
+     "user_ns": 137940000,
+     "sys_ns": 9174000,
+     "maxrss": 89571328,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": false,
+     "wall_ns": 700150041,
+     "user_ns": 651766000,
+     "sys_ns": 55572000,
+     "maxrss": 413876224,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      633911958,
+      66238083
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": true,
+     "wall_ns": 667315000,
+     "user_ns": 627326000,
+     "sys_ns": 52759000,
+     "maxrss": 405356544,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      602944500,
+      64370500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": false,
+     "wall_ns": 131771750,
+     "user_ns": 121670000,
+     "sys_ns": 8048000,
+     "maxrss": 89620480,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": true,
+     "wall_ns": 671607834,
+     "user_ns": 631646000,
+     "sys_ns": 51415000,
+     "maxrss": 403980288,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      608271625,
+      63336209
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": false,
+     "wall_ns": 149805209,
+     "user_ns": 138345000,
+     "sys_ns": 9414000,
+     "maxrss": 90357760,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": true,
+     "wall_ns": 672077792,
+     "user_ns": 631330000,
+     "sys_ns": 54610000,
+     "maxrss": 408813568,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      606768125,
+      65309667
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": false,
+     "wall_ns": 130820625,
+     "user_ns": 121839000,
+     "sys_ns": 6911000,
+     "maxrss": 89587712,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": true,
+     "wall_ns": 691335500,
+     "user_ns": 649078000,
+     "sys_ns": 52647000,
+     "maxrss": 402440192,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      625962792,
+      65372708
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": false,
+     "wall_ns": 130984500,
+     "user_ns": 121796000,
+     "sys_ns": 7299000,
+     "maxrss": 89571328,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": true,
+     "wall_ns": 674260500,
+     "user_ns": 635654000,
+     "sys_ns": 51271000,
+     "maxrss": 414875648,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      609293167,
+      64967333
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": false,
+     "wall_ns": 130984542,
+     "user_ns": 121924000,
+     "sys_ns": 6895000,
+     "maxrss": 89571328,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": true,
+     "wall_ns": 131455250,
+     "user_ns": 121463000,
+     "sys_ns": 7920000,
+     "maxrss": 89554944,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": false,
+     "wall_ns": 679744125,
+     "user_ns": 638278000,
+     "sys_ns": 54527000,
+     "maxrss": 451936256,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      608888958,
+      70855167
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 139086209,
+     "user_ns": 128294000,
+     "sys_ns": 8783000,
+     "maxrss": 89571328,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 674160042,
+     "user_ns": 633680000,
+     "sys_ns": 50837000,
+     "maxrss": 402407424,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      607284208,
+      66875834
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 148637292,
+     "user_ns": 137997000,
+     "sys_ns": 8245000,
+     "maxrss": 89571328,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 729542792,
+     "user_ns": 685584000,
+     "sys_ns": 56724000,
+     "maxrss": 424230912,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      664136000,
+      65406792
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 130714583,
+     "user_ns": 121267000,
+     "sys_ns": 7448000,
+     "maxrss": 89554944,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 711279750,
+     "user_ns": 669256000,
+     "sys_ns": 55643000,
+     "maxrss": 403816448,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      637390709,
+      73889041
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 151615208,
+     "user_ns": 141549000,
+     "sys_ns": 7996000,
+     "maxrss": 89554944,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 713467417,
+     "user_ns": 671603000,
+     "sys_ns": 56277000,
+     "maxrss": 401735680,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      647859167,
+      65608250
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 666082167,
+     "user_ns": 626069000,
+     "sys_ns": 52799000,
+     "maxrss": 404176896,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      592687500,
+      73394667
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 151883000,
+     "user_ns": 140294000,
+     "sys_ns": 9277000,
+     "maxrss": 89571328,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 670580792,
+     "user_ns": 628476000,
+     "sys_ns": 53580000,
+     "maxrss": 451346432,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      606069500,
+      64511292
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 131720417,
+     "user_ns": 121749000,
+     "sys_ns": 8042000,
+     "maxrss": 89571328,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    }
+   ]
+  },
+  {
+   "id": "witness/sha256_64_o1_derived",
+   "group": "witness",
+   "mode": "witness",
+   "headline": false,
+   "reasons": [],
+   "samples": [
+    {
+     "tool": "reference",
+     "round": -2,
+     "first": true,
+     "wall_ns": 1439254666,
+     "user_ns": 1508574000,
+     "sys_ns": 181393000,
+     "maxrss": 451510272,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1343991208,
+      95263458
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": -2,
+     "first": false,
+     "wall_ns": 450432375,
+     "user_ns": 415016000,
+     "sys_ns": 28385000,
+     "maxrss": 481247232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": -1,
+     "first": true,
+     "wall_ns": 429807292,
+     "user_ns": 392755000,
+     "sys_ns": 30039000,
+     "maxrss": 484212736,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": -1,
+     "first": false,
+     "wall_ns": 1404838750,
+     "user_ns": 1472494000,
+     "sys_ns": 169075000,
+     "maxrss": 434733056,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1299481125,
+      105357625
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 0,
+     "first": true,
+     "wall_ns": 423778209,
+     "user_ns": 388361000,
+     "sys_ns": 28850000,
+     "maxrss": 484212736,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 0,
+     "first": false,
+     "wall_ns": 1414844250,
+     "user_ns": 1482247000,
+     "sys_ns": 172886000,
+     "maxrss": 435355648,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1310860250,
+      103984000
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 1,
+     "first": true,
+     "wall_ns": 1429713791,
+     "user_ns": 1493495000,
+     "sys_ns": 175383000,
+     "maxrss": 436453376,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1331878666,
+      97835125
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 1,
+     "first": false,
+     "wall_ns": 416339083,
+     "user_ns": 382459000,
+     "sys_ns": 27174000,
+     "maxrss": 481247232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 2,
+     "first": true,
+     "wall_ns": 415124375,
+     "user_ns": 381532000,
+     "sys_ns": 27667000,
+     "maxrss": 481247232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 2,
+     "first": false,
+     "wall_ns": 1443077917,
+     "user_ns": 1502055000,
+     "sys_ns": 180084000,
+     "maxrss": 457244672,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1347034709,
+      96043208
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 3,
+     "first": true,
+     "wall_ns": 1440842166,
+     "user_ns": 1509514000,
+     "sys_ns": 170543000,
+     "maxrss": 451313664,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1344996666,
+      95845500
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 3,
+     "first": false,
+     "wall_ns": 415640666,
+     "user_ns": 381979000,
+     "sys_ns": 27084000,
+     "maxrss": 481247232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 4,
+     "first": true,
+     "wall_ns": 1454470958,
+     "user_ns": 1502401000,
+     "sys_ns": 181130000,
+     "maxrss": 440811520,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1356729750,
+      97741208
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 4,
+     "first": false,
+     "wall_ns": 418381583,
+     "user_ns": 382358000,
+     "sys_ns": 29369000,
+     "maxrss": 481247232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "okcircom",
+     "round": 5,
+     "first": true,
+     "wall_ns": 426646417,
+     "user_ns": 393131000,
+     "sys_ns": 27433000,
+     "maxrss": 481247232,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 5,
+     "first": false,
+     "wall_ns": 1444210792,
+     "user_ns": 1522314000,
+     "sys_ns": 167746000,
+     "maxrss": 449806336,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1348237542,
+      95973250
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 6,
+     "first": true,
+     "wall_ns": 421068291,
+     "user_ns": 386590000,
+     "sys_ns": 27892000,
+     "maxrss": 484212736,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 6,
+     "first": false,
+     "wall_ns": 1377745375,
+     "user_ns": 1445324000,
+     "sys_ns": 183514000,
+     "maxrss": 448217088,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1280234792,
+      97510583
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 7,
+     "first": true,
+     "wall_ns": 420636625,
+     "user_ns": 385302000,
+     "sys_ns": 28672000,
+     "maxrss": 483999744,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 7,
+     "first": false,
+     "wall_ns": 1452579958,
+     "user_ns": 1527325000,
+     "sys_ns": 177094000,
+     "maxrss": 450969600,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1356158666,
+      96421292
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 8,
+     "first": true,
+     "wall_ns": 413454750,
+     "user_ns": 381297000,
+     "sys_ns": 25459000,
+     "maxrss": 481296384,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 8,
+     "first": false,
+     "wall_ns": 1456910667,
+     "user_ns": 1526760000,
+     "sys_ns": 176036000,
+     "maxrss": 432701440,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1359571500,
+      97339167
+     ],
+     "threads": null
+    },
+    {
+     "tool": "reference",
+     "round": 9,
+     "first": true,
+     "wall_ns": 1429902916,
+     "user_ns": 1496541000,
+     "sys_ns": 178461000,
+     "maxrss": 441319424,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1324339666,
+      105563250
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 9,
+     "first": false,
+     "wall_ns": 429581000,
+     "user_ns": 395321000,
+     "sys_ns": 28028000,
+     "maxrss": 483262464,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    },
+    {
+     "tool": "reference",
+     "round": 10,
+     "first": true,
+     "wall_ns": 1424447667,
+     "user_ns": 1477667000,
+     "sys_ns": 178801000,
+     "maxrss": 432914432,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [
+      1319966667,
+      104481000
+     ],
+     "threads": null
+    },
+    {
+     "tool": "okcircom",
+     "round": 10,
+     "first": false,
+     "wall_ns": 414639667,
+     "user_ns": 382661000,
+     "sys_ns": 25449000,
+     "maxrss": 484212736,
+     "status": "ok",
+     "exit_code": 0,
+     "parts_ns": [],
+     "threads": 1
+    }
+   ]
+  }
+ ]
+}
