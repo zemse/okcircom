@@ -63871,6 +63871,1788 @@
      "bytes": null
     }
    ]
+  },
+  {
+   "id": "no_init/unset_witness_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; var x; var y = 4; c <-- a * x + y; d <== a * y; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "d028d91b5641aef03ab14cb8d43b2395eac8eab517b9425baeb0d29f0cffe12f",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "6e887244f9fc9f3d563ebb090b9c1b3d3e2fba122eb9cd2067751bb96184828a",
+     "byte_length": 3613,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "7c2be426752e6181fbfeb0fcd5827ac8aec4af032039ed74b8bf896c78737315",
+     "byte_length": 6216,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/unset_witness_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; var x; var y = 4; c <-- a * x + y; d <== a * y; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "d028d91b5641aef03ab14cb8d43b2395eac8eab517b9425baeb0d29f0cffe12f",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "6e887244f9fc9f3d563ebb090b9c1b3d3e2fba122eb9cd2067751bb96184828a",
+     "byte_length": 3613,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "7c2be426752e6181fbfeb0fcd5827ac8aec4af032039ed74b8bf896c78737315",
+     "byte_length": 6216,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/array_partial_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; var y[3]; y[0] = 5; y[1] = 7; c <== a * y[0] + y[1]; d <-- a * y[2]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "2089d6fd3e46d06f996d8d3909508749a5dd5791d5c64feec755515d184ffe83",
+     "byte_length": 264,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "12995f09b4285f9daa30a9d4dae9042e896c391bcc9768a1e7dafa1e46373aa9",
+     "byte_length": 3717,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "33c7d1f3364405b5371d79ef93c4f56695d2cf431409cba4aa058322351d143b",
+     "byte_length": 6376,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/array_partial_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; var y[3]; y[0] = 5; y[1] = 7; c <== a * y[0] + y[1]; d <-- a * y[2]; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "2089d6fd3e46d06f996d8d3909508749a5dd5791d5c64feec755515d184ffe83",
+     "byte_length": 264,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "12995f09b4285f9daa30a9d4dae9042e896c391bcc9768a1e7dafa1e46373aa9",
+     "byte_length": 3717,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "33c7d1f3364405b5371d79ef93c4f56695d2cf431409cba4aa058322351d143b",
+     "byte_length": 6376,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/nested_array_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T(n) { signal input a; signal output c; var m[2][3]; var s; for (var i = 0; i < 2; i++) { for (var j = 0; j < 3; j++) { m[i][j] = i * n + j; } } s = m[1][2]; c <== a * s; }\ncomponent main = T(4);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "95fdddc7eaeb25e319a8d036922a788239c12ec0ebaeba10f8aca177555c34c7",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "5d497b62b591848a960de1dddbe4f5847858ea2f9f94b194034878227f1f7395",
+     "byte_length": 4586,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "ea69b601f052ab87a642e756168de5fc92a5a0f5a0fcb26c47da4ee3c26adb05",
+     "byte_length": 6408,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/nested_array_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T(n) { signal input a; signal output c; var m[2][3]; var s; for (var i = 0; i < 2; i++) { for (var j = 0; j < 3; j++) { m[i][j] = i * n + j; } } s = m[1][2]; c <== a * s; }\ncomponent main = T(4);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "95fdddc7eaeb25e319a8d036922a788239c12ec0ebaeba10f8aca177555c34c7",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "975dc2399f14aa19139bca98b006d31feb2833f1c0b913f90fb087ad3c71c056",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "5d497b62b591848a960de1dddbe4f5847858ea2f9f94b194034878227f1f7395",
+     "byte_length": 4586,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "ea69b601f052ab87a642e756168de5fc92a5a0f5a0fcb26c47da4ee3c26adb05",
+     "byte_length": 6408,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/function_locals_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\nfunction f(n) { var r; var acc[4]; for (var i = 0; i < n; i++) { acc[i] = i * i; r = acc[i]; } return r; }\nfunction g(x) { var t; var u[2]; u[0] = x; return u[0] + t + u[1]; }\ntemplate T() { signal input a; signal output c; signal output d; c <== a * f(3); d <-- g(a); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "4e5b37d886c75674b6abc02f1d694af85926cba6170f023316a6c071580938f6",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "9f3a4c715c9937404d4a1444b61d252236696588d822fb05b2231883870abb26",
+     "byte_length": 4103,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "5f1649c9547c457a365c04791318316b69994978e248f045d927095386250a62",
+     "byte_length": 6296,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/function_locals_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\nfunction f(n) { var r; var acc[4]; for (var i = 0; i < n; i++) { acc[i] = i * i; r = acc[i]; } return r; }\nfunction g(x) { var t; var u[2]; u[0] = x; return u[0] + t + u[1]; }\ntemplate T() { signal input a; signal output c; signal output d; c <== a * f(3); d <-- g(a); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "4e5b37d886c75674b6abc02f1d694af85926cba6170f023316a6c071580938f6",
+     "byte_length": 228,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45b4559a069ef36303bfbbd6b34dc8dc111c032dacb46335836287158360f0c9",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "9f3a4c715c9937404d4a1444b61d252236696588d822fb05b2231883870abb26",
+     "byte_length": 4103,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "5f1649c9547c457a365c04791318316b69994978e248f045d927095386250a62",
+     "byte_length": 6296,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/signal_vars_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal input b; signal output c; var x; var k; x = a + b; for (k = 0; k < 2; k++) { x = x * 2; } c <-- x * x; c === x * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "10a73f31d28a6503c77d38b852cfb1b65fe13e8dd39f9c3498ff08e47618173b",
+     "byte_length": 336,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "052e3ee4ca66c92265d846e2668ad64261d19e24f08abd6afc7507928441547d",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "2aab5878da916c248d8e232f467c978b068f92728efd8193cf6e475d25a31a1b",
+     "byte_length": 4356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "e4783f21593f10b3fc7db07db03d97a207ad86adb54ba25adc34364a89bf70c3",
+     "byte_length": 6296,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/signal_vars_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal input b; signal output c; var x; var k; x = a + b; for (k = 0; k < 2; k++) { x = x * 2; } c <-- x * x; c === x * x; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "10a73f31d28a6503c77d38b852cfb1b65fe13e8dd39f9c3498ff08e47618173b",
+     "byte_length": 336,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "052e3ee4ca66c92265d846e2668ad64261d19e24f08abd6afc7507928441547d",
+     "byte_length": 39,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "2aab5878da916c248d8e232f467c978b068f92728efd8193cf6e475d25a31a1b",
+     "byte_length": 4356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "e4783f21593f10b3fc7db07db03d97a207ad86adb54ba25adc34364a89bf70c3",
+     "byte_length": 6296,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/components_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate S(k) { signal input i; signal output o; var z; var w[2]; w[1] = k; z = w[1]; o <== i * z; }\ntemplate T() { signal input a; signal output c[2]; component s[2]; var t; for (var i = 0; i < 2; i++) { s[i] = S(i + 2); s[i].i <== a; c[i] <== s[i].o; } }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "30d7940456e7a32174a67297e454d5300f3727de1cabf045f650994fedde2eff",
+     "byte_length": 312,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "583179a32cd24396275d8ac151d83f5fd80546a47569e6c146fe2ed8f19604e8",
+     "byte_length": 121,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "058b4c1220d3aa75c44d9acc89fb889f8349762f4fc2909851e753545ee65aed",
+     "byte_length": 9213,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "408188eda499e0e6d643607582832257b0d3f2563782233ac3fe3ec5a1b43c8c",
+     "byte_length": 6416,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "no_init/components_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate S(k) { signal input i; signal output o; var z; var w[2]; w[1] = k; z = w[1]; o <== i * z; }\ntemplate T() { signal input a; signal output c[2]; component s[2]; var t; for (var i = 0; i < 2; i++) { s[i] = S(i + 2); s[i].i <== a; c[i] <== s[i].o; } }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--no_init",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 6\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 8\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "691b349b057a9cb361c4d87a81c42b7a662349fac08d156adb5b414a5cc18930",
+     "byte_length": 680,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "7eb2422e0fb7218f97752d103025642cd07b84807085d78be14fb758938d39db",
+     "byte_length": 117,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "638a2304feaa1611fe9b988288e4a2b6a300b9415903bdd7a2da82b1df853bb8",
+     "byte_length": 9213,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "b6add4e748e44d01b44feef197dbd74afb5190bbf5d6356f0ba5d2c7fd535933",
+     "byte_length": 6448,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
   }
  ]
 }
