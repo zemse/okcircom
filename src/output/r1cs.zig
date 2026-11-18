@@ -100,7 +100,11 @@ pub const Encoder = struct {
 
     /// Writes the complete file; on error the writer may hold a partial prefix that the caller must discard.
     pub fn write(self: *Encoder, circuit: api.ArtifactCircuit, writer: *std.Io.Writer) api.Failure!void {
-        const length = try self.check(circuit);
+        return self.writeChecked(circuit, writer, try self.check(circuit));
+    }
+
+    /// `write` for a circuit `check` accepted with `length`, without validating its rows again.
+    pub fn writeChecked(self: *Encoder, circuit: api.ArtifactCircuit, writer: *std.Io.Writer, length: u64) api.Failure!void {
         const wires = try wireCount(circuit);
         const labels = @as(u64, wires) * 8;
         const custom = try customLengths(circuit);

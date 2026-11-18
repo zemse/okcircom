@@ -33,7 +33,7 @@ pub fn encodeR1cs(encoder: *Encoder, allocator: std.mem.Allocator, circuit: api.
     errdefer owner.deinit();
     const bytes = try owner.arena.allocator().alloc(u8, length);
     var writer: std.Io.Writer = .fixed(bytes);
-    try encoder.write(circuit, &writer);
+    try encoder.writeChecked(circuit, &writer, length);
     std.debug.assert(writer.end == length);
     owner.value = bytes;
     return owner;
@@ -45,7 +45,7 @@ pub fn symbols(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.F
     errdefer owner.deinit();
     const bytes = try owner.arena.allocator().alloc(u8, length);
     var writer: std.Io.Writer = .fixed(bytes);
-    try sym_format.write(circuit, &writer);
+    try sym_format.writeChecked(circuit, &writer);
     std.debug.assert(writer.end == length);
     owner.value = bytes;
     return owner;
