@@ -9,6 +9,7 @@ const api = @import("api");
 const ir = @import("ir.zig");
 const functions = @import("functions.zig");
 const constants = @import("functions").constants;
+const decimal = @import("output").decimal;
 
 const Inst = ir.Inst;
 const Data = @FieldType(api.Node, "data");
@@ -50,17 +51,22 @@ pub const Strings = struct {
     }
 };
 
-/// `ConstantTracker<String>`: decimal constants in first-insertion order.
+/// `ConstantTracker<String>`: decimal constants in first-insertion order. `{d}` is one to one, so the
+/// lookup by value finds what a lookup by text would.
 pub const Tracker = struct {
     list: std.ArrayList([]const u8) = .empty,
-    lookup: std.StringHashMapUnmanaged(usize) = .empty,
+    values: std.ArrayList(u256) = .empty,
+    lookup: std.AutoHashMapUnmanaged(u256, usize) = .empty,
 
     pub fn insert(self: *Tracker, arena: std.mem.Allocator, value: u256) Error!usize {
-        const text = try std.fmt.allocPrint(arena, "{d}", .{value});
-        if (self.lookup.get(text)) |id| return id;
+        const entry = try self.lookup.getOrPut(arena, value);
+        if (entry.found_existing) return entry.value_ptr.*;
         const id = self.list.items.len;
+        const text = try arena.alloc(u8, decimal.length(value));
+        decimal.write(text, value);
         try self.list.append(arena, text);
-        try self.lookup.put(arena, text, id);
+        try self.values.append(arena, value);
+        entry.value_ptr.* = id;
         return id;
     }
 };
@@ -891,7 +897,7 @@ pub const Translator = struct {
             .value => |v| switch (v.parse_as) {
                 .u32 => return .{ true, v.value < 100 },
                 .bigint => {
-                    const parsed = std.fmt.parseUnsigned(u64, self.tracker.list.items[v.value], 10) catch return .{ false, false };
+                    const parsed = std.math.cast(u64, self.tracker.values.items[v.value]) orelse return .{ false, false };
                     return .{ true, parsed < 100 };
                 },
             },
@@ -922,7 +928,7 @@ pub const Translator = struct {
         switch (index.*) {
             .value => |*v| {
                 if (v.parse_as == .bigint) {
-                    v.value = std.fmt.parseUnsigned(usize, self.tracker.list.items[v.value], 10) catch unreachable;
+                    v.value = @intCast(self.tracker.values.items[v.value]);
                     v.parse_as = .u32;
                 }
                 return index;
@@ -1616,4 +1622,19 @@ pub fn product(dims: []const usize) usize {
     var p: usize = 1;
     for (dims) |d| p *= d;
     return p;
+}
+
+test "the tracker numbers each constant once and keeps its decimal text" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tracker: Tracker = .{};
+    const values = [_]u256{ 0, 7, api.modulus() - 1, 7, 1 << 200, 0, api.modulus() - 1 };
+    const ids = [_]usize{ 0, 1, 2, 1, 3, 0, 2 };
+    for (values, ids) |value, id| try std.testing.expectEqual(id, try tracker.insert(arena, value));
+    try std.testing.expectEqual(@as(usize, 4), tracker.list.items.len);
+    for (tracker.list.items, tracker.values.items) |text, value| {
+        var buffer: [80]u8 = undefined;
+        try std.testing.expectEqualStrings(try std.fmt.bufPrint(&buffer, "{d}", .{value}), text);
+    }
 }

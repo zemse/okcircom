@@ -252,10 +252,7 @@ fn externC(arena: std.mem.Allocator, instance: wasm.generate.Instance, tracker: 
     var arguments: std.ArrayList(Argument) = .empty;
     for (instance.parameters) |parameter| {
         const constants = try arena.alloc(usize, parameter.values.len);
-        for (constants, parameter.values) |*slot, value| {
-            const text = try std.fmt.allocPrint(arena, "{d}", .{value});
-            slot.* = tracker.lookup.get(text) orelse return error.Unsupported;
-        }
+        for (constants, parameter.values) |*slot, value| slot.* = tracker.lookup.get(value) orelse return error.Unsupported;
         try arguments.append(arena, .{ .name = parameter.name, .dims = parameter.dims, .constants = constants });
     }
     var signals: std.ArrayList(Signal) = .empty;
