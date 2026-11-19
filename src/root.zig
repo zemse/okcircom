@@ -374,7 +374,14 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     };
     const template_instances = elaborated.value.witness.bodies.len;
     var substitutions: []const api.Substitution = &.{};
-    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, .borrow) catch |err| {
+    // Without `keep`, O2 frees the raw rows once it read them.
+    const release: o1.full.Options.Release = .{ .context = &elaborated.value, .call = struct {
+        fn call(context: *anyopaque) void {
+            const value: *api.Elaborated = @ptrCast(@alignCast(context));
+            value.release();
+        }
+    }.call };
+    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, .borrow, if (keep == null) release else null) catch |err| {
         elaborated.deinit();
         return err;
     };
@@ -666,7 +673,7 @@ fn parseCode(err: api.Failure) []const u8 {
 fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
     var elaborated = try elaborateProgram(allocator, tracker, parsed, features, null, null);
     defer elaborated.deinit();
-    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null, .copy);
+    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null, .copy, null);
 }
 
 /// What constraint generation printed in a successful run: its warnings and, under `--verbose`, its `log` lines.
@@ -718,7 +725,7 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
 
 /// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O2 circuit's
 /// symbol names are `raw`'s under `names` `.borrow`.
-fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names) api.Failure!api.ArtifactCircuit {
+fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names, release: ?o1.full.Options.Release) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
             tracker.begin(.numbering);
@@ -749,7 +756,7 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
         },
         .O2 => {
             tracker.begin(.o1);
-            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics }) catch |err| return tracker.fail(.o1, err, "", null);
+            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release }) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
             tracker.end(.o1);
             if (log) |out| out.* = try o1.copySubstitutions(arena, simplified.value.log);

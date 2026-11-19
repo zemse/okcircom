@@ -61,6 +61,7 @@ pub const Build = struct {
 /// `elaborateWith` building what `build` asks for.
 pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram, report: ?*Report, extensions: *const Extensions, build: Build) api.Failure!api.Owned(api.Elaborated) {
     var owned = try api.Owned(api.Elaborated).init(allocator);
+    owned.value.rows = null;
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
@@ -72,7 +73,13 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     const main = try executor.prepare();
     const root = try executor.run(main);
     if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
-    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
+    // The rows and their terms get an arena of their own, so the compilation can free them once O2 read them.
+    const rows = try owned.arena.allocator().create(std.heap.ArenaAllocator);
+    rows.* = .init(allocator);
+    owned.value.rows = rows;
+    const assembled = try assemble(owned.arena.allocator(), rows.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
+    owned.value = assembled;
+    owned.value.rows = rows;
     const functions = try owned.arena.allocator().alloc(ir.Function, if (build.plan) executor.functions.items.len else 0);
     for (functions, executor.functions.items[0..functions.len]) |*copy, function| {
         copy.* = function;
@@ -225,7 +232,7 @@ fn sameInstantiation(left: execute.Node, right: execute.Node) bool {
     return true;
 }
 
-fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool) api.Failure!api.Elaborated {
+fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool) api.Failure!api.Elaborated {
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
     _ = try api.SignalId.fromIndex(count);
@@ -238,8 +245,8 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
         .nodes = nodes,
         .root = root,
         .signals = signals,
-        .rows = try arena.alloc(api.Constraint, sizes.rows),
-        .terms = try arena.alloc(api.Term, sizes.terms),
+        .rows = try rows.alloc(api.Constraint, sizes.rows),
+        .terms = try rows.alloc(api.Term, sizes.terms),
         .instances = try arena.alloc(ir.Instance, if (plan) sizes.instances else 0),
         .plan = plan,
         .gates = gate_indexes,

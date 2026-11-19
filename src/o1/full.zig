@@ -26,6 +26,10 @@ pub const Options = struct {
     rounds: usize = std.math.maxInt(usize),
     /// `--use_old_simplification_heuristics`: never the fewest-occurrences elimination.
     old_heuristics: bool = false,
+    /// Called once the circuit's rows are read for the last time: the caller may free them then.
+    release: ?Release = null,
+
+    pub const Release = struct { context: *anyopaque, call: *const fn (*anyopaque) void };
 };
 
 pub const Full = struct {
@@ -1092,6 +1096,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     for (lists.linear.items) |index| {
         if (try constant_frame.apply(gpa, &rows[index], &signals)) try constraint.fix(gpa, &rows[index]);
     }
+
+    // Every row is a map of its own or a retained copy from here on.
+    if (options.release) |release| release.call(release.context);
 
     var cluster = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer cluster.deinit();

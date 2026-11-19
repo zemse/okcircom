@@ -260,6 +260,10 @@ pub fn Owned(comptime T: type) type {
         }
 
         pub fn deinit(self: *@This()) void {
+            if (comptime switch (@typeInfo(T)) {
+                .@"struct", .@"union", .@"enum", .@"opaque" => @hasDecl(T, "release"),
+                else => false,
+            }) self.value.release();
             const allocator = self.arena.child_allocator;
             self.arena.deinit();
             allocator.destroy(self.arena);
@@ -276,7 +280,20 @@ pub const Knownness = enum { known, unknown };
 pub const Type = union(enum) { field, integer, signal, component: TemplateId, array: struct { element: TypeId, dimensions: []const ?u32 }, bus: u32 };
 pub const Binding = struct { node: NodeId, name: NameId, value_type: TypeId, knownness: Knownness };
 pub const TypedProgram = struct { program: Program, types: []const Type, bindings: []const Binding };
-pub const Elaborated = struct { circuit: RawCircuit, witness: witness.Plan };
+pub const Elaborated = struct {
+    circuit: RawCircuit,
+    witness: witness.Plan,
+    /// When set, the arena of `circuit.constraints` and their terms, which `release` frees ahead of the rest.
+    rows: ?*std.heap.ArenaAllocator = null,
+
+    /// Frees the raw rows, leaving `circuit.constraints` empty.
+    pub fn release(self: *Elaborated) void {
+        const rows = self.rows orelse return;
+        rows.deinit();
+        self.rows = null;
+        self.circuit.constraints = &.{};
+    }
+};
 pub const CompileOptions = struct {
     optimization: enum { O0, O1, O2 } = .O1,
     field: Prime = .bn128,
