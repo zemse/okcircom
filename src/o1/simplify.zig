@@ -244,6 +244,8 @@ pub const Retained = struct { row: Row, raw: ?u32 };
 /// `s - representative` for every other protected `s`, ascending. `rows` is a `RowSource` or has its methods.
 pub fn simplifyEqualities(
     gpa: std.mem.Allocator,
+    /// The log and its terms go here, everything else to `gpa`.
+    out: std.mem.Allocator,
     rows: anytype,
     clusters: []const []const u32,
     forbidden: Forbidden,
@@ -268,7 +270,7 @@ pub fn simplifyEqualities(
             }
             const from = if (forbidden.has(s1)) s0 else s1;
             representative[from.index()] = if (forbidden.has(s1)) s1 else s0;
-            try log.append(gpa, try aliasOf(gpa, from, representative[from.index()].?));
+            try log.append(out, try aliasOf(out, from, representative[from.index()].?));
             continue;
         }
         protected.clearRetainingCapacity();
@@ -287,10 +289,10 @@ pub fn simplifyEqualities(
         }
         for (removable.items) |signal| {
             representative[signal.index()] = rh;
-            try larger.append(gpa, try aliasOf(gpa, signal, rh));
+            try larger.append(gpa, try aliasOf(out, signal, rh));
         }
     }
-    try log.appendSlice(gpa, larger.items);
+    try log.appendSlice(out, larger.items);
 }
 
 /// `S::new(from, A::Signal { symbol: to })`: `from` becomes `1 * to`.
@@ -359,7 +361,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
     @memset(representative, null);
     const clusters = try buildClusters(gpa, RowSource{ .rows = rows }, lists.equalities.items, signal_count);
     var log: std.ArrayList(api.Substitution) = .empty;
-    try simplifyEqualities(gpa, RowSource{ .rows = rows }, clusters, forbidden, representative, &retained_equalities, &log);
+    try simplifyEqualities(gpa, gpa, RowSource{ .rows = rows }, clusters, forbidden, representative, &retained_equalities, &log);
     const equality_frame = try gpa.alloc(?Map, signal_count);
     for (equality_frame, representative, fates) |*slot, target, *fate| {
         slot.* = null;

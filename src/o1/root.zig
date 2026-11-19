@@ -65,14 +65,7 @@ pub fn simplifyFull(allocator: std.mem.Allocator, circuit: api.RawCircuit, optio
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
-    const simplified = try full.run(scratch.allocator(), circuit, options);
-    const arena = owned.arena.allocator();
-    owned.value = .{
-        .result = try copyResult(arena, simplified.result),
-        .witness = try arena.dupe(api.SignalId, simplified.witness),
-        .private_inputs_witness = simplified.private_inputs_witness,
-        .log = try copySubstitutions(arena, simplified.log),
-    };
+    owned.value = try full.run(scratch.allocator(), owned.arena.allocator(), circuit, options);
     return owned;
 }
 

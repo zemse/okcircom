@@ -58,6 +58,8 @@ const State = struct {
     old_heuristics: bool,
     signal_count: usize,
     log: *std.ArrayList(api.Substitution),
+    /// Where the log and the result go.
+    out: std.mem.Allocator,
     /// Scratch for the fewest-occurrences heuristic, indexed by signal: `deleted_symbols`.
     eliminated: std.DynamicBitSetUnmanaged,
     /// Scratch for `buildClusters`, indexed by signal, `none` between passes, so a round costs its rows only.
@@ -577,7 +579,7 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
     for (done.values()) |substitution| {
         const kept: Substitution = .{ .from = substitution.from, .to = try substitution.to.clone(state.gpa) };
         try pass.substitutions.append(state.gpa, kept);
-        try state.log.append(state.gpa, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.gpa, kept.to) });
+        try state.log.append(state.out, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.out, kept.to) });
     }
 }
 
@@ -634,6 +636,7 @@ const Shared = struct {
 fn worker(shared: *Shared, lane: *Lane) void {
     var state = shared.state.*;
     state.gpa = lane.results.allocator();
+    state.out = state.gpa;
     state.cluster = &lane.cluster;
     state.eliminated = lane.eliminated;
     state.lanes = &.{};
@@ -684,7 +687,7 @@ fn parallelPass(state: *State, rows: []const Row, clusters: []const []const u32)
         try pass.substitutions.appendSlice(gpa, outcome.pass.substitutions.items);
         try pass.remaining.appendSlice(gpa, outcome.pass.remaining.items);
         // The lanes' arenas end with O2, the log outlives it.
-        for (outcome.log.items) |entry| try state.log.append(gpa, .{ .signal = entry.signal, .value = .{ .terms = try gpa.dupe(api.Term, entry.value.terms) } });
+        for (outcome.log.items) |entry| try state.log.append(state.out, .{ .signal = entry.signal, .value = .{ .terms = try state.out.dupe(api.Term, entry.value.terms) } });
     }
     return pass;
 }
@@ -1007,8 +1010,9 @@ const EqualitySource = struct {
     }
 };
 
-/// Runs O2 on `circuit`; every allocation goes to `gpa`, intended to be an arena.
-pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) api.Failure!Full {
+/// Runs O2 on `circuit`. The result, witness and log are allocated in `out` and everything else in `gpa`; both
+/// are intended to be arenas.
+pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircuit, options: Options) api.Failure!Full {
     const signal_count = circuit.signals.len;
     _ = try api.SignalId.fromIndex(signal_count);
     if (signal_count == 0) return error.InvalidCircuit;
@@ -1059,7 +1063,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     const representative = try gpa.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
     const clusters = try o1.buildClusters(gpa, equalities, lists.equalities.items, signal_count);
-    try o1.simplifyEqualities(gpa, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+    try o1.simplifyEqualities(gpa, out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
     var alias: Map = .empty;
     for (lists.linear.items) |index| {
@@ -1082,7 +1086,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
             const cleared = try constraint.clearSignal(gpa, rows[index], signal);
             try constant_frame.put(gpa, signal, cleared.to);
             deleted.set(signal.index());
-            try log.append(gpa, .{ .signal = signal, .value = try algebra.combinationFrom(gpa, cleared.to) });
+            try log.append(out, .{ .signal = signal, .value = try algebra.combinationFrom(out, cleared.to) });
         }
     }
     for (lists.linear.items) |index| {
@@ -1097,6 +1101,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
         .old_heuristics = options.old_heuristics,
         .signal_count = signal_count,
         .log = &log,
+        .out = out,
         .eliminated = try .initEmpty(gpa, signal_count),
         .signal_to_cluster = try gpa.alloc(u32, signal_count),
         .cluster = &cluster,
@@ -1160,7 +1165,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
             deleted.set(index);
             continue;
         }
-        try witness.append(gpa, signalId(index));
+        try witness.append(out, signalId(index));
     }
     const first_input = @as(usize, circuit.public_outputs) + 1;
     const last_input = @as(usize, circuit.public_outputs) + circuit.public_inputs + circuit.private_inputs;
@@ -1173,7 +1178,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     var published: std.ArrayList(api.Constraint) = .empty;
     for (storage.items) |row| {
         if (row.isEmpty()) continue;
-        try published.append(gpa, try algebra.publish(gpa, row, null));
+        try published.append(out, try algebra.publish(out, row, null));
     }
     return .{
         .result = .{ .constraints = published.items, .substitutions = &.{}, .surviving_signals = witness.items },
@@ -1228,7 +1233,7 @@ test "a linear row eliminates its largest unprotected signal into the non-linear
         .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(3, 1), term(2, 2), term(0, 5) }) },
         .{ .a = lc(&.{term(2, 1)}), .b = lc(&.{term(3, 1)}), .c = lc(&.{term(1, 1)}) },
     };
-    const full = try run(arena, try testCircuit(arena, 4, 1, 1, &rows), .{});
+    const full = try run(arena, arena, try testCircuit(arena, 4, 1, 1, &rows), .{});
     try testing.expectEqual(@as(usize, 1), full.log.len);
     try testing.expectEqual(@as(usize, 3), full.log[0].signal.index());
     try testing.expectEqual(field.neg(5), coefficientOf(full.log[0].value, 0).?);
@@ -1253,13 +1258,13 @@ test "a row made linear feeds the next round, and the round limit stores it unso
         .{ .a = lc(&.{term(4, 1)}), .b = lc(&.{term(4, 1)}), .c = lc(&.{term(1, 1)}) },
     };
     const circuit = try testCircuit(arena, 6, 1, 0, &rows);
-    const unbounded = try run(arena, circuit, .{});
+    const unbounded = try run(arena, arena, circuit, .{});
     try testing.expectEqual(@as(usize, 3), unbounded.log.len);
     try testing.expectEqual(@as(usize, 5), unbounded.log[0].signal.index());
     try testing.expectEqual(@as(usize, 2), unbounded.log[1].signal.index());
     try testing.expectEqual(@as(usize, 4), unbounded.log[2].signal.index());
     try testing.expectEqual(@as(usize, 1), unbounded.result.constraints.len);
-    const one_round = try run(arena, circuit, .{ .rounds = 1 });
+    const one_round = try run(arena, arena, circuit, .{ .rounds = 1 });
     try testing.expectEqual(@as(usize, 2), one_round.log.len);
     try testing.expectEqual(@as(usize, 2), one_round.result.constraints.len);
     try testing.expect(!isLinearRow(one_round.result.constraints[0]));
@@ -1275,7 +1280,7 @@ test "an eliminated signal met again merges both rows into one over protected si
         .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(1, 1), term(3, 1), term(0, 7) }) },
         .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(&.{ term(2, 1), term(3, 1), term(0, 7) }) },
     };
-    const full = try run(arena, try testCircuit(arena, 4, 2, 0, &rows), .{});
+    const full = try run(arena, arena, try testCircuit(arena, 4, 2, 0, &rows), .{});
     try testing.expectEqual(@as(usize, 1), full.log.len);
     try testing.expectEqual(@as(usize, 3), full.log[0].signal.index());
     try testing.expectEqual(@as(usize, 1), full.result.constraints.len);
@@ -1299,7 +1304,7 @@ test "a substitution keeps the zero coefficients composing the earlier ones leav
     const sum = api.Constraint{ .a = lc(&.{ term(5, 1), term(0, 1) }), .b = lc(&.{term(2, 1)}), .c = lc(&.{ term(4, 1), term(3, field.neg(1)) }) };
     const product = api.Constraint{ .a = lc(&.{term(5, 1)}), .b = lc(&.{term(1, 1)}), .c = lc(&.{term(4, 1)}) };
     for ([_][4]api.Constraint{ .{ constant, zero, sum, product }, .{ constant, zero, product, sum } }, [_]bool{ true, false }) |rows, kept| {
-        const full = try run(arena, try testCircuit(arena, 7, 2, 0, &rows), .{});
+        const full = try run(arena, arena, try testCircuit(arena, 7, 2, 0, &rows), .{});
         try testing.expectEqual(@as(usize, 4), full.log.len);
         try testing.expectEqual(@as(usize, 3), full.log[2].signal.index());
         try testing.expectEqual(field.neg(1), coefficientOf(full.log[2].value, 2).?);
@@ -1357,7 +1362,7 @@ test "both heuristics leave non-overlapping substitutions that solve every linea
     for ([_]u32{ 12, min_cluster - 1, min_cluster + 40 }) |length| {
         for ([_]bool{ false, true }) |old| {
             const circuit = try chainCircuit(arena, length, length);
-            const full = try run(arena, circuit, .{ .old_heuristics = old });
+            const full = try run(arena, arena, circuit, .{ .old_heuristics = old });
             try checkElimination(arena, circuit, full, 3);
         }
     }
