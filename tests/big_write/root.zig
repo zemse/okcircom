@@ -68,4 +68,14 @@ test "files over 2 GiB are written whole" {
     var directory: files.Directory = .init(testing.io, tmp.dir);
     try driver.publish(directory.publication(), &.{.{ .metadata = .{ .kind = .json_substitutions, .path = "main_substitutions.json", .byte_length = bytes.len }, .bytes = bytes }});
     try expectWritten(tmp.dir, "main_substitutions.json");
+    try tmp.dir.deleteFile(testing.io, "main_substitutions.json");
+
+    // Through a buffered streaming writer, as stdout and stderr are written.
+    const file = try tmp.dir.createFile(testing.io, "stream.bin", .{});
+    defer file.close(testing.io);
+    var buffer: [1024]u8 = undefined;
+    var writer = file.writerStreaming(testing.io, &buffer);
+    try files.writeChunks(&writer.interface, bytes);
+    try writer.interface.flush();
+    try expectWritten(tmp.dir, "stream.bin");
 }

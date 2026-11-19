@@ -832,8 +832,8 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return reportFailure(out, err, cmd, &report, e);
         };
     }
-    out.writeAll(compiled.stdout) catch {};
-    err.writeAll(compiled.console) catch {};
+    driver.files.writeChunks(out, compiled.stdout) catch {};
+    driver.files.writeChunks(err, compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};
 
     var witness_bytes: ?[]const u8 = null;
@@ -919,9 +919,9 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
 }
 
 fn reportFailure(out: *std.Io.Writer, err: *std.Io.Writer, cmd: cli.Command, report: *const Report, e: api.Failure) u8 {
-    out.writeAll(report.stdout) catch {};
+    driver.files.writeChunks(out, report.stdout) catch {};
     if (report.console.len > 0) {
-        err.writeAll(report.console) catch {};
+        driver.files.writeChunks(err, report.console) catch {};
         return failedRun(err);
     }
     const location = report.location();

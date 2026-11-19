@@ -27,6 +27,17 @@ pub fn writeAll(io: Io, file: Io.File, bytes: []const u8) Io.File.Writer.Error!v
     }
 }
 
+/// `writer.writeAll` in chunks of at most `max_write` bytes, for a file writer that hands each slice to one
+/// `writev`; its buffer adds at most a few KiB to each call.
+pub fn writeChunks(writer: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
+    var index: usize = 0;
+    while (index < bytes.len) {
+        const end = index + @min(bytes.len - index, max_write);
+        try writer.writeAll(bytes[index..end]);
+        index = end;
+    }
+}
+
 /// `Dir.writeFile` through `writeAll`.
 pub fn writeFile(io: Io, dir: Dir, sub_path: []const u8, bytes: []const u8) Dir.WriteFileError!void {
     const file = try dir.createFile(io, sub_path, .{});
