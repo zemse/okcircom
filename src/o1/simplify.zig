@@ -68,17 +68,27 @@ pub fn signalId(index: usize) api.SignalId {
 /// entries count.
 pub fn signalsOf(gpa: std.mem.Allocator, row: Row, list: *std.ArrayList(api.SignalId)) error{OutOfMemory}!void {
     list.clearRetainingCapacity();
+    try list.ensureTotalCapacity(gpa, row.a.count() + row.b.count() + row.c.count());
     for ([_]Map{ row.a, row.b, row.c }) |map| {
-        for (map.keys()) |signal| {
-            if (signal == expression.constant) continue;
-            if (std.mem.indexOfScalar(api.SignalId, list.items, signal) == null) try list.append(gpa, signal);
-        }
+        for (map.keys()) |signal| if (signal != expression.constant) list.appendAssumeCapacity(signal);
     }
-    std.mem.sortUnstable(api.SignalId, list.items, {}, struct {
-        fn less(_: void, left: api.SignalId, right: api.SignalId) bool {
-            return left.index() < right.index();
-        }
-    }.less);
+    sortDistinct(list);
+}
+
+fn lessSignal(_: void, left: api.SignalId, right: api.SignalId) bool {
+    return left.index() < right.index();
+}
+
+/// Sorts `list` ascending and drops repeats.
+fn sortDistinct(list: *std.ArrayList(api.SignalId)) void {
+    std.mem.sortUnstable(api.SignalId, list.items, {}, lessSignal);
+    var kept: usize = 0;
+    for (list.items) |signal| {
+        if (kept != 0 and list.items[kept - 1] == signal) continue;
+        list.items[kept] = signal;
+        kept += 1;
+    }
+    list.shrinkRetainingCapacity(kept);
 }
 
 pub const Classified = struct {
@@ -248,18 +258,10 @@ pub fn simplifyEqualities(
         removable.clearRetainingCapacity();
         for (cluster) |member| {
             try signalsOf(gpa, rows[member], &signals);
-            for (signals.items) |signal| {
-                const list = if (forbidden.has(signal)) &protected else &removable;
-                if (std.mem.indexOfScalar(api.SignalId, list.items, signal) == null) try list.append(gpa, signal);
-            }
+            for (signals.items) |signal| try (if (forbidden.has(signal)) &protected else &removable).append(gpa, signal);
         }
-        for ([_]*std.ArrayList(api.SignalId){ &protected, &removable }) |list| {
-            std.mem.sortUnstable(api.SignalId, list.items, {}, struct {
-                fn less(_: void, left: api.SignalId, right: api.SignalId) bool {
-                    return left.index() < right.index();
-                }
-            }.less);
-        }
+        sortDistinct(&protected);
+        sortDistinct(&removable);
         const rh = if (protected.items.len != 0) protected.orderedRemove(0) else removable.orderedRemove(0);
         for (protected.items) |signal| {
             var difference = try expression.sub(gpa, .{ .signal = signal }, .{ .signal = rh });
@@ -277,6 +279,22 @@ pub fn simplifyEqualities(
 /// `S::new(from, A::Signal { symbol: to })`: `from` becomes `1 * to`.
 fn aliasOf(gpa: std.mem.Allocator, from: api.SignalId, to: api.SignalId) error{OutOfMemory}!api.Substitution {
     return .{ .signal = from, .value = .{ .terms = try gpa.dupe(api.Term, &.{.{ .signal = to, .coefficient = expression.element(1) }}) } };
+}
+
+/// `fast_encoded_constraint_substitution` with the single-assignment frame held as each signal's
+/// representative: every row signal with one becomes `1 * representative`, built in the reused `alias`.
+/// Returns whether any applied.
+pub fn applyAliases(gpa: std.mem.Allocator, row: *Row, representative: []const ?api.SignalId, alias: *Map, signals: *std.ArrayList(api.SignalId)) api.Failure!bool {
+    try signalsOf(gpa, row.*, signals);
+    var applied = false;
+    for (signals.items) |signal| {
+        const rh = representative[signal.index()] orelse continue;
+        alias.clearRetainingCapacity();
+        try alias.put(gpa, rh, 1);
+        try constraint.substitute(gpa, row, .{ .from = signal, .to = alias.* });
+        applied = true;
+    }
+    return applied;
 }
 
 /// `fast_encoded_constraint_substitution` with one frame: substitutes every row signal the frame

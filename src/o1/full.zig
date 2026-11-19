@@ -390,14 +390,46 @@ fn linearPass(state: *State, rows: []const Row) api.Failure!Pass {
     return pass;
 }
 
-/// `fast_encoded_constraint_substitution` with a frame of linear substitutions.
-fn applyLinearFrame(gpa: std.mem.Allocator, row: *Row, frame: []const ?Substitution, signals: *std.ArrayList(api.SignalId)) api.Failure!void {
-    try o1.signalsOf(gpa, row.*, signals);
-    for (signals.items) |signal| {
-        const substitution = frame[signal.index()] orelse continue;
-        try constraint.substitute(gpa, row, substitution);
+/// A substitution frame indexed by signal: `slots` holds a position in `values`, or `none`.
+const Frame = struct {
+    slots: []u32,
+    values: std.ArrayList(Map) = .empty,
+
+    fn init(gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!Frame {
+        const slots = try gpa.alloc(u32, signal_count);
+        @memset(slots, none);
+        return .{ .slots = slots };
     }
-}
+
+    fn get(self: *const Frame, signal: api.SignalId) ?Map {
+        const slot = self.slots[signal.index()];
+        return if (slot == none) null else self.values.items[slot];
+    }
+
+    /// A later right-hand side for the same signal replaces the earlier one.
+    fn put(self: *Frame, gpa: std.mem.Allocator, signal: api.SignalId, to: Map) error{OutOfMemory}!void {
+        const slot = &self.slots[signal.index()];
+        if (slot.* != none) {
+            self.values.items[slot.*] = to;
+            return;
+        }
+        slot.* = @intCast(self.values.items.len);
+        try self.values.append(gpa, to);
+    }
+
+    /// `fast_encoded_constraint_substitution` with this frame, returning whether any substitution applied.
+    /// Frames are flat, so application order is immaterial.
+    fn apply(self: *const Frame, gpa: std.mem.Allocator, row: *Row, signals: *std.ArrayList(api.SignalId)) api.Failure!bool {
+        try o1.signalsOf(gpa, row.*, signals);
+        var applied = false;
+        for (signals.items) |signal| {
+            const to = self.get(signal) orelse continue;
+            try constraint.substitute(gpa, row, .{ .from = signal, .to = to });
+            applied = true;
+        }
+        return applied;
+    }
+};
 
 /// `SignalToConstraints`: per signal the storage rows it reached, first occurrences in order. A signal stays a
 /// key once added, even when no row keeps it, and keeps its wire (`rebuild_witness`).
@@ -488,28 +520,19 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     @memset(representative, null);
     const clusters = try o1.buildClusters(gpa, rows, lists.equalities.items, signal_count);
     try o1.simplifyEqualities(gpa, rows, clusters, forbidden, representative, &retained_equalities, &log);
-    const equality_frame = try gpa.alloc(?Map, signal_count);
-    for (equality_frame, representative, 0..) |*slot, target, index| {
-        slot.* = null;
-        if (target) |rh| {
-            var map: Map = .empty;
-            try map.put(gpa, rh, 1);
-            slot.* = map;
-            deleted.set(index);
-        }
-    }
+    for (representative, 0..) |target, index| if (target != null) deleted.set(index);
+    var alias: Map = .empty;
     for (lists.linear.items) |index| {
-        if (try o1.applyFrame(gpa, &rows[index], equality_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+        if (try o1.applyAliases(gpa, &rows[index], representative, &alias, &signals)) try constraint.fix(gpa, &rows[index]);
     }
     for (lists.constant_equalities.items) |index| {
-        if (try o1.applyFrame(gpa, &rows[index], equality_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+        if (try o1.applyAliases(gpa, &rows[index], representative, &alias, &signals)) try constraint.fix(gpa, &rows[index]);
     }
 
     // Constant-assignment frame: a later constant for the same signal replaces an earlier one.
     var lconst: std.ArrayList(Row) = .empty;
     for (retained_equalities.items) |retained| try lconst.append(gpa, retained.row);
-    const constant_frame = try gpa.alloc(?Map, signal_count);
-    @memset(constant_frame, null);
+    var constant_frame: Frame = try .init(gpa, signal_count);
     for (lists.constant_equalities.items) |index| {
         try o1.signalsOf(gpa, rows[index], &signals);
         const signal = signals.pop() orelse return error.InvalidCircuit;
@@ -517,13 +540,13 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
             try lconst.append(gpa, rows[index]);
         } else {
             const cleared = try constraint.clearSignal(gpa, rows[index], signal);
-            constant_frame[signal.index()] = cleared.to;
+            try constant_frame.put(gpa, signal, cleared.to);
             deleted.set(signal.index());
             try log.append(gpa, .{ .signal = signal, .value = try algebra.combinationFrom(gpa, cleared.to) });
         }
     }
     for (lists.linear.items) |index| {
-        if (try o1.applyFrame(gpa, &rows[index], constant_frame, &signals)) try constraint.fix(gpa, &rows[index]);
+        if (try constant_frame.apply(gpa, &rows[index], &signals)) try constraint.fix(gpa, &rows[index]);
     }
 
     var cluster = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -544,11 +567,10 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     var linear_rows: std.ArrayList(Row) = .empty;
     for (lists.linear.items) |index| try linear_rows.append(gpa, rows[index]);
     const first = try linearPass(&state, linear_rows.items);
-    const linear_frame = try gpa.alloc(?Substitution, signal_count);
-    @memset(linear_frame, null);
+    var linear_frame: Frame = try .init(gpa, signal_count);
     for (first.substitutions.items) |substitution| {
         deleted.set(substitution.from.index());
-        linear_frame[substitution.from.index()] = substitution;
+        try linear_frame.put(gpa, substitution.from, substitution.to);
     }
     try lconst.appendSlice(gpa, first.remaining.items);
 
@@ -557,9 +579,9 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     var linear: std.ArrayList(Row) = .empty;
     for (lists.non_linear.items) |index| {
         const row = &rows[index];
-        _ = try o1.applyFrame(gpa, row, equality_frame, &signals);
-        _ = try o1.applyFrame(gpa, row, constant_frame, &signals);
-        try applyLinearFrame(gpa, row, linear_frame, &signals);
+        _ = try o1.applyAliases(gpa, row, representative, &alias, &signals);
+        _ = try constant_frame.apply(gpa, row, &signals);
+        _ = try linear_frame.apply(gpa, row, &signals);
         try constraint.fix(gpa, row);
         if (row.isLinear()) {
             if (!row.isEmpty()) try linear.append(gpa, row.*);
