@@ -1045,6 +1045,47 @@ const Framing = struct {
     }
 };
 
+/// `algebra.publish` of every non-empty storage row into `out`: the rows in one block, their terms in one block per
+/// chunk of `row_chunk` storage rows.
+const Publishing = struct {
+    storage: []const Row,
+    /// Per chunk, how many rows it publishes, then where they start.
+    rows: []usize,
+    /// Per chunk, how many terms it publishes.
+    terms: []usize,
+    published: []api.Constraint = &.{},
+    blocks: [][]api.Term = &.{},
+
+    fn count(self: *Publishing, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        for (self.storage[begin..end], begin..) |row, position| {
+            if (row.isEmpty()) continue;
+            self.rows[position / row_chunk] += 1;
+            self.terms[position / row_chunk] += row.a.count() + row.b.count() + row.c.count();
+        }
+    }
+
+    fn fill(self: *Publishing, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        if (begin == end) return;
+        var kept = self.rows[begin / row_chunk];
+        var block: []api.Term = &.{};
+        for (self.storage[begin..end], begin..) |row, position| {
+            if (position % row_chunk == 0 or position == begin) block = self.blocks[position / row_chunk];
+            if (row.isEmpty()) continue;
+            self.published[kept] = .{ .a = combination(&block, row.a), .b = combination(&block, row.b), .c = combination(&block, row.c), .span = null };
+            kept += 1;
+        }
+    }
+
+    /// `algebra.combinationFrom` into the front of `block`, which then starts after it.
+    fn combination(block: *[]api.Term, map: Map) api.LinearCombination {
+        const terms = block.*[0..map.count()];
+        block.* = block.*[terms.len..];
+        for (terms, map.keys(), map.values()) |*entry, signal, coefficient|
+            entry.* = .{ .signal = signal, .coefficient = expression.element(coefficient) };
+        return .{ .terms = terms };
+    }
+};
+
 /// `is_equality` of a validated raw row: its two non-constant signals, ascending, when C is exactly those with
 /// opposite coefficients and A and B are empty.
 fn equalityOf(raw: api.Constraint) ?[2]api.SignalId {
@@ -1252,13 +1293,25 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     if (deleted_inputs > circuit.private_inputs) return error.InvalidCircuit;
 
-    var published: std.ArrayList(api.Constraint) = .empty;
-    for (storage.items) |row| {
-        if (row.isEmpty()) continue;
-        try published.append(out, try algebra.publish(out, row, null));
+    var publishing: Publishing = .{
+        .storage = storage.items,
+        .rows = try gpa.alloc(usize, (storage.items.len + row_chunk - 1) / row_chunk),
+        .terms = try gpa.alloc(usize, (storage.items.len + row_chunk - 1) / row_chunk),
+    };
+    @memset(publishing.rows, 0);
+    @memset(publishing.terms, 0);
+    try forRows(lanes.items, gpa, storage.items.len, &publishing, Publishing.count);
+    var row_count: usize = 0;
+    for (publishing.rows) |*rows_at| {
+        row_count += rows_at.*;
+        rows_at.* = row_count - rows_at.*;
     }
+    publishing.published = try out.alloc(api.Constraint, row_count);
+    publishing.blocks = try gpa.alloc([]api.Term, publishing.terms.len);
+    for (publishing.blocks, publishing.terms) |*block, terms| block.* = try out.alloc(api.Term, terms);
+    try forRows(lanes.items, gpa, storage.items.len, &publishing, Publishing.fill);
     return .{
-        .result = .{ .constraints = published.items, .substitutions = &.{}, .surviving_signals = witness.items },
+        .result = .{ .constraints = publishing.published, .substitutions = &.{}, .surviving_signals = witness.items },
         .witness = witness.items,
         .private_inputs_witness = circuit.private_inputs - deleted_inputs,
         .log = log.items,
