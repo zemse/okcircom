@@ -3,6 +3,7 @@
 const std = @import("std");
 const api = @import("api");
 const decimal = @import("decimal.zig");
+const lanes = @import("lanes.zig");
 
 const Entry = struct {
     key: u64,
@@ -97,23 +98,48 @@ fn emitConstraints(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, s
     sink.bytes("\n]\n}");
 }
 
-/// `<stem>_substitutions.json`: one `"signal" : {value}` line per logged substitution, in `log` order, between
-/// `{` and `\n}`. Signals are the original (pre-compaction) IDs; the constant is signal 0.
-fn emitSubstitutions(allocator: std.mem.Allocator, log: []const api.Substitution, sink: anytype, entries: *std.ArrayList(Entry)) api.Failure!void {
-    sink.bytes("{");
-    for (log, 0..) |substitution, index| {
-        sink.bytes(if (index == 0) "\n\"" else ",\n\"");
-        sink.number(substitution.signal.index());
-        sink.bytes("\" : ");
-        entries.clearRetainingCapacity();
-        try entries.ensureTotalCapacity(allocator, substitution.value.terms.len);
-        for (substitution.value.terms) |term| {
-            entries.appendAssumeCapacity(.{ .key = term.signal.index(), .value = residue(term.coefficient) });
-        }
-        try writeObject(sink, entries.items);
+fn emitSubstitution(allocator: std.mem.Allocator, substitution: api.Substitution, first: bool, sink: anytype, entries: *std.ArrayList(Entry)) api.Failure!void {
+    sink.bytes(if (first) "\n\"" else ",\n\"");
+    sink.number(substitution.signal.index());
+    sink.bytes("\" : ");
+    entries.clearRetainingCapacity();
+    try entries.ensureTotalCapacity(allocator, substitution.value.terms.len);
+    for (substitution.value.terms) |term| {
+        entries.appendAssumeCapacity(.{ .key = term.signal.index(), .value = residue(term.coefficient) });
     }
-    sink.bytes("\n}");
+    try writeObject(sink, entries.items);
 }
+
+/// Log entries per chunk of the substitutions file.
+const substitution_chunk = 4096;
+
+/// `substitutions` in chunks of the log: each chunk's length, then each chunk at its offset.
+const Substitutions = struct {
+    log: []const api.Substitution,
+    plan: lanes.Plan,
+    lengths: []u64,
+    offsets: []u64,
+    buffer: []u8 = &.{},
+
+    fn emit(self: *const Substitutions, allocator: std.mem.Allocator, chunk: usize, sink: anytype) api.Failure!void {
+        var entries: std.ArrayList(Entry) = .empty;
+        defer entries.deinit(allocator);
+        const begin = self.plan.begin(chunk);
+        for (self.log[begin..self.plan.end(chunk)], begin..) |substitution, index| try emitSubstitution(allocator, substitution, index == 0, sink, &entries);
+    }
+
+    fn count(self: *const Substitutions, allocator: std.mem.Allocator, chunk: usize) api.Failure!void {
+        var sink: Count = .{};
+        try self.emit(allocator, chunk, &sink);
+        self.lengths[chunk] = sink.len;
+    }
+
+    fn fill(self: *const Substitutions, allocator: std.mem.Allocator, chunk: usize) api.Failure!void {
+        var sink: Fill = .{ .buffer = self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]] };
+        try self.emit(allocator, chunk, &sink);
+        std.debug.assert(sink.end == sink.buffer.len);
+    }
+};
 
 /// Renders with `emit` twice: once to count the bytes, once into one buffer of exactly that length.
 fn render(allocator: std.mem.Allocator, context: anytype, comptime emit: anytype) api.Failure!api.Owned([]const u8) {
@@ -134,8 +160,25 @@ pub fn constraints(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) a
     return render(allocator, circuit, emitConstraints);
 }
 
+/// `<stem>_substitutions.json`: one `"signal" : {value}` line per logged substitution, in `log` order, between
+/// `{` and `\n}`, rendered on the lanes. Signals are the original (pre-compaction) IDs; the constant is signal 0.
 pub fn substitutions(allocator: std.mem.Allocator, log: []const api.Substitution) api.Failure!api.Owned([]const u8) {
-    return render(allocator, log, emitSubstitutions);
+    const plan: lanes.Plan = .of(log.len, substitution_chunk);
+    const lengths = try allocator.alloc(u64, plan.chunks);
+    defer allocator.free(lengths);
+    const offsets = try allocator.alloc(u64, plan.chunks);
+    defer allocator.free(offsets);
+    var chunked: Substitutions = .{ .log = log, .plan = plan, .lengths = lengths, .offsets = offsets };
+    try lanes.run(allocator, plan, &chunked, Substitutions.count);
+    const length = std.math.cast(usize, try lanes.place(chunked.offsets, chunked.lengths, 1) + 2) orelse return error.CapacityExceeded;
+    var owner = try api.Owned([]const u8).init(allocator);
+    errdefer owner.deinit();
+    chunked.buffer = try owner.arena.allocator().alloc(u8, length);
+    chunked.buffer[0] = '{';
+    chunked.buffer[length - 2 ..][0..2].* = "\n}".*;
+    try lanes.run(allocator, plan, &chunked, Substitutions.fill);
+    owner.value = chunked.buffer;
+    return owner;
 }
 
 fn element(value: u256) api.FieldElement {
@@ -192,4 +235,26 @@ test "substitutions print one spaced line each in log order" {
     var empty = try substitutions(std.testing.allocator, &.{});
     defer empty.deinit();
     try std.testing.expectEqualStrings("{\n}", empty.value);
+}
+
+test "a log past the lane threshold renders as one pass in log order" {
+    const allocator = std.testing.allocator;
+    const log = try allocator.alloc(api.Substitution, 25_000);
+    defer allocator.free(log);
+    const terms = try allocator.alloc(api.Term, 2 * log.len);
+    defer allocator.free(terms);
+    var expected: std.Io.Writer.Allocating = .init(allocator);
+    defer expected.deinit();
+    try expected.writer.writeAll("{");
+    for (log, 0..) |*substitution, index| {
+        const signal: u32 = @intCast(index * 7919 % 100_003);
+        terms[2 * index] = testTerm(@intCast(index + 1), api.field_modulus - index - 1);
+        terms[2 * index + 1] = testTerm(0, index);
+        substitution.* = .{ .signal = @fromBackingInt(signal), .value = .{ .terms = terms[2 * index ..][0..2] } };
+        try expected.writer.print("{s}\"{d}\" : {{\"0\":\"{d}\",\"{d}\":\"{d}\"}}", .{ if (index == 0) "\n" else ",\n", signal, index, index + 1, api.field_modulus - index - 1 });
+    }
+    try expected.writer.writeAll("\n}");
+    var owned = try substitutions(allocator, log);
+    defer owned.deinit();
+    try std.testing.expectEqualStrings(expected.written(), owned.value);
 }

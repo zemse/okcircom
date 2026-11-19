@@ -57,6 +57,7 @@ test {
     _ = json;
     _ = decimal;
     _ = constraints_bin;
+    _ = @import("lanes.zig");
 }
 
 test "support is enabled and declarations compile" {
