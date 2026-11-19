@@ -397,13 +397,11 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     tracker.begin(.output);
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
-    var names_state = std.heap.ArenaAllocator.init(allocator);
-    defer names_state.deinit();
-    if (elaborated.value.circuit.names) |names| {
-        // The symbols are this compilation's own, borrowing the elaboration's (empty) names.
-        for (@constCast(circuit.symbols), 1..) |*symbol, index| symbol.name = try names.name(names_state.allocator(), elaborated.value.circuit.signals, index);
-    }
-    const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    // Symbols borrowing the elaboration's (empty) names are written with names from their parts.
+    const sym = (if (elaborated.value.circuit.names) |names|
+        output.symbolsNamed(arena, circuit, .{ .names = names, .signals = elaborated.value.circuit.signals })
+    else
+        output.symbols(arena, circuit)) catch |err| return tracker.fail(.output, err, "", null);
     tracker.end(.output);
     if (keep == null and borrowed) {
         elaborated.deinit();

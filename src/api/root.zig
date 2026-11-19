@@ -461,9 +461,14 @@ pub const SignalNames = struct {
 
     /// The name of signal `index` of `signals`, allocated in `arena`.
     pub fn name(self: SignalNames, arena: std.mem.Allocator, signals: []const Signal, index: usize) error{OutOfMemory}![]const u8 {
+        const path, const local = self.parts(signals, index);
+        return std.mem.concat(arena, u8, &.{ path, ".", local });
+    }
+
+    /// The instance path and the local name that `name` joins with a dot.
+    pub fn parts(self: SignalNames, signals: []const Signal, index: usize) [2][]const u8 {
         const instance = self.instances[self.of[index]];
-        const local = self.locals[signals[index].instance.index()][index - instance.first];
-        return std.mem.concat(arena, u8, &.{ instance.path, ".", local });
+        return .{ instance.path, self.locals[signals[index].instance.index()][index - instance.first] };
     }
 };
 

@@ -47,7 +47,15 @@ pub fn encodeR1cs(encoder: *Encoder, allocator: std.mem.Allocator, circuit: api.
 
 /// `.sym`, encoded in chunks on worker threads.
 pub fn symbols(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
-    return sym_format.encode(allocator, circuit);
+    return sym_format.encode(allocator, circuit, null);
+}
+
+/// Where `symbolsNamed` takes the symbols' names from.
+pub const SymbolNames = sym_format.Names;
+
+/// `symbols` for symbols without names, each written from `names` as the lanes encode it.
+pub fn symbolsNamed(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names: SymbolNames) api.Failure!api.Owned([]const u8) {
+    return sym_format.encode(allocator, circuit, names);
 }
 
 test {
