@@ -75,8 +75,13 @@ const Assembly = struct {
     nodes: []const execute.Node,
     root: u32,
     signals: []api.Signal,
-    rows: std.ArrayList(api.Constraint) = .empty,
-    instances: std.ArrayList(ir.Instance) = .empty,
+    /// Sized by `Sizes` and filled in visit order.
+    rows: []api.Constraint,
+    terms: []api.Term,
+    instances: []ir.Instance,
+    row_count: usize = 0,
+    term_count: usize = 0,
+    instance_count: usize = 0,
     /// B42: per node, its custom gate's index (`find_indexes`; empty without custom nodes), the custom
     /// components met so far and their signals, protected past main's.
     gates: []const ?u32 = &.{},
@@ -86,8 +91,8 @@ const Assembly = struct {
     /// Visits one component subtree at `offset`; returns its witness instance.
     fn visit(self: *Assembly, node_index: u32, offset: u32, path: []const u8) api.Failure!api.InstanceId {
         const node = self.nodes[node_index];
-        const instance = try api.InstanceId.fromIndex(self.instances.items.len);
-        try self.instances.append(self.arena, undefined);
+        const instance = try api.InstanceId.fromIndex(self.instance_count);
+        self.instance_count += 1;
         const main = node_index == self.root and offset == 0;
         const owned = try self.arena.alloc(api.SignalId, node.locals.len);
         for (node.locals, owned, 1..) |local, *slot, position| {
@@ -113,12 +118,10 @@ const Assembly = struct {
             for (signals, custom.ordered) |*signal, local| signal.* = @fromBackingInt(offset + local);
             if (self.gates[node_index]) |gate| try self.uses.append(self.arena, .{ .gate = gate, .signals = signals });
         }
-        for (node.rows, node.spans) |row, span| try self.rows.append(self.arena, .{
-            .a = try shifted(self.arena, row.a, offset),
-            .b = try shifted(self.arena, row.b, offset),
-            .c = try shifted(self.arena, row.c, offset),
-            .span = span,
-        });
+        for (node.rows, node.spans) |row, span| {
+            self.rows[self.row_count] = .{ .a = self.shifted(row.a, offset), .b = self.shifted(row.b, offset), .c = self.shifted(row.c, offset), .span = span };
+            self.row_count += 1;
+        }
         const children = try self.arena.alloc(api.InstanceId, node.edges.len);
         for (node.edges, children) |edge, *child| {
             const child_path = try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, edge.label });
@@ -126,20 +129,46 @@ const Assembly = struct {
         }
         const components = try self.arena.alloc(api.InstanceId, node.slot_edges.len);
         for (node.slot_edges, components) |edge, *slot| slot.* = children[edge];
-        self.instances.items[instance.index()] = .{ .body = try ir.BodyId.fromIndex(node_index), .signals = owned, .components = components };
+        self.instances[instance.index()] = .{ .body = try ir.BodyId.fromIndex(node_index), .signals = owned, .components = components };
         return instance;
+    }
+
+    /// `apply_offset`: the constant key stays zero.
+    fn shifted(self: *Assembly, map: algebra.Map, offset: u32) api.LinearCombination {
+        const terms = self.terms[self.term_count..][0..map.count()];
+        self.term_count += terms.len;
+        for (terms, map.keys(), map.values()) |*term, signal, coefficient| term.* = .{
+            .signal = if (signal.index() == 0) signal else @fromBackingInt(@as(u32, @intCast(signal.index())) + offset),
+            .coefficient = algebra.expression.element(coefficient),
+        };
+        return .{ .terms = terms };
     }
 };
 
-/// `apply_offset`: the constant key stays zero.
-fn shifted(arena: std.mem.Allocator, map: algebra.Map, offset: u32) error{OutOfMemory}!api.LinearCombination {
-    const terms = try arena.alloc(api.Term, map.count());
-    for (terms, map.keys(), map.values()) |*term, signal, coefficient| term.* = .{
-        .signal = if (signal.index() == 0) signal else @fromBackingInt(@as(u32, @intCast(signal.index())) + offset),
-        .coefficient = algebra.expression.element(coefficient),
-    };
-    return .{ .terms = terms };
-}
+/// The rows, terms and witness instances of the whole tree, counted per node over its subtree; a node's
+/// children finish, so are numbered, before it.
+const Sizes = struct {
+    rows: usize = 0,
+    terms: usize = 0,
+    instances: usize = 0,
+
+    fn of(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32) error{OutOfMemory}!Sizes {
+        const subtree = try arena.alloc(Sizes, nodes.len);
+        defer arena.free(subtree);
+        for (nodes, subtree, 0..) |node, *slot, index| {
+            slot.* = .{ .rows = node.rows.len, .instances = 1 };
+            for (node.rows) |row| slot.terms += row.a.count() + row.b.count() + row.c.count();
+            for (node.edges) |edge| {
+                std.debug.assert(edge.child < index);
+                const child = subtree[edge.child];
+                slot.rows += child.rows;
+                slot.terms += child.terms;
+                slot.instances += child.instances;
+            }
+        }
+        return subtree[root];
+    }
+};
 
 /// B42 `r1cs_porting.rs`: the custom gates of `nodes` in node order, and per node its gate's index, the first
 /// gate with the same instantiation name (template, each argument's cells, input tag values).
@@ -180,8 +209,19 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
     const signals = try arena.alloc(api.Signal, count);
     signals[0] = .{ .id = @fromBackingInt(0), .label = 0, .instance = @fromBackingInt(0), .name = "", .kind = .constant };
     const gates, const gate_indexes = try customGates(arena, nodes);
-    var assembly: Assembly = .{ .arena = arena, .nodes = nodes, .root = root, .signals = signals, .gates = gate_indexes };
+    const sizes: Sizes = try .of(arena, nodes, root);
+    var assembly: Assembly = .{
+        .arena = arena,
+        .nodes = nodes,
+        .root = root,
+        .signals = signals,
+        .rows = try arena.alloc(api.Constraint, sizes.rows),
+        .terms = try arena.alloc(api.Term, sizes.terms),
+        .instances = try arena.alloc(ir.Instance, sizes.instances),
+        .gates = gate_indexes,
+    };
     const main_instance = try assembly.visit(root, 0, "main");
+    std.debug.assert(assembly.row_count == sizes.rows and assembly.term_count == sizes.terms and assembly.instance_count == sizes.instances);
 
     const base = 1 + main.outputs + main.public_inputs;
     const protected = try arena.alloc(api.SignalId, base + assembly.protected.items.len);
@@ -199,7 +239,7 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
     return .{
         .circuit = .{
             .signals = signals,
-            .constraints = assembly.rows.items,
+            .constraints = assembly.rows,
             .protected_signals = protected,
             .public_outputs = main.outputs,
             .public_inputs = main.public_inputs,
@@ -209,7 +249,7 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
         },
         .witness = .{
             .bodies = bodies,
-            .instances = assembly.instances.items,
+            .instances = assembly.instances,
             .main = main_instance,
             .signal_count = count,
             .input_signals = inputs,
