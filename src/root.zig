@@ -895,6 +895,9 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     }
     const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
+    var emission: Emission = .{ .allocator = allocator, .io = io, .command = cmd };
+    defer emission.deinit();
+    try emission.start(compiled);
     var wasm_files: ?WasmFiles = null;
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
@@ -955,12 +958,12 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         };
         name.* = try arena.dupe(u8, project.value.directory);
     }
-    const debug = debugFiles(arena, cmd, compiled) catch |e| {
+    const debug = debugFiles(arena, cmd, compiled, &emission) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
     };
-    if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution or cmd.json_bin) emit(allocator, io, cmd, compiled, witness_bytes, debug) catch |e| {
+    if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution or cmd.json_bin) emission.finish(compiled, witness_bytes, debug) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
@@ -1120,41 +1123,140 @@ const constraints_bin_suffix = "_constraints.bin";
 /// The requested `--json`, `--simplification_substitution` and `--json-bin` file contents, in `arena`.
 const Debug = struct { constraints: ?[]const u8 = null, substitutions: ?[]const u8 = null, constraints_bin: ?[]const u8 = null };
 
-fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled) api.Failure!Debug {
+fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled, emission: *Emission) api.Failure!Debug {
     var debug: Debug = .{};
     if (command.json) debug.constraints = (try output.json.constraints(arena, compiled.circuit)).value;
-    if (command.simplification_substitution) debug.substitutions = (try output.json.substitutions(arena, compiled.substitutions)).value;
+    if (command.simplification_substitution) debug.substitutions = try emission.substitutionsFile();
     if (command.json_bin) debug.constraints_bin = (try output.constraints_bin.constraints(arena, command.prime, .smaller, compiled.circuit)).value;
     return debug;
 }
 
-/// Publishes the requested artifacts, and the witness when `--wtns` ran, into the existing output directory as
-/// one staged set.
-fn emit(allocator: std.mem.Allocator, io: std.Io, command: cli.Command, compiled: Compiled, wtns: ?[]const u8, debug: Debug) api.Failure!void {
-    var dir = std.Io.Dir.cwd().openDir(io, command.output_dir, .{}) catch return error.Io;
-    defer dir.close(io);
-    var names: [driver.files.max_artifacts][]u8 = @splat(&[_]u8{});
-    defer for (names) |name| allocator.free(name);
-    var artifacts: [driver.files.max_artifacts]driver.Artifact = undefined;
-    var count: usize = 0;
-    const requested = [_]struct { bool, api.ArtifactKind, []const u8, []const u8 }{
-        .{ debug.substitutions != null, .json_substitutions, substitutions_suffix, debug.substitutions orelse "" },
-        .{ command.r1cs, .r1cs, ".r1cs", compiled.r1cs },
-        .{ command.sym, .sym, ".sym", compiled.sym },
-        .{ debug.constraints != null, .json_constraints, constraints_suffix, debug.constraints orelse "" },
-        .{ wtns != null, .wtns, ".wtns", wtns orelse "" },
-        .{ debug.constraints_bin != null, .constraints_bin, constraints_bin_suffix, debug.constraints_bin orelse "" },
-    };
-    for (requested) |entry| {
-        const wanted, const kind, const extension, const bytes = entry;
-        if (!wanted) continue;
-        names[count] = try cli.stemName(allocator, command.stem, extension);
-        artifacts[count] = .{ .metadata = .{ .kind = kind, .path = names[count], .byte_length = bytes.len }, .bytes = bytes };
-        count += 1;
+/// The requested artifacts, and the witness when `--wtns` ran, published into the existing output directory as
+/// one staged set. `start` renders the substitutions file and writes it, `.r1cs` and `.sym` on a thread while
+/// the wasm and C producers run; `finish` writes the rest and commits, and reports a failure of either step.
+const Emission = struct {
+    allocator: std.mem.Allocator,
+    io: std.Io,
+    command: cli.Command,
+    log: []const api.Substitution = &.{},
+    rendered: ?api.Owned([]const u8) = null,
+    /// Rendering the substitutions file failed; nothing was staged.
+    render_failure: ?api.Failure = null,
+    dir: ?std.Io.Dir = null,
+    directory: driver.files.Directory = undefined,
+    names: [driver.files.max_artifacts][]u8 = @splat(&[_]u8{}),
+    artifacts: [driver.files.max_artifacts]driver.Artifact = undefined,
+    count: usize = 0,
+    /// The first `staged` artifacts are `start`'s.
+    staged: usize = 0,
+    thread: ?std.Thread = null,
+    failure: ?api.Failure = null,
+    committed: bool = false,
+
+    const Entry = struct { bool, api.ArtifactKind, []const u8, []const u8 };
+
+    /// The publication order; `start` takes the first three.
+    fn requested(command: cli.Command, compiled: Compiled, substitutions: []const u8, wtns: ?[]const u8, debug: Debug) [6]Entry {
+        return .{
+            .{ command.simplification_substitution, .json_substitutions, substitutions_suffix, substitutions },
+            .{ command.r1cs, .r1cs, ".r1cs", compiled.r1cs },
+            .{ command.sym, .sym, ".sym", compiled.sym },
+            .{ debug.constraints != null, .json_constraints, constraints_suffix, debug.constraints orelse "" },
+            .{ wtns != null, .wtns, ".wtns", wtns orelse "" },
+            .{ debug.constraints_bin != null, .constraints_bin, constraints_bin_suffix, debug.constraints_bin orelse "" },
+        };
     }
-    var directory: driver.files.Directory = .init(io, dir);
-    try driver.publish(directory.publication(), artifacts[0..count]);
-}
+
+    fn add(self: *Emission, entries: []const Entry) error{OutOfMemory}!void {
+        for (entries) |entry| {
+            const wanted, const kind, const extension, const bytes = entry;
+            if (!wanted) continue;
+            self.names[self.count] = try cli.stemName(self.allocator, self.command.stem, extension);
+            self.artifacts[self.count] = .{ .metadata = .{ .kind = kind, .path = self.names[self.count], .byte_length = bytes.len }, .bytes = bytes };
+            self.count += 1;
+        }
+    }
+
+    fn start(self: *Emission, compiled: Compiled) error{OutOfMemory}!void {
+        self.log = compiled.substitutions;
+        try self.add(requested(self.command, compiled, "", null, .{})[0..3]);
+        if (self.count == 0) return;
+        self.staged = self.count;
+        self.thread = std.Thread.spawn(.{}, work, .{self}) catch blk: {
+            self.work();
+            break :blk null;
+        };
+    }
+
+    fn work(self: *Emission) void {
+        if (self.command.simplification_substitution) {
+            self.rendered = output.json.substitutions(self.allocator, self.log) catch |err| {
+                self.render_failure = err;
+                return;
+            };
+            self.artifacts[0].bytes = self.rendered.?.value;
+            self.artifacts[0].metadata.byte_length = self.rendered.?.value.len;
+        }
+        self.stage();
+    }
+
+    fn stage(self: *Emission) void {
+        self.dir = std.Io.Dir.cwd().openDir(self.io, self.command.output_dir, .{}) catch {
+            self.failure = error.Io;
+            return;
+        };
+        self.directory = .init(self.io, self.dir.?);
+        driver.begin(self.directory.publication(), self.artifacts[0..self.staged]) catch |err| {
+            self.failure = err;
+        };
+    }
+
+    fn join(self: *Emission) void {
+        if (self.thread) |thread| thread.join();
+        self.thread = null;
+    }
+
+    /// The substitutions file, or the failure rendering it.
+    fn substitutionsFile(self: *Emission) api.Failure![]const u8 {
+        self.join();
+        if (self.render_failure) |err| return err;
+        return self.rendered.?.value;
+    }
+
+    fn finish(self: *Emission, compiled: Compiled, wtns: ?[]const u8, debug: Debug) api.Failure!void {
+        self.join();
+        if (self.failure) |err| return err;
+        if (self.dir == null) self.stage();
+        if (self.failure) |err| return err;
+        const all = requested(self.command, compiled, debug.substitutions orelse "", wtns, debug);
+        var rest: [all.len]Entry = undefined;
+        var count: usize = 0;
+        var skipped: usize = 0;
+        for (all) |entry| {
+            if (entry[0] and skipped < self.staged) {
+                std.debug.assert(entry[1] == self.artifacts[skipped].metadata.kind);
+                skipped += 1;
+                continue;
+            }
+            rest[count] = entry;
+            count += 1;
+        }
+        try self.add(rest[0..count]);
+        try driver.complete(self.directory.publication(), self.artifacts[0..self.staged], self.artifacts[self.staged..self.count]);
+        self.committed = true;
+    }
+
+    /// Withdraws whatever was staged unless `finish` committed it.
+    fn deinit(self: *Emission) void {
+        self.join();
+        if (self.dir) |dir| {
+            if (!self.committed) self.directory.publication().abortFn(&self.directory);
+            dir.close(self.io);
+        }
+        for (self.names) |name| self.allocator.free(name);
+        if (self.rendered) |*owner| owner.deinit();
+    }
+};
 
 test {
     _ = cpp;

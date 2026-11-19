@@ -22,18 +22,35 @@ pub fn observe(observer: ?api.Observer, clock: Clock, stage: api.Stage, event: a
 }
 
 pub fn publish(publication: Publication, artifacts: []const Artifact) api.Failure!void {
+    try begin(publication, &.{});
+    try complete(publication, &.{}, artifacts);
+}
+
+/// `publish` in two steps, so the first files can be written while the rest are produced: `begin` starts the
+/// publication and writes `artifacts`, `complete` writes the rest after the `staged` ones and commits. Each
+/// aborts the publication on failure.
+pub fn begin(publication: Publication, artifacts: []const Artifact) api.Failure!void {
     errdefer publication.abortFn(publication.context);
     try publication.stageFn(publication.context);
-    if (artifacts.len == 0) return error.InvalidCircuit;
+    try write(publication, &.{}, artifacts);
+}
+
+pub fn complete(publication: Publication, staged: []const Artifact, artifacts: []const Artifact) api.Failure!void {
+    errdefer publication.abortFn(publication.context);
+    if (staged.len + artifacts.len == 0) return error.InvalidCircuit;
+    try write(publication, staged, artifacts);
+    try publication.commitFn(publication.context);
+}
+
+fn write(publication: Publication, staged: []const Artifact, artifacts: []const Artifact) api.Failure!void {
     for (artifacts, 0..) |artifact, index| {
         if (!@import("manifest").relativePath(artifact.metadata.path)) return error.InvalidCircuit;
-        for (artifacts[0..index]) |prior| {
+        for ([_][]const Artifact{ staged, artifacts[0..index] }) |priors| for (priors) |prior| {
             if (prior.metadata.kind == artifact.metadata.kind or std.mem.eql(u8, prior.metadata.path, artifact.metadata.path)) return error.InvalidCircuit;
-        }
+        };
         if (artifact.metadata.byte_length != artifact.bytes.len) return error.InvalidCircuit;
         try publication.writeFn(publication.context, artifact.metadata, artifact.bytes);
     }
-    try publication.commitFn(publication.context);
 }
 
 test {
