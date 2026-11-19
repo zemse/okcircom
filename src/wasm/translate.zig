@@ -71,6 +71,67 @@ pub const Tracker = struct {
     }
 };
 
+/// The producers' Montgomery form of a residue, `n * 2^b mod p` with `b` the prime's bits rounded up to whole
+/// 64-bit limbs: one Montgomery product (CIOS over the prime's limbs) by `2^2b mod p`.
+pub const Montgomery = struct {
+    modulus: u256,
+    p: [4]u64,
+    limbs: usize,
+    /// `-p^-1 mod 2^64`.
+    inverse: u64,
+    r2: u256,
+
+    pub fn init(prime: u256) Montgomery {
+        const limbs = (256 - @as(usize, @clz(prime)) + 63) / 64;
+        const r1: u256 = @intCast((@as(u512, 1) << @intCast(64 * limbs)) % prime);
+        const p: [4]u64 = @bitCast(prime);
+        // An odd number is its own inverse mod 8; each Newton step doubles the correct low bits, 3 to 96.
+        var inverse: u64 = p[0];
+        for (0..5) |_| inverse *%= 2 -% p[0] *% inverse;
+        return .{ .modulus = prime, .p = p, .limbs = limbs, .inverse = 0 -% inverse, .r2 = @intCast(@as(u512, r1) * r1 % prime) };
+    }
+
+    /// `n * 2^b mod p` for `n < p`.
+    pub fn of(self: Montgomery, n: u256) u256 {
+        return self.product(n, self.r2);
+    }
+
+    fn product(self: Montgomery, a: u256, b: u256) u256 {
+        const s = self.limbs;
+        const x: [4]u64 = @bitCast(a);
+        const y: [4]u64 = @bitCast(b);
+        var t: [6]u64 = @splat(0);
+        for (0..s) |i| {
+            var carry: u64 = 0;
+            for (0..s) |j| {
+                const v = @as(u128, x[j]) * y[i] + t[j] + carry;
+                t[j] = @truncate(v);
+                carry = @truncate(v >> 64);
+            }
+            var v = @as(u128, t[s]) + carry;
+            t[s] = @truncate(v);
+            t[s + 1] = @truncate(v >> 64);
+            const m = t[0] *% self.inverse;
+            v = @as(u128, m) * self.p[0] + t[0];
+            carry = @truncate(v >> 64);
+            for (1..s) |j| {
+                v = @as(u128, m) * self.p[j] + t[j] + carry;
+                t[j - 1] = @truncate(v);
+                carry = @truncate(v >> 64);
+            }
+            v = @as(u128, t[s]) + carry;
+            t[s - 1] = @truncate(v);
+            t[s] = t[s + 1] + @as(u64, @truncate(v >> 64));
+        }
+        var result: u256 = 0;
+        for (0..s) |j| result |= @as(u256, t[j]) << @intCast(64 * j);
+        if (t[s] == 0 and result < self.modulus) return result;
+        // The difference is below the modulus, so it is exact in the low `s` limbs.
+        const mask: u256 = if (s == 4) std.math.maxInt(u256) else (@as(u256, 1) << @intCast(64 * s)) - 1;
+        return (result -% self.modulus) & mask;
+    }
+};
+
 pub const Kind = enum { input, output, intermediate };
 
 /// A `Wire` of an instance, in wire order: a `TBus` has its bus instance, `dims` its array lengths and
@@ -1622,6 +1683,24 @@ pub fn product(dims: []const usize) usize {
     var p: usize = 1;
     for (dims) |d| p *= d;
     return p;
+}
+
+test "the Montgomery form is n * 2^b mod p at every prime" {
+    for (std.meta.tags(api.Prime)) |prime| {
+        const p = prime.modulus();
+        const b: u9 = @intCast(((@as(usize, prime.bits()) + 63) / 64) * 64);
+        const field = Montgomery.init(p);
+        var state: u256 = 0x9e3779b97f4a7c15f39cc0605cedc8341082276bf3a27251f86c6a11d0c18e95;
+        const fixed = [_]u256{ 0, 1, 2, p / 2, p / 2 + 1, p - 2, p - 1, 0xffffffff, 1 << 63, (1 << 64) % p };
+        for (0..fixed.len + 200) |k| {
+            const n = if (k < fixed.len) fixed[k] else blk: {
+                state = state *% 6364136223846793005 +% 1442695040888963407;
+                state ^= state >> 77;
+                break :blk state % p;
+            };
+            try std.testing.expectEqual(@as(u256, @intCast((@as(u512, n) << b) % p)), field.of(n));
+        }
+    }
 }
 
 test "the tracker numbers each constant once and keeps its decimal text" {

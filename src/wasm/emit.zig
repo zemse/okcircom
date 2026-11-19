@@ -49,7 +49,8 @@ pub const Circuit = struct {
     template_count: usize,
     messages: []const []const u8,
     strings: []const []const u8 = &.{},
-    constants: []const []const u8,
+    /// The tracker's constants, in insertion order.
+    constants: []const u256,
     templates: []const Template,
     functions: []const Function = &.{},
     /// Per template instance, its io table when created in a mixed array.
@@ -165,10 +166,30 @@ pub const Circuit = struct {
     }
 };
 
+const Layout = struct {
+    bus_to_field_start: usize = 0,
+    message_counter: usize = 0,
+    message_buffer_start: usize = 0,
+    string_list_start: usize = 0,
+    constants_start: usize = 0,
+
+    fn of(c: *const Circuit) Layout {
+        return .{
+            .bus_to_field_start = c.busToFieldStart(),
+            .message_counter = c.messageCounter(),
+            .message_buffer_start = c.messageBufferStart(),
+            .string_list_start = c.stringListStart(),
+            .constants_start = c.constantsStart(),
+        };
+    }
+};
+
 const Writer = struct {
     arena: std.mem.Allocator,
     out: std.ArrayList(u8) = .empty,
     circuit: *const Circuit,
+    /// The starts the buckets read, each a walk over the io map and the buses, computed once.
+    layout: Layout = .{},
 
     fn line(self: *Writer, text: []const u8) Error!void {
         try self.out.appendSlice(self.arena, text);
@@ -206,9 +227,12 @@ const Writer = struct {
 
 /// `wasm_hexa`: `n` bytes of `value`, little endian, as `\xx` escapes.
 fn hexa(arena: std.mem.Allocator, out: *std.ArrayList(u8), n: usize, value: u256) Error!void {
+    const digits = "0123456789abcdef";
     var v = value;
-    for (0..n) |_| {
-        try out.print(arena, "\\{x:0>2}", .{@as(u8, @truncate(v))});
+    const escapes = try out.addManyAsSlice(arena, 3 * n);
+    for (0..n) |k| {
+        const byte: u8 = @truncate(v);
+        escapes[3 * k ..][0..3].* = .{ '\\', digits[byte >> 4], digits[byte & 15] };
         v >>= 8;
     }
     if (v != 0) return error.Unsupported;
@@ -224,7 +248,7 @@ fn included(w: *Writer, text: []const u8) Error!void {
 }
 
 pub fn wat(arena: std.mem.Allocator, c: *const Circuit) Error![]const u8 {
-    var w: Writer = .{ .arena = arena, .circuit = c };
+    var w: Writer = .{ .arena = arena, .circuit = c, .layout = .of(c) };
     try w.out.appendSlice(arena, "(module");
     // generate_imports_list
     try w.line("(import \"runtime\" \"exceptionHandler\" (func $exceptionHandler (type $_t_i32)))");
@@ -923,21 +947,19 @@ fn data(w: *Writer) Error!void {
     // generate_data_constants: short values as small integers, all in Montgomery form.
     buf.clearRetainingCapacity();
     const p = c.prime;
-    const bits = 256 - @clz(p);
-    const b: u9 = @intCast(((bits + 63) / 64) * 64);
     const half = p / 2;
-    for (c.constants) |text| {
-        const n = (std.fmt.parseUnsigned(u512, text, 10) catch return error.Unsupported) % p;
+    const field = translate.Montgomery.init(p);
+    for (c.constants) |value| {
+        const n = if (value >= p) value % p else value;
         const signed_small = if (n > half) p - n <= 2147483648 else n <= 2147483647;
         if (signed_small) {
-            const v: u32 = if (n > half) @truncate(@as(u512, 0x100000000) - (p - n)) else @truncate(n);
+            const v: u32 = if (n > half) @truncate(@as(u256, 0x100000000) - (p - n)) else @truncate(n);
             try hexa(a, &buf, 4, v);
             try buf.appendSlice(a, "\\00\\00\\00\\40");
         } else {
             try buf.appendSlice(a, "\\00\\00\\00\\00\\00\\00\\00\\C0");
         }
-        const mont: u256 = @intCast((n << b) % p);
-        try hexa(a, &buf, c.limbs * 4, mont);
+        try hexa(a, &buf, c.limbs * 4, field.of(n));
     }
     try w.line(";; constants");
     try w.print("(data (i32.const {d}) \"{s}\")", .{ c.constantsStart(), buf.items });
@@ -1209,7 +1231,7 @@ fn bucket(w: *Writer, inst: *const Inst) Error!void {
             try w.comment(";; value bucket");
             switch (v.parse_as) {
                 .u32 => try w.constant(v.value),
-                .bigint => try w.constant(v.value * c.fieldBytes() + c.constantsStart()),
+                .bigint => try w.constant(v.value * c.fieldBytes() + w.layout.constants_start),
             }
             try w.comment(";; end of value bucket");
         },
@@ -1312,15 +1334,15 @@ fn bucket(w: *Writer, inst: *const Inst) Error!void {
                     try w.call("$showSharedRWMemory");
                 },
                 .string => |id| {
-                    try w.constant(c.stringListStart() + id * Circuit.message_bytes);
+                    try w.constant(w.layout.string_list_start + id * Circuit.message_bytes);
                     try w.call("$buildLogMessage");
                     try w.call("$writeBufferMessage");
                 },
             };
-            try w.constant(c.messageBufferStart());
+            try w.constant(w.layout.message_buffer_start);
             try w.line("i32.const 0x0000000a");
             try w.store(null);
-            try w.constant(c.messageCounter());
+            try w.constant(w.layout.message_counter);
             try w.constant(0);
             try w.store(null);
             try w.call("$writeBufferMessage");
@@ -1540,7 +1562,7 @@ fn mappedOffset(w: *Writer, m: @FieldType(Inst, "mapped"), store: bool) Error!vo
             .qualified => |field| {
                 try w.constant(4);
                 try w.line("i32.mul");
-                try w.load(c.busToFieldStart());
+                try w.load(w.layout.bus_to_field_start);
                 try w.load(field * 4);
                 if (more) try w.tee("$ioinfo");
                 try w.load(null);

@@ -200,7 +200,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         .functions = functions.items,
     };
     // Goldilocks circuits inline their constants as `ull` literals; the `.dat` has none.
-    const data_constants = if (options.prime == .goldilocks) &.{} else constants;
+    const data_constants = if (options.prime == .goldilocks) &.{} else generator.tracker.values.items;
     const data = dat.write(arena, .{ .inputs = inputs.items, .witness = witness_list, .constants = data_constants, .io_map = io_map.items, .buses = buses, .prime = prime }) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.InvalidConstant => {

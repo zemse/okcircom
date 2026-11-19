@@ -2,6 +2,7 @@
 //! little endian: the main input hash table, the witness-to-signal list, the constants, then the io map of
 //! the templates created in mixed component arrays.
 const std = @import("std");
+const wasm = @import("wasm");
 
 pub const Input = struct { name: []const u8, start: usize, size: usize };
 pub const IoDef = struct { offset: usize, lengths: []const usize, size: usize, bus: ?usize = null };
@@ -12,8 +13,8 @@ pub const IoEntry = struct { template: usize, defs: []const IoDef };
 pub const Data = struct {
     inputs: []const Input,
     witness: []const usize,
-    /// Decimal residues, in `FieldTracker` order.
-    constants: []const []const u8,
+    /// Residues, in `FieldTracker` order.
+    constants: []const u256,
     /// By template ID, ascending (`TemplateInstanceIOMap` is a `BTreeMap`).
     io_map: []const IoEntry,
     /// Per bus instance, its fields in declaration order; written only with an io map.
@@ -76,11 +77,9 @@ pub fn write(a: std.mem.Allocator, data: Data) error{ OutOfMemory, InvalidConsta
     for (data.witness) |signal| try put(&out, a, u64, signal);
 
     const p = data.prime;
-    const bits = 256 - @clz(p);
-    const r_bits: u9 = @intCast(((bits + 63) / 64) * 64);
     const width = words(p) * 4;
-    for (data.constants) |text| {
-        const n = std.fmt.parseUnsigned(u256, text, 10) catch return error.InvalidConstant;
+    const field = wasm.translate.Montgomery.init(p);
+    for (data.constants) |n| {
         if (n >= p) return error.InvalidConstant;
         const half = p / 2;
         // Short form when the signed residue fits an i32.
@@ -97,9 +96,8 @@ pub fn write(a: std.mem.Allocator, data: Data) error{ OutOfMemory, InvalidConsta
             try put(&out, a, u32, 0);
             try put(&out, a, u32, 0xC0000000);
         }
-        const montgomery: u256 = @intCast((@as(u512, n) << r_bits) % p);
         var bytes: [32]u8 = undefined;
-        std.mem.writeInt(u256, &bytes, montgomery, .little);
+        std.mem.writeInt(u256, &bytes, field.of(n), .little);
         try out.appendSlice(a, bytes[0..@min(width, 32)]);
         if (width > 32) try out.appendNTimes(a, 0, width - 32);
     }
