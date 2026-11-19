@@ -104,6 +104,7 @@ pub const Report = struct {
 };
 
 pub const Compiled = struct {
+    /// Without symbols after an O2 compilation that did not keep its elaboration: `sym` holds them.
     circuit: api.ArtifactCircuit,
     /// Final-wire witness extraction map: entry `w` is the original signal whose value is wire `w`.
     wire_signals: []const api.SignalId,
@@ -370,19 +371,30 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     };
     const template_instances = elaborated.value.witness.bodies.len;
     var substitutions: []const api.Substitution = &.{};
-    const circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null) catch |err| {
+    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, .borrow) catch |err| {
         elaborated.deinit();
         return err;
     };
-    // Without `keep`, the elaboration is freed before serialization.
-    if (keep == null) elaborated.deinit();
-    errdefer if (keep != null) elaborated.deinit();
+    // Without `keep`, the elaboration is freed before serialization, or once `.sym` is written when an O2
+    // circuit's symbols borrow its names.
+    const borrowed = options.optimization == .O2;
+    var freed = false;
+    if (keep == null and !borrowed) {
+        elaborated.deinit();
+        freed = true;
+    }
+    errdefer if (!freed) elaborated.deinit();
 
     tracker.begin(.output);
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     tracker.end(.output);
+    if (keep == null and borrowed) {
+        elaborated.deinit();
+        freed = true;
+        circuit.symbols = &.{};
+    }
     owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs, .substitutions = substitutions };
     if (keep) |out| out.* = elaborated;
     if (observed) |o| o.program = program else program.deinit();
@@ -646,7 +658,7 @@ fn parseCode(err: api.Failure) []const u8 {
 fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
     var elaborated = try elaborateProgram(allocator, tracker, parsed, features, null, null);
     defer elaborated.deinit();
-    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null);
+    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null, .copy);
 }
 
 /// What constraint generation printed in a successful run: its warnings and, under `--verbose`, its `log` lines.
@@ -696,8 +708,9 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     return elaborated;
 }
 
-/// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`.
-fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution) api.Failure!api.ArtifactCircuit {
+/// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O2 circuit's
+/// symbol names are `raw`'s under `names` `.borrow`.
+fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
             tracker.begin(.numbering);
@@ -733,7 +746,7 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
             tracker.end(.o1);
             if (log) |out| out.* = try o1.copySubstitutions(arena, simplified.value.log);
             tracker.begin(.numbering);
-            const numbered = numbering.numberKept(arena, raw, simplified.value.result, simplified.value.witness) catch |err| return tracker.fail(.numbering, err, "", null);
+            const numbered = numbering.numberKeptNames(arena, raw, simplified.value.result, simplified.value.witness, names) catch |err| return tracker.fail(.numbering, err, "", null);
             tracker.end(.numbering);
             return numbered.value;
         },

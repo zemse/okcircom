@@ -16,7 +16,7 @@ pub fn identity(allocator: std.mem.Allocator, raw: api.RawCircuit) api.Failure!a
     try checkRaw(raw);
     const kept = try owned.arena.allocator().alloc(api.SignalId, raw.signals.len);
     for (kept, 0..) |*signal, index| signal.* = try api.SignalId.fromIndex(index);
-    owned.value = try assemble(owned.arena.allocator(), raw, raw.constraints, kept);
+    owned.value = try assemble(owned.arena.allocator(), raw, raw.constraints, kept, .copy);
     return owned;
 }
 
@@ -28,13 +28,21 @@ pub fn number(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api
     var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
     errdefer owned.deinit();
     const arena = owned.arena.allocator();
-    owned.value = try assemble(arena, raw, simplified.constraints, try keptSignals(arena, raw, simplified));
+    owned.value = try assemble(arena, raw, simplified.constraints, try keptSignals(arena, raw, simplified), .copy);
     return owned;
 }
 
 /// `--O2`: `simplified.constraints` over the wires `kept`, ascending, as the O2 pass decided them (a signal
 /// can keep its wire with no row left on it). Rejects an unsorted list or a row term on a signal without a wire.
 pub fn numberKept(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api.O1Result, kept: []const api.SignalId) api.Failure!api.Owned(api.ArtifactCircuit) {
+    return numberKeptNames(allocator, raw, simplified, kept, .copy);
+}
+
+/// Whether symbol names are copied into the artifact or are `raw`'s own, valid while `raw` lives.
+pub const Names = enum { copy, borrow };
+
+/// `numberKept` with the symbol names as `names` says.
+pub fn numberKeptNames(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api.O1Result, kept: []const api.SignalId, names: Names) api.Failure!api.Owned(api.ArtifactCircuit) {
     var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
     errdefer owned.deinit();
     try checkRaw(raw);
@@ -43,7 +51,7 @@ pub fn numberKept(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified:
         if (signal.index() <= prior.index() or signal.index() >= raw.signals.len) return error.InvalidCircuit;
     }
     const arena = owned.arena.allocator();
-    owned.value = try assemble(arena, raw, simplified.constraints, kept);
+    owned.value = try assemble(arena, raw, simplified.constraints, kept, names);
     for (owned.value.constraints) |row| {
         for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| {
             for (combination.terms) |term| {
@@ -108,9 +116,9 @@ fn checkRaw(raw: api.RawCircuit) api.Failure!void {
     if (io >= raw.signals.len or raw.label_count < raw.signals.len) return error.InvalidCircuit;
 }
 
-/// Builds a standalone artifact: `kept` ascending gives the wires, rows are copied, every non-constant
-/// signal keeps its symbol with its original label and full name.
-fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Constraint, kept: []const api.SignalId) api.Failure!api.ArtifactCircuit {
+/// Builds an artifact: `kept` ascending gives the wires, rows are copied, every non-constant signal keeps its
+/// symbol with its original label and full name, copied unless `names` borrows it.
+fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Constraint, kept: []const api.SignalId, names: Names) api.Failure!api.ArtifactCircuit {
     const signal_to_wire = try arena.alloc(?api.WireId, raw.signals.len);
     @memset(signal_to_wire, null);
     const wire_to_label = try arena.alloc(u64, kept.len);
@@ -123,7 +131,7 @@ fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Con
         .label = signal.label,
         .wire = signal_to_wire[signal.id.index()],
         .instance = signal.instance,
-        .name = try arena.dupe(u8, signal.name),
+        .name = if (names == .borrow) signal.name else try arena.dupe(u8, signal.name),
     };
     const copies = try arena.alloc(api.Constraint, rows.len);
     for (rows, copies) |row, *copy| copy.* = .{
