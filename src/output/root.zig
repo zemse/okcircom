@@ -20,13 +20,19 @@ pub const constraints_bin = @import("constraints_bin.zig");
 pub fn checkSupport() api.Failure!void {}
 
 /// Serializes a final, already-numbered circuit; rows reference original signals resolved through `signal_to_wire`.
+/// Rows are encoded in chunks on worker threads; a failure is the one a single pass in row order meets first.
 pub fn r1cs(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
-    var encoder: Encoder = .init(allocator);
-    defer encoder.deinit();
-    return encodeR1cs(&encoder, allocator, circuit);
+    return r1cs_format.encode(allocator, circuit) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => {
+            var encoder: Encoder = .init(allocator);
+            defer encoder.deinit();
+            return encodeR1cs(&encoder, allocator, circuit);
+        },
+    };
 }
 
-/// Like `r1cs`, reusing the encoder's scratch across calls.
+/// Like `r1cs` on one thread, reusing the encoder's scratch across calls.
 pub fn encodeR1cs(encoder: *Encoder, allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
     const length = std.math.cast(usize, try encoder.check(circuit)) orelse return error.CapacityExceeded;
     var owner = try api.Owned([]const u8).init(allocator);
@@ -39,16 +45,9 @@ pub fn encodeR1cs(encoder: *Encoder, allocator: std.mem.Allocator, circuit: api.
     return owner;
 }
 
+/// `.sym`, encoded in chunks on worker threads.
 pub fn symbols(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
-    const length = std.math.cast(usize, try sym_format.check(circuit)) orelse return error.CapacityExceeded;
-    var owner = try api.Owned([]const u8).init(allocator);
-    errdefer owner.deinit();
-    const bytes = try owner.arena.allocator().alloc(u8, length);
-    var writer: std.Io.Writer = .fixed(bytes);
-    try sym_format.writeChecked(circuit, &writer);
-    std.debug.assert(writer.end == length);
-    owner.value = bytes;
-    return owner;
+    return sym_format.encode(allocator, circuit);
 }
 
 test {

@@ -388,6 +388,55 @@ test "writers propagate allocation failures without leaks" {
     try testing.checkAllAllocationFailures(testing.allocator, encodeBoth, .{base});
 }
 
+test "circuits past the lane threshold encode as the single-thread writers and fail at the first bad row" {
+    const allocator = testing.allocator;
+    const count = 30_000;
+    const rows = try allocator.alloc(api.Constraint, count);
+    defer allocator.free(rows);
+    const terms = try allocator.alloc(api.Term, 4 * count);
+    defer allocator.free(terms);
+    const symbols = try allocator.alloc(api.Symbol, count);
+    defer allocator.free(symbols);
+    for (rows, symbols, 0..) |*row, *symbol, index| {
+        const own = terms[4 * index ..][0..4];
+        own.* = .{ term(1 + index % 300, index + 1), term(0, index), term(301 + index * 7 % 300, 2), term(650, minus_one - index) };
+        row.* = .{ .a = lc(own[0..2]), .b = lc(own[2..3]), .c = lc(own[3..4]) };
+        symbol.* = .{ .label = index % 700, .wire = if (index % 3 == 0) null else wire(index % 700), .instance = @fromBackingInt(@intCast(index)), .name = "main.x[2].y" };
+    }
+    const signal_to_wire, const wire_to_label, var circuit = try identityCircuit(allocator, 700, rows);
+    defer allocator.free(signal_to_wire);
+    defer allocator.free(wire_to_label);
+    circuit.symbols = symbols;
+
+    var encoder: lane.Encoder = .init(allocator);
+    defer encoder.deinit();
+    var expected: std.Io.Writer.Allocating = .init(allocator);
+    defer expected.deinit();
+    try encoder.write(circuit, &expected.writer);
+    var bytes = try lane.r1cs(allocator, circuit);
+    defer bytes.deinit();
+    try testing.expectEqualSlices(u8, expected.written(), bytes.value);
+    expected.clearRetainingCapacity();
+    try lane.writeSymbols(circuit, &expected.writer);
+    var text = try lane.symbols(allocator, circuit);
+    defer text.deinit();
+    try testing.expectEqualStrings(expected.written(), text.value);
+
+    // A repeated wire and a non-canonical coefficient in rows of different chunks: the earlier row's failure wins.
+    const repeated = [_]api.Term{ term(5, 1), term(5, 2) };
+    const noncanonical = [_]api.Term{term(6, api.field_modulus)};
+    for ([_][2]usize{ .{ 20_000, 25_000 }, .{ 25_000, 20_000 } }) |at| {
+        const kept = .{ rows[at[0]].a, rows[at[1]].b };
+        rows[at[0]].a = lc(&repeated);
+        rows[at[1]].b = lc(&noncanonical);
+        const failure = if (at[0] < at[1]) error.InvalidCircuit else error.NonCanonical;
+        try testing.expectError(failure, lane.r1cs(allocator, circuit));
+        rows[at[0]].a, rows[at[1]].b = kept;
+    }
+    symbols[29_000].name = "";
+    try testing.expectError(error.InvalidCircuit, lane.symbols(allocator, circuit));
+}
+
 const FakePublication = struct {
     staged: bool = false,
     written: usize = 0,
