@@ -441,11 +441,12 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     elaborated.deinit();
-    return wasmFiles(arena, io, &generator, wire_signals, want, reason);
+    return wasmFiles(arena, allocator, io, &generator, wire_signals, want, reason);
 }
 
-/// `generateWasm` from a generator that observed the compilation's elaboration (`Request.observed`).
-pub fn wasmFiles(arena: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
+/// `generateWasm` from a generator that observed the compilation's elaboration (`Request.observed`). The
+/// files are copied into `arena`; the text the module is encoded from stays in the generator's arena.
+pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
     const files = wasm.loadFiles(arena, io, generator.prime) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => {
@@ -468,11 +469,17 @@ pub fn wasmFiles(arena: std.mem.Allocator, io: std.Io, generator: *wasm.Generato
             reason.* = generator.reason orelse "this circuit";
             return error.UnsupportedFeature;
         };
-        if (comments) out.wat = text else out.wasm = wasm.assemble(arena, text) catch |err| {
+        if (comments) {
+            out.wat = try arena.dupe(u8, text);
+            continue;
+        }
+        const module = wasm.assemble(allocator, text) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
             reason.* = "text the assembler does not encode";
             return error.UnsupportedFeature;
         };
+        defer allocator.free(module);
+        out.wasm = try arena.dupe(u8, module);
     }
     return out;
 }
@@ -492,12 +499,12 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     elaborated.deinit();
-    return cppFiles(arena, io, &generator, wire_signals, options, inputs_log, ir_log, reason);
+    return cppFiles(arena, allocator, io, &generator, wire_signals, options, inputs_log, ir_log, reason);
 }
 
 /// `generateCpp` from a generator that observed the compilation's elaboration with the `parallel` marks
-/// (`Request.observed`).
-pub fn cppFiles(arena: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
+/// (`Request.observed`). The files are produced in a scratch arena over `allocator` and copied into `arena`.
+pub fn cppFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
     const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => {
@@ -505,7 +512,9 @@ pub fn cppFiles(arena: std.mem.Allocator, io: std.Io, generator: *wasm.Generator
             return error.UnsupportedFeature;
         },
     };
-    const files = cpp.generate(arena, generator, wire_signals, support, options, reason) catch |err| switch (err) {
+    var scratch_state = std.heap.ArenaAllocator.init(allocator);
+    defer scratch_state.deinit();
+    const produced = cpp.generate(scratch_state.allocator(), generator, wire_signals, support, options, reason) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Unsupported => {
             if (reason.len == 0) reason.* = "this circuit";
@@ -518,7 +527,11 @@ pub fn cppFiles(arena: std.mem.Allocator, io: std.Io, generator: *wasm.Generator
         reason.* = generator.reason orelse "this circuit";
         return error.UnsupportedFeature;
     };
-    return files;
+    const files = try arena.alloc(cpp.File, produced.support.len);
+    for (files, produced.support) |*copy, file| copy.* = .{ .name = try arena.dupe(u8, file.name), .bytes = try arena.dupe(u8, file.bytes) };
+    const notices = try arena.alloc([]const u8, produced.notices.len);
+    for (notices, produced.notices) |*copy, notice| copy.* = try arena.dupe(u8, notice);
+    return .{ .circuit = try arena.dupe(u8, produced.circuit), .data = try arena.dupe(u8, produced.data), .support = files, .notices = notices };
 }
 
 /// Writes `ir_log/` as `produce_debug_output` does: an existing folder is removed first.
@@ -831,8 +844,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         .options = cmd.options(),
         .substitution_log = cmd.simplification_substitution,
     };
-    // The wasm and C producers read one generator that observes the compilation's elaboration.
-    var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
+    // The wasm and C producers read one generator that observes the compilation's elaboration; its arena is
+    // freed once they copied their files out.
+    var generator_state = std.heap.ArenaAllocator.init(allocator);
+    defer generator_state.deinit();
+    var generator: wasm.Generator = .{ .arena = generator_state.allocator(), .no_init = request.options.no_init, .prime = request.options.field };
     var observed: Observed = .{ .generator = &generator, .parallel = cmd.c };
     defer observed.deinit();
     if (cmd.wasm or cmd.wat or cmd.c) request.observed = &observed;
@@ -858,7 +874,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         // The `parallel` marks change only what the C producer reads, unless they stopped the generator: the
         // wasm producer then observes an elaboration without them.
         const own = generator.reason != null and generator.parallel.any();
-        wasm_files = (if (own) generateWasm(arena, allocator, io, request, compiled.wire_signals, want, &reason) else wasmFiles(arena, io, &generator, compiled.wire_signals, want, &reason)) catch |e| {
+        wasm_files = (if (own) generateWasm(arena, allocator, io, request, compiled.wire_signals, want, &reason) else wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason)) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
@@ -872,7 +888,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var cpp_files: ?cpp.Output = null;
     if (cmd.c) {
         var reason: []const u8 = "";
-        cpp_files = cppFiles(arena, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
+        cpp_files = cppFiles(arena, allocator, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
@@ -881,6 +897,10 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return reportFailure(out, err, cmd, &report, e);
         };
     }
+    // Both producers copied their files out.
+    observed.deinit();
+    generator_state.deinit();
+    generator_state = .init(allocator);
     driver.files.writeChunks(out, compiled.stdout) catch {};
     driver.files.writeChunks(err, compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};

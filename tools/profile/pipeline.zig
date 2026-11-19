@@ -198,7 +198,8 @@ pub fn main(init: std.process.Init) !u8 {
     var command_state = std.heap.ArenaAllocator.init(gpa);
     const command = command_state.allocator();
     // The wasm and C producers' generator, which observes the compilation's elaboration.
-    var generator: @typeInfo(@FieldType(circom.Observed, "generator")).pointer.child = .{ .arena = command };
+    var generator_state = std.heap.ArenaAllocator.init(gpa);
+    var generator: @typeInfo(@FieldType(circom.Observed, "generator")).pointer.child = .{ .arena = generator_state.allocator() };
     var observed: circom.Observed = .{ .generator = &generator, .parallel = true };
     var report: circom.Report = .{ .arena = arena };
     var request: circom.Request = .{
@@ -217,10 +218,12 @@ pub fn main(init: std.process.Init) !u8 {
     var reason: []const u8 = "";
 
     rec.start("wasm");
-    const wasm_files = try circom.wasmFiles(command, io, &generator, compiled.value.wire_signals, .{ .wat = false, .wasm = true }, &reason);
+    const wasm_files = try circom.wasmFiles(command, gpa, io, &generator, compiled.value.wire_signals, .{ .wat = false, .wasm = true }, &reason);
     rec.stop();
     rec.start("c");
-    const cpp_files = try circom.cppFiles(command, io, &generator, compiled.value.wire_signals, .{ .stem = stem, .sanity_check = 2, .no_asm = false }, null, null, &reason);
+    const cpp_files = try circom.cppFiles(command, gpa, io, &generator, compiled.value.wire_signals, .{ .stem = stem, .sanity_check = 2, .no_asm = false }, null, null, &reason);
+    observed.deinit();
+    generator_state.deinit();
     rec.stop();
     rec.start("substitutions_json");
     const subs = (try output.json.substitutions(command, compiled.value.substitutions)).value;
@@ -279,7 +282,6 @@ pub fn main(init: std.process.Init) !u8 {
     const instances = compiled.value.template_instances;
     const substitutions = compiled.value.substitutions.len;
     rec.start("free");
-    observed.deinit();
     command_state.deinit();
     compiled.deinit();
     rec.stop();
