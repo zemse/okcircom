@@ -392,17 +392,25 @@ pub const Translator = struct {
         self.function_mode = true;
         // `handle_function_constants`: every read of a constant variable becomes a copy of its initializer,
         // a node of its own, so `sugar_cleaner` extracts a call, a switch or an array at each read.
-        var expansions: constants.Expansions = .empty;
-        try constants.expandOptions(self.arena, self.input.program, instance.node, self.input.no_init, &expansions);
-        if (expansions.count() > 0) {
-            var expander: Expander = .{ .arena = self.arena, .expansions = &expansions };
-            try expander.nodes.appendSlice(self.arena, self.input.program.nodes);
-            self.input.body = expander.copy(self.input.body) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.Unsupported => return self.unsupported("a function constant that expands without end"),
-            };
-            self.input.program.nodes = expander.nodes.items;
-        }
+        // The expansion depends only on the definition, so its instances share one copy of the program.
+        const expanded = self.functions.expanded.get(instance.node) orelse expanded: {
+            var expansions: constants.Expansions = .empty;
+            try constants.expandOptions(self.arena, self.input.program, instance.node, self.input.no_init, &expansions);
+            var result: functions.Functions.Expanded = .{ .nodes = self.input.program.nodes, .body = self.input.body };
+            if (expansions.count() > 0) {
+                var expander: Expander = .{ .arena = self.arena, .expansions = &expansions };
+                try expander.nodes.appendSlice(self.arena, self.input.program.nodes);
+                result.body = expander.copy(self.input.body) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.Unsupported => return self.unsupported("a function constant that expands without end"),
+                };
+                result.nodes = expander.nodes.items;
+            }
+            try self.functions.expanded.put(self.arena, instance.node, result);
+            break :expanded result;
+        };
+        self.input.body = expanded.body;
+        self.input.program.nodes = expanded.nodes;
         for (instance.params) |p| {
             const size = product(p.dims);
             const address = self.reserveVariable(size);

@@ -22,6 +22,11 @@ pub const Instance = struct {
 
 pub const Functions = struct {
     list: std.ArrayList(Instance) = .empty,
+    /// Per function definition, its program and body with the constant reads expanded
+    /// (`Translator.runFunction`), shared by the definition's instances.
+    expanded: std.AutoHashMapUnmanaged(api.NodeId, Expanded) = .empty,
+
+    pub const Expanded = struct { nodes: []const api.Node, body: api.NodeId };
 
     /// `add_instance`: the instance of `name` for these argument shapes, created if new.
     pub fn instance(self: *Functions, arena: std.mem.Allocator, program: api.Program, node: api.NodeId, params: []const Param) Error!usize {
