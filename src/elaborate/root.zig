@@ -115,13 +115,13 @@ const Assembly = struct {
 
     /// Visits one component subtree at `offset`, filling from `at` on; returns its witness instance. With
     /// `tasks`, subtrees of at most `grain` rows and terms are left there, `at` moved past them.
-    fn visit(self: *Assembly, at: *Cursor, node_index: u32, offset: u32, path: []const u8, tasks: ?*std.ArrayList(Task)) api.Failure!api.InstanceId {
+    fn visit(self: *Assembly, arena: std.mem.Allocator, at: *Cursor, node_index: u32, offset: u32, path: []const u8, tasks: ?*std.ArrayList(Task)) api.Failure!api.InstanceId {
         const node = self.nodes[node_index];
         const instance = try api.InstanceId.fromIndex(at.instance);
         at.instance += 1;
         const main = node_index == self.root and offset == 0;
         if (self.paths.len > 0) self.paths[instance.index()] = .{ .path = path, .first = offset + 1 };
-        const owned = try self.arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
+        const owned = try arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
         for (node.locals, 1..) |local, position| {
             const id = offset + @as(u32, @intCast(position));
             const signal: api.SignalId = @fromBackingInt(id);
@@ -131,7 +131,7 @@ const Assembly = struct {
                 .id = signal,
                 .label = id,
                 .instance = try api.InstanceId.fromIndex(node_index),
-                .name = if (self.of.len > 0) "" else try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, local.name }),
+                .name = if (self.of.len > 0) "" else try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, local.name }),
                 .kind = if (!main) .internal else switch (local.kind) {
                     .output => .public_output,
                     .input => if (local.public) .public_input else .private_input,
@@ -142,32 +142,32 @@ const Assembly = struct {
         // A custom component's signals are never simplified away (`map_tree`'s `forbidden`); its use lists
         // them in declaration order.
         if (node.custom) |custom| {
-            try self.protected.appendSlice(self.arena, owned);
-            const signals = try self.arena.alloc(api.SignalId, custom.ordered.len);
+            try self.protected.appendSlice(arena, owned);
+            const signals = try arena.alloc(api.SignalId, custom.ordered.len);
             for (signals, custom.ordered) |*signal, local| signal.* = @fromBackingInt(offset + local);
-            if (self.gates[node_index]) |gate| try self.uses.append(self.arena, .{ .gate = gate, .signals = signals });
+            if (self.gates[node_index]) |gate| try self.uses.append(arena, .{ .gate = gate, .signals = signals });
         }
         for (node.rows, node.spans) |row, span| {
             self.rows[at.row] = .{ .a = self.shifted(at, row.a, offset), .b = self.shifted(at, row.b, offset), .c = self.shifted(at, row.c, offset), .span = span };
             at.row += 1;
         }
-        const children = try self.arena.alloc(api.InstanceId, if (self.plan) node.edges.len else 0);
+        const children = try arena.alloc(api.InstanceId, if (self.plan) node.edges.len else 0);
         for (node.edges, 0..) |edge, position| {
-            const child_path = try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, edge.label });
+            const child_path = try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, edge.label });
             const sizes = self.subtree[edge.child];
             if (tasks) |list| if (sizes.rows + sizes.terms <= self.grain) {
-                try list.append(self.arena, .{ .node = edge.child, .offset = offset + edge.in_number, .path = child_path, .at = at.* });
+                try list.append(arena, .{ .node = edge.child, .offset = offset + edge.in_number, .path = child_path, .at = at.* });
                 if (self.plan) children[position] = try api.InstanceId.fromIndex(at.instance);
                 at.row += sizes.rows;
                 at.term += sizes.terms;
                 at.instance += sizes.instances;
                 continue;
             };
-            const child = try self.visit(at, edge.child, offset + edge.in_number, child_path, tasks);
+            const child = try self.visit(arena, at, edge.child, offset + edge.in_number, child_path, tasks);
             if (self.plan) children[position] = child;
         }
         if (!self.plan) return instance;
-        const components = try self.arena.alloc(api.InstanceId, node.slot_edges.len);
+        const components = try arena.alloc(api.InstanceId, node.slot_edges.len);
         for (node.slot_edges, components) |edge, *slot| slot.* = children[edge];
         self.instances[instance.index()] = .{ .body = try ir.BodyId.fromIndex(node_index), .signals = owned, .components = components };
         return instance;
@@ -193,12 +193,15 @@ const Assembly = struct {
             next: std.atomic.Value(usize) = .init(0),
 
             fn work(state: *@This()) void {
+                // Each lane allocates through an arena of its own over the shared one, whose memory it stays in, so
+                // lanes do not contend for the shared arena's nodes.
+                var lane: std.heap.ArenaAllocator = .init(state.assembly.arena);
                 while (true) {
                     const index = state.next.fetchAdd(1, .monotonic);
                     if (index >= state.tasks.len) return;
                     const task = state.tasks[index];
                     var at = task.at;
-                    _ = state.assembly.visit(&at, task.node, task.offset, task.path, null) catch |err| {
+                    _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, null) catch |err| {
                         state.failures[index] = err;
                     };
                 }
@@ -315,7 +318,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, nodes: []const ex
     assembly.grain = (sizes.rows + sizes.terms) / (lanes * 16);
     var tasks: std.ArrayList(Task) = .empty;
     var at: Cursor = .{};
-    const main_instance = try assembly.visit(&at, root, 0, "main", if (parallel) &tasks else null);
+    const main_instance = try assembly.visit(arena, &at, root, 0, "main", if (parallel) &tasks else null);
     std.debug.assert(at.row == sizes.rows and at.term == sizes.terms and at.instance == sizes.instances);
     if (tasks.items.len > 0) try assembly.run(tasks.items, lanes);
 
