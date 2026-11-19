@@ -28,6 +28,8 @@ pub const Options = struct {
     old_heuristics: bool = false,
     /// Called once the circuit's rows are read for the last time: the caller may free them then.
     release: ?Release = null,
+    /// Where the log and its terms go instead of `out`. The lanes allocate from it at once, so it must be thread-safe.
+    log: ?std.mem.Allocator = null,
 
     pub const Release = struct { context: *anyopaque, call: *const fn (*anyopaque) void };
 };
@@ -62,7 +64,9 @@ const State = struct {
     old_heuristics: bool,
     signal_count: usize,
     log: *std.ArrayList(api.Substitution),
-    /// Where the log and the result go.
+    /// Where `log` grows.
+    log_list: std.mem.Allocator,
+    /// Where the log's terms go.
     out: std.mem.Allocator,
     /// Scratch for the fewest-occurrences heuristic, indexed by signal: `deleted_symbols`.
     eliminated: std.DynamicBitSetUnmanaged,
@@ -583,7 +587,7 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
     for (done.values()) |substitution| {
         const kept: Substitution = .{ .from = substitution.from, .to = try substitution.to.clone(state.gpa) };
         try pass.substitutions.append(state.gpa, kept);
-        try state.log.append(state.out, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.out, kept.to) });
+        try state.log.append(state.log_list, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.out, kept.to) });
     }
 }
 
@@ -599,16 +603,18 @@ const max_lanes = 12;
 const parallel_pass_rows = 10_000;
 
 /// One worker of `parallelPass`. Its arenas live until O2 ends, since the frames and rounds read the substitutions
-/// and rows it keeps; the log is copied out at the join.
+/// and rows it keeps; the log's terms go to `log`, so the join takes only the entries.
 const Lane = struct {
     cluster: std.heap.ArenaAllocator,
     results: std.heap.ArenaAllocator,
+    /// A child of O2's log allocator, never freed here: its memory belongs to the log.
+    log: std.heap.ArenaAllocator,
     /// `State.eliminated` for this lane; a cluster unsets what it sets, so the lane reuses it.
     eliminated: std.DynamicBitSetUnmanaged = .{},
     cluster_rows: std.ArrayList(Row) = .empty,
 
-    fn init(signal_count: usize) error{OutOfMemory}!Lane {
-        var lane: Lane = .{ .cluster = .init(std.heap.page_allocator), .results = .init(std.heap.page_allocator) };
+    fn init(signal_count: usize, log: std.mem.Allocator) error{OutOfMemory}!Lane {
+        var lane: Lane = .{ .cluster = .init(std.heap.page_allocator), .results = .init(std.heap.page_allocator), .log = .init(log) };
         errdefer lane.deinit();
         lane.eliminated = try .initEmpty(lane.results.allocator(), signal_count);
         return lane;
@@ -640,7 +646,8 @@ const Shared = struct {
 fn worker(shared: *Shared, lane: *Lane) void {
     var state = shared.state.*;
     state.gpa = lane.results.allocator();
-    state.out = state.gpa;
+    state.out = lane.log.allocator();
+    state.log_list = state.gpa;
     state.cluster = &lane.cluster;
     state.eliminated = lane.eliminated;
     state.lanes = &.{};
@@ -690,8 +697,7 @@ fn parallelPass(state: *State, rows: []const Row, clusters: []const []const u32)
     for (outcomes) |outcome| {
         try pass.substitutions.appendSlice(gpa, outcome.pass.substitutions.items);
         try pass.remaining.appendSlice(gpa, outcome.pass.remaining.items);
-        // The lanes' arenas end with O2, the log outlives it.
-        for (outcome.log.items) |entry| try state.log.append(state.out, .{ .signal = entry.signal, .value = .{ .terms = try state.out.dupe(api.Term, entry.value.terms) } });
+        try state.log.appendSlice(state.log_list, outcome.log.items);
     }
     return pass;
 }
@@ -1202,8 +1208,9 @@ const EqualitySource = struct {
     }
 };
 
-/// Runs O2 on `circuit`. The result, witness and log are allocated in `out` and everything else in `gpa`; both
-/// are intended to be arenas.
+/// Runs O2 on `circuit`. The result and witness are allocated in `out`, the log in `options.log` or `out`, and
+/// everything else in `gpa`; all are intended to be arenas. The lanes allocate the log from `options.log` or `out`
+/// at once, so that allocator must be thread-safe.
 pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircuit, options: Options) api.Failure!Full {
     const signal_count = circuit.signals.len;
     _ = try api.SignalId.fromIndex(signal_count);
@@ -1216,12 +1223,13 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         forbidden.bits.set(signal.index());
     }
 
+    const log_out = options.log orelse out;
     const lane_count = @min(max_lanes, std.Thread.getCpuCount() catch 1);
     var lanes: std.ArrayList(Lane) = .empty;
     defer for (lanes.items) |*lane| lane.deinit();
     if (lane_count > 1) {
         try lanes.ensureTotalCapacity(gpa, lane_count);
-        for (0..lane_count) |_| lanes.appendAssumeCapacity(try .init(signal_count));
+        for (0..lane_count) |_| lanes.appendAssumeCapacity(try .init(signal_count, log_out));
     }
 
     // Equality rows stay as their two signals; every other row gets its maps.
@@ -1256,9 +1264,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     @memset(representative, null);
     const clusters = try o1.buildClusters(gpa, equalities, lists.equalities.items, signal_count);
     if (lanes.items.len > 1 and lists.equalities.items.len >= @max(parallel_rows, 1)) {
-        try parallelEqualities(lanes.items, gpa, out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+        try parallelEqualities(lanes.items, gpa, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
     } else {
-        try o1.simplifyEqualities(gpa, out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+        try o1.simplifyEqualities(gpa, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
     }
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
     var alias: Map = .empty;
@@ -1282,7 +1290,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
             const cleared = try constraint.clearSignal(gpa, rows[index], signal);
             try constant_frame.put(gpa, signal, cleared.to);
             deleted.set(signal.index());
-            try log.append(out, .{ .signal = signal, .value = try algebra.combinationFrom(out, cleared.to) });
+            try log.append(log_out, .{ .signal = signal, .value = try algebra.combinationFrom(log_out, cleared.to) });
         }
     }
     for (lists.linear.items) |index| {
@@ -1300,7 +1308,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .old_heuristics = options.old_heuristics,
         .signal_count = signal_count,
         .log = &log,
-        .out = out,
+        .log_list = log_out,
+        .out = log_out,
         .eliminated = try .initEmpty(gpa, signal_count),
         .signal_to_cluster = try gpa.alloc(u32, signal_count),
         .cluster = &cluster,

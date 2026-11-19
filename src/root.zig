@@ -754,10 +754,11 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
         },
         .O2 => {
             tracker.begin(.o1);
-            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release }) catch |err| return tracker.fail(.o1, err, "", null);
+            // The log goes straight to `arena`, whose allocator is thread-safe.
+            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release, .log = if (log != null) arena else null }) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
             tracker.end(.o1);
-            if (log) |out| out.* = try o1.copySubstitutions(arena, simplified.value.log);
+            if (log) |out| out.* = simplified.value.log;
             tracker.begin(.numbering);
             const numbered = numbering.numberKeptNames(arena, raw, simplified.value.result, simplified.value.witness, names) catch |err| return tracker.fail(.numbering, err, "", null);
             tracker.end(.numbering);

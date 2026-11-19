@@ -59,7 +59,8 @@ pub fn simplifyLogged(allocator: std.mem.Allocator, circuit: api.RawCircuit) api
     return owned;
 }
 
-/// `--O2` and `--O2round N` (`full.run`): the result, the wires it keeps and the substitution log.
+/// `--O2` and `--O2round N` (`full.run`): the result, the wires it keeps and the substitution log. `allocator`
+/// must be thread-safe, since the lanes allocate the log from it at once when `options.log` is null.
 pub fn simplifyFull(allocator: std.mem.Allocator, circuit: api.RawCircuit, options: full.Options) api.Failure!api.Owned(full.Full) {
     var owned = try api.Owned(full.Full).init(allocator);
     errdefer owned.deinit();
