@@ -766,28 +766,82 @@ const Frame = struct {
 };
 
 /// `SignalToConstraints`: per signal the storage rows it reached, first occurrences in order. A signal stays a
-/// key once added, even when no row keeps it, and keeps its wire (`rebuild_witness`).
+/// key once added, even when no row keeps it, and keeps its wire (`rebuild_witness`). The rows of the first
+/// storage are `first[offsets[s]..offsets[s + 1]]`, ascending; rows reached later follow in `later`.
 const Occurring = struct {
-    rows: std.ArrayList(std.ArrayList(u32)),
-    present: std.DynamicBitSetUnmanaged,
+    offsets: []u32,
+    first: []u32,
+    later: std.AutoHashMapUnmanaged(api.SignalId, std.ArrayList(u32)) = .empty,
+    /// The (signal, row) pairs in `later`.
     seen: std.AutoHashMapUnmanaged(u64, void) = .empty,
+    present: std.DynamicBitSetUnmanaged,
 
-    fn init(gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!Occurring {
-        var rows: std.ArrayList(std.ArrayList(u32)) = .empty;
-        try rows.appendNTimes(gpa, .empty, signal_count);
-        return .{ .rows = rows, .present = try .initEmpty(gpa, signal_count) };
+    fn init(gpa: std.mem.Allocator, signal_count: usize, storage: []const Row) api.Failure!Occurring {
+        var present: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
+        const offsets = try gpa.alloc(u32, signal_count + 1);
+        @memset(offsets, 0);
+        // The last row counted per signal, so a signal in several factors of one row counts once.
+        const last = try gpa.alloc(u32, signal_count);
+        @memset(last, none);
+        for (storage, 0..) |row, position| {
+            const id: u32 = @intCast(position);
+            for ([_]Map{ row.a, row.b, row.c }) |map| for (map.keys()) |signal| {
+                if (signal == expression.constant or last[signal.index()] == id) continue;
+                last[signal.index()] = id;
+                present.set(signal.index());
+                offsets[signal.index() + 1] += 1;
+            };
+        }
+        for (offsets[1..], offsets[0 .. offsets.len - 1]) |*offset, previous| {
+            offset.* = std.math.add(u32, offset.*, previous) catch return error.CapacityExceeded;
+        }
+        const first = try gpa.alloc(u32, offsets[signal_count]);
+        const cursor = last;
+        @memcpy(cursor, offsets[0..signal_count]);
+        for (storage, 0..) |row, position| {
+            const id: u32 = @intCast(position);
+            for ([_]Map{ row.a, row.b, row.c }) |map| for (map.keys()) |signal| {
+                if (signal == expression.constant) continue;
+                const at = &cursor[signal.index()];
+                if (at.* > offsets[signal.index()] and first[at.* - 1] == id) continue;
+                first[at.*] = id;
+                at.* += 1;
+            };
+        }
+        return .{ .offsets = offsets, .first = first, .present = present };
+    }
+
+    fn firstRows(self: *const Occurring, signal: api.SignalId) []const u32 {
+        return self.first[self.offsets[signal.index()]..self.offsets[signal.index() + 1]];
+    }
+
+    /// Appends the rows `signal` reached, in order, to `list`.
+    fn rowsOf(self: *const Occurring, gpa: std.mem.Allocator, signal: api.SignalId, list: *std.ArrayList(u32)) error{OutOfMemory}!void {
+        try list.appendSlice(gpa, self.firstRows(signal));
+        if (self.later.get(signal)) |rows| try list.appendSlice(gpa, rows.items);
     }
 
     fn add(self: *Occurring, gpa: std.mem.Allocator, signal: api.SignalId, row: u32) error{OutOfMemory}!void {
         self.present.set(signal.index());
+        const rows = self.firstRows(signal);
+        var low: usize = 0;
+        var high: usize = rows.len;
+        while (low < high) {
+            const middle = low + (high - low) / 2;
+            if (rows[middle] < row) low = middle + 1 else high = middle;
+        }
+        if (low < rows.len and rows[low] == row) return;
         const key = (@as(u64, signal.index()) << 32) | row;
         if ((try self.seen.getOrPut(gpa, key)).found_existing) return;
-        try self.rows.items[signal.index()].append(gpa, row);
+        const entry = try self.later.getOrPut(gpa, signal);
+        if (!entry.found_existing) entry.value_ptr.* = .empty;
+        try entry.value_ptr.append(gpa, row);
     }
 
-    fn addRow(self: *Occurring, gpa: std.mem.Allocator, row: Row, id: u32) error{OutOfMemory}!void {
+    /// Marks the signals of a row stored after the rounds; no later lookup reads its rows.
+    fn mark(self: *Occurring, row: Row) void {
         for ([_]Map{ row.a, row.b, row.c }) |map| {
-            for (map.keys()) |signal| if (signal != expression.constant) try self.add(gpa, signal, id);
+            for (map.keys()) |signal| if (signal != expression.constant) self.present.set(signal.index());
         }
     }
 };
@@ -801,7 +855,7 @@ fn applyToStorage(gpa: std.mem.Allocator, storage: []Row, occurring: *Occurring,
     for (substitutions) |substitution| {
         if (!occurring.present.isSet(substitution.from.index())) continue;
         targets.clearRetainingCapacity();
-        try targets.appendSlice(gpa, occurring.rows.items[substitution.from.index()].items);
+        try occurring.rowsOf(gpa, substitution.from, &targets);
         keys.clearRetainingCapacity();
         try keys.appendSlice(gpa, substitution.to.keys());
         for (targets.items) |id| {
@@ -1077,8 +1131,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     var rounds = options.rounds;
     if (rounds > 0) rounds -= 1;
 
-    var occurring: Occurring = try .init(gpa, signal_count);
-    for (storage.items, 0..) |row, id| try occurring.addRow(gpa, row, @intCast(id));
+    var occurring: Occurring = try .init(gpa, signal_count, storage.items);
     var current = linear.items;
     while (rounds > 0 and current.len > 0) {
         const pass = try linearPass(&state, current);
@@ -1089,13 +1142,13 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     }
 
     for (current) |row| {
-        try occurring.addRow(gpa, row, @intCast(storage.items.len));
+        occurring.mark(row);
         try storage.append(gpa, row);
     }
     for (lconst.items) |retained| {
         var row = try retained.clone(gpa);
         try constraint.fix(gpa, &row);
-        try occurring.addRow(gpa, row, @intCast(storage.items.len));
+        occurring.mark(row);
         try storage.append(gpa, row);
     }
 
