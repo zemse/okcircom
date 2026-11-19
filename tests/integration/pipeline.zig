@@ -323,3 +323,35 @@ test "unsupported flags and a missing output directory fail closed" {
     try expectOutput(arena, tmp.dir, .{ .id = "flags", .expect = .rejected, .manifest = "", .sources = &.{} });
     try testing.expectError(error.FileNotFound, tmp.dir.statFile(testing.io, "missing", .{}));
 }
+
+test "a C-only failure from parallel marks leaves --wasm with --c failing as --c alone" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const exe = try executable(arena);
+    var tmp = testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    // Main's inline-array argument makes the arrays lane run a copy of `Main`, which the C producer rejects once
+    // the program has `parallel` marks; the wasm producer ignores them and reads its own observed elaboration.
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "c.circom", .data =
+        \\pragma circom 2.2.3;
+        \\template Sq() { signal input x; signal output o; o <== x * x; }
+        \\template Main(k) { signal input a; signal output o; component s = parallel Sq(); s.x <== a * k[0]; o <== s.o + k[1]; }
+        \\component main = Main([2, 3]);
+        \\
+    });
+    var results: [3]std.process.RunResult = undefined;
+    for ([_][]const []const u8{ &.{"--wasm"}, &.{"--c"}, &.{ "--wasm", "--c" } }, &results, 0..) |flags, *result, index| {
+        const out = try std.fmt.allocPrint(arena, "o{d}", .{index});
+        try tmp.dir.createDir(testing.io, out, .default_dir);
+        const argv = try std.mem.concat(arena, []const u8, &.{ &.{ exe, "c.circom" }, flags, &.{ "-o", out } });
+        result.* = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+    }
+    // Without Circom's support files (`circom_source`) neither producer runs.
+    if (!std.meta.eql(results[0].term, std.process.Child.Term{ .exited = 0 })) return error.SkipZigTest;
+    try testing.expectEqual(std.process.Child.Term{ .exited = core.exit_failure }, results[1].term);
+    try testing.expect(std.mem.indexOf(u8, results[1].stderr, "--c for parallel in a main component with array arguments") != null);
+    try testing.expectEqual(results[1].term, results[2].term);
+    try testing.expectEqualStrings(results[1].stderr, results[2].stderr);
+    try testing.expectEqualStrings(results[1].stdout, results[2].stdout);
+}
