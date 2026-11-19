@@ -70,6 +70,16 @@ test "files over 2 GiB are written whole" {
     try expectWritten(tmp.dir, "main_substitutions.json");
     try tmp.dir.deleteFile(testing.io, "main_substitutions.json");
 
+    // At offsets, as the substitutions file's chunks are written: the tail past 2 GiB first, then the head.
+    {
+        const file = try tmp.dir.createFile(testing.io, "positional.bin", .{});
+        defer file.close(testing.io);
+        try files.writePositionalAll(testing.io, file, bytes[4096..], 4096);
+        try files.writePositionalAll(testing.io, file, bytes[0..4096], 0);
+    }
+    try expectWritten(tmp.dir, "positional.bin");
+    try tmp.dir.deleteFile(testing.io, "positional.bin");
+
     // Through a buffered streaming writer, as stdout and stderr are written.
     const file = try tmp.dir.createFile(testing.io, "stream.bin", .{});
     defer file.close(testing.io);

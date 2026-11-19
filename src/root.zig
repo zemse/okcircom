@@ -1120,27 +1120,27 @@ const substitutions_suffix = "_substitutions.json";
 /// The `--json-bin` extension's file name after the output stem.
 const constraints_bin_suffix = "_constraints.bin";
 
-/// The requested `--json`, `--simplification_substitution` and `--json-bin` file contents, in `arena`.
-const Debug = struct { constraints: ?[]const u8 = null, substitutions: ?[]const u8 = null, constraints_bin: ?[]const u8 = null };
+/// The requested `--json` and `--json-bin` file contents, in `arena`.
+const Debug = struct { constraints: ?[]const u8 = null, constraints_bin: ?[]const u8 = null };
 
 fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled, emission: *Emission) api.Failure!Debug {
     var debug: Debug = .{};
     if (command.json) debug.constraints = (try output.json.constraints(arena, compiled.circuit)).value;
-    if (command.simplification_substitution) debug.substitutions = try emission.substitutionsFile();
+    if (command.simplification_substitution) try emission.rendered();
     if (command.json_bin) debug.constraints_bin = (try output.constraints_bin.constraints(arena, command.prime, .smaller, compiled.circuit)).value;
     return debug;
 }
 
 /// The requested artifacts, and the witness when `--wtns` ran, published into the existing output directory as
-/// one staged set. `start` renders the substitutions file and writes it, `.r1cs` and `.sym` on a thread while
-/// the wasm and C producers run; `finish` writes the rest and commits, and reports a failure of either step.
+/// one staged set. `start` stages on a thread while the wasm and C producers run: the lanes write each chunk of
+/// the substitutions file at its offset as they render it, while `.r1cs` and `.sym` are written on a thread of
+/// their own. `finish` writes the rest and commits, and reports a failure of either step.
 const Emission = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     command: cli.Command,
     log: []const api.Substitution = &.{},
-    rendered: ?api.Owned([]const u8) = null,
-    /// Rendering the substitutions file failed; nothing was staged.
+    /// Rendering the substitutions file failed; reported before any write failure.
     render_failure: ?api.Failure = null,
     dir: ?std.Io.Dir = null,
     directory: driver.files.Directory = undefined,
@@ -1151,14 +1151,17 @@ const Emission = struct {
     staged: usize = 0,
     thread: ?std.Thread = null,
     failure: ?api.Failure = null,
+    /// The staged substitutions file while its chunks are written, and whether a write to it failed.
+    substitutions: ?std.Io.File = null,
+    substitutions_failed: std.atomic.Value(bool) = .init(false),
     committed: bool = false,
 
     const Entry = struct { bool, api.ArtifactKind, []const u8, []const u8 };
 
-    /// The publication order; `start` takes the first three.
-    fn requested(command: cli.Command, compiled: Compiled, substitutions: []const u8, wtns: ?[]const u8, debug: Debug) [6]Entry {
+    /// The publication order; `start` takes the first three. The substitutions file is streamed, never held.
+    fn requested(command: cli.Command, compiled: Compiled, wtns: ?[]const u8, debug: Debug) [6]Entry {
         return .{
-            .{ command.simplification_substitution, .json_substitutions, substitutions_suffix, substitutions },
+            .{ command.simplification_substitution, .json_substitutions, substitutions_suffix, "" },
             .{ command.r1cs, .r1cs, ".r1cs", compiled.r1cs },
             .{ command.sym, .sym, ".sym", compiled.sym },
             .{ debug.constraints != null, .json_constraints, constraints_suffix, debug.constraints orelse "" },
@@ -1179,7 +1182,7 @@ const Emission = struct {
 
     fn start(self: *Emission, compiled: Compiled) error{OutOfMemory}!void {
         self.log = compiled.substitutions;
-        try self.add(requested(self.command, compiled, "", null, .{})[0..3]);
+        try self.add(requested(self.command, compiled, null, .{})[0..3]);
         if (self.count == 0) return;
         self.staged = self.count;
         self.thread = std.Thread.spawn(.{}, work, .{self}) catch blk: {
@@ -1189,15 +1192,33 @@ const Emission = struct {
     }
 
     fn work(self: *Emission) void {
-        if (self.command.simplification_substitution) {
-            self.rendered = output.json.substitutions(self.allocator, self.log) catch |err| {
-                self.render_failure = err;
-                return;
-            };
-            self.artifacts[0].bytes = self.rendered.?.value;
-            self.artifacts[0].metadata.byte_length = self.rendered.?.value.len;
-        }
         self.stage();
+        if (!self.command.simplification_substitution) return self.writeStaged();
+        // The substitutions file is created first, keeping the publication order.
+        if (self.failure == null) self.substitutions = self.directory.create(self.artifacts[0].metadata) catch |err| blk: {
+            self.failure = err;
+            break :blk null;
+        };
+        const writer: ?std.Thread = if (self.failure == null and self.staged > 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
+        const length = output.json.streamSubstitutions(self.allocator, self.log, self);
+        if (self.substitutions) |file| {
+            if (!self.substitutions_failed.load(.monotonic)) file.sync(self.io) catch self.substitutions_failed.store(true, .monotonic);
+            file.close(self.io);
+            self.substitutions = null;
+        }
+        if (writer) |thread| thread.join() else self.writeStaged();
+        self.artifacts[0].metadata.byte_length = length catch |err| {
+            self.render_failure = err;
+            return;
+        };
+        if (self.substitutions_failed.load(.monotonic) and self.failure == null) self.failure = error.Io;
+    }
+
+    /// Writes a rendered piece of the substitutions file, from any lane; after a failed write the rest are dropped.
+    pub fn put(self: *Emission, offset: u64, bytes: []const u8) void {
+        const file = self.substitutions orelse return;
+        if (self.substitutions_failed.load(.monotonic)) return;
+        driver.files.writePositionalAll(self.io, file, bytes, offset) catch self.substitutions_failed.store(true, .monotonic);
     }
 
     fn stage(self: *Emission) void {
@@ -1206,7 +1227,16 @@ const Emission = struct {
             return;
         };
         self.directory = .init(self.io, self.dir.?);
-        driver.begin(self.directory.publication(), self.artifacts[0..self.staged]) catch |err| {
+        driver.begin(self.directory.publication(), &.{}) catch |err| {
+            self.failure = err;
+        };
+    }
+
+    /// Writes `start`'s artifacts after the streamed substitutions file.
+    fn writeStaged(self: *Emission) void {
+        if (self.failure != null) return;
+        const streamed = @intFromBool(self.command.simplification_substitution);
+        driver.extend(self.directory.publication(), self.artifacts[0..streamed], self.artifacts[streamed..self.staged]) catch |err| {
             self.failure = err;
         };
     }
@@ -1216,11 +1246,10 @@ const Emission = struct {
         self.thread = null;
     }
 
-    /// The substitutions file, or the failure rendering it.
-    fn substitutionsFile(self: *Emission) api.Failure![]const u8 {
+    /// Waits for the substitutions file; fails as rendering it did.
+    fn rendered(self: *Emission) api.Failure!void {
         self.join();
         if (self.render_failure) |err| return err;
-        return self.rendered.?.value;
     }
 
     fn finish(self: *Emission, compiled: Compiled, wtns: ?[]const u8, debug: Debug) api.Failure!void {
@@ -1228,7 +1257,7 @@ const Emission = struct {
         if (self.failure) |err| return err;
         if (self.dir == null) self.stage();
         if (self.failure) |err| return err;
-        const all = requested(self.command, compiled, debug.substitutions orelse "", wtns, debug);
+        const all = requested(self.command, compiled, wtns, debug);
         var rest: [all.len]Entry = undefined;
         var count: usize = 0;
         var skipped: usize = 0;
@@ -1254,7 +1283,6 @@ const Emission = struct {
             dir.close(self.io);
         }
         for (self.names) |name| self.allocator.free(name);
-        if (self.rendered) |*owner| owner.deinit();
     }
 };
 

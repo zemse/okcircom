@@ -35,6 +35,12 @@ pub fn begin(publication: Publication, artifacts: []const Artifact) api.Failure!
     try write(publication, &.{}, artifacts);
 }
 
+/// Writes more `artifacts` after the `staged` ones into a begun publication; aborts it on failure.
+pub fn extend(publication: Publication, staged: []const Artifact, artifacts: []const Artifact) api.Failure!void {
+    errdefer publication.abortFn(publication.context);
+    try write(publication, staged, artifacts);
+}
+
 pub fn complete(publication: Publication, staged: []const Artifact, artifacts: []const Artifact) api.Failure!void {
     errdefer publication.abortFn(publication.context);
     if (staged.len + artifacts.len == 0) return error.InvalidCircuit;

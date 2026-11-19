@@ -139,7 +139,30 @@ const Substitutions = struct {
         try self.emit(allocator, chunk, &sink);
         std.debug.assert(sink.end == sink.buffer.len);
     }
+
+    /// Counts every chunk and places it after the opening brace; returns the file's length.
+    fn measure(self: *Substitutions, allocator: std.mem.Allocator) api.Failure!usize {
+        try lanes.run(allocator, self.plan, self, count);
+        return std.math.cast(usize, try lanes.place(self.offsets, self.lengths, 1) + 2) orelse error.CapacityExceeded;
+    }
 };
+
+/// Each chunk rendered into its lane's scratch and handed to `out.put` at its offset.
+fn Streamed(comptime Out: type) type {
+    return struct {
+        chunked: *const Substitutions,
+        out: Out,
+
+        fn fill(self: *const @This(), scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
+            const buffer = try scratch.alloc(u8, std.math.cast(usize, self.chunked.lengths[chunk]) orelse return error.CapacityExceeded);
+            defer scratch.free(buffer);
+            var sink: Fill = .{ .buffer = buffer };
+            try self.chunked.emit(scratch, chunk, &sink);
+            std.debug.assert(sink.end == buffer.len);
+            self.out.put(self.chunked.offsets[chunk], buffer);
+        }
+    };
+}
 
 /// Renders with `emit` twice: once to count the bytes, once into one buffer of exactly that length.
 fn render(allocator: std.mem.Allocator, context: anytype, comptime emit: anytype) api.Failure!api.Owned([]const u8) {
@@ -169,8 +192,7 @@ pub fn substitutions(allocator: std.mem.Allocator, log: []const api.Substitution
     const offsets = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(offsets);
     var chunked: Substitutions = .{ .log = log, .plan = plan, .lengths = lengths, .offsets = offsets };
-    try lanes.run(allocator, plan, &chunked, Substitutions.count);
-    const length = std.math.cast(usize, try lanes.place(chunked.offsets, chunked.lengths, 1) + 2) orelse return error.CapacityExceeded;
+    const length = try chunked.measure(allocator);
     var owner = try api.Owned([]const u8).init(allocator);
     errdefer owner.deinit();
     chunked.buffer = try owner.arena.allocator().alloc(u8, length);
@@ -179,6 +201,24 @@ pub fn substitutions(allocator: std.mem.Allocator, log: []const api.Substitution
     try lanes.run(allocator, plan, &chunked, Substitutions.fill);
     owner.value = chunked.buffer;
     return owner;
+}
+
+/// `substitutions` without the whole file in memory: each piece goes to `out.put(offset, bytes)` as it is
+/// rendered, from any lane and in any order, the opening brace first and the closing line last. Returns the
+/// file's length; fails as `substitutions` does, possibly after some pieces were put.
+pub fn streamSubstitutions(allocator: std.mem.Allocator, log: []const api.Substitution, out: anytype) api.Failure!usize {
+    const plan: lanes.Plan = .of(log.len, substitution_chunk);
+    const lengths = try allocator.alloc(u64, plan.chunks);
+    defer allocator.free(lengths);
+    const offsets = try allocator.alloc(u64, plan.chunks);
+    defer allocator.free(offsets);
+    var chunked: Substitutions = .{ .log = log, .plan = plan, .lengths = lengths, .offsets = offsets };
+    const length = try chunked.measure(allocator);
+    out.put(0, "{");
+    const streamed: Streamed(@TypeOf(out)) = .{ .chunked = &chunked, .out = out };
+    try lanes.run(allocator, plan, &streamed, Streamed(@TypeOf(out)).fill);
+    out.put(length - 2, "\n}");
+    return length;
 }
 
 fn element(value: u256) api.FieldElement {
@@ -257,4 +297,15 @@ test "a log past the lane threshold renders as one pass in log order" {
     var owned = try substitutions(allocator, log);
     defer owned.deinit();
     try std.testing.expectEqualStrings(expected.written(), owned.value);
+    const Pieces = struct {
+        buffer: []u8,
+        fn put(self: *const @This(), offset: u64, bytes: []const u8) void {
+            @memcpy(self.buffer[offset..][0..bytes.len], bytes);
+        }
+    };
+    const streamed = try allocator.alloc(u8, owned.value.len);
+    defer allocator.free(streamed);
+    @memset(streamed, 0);
+    try std.testing.expectEqual(owned.value.len, try streamSubstitutions(allocator, log, &Pieces{ .buffer = streamed }));
+    try std.testing.expectEqualStrings(owned.value, streamed);
 }

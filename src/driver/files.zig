@@ -27,6 +27,16 @@ pub fn writeAll(io: Io, file: Io.File, bytes: []const u8) Io.File.Writer.Error!v
     }
 }
 
+/// `File.writePositionalAll` in chunks of at most `max_write` bytes.
+pub fn writePositionalAll(io: Io, file: Io.File, bytes: []const u8, offset: u64) Io.File.WritePositionalError!void {
+    var index: usize = 0;
+    while (index < bytes.len) {
+        const end = index + @min(bytes.len - index, max_write);
+        try file.writePositionalAll(io, bytes[index..end], offset + index);
+        index = end;
+    }
+}
+
 /// `writer.writeAll` in chunks of at most `max_write` bytes, for a file writer that hands each slice to one
 /// `writev`; its buffer adds at most a few KiB to each call.
 pub fn writeChunks(writer: *Io.Writer, bytes: []const u8) Io.Writer.Error!void {
@@ -80,14 +90,20 @@ pub const Directory = struct {
         };
     }
 
-    fn write(raw: *anyopaque, metadata: api.ArtifactMetadata, bytes: []const u8) api.Failure!void {
-        const self: *Directory = @ptrCast(@alignCast(raw));
+    /// Adds `metadata.path` to the set as `write` does and returns its new staged file, for an artifact written
+    /// in pieces; the caller writes, syncs and closes it.
+    pub fn create(self: *Directory, metadata: api.ArtifactMetadata) api.Failure!Io.File {
         const staging = self.staging orelse return error.InvalidCircuit;
         if (self.count == max_artifacts or !plainName(metadata.path)) return error.InvalidCircuit;
         for (self.names[0..self.count]) |name| if (std.mem.eql(u8, name, metadata.path)) return error.InvalidCircuit;
         self.names[self.count] = metadata.path;
         self.count += 1;
-        const file = staging.createFile(self.io, metadata.path, .{ .exclusive = true }) catch return error.Io;
+        return staging.createFile(self.io, metadata.path, .{ .exclusive = true }) catch error.Io;
+    }
+
+    fn write(raw: *anyopaque, metadata: api.ArtifactMetadata, bytes: []const u8) api.Failure!void {
+        const self: *Directory = @ptrCast(@alignCast(raw));
+        const file = try self.create(metadata);
         defer file.close(self.io);
         writeAll(self.io, file, bytes) catch return error.Io;
         file.sync(self.io) catch return error.Io;
