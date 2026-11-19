@@ -822,6 +822,45 @@ fn applyToStorage(gpa: std.mem.Allocator, storage: []Row, occurring: *Occurring,
     return linear.items;
 }
 
+/// `is_equality` of a validated raw row: its two non-constant signals, ascending, when C is exactly those with
+/// opposite coefficients and A and B are empty.
+fn equalityOf(raw: api.Constraint) ?[2]api.SignalId {
+    if (raw.a.terms.len != 0 or raw.b.terms.len != 0 or raw.c.terms.len != 2) return null;
+    const first = raw.c.terms[0];
+    const second = raw.c.terms[1];
+    if (first.signal == expression.constant or second.signal == expression.constant) return null;
+    if (field.neg(expression.residue(second.coefficient)) != expression.residue(first.coefficient)) return null;
+    return if (first.signal.index() < second.signal.index()) .{ first.signal, second.signal } else .{ second.signal, first.signal };
+}
+
+/// `algebra.mapFrom` of a combination already validated.
+fn mapOf(gpa: std.mem.Allocator, combination: api.LinearCombination) error{OutOfMemory}!Map {
+    var map: Map = .empty;
+    try map.ensureTotalCapacity(gpa, combination.terms.len);
+    for (combination.terms) |entry| map.putAssumeCapacity(entry.signal, expression.residue(entry.coefficient));
+    return map;
+}
+
+/// O2's equality rows for `o1.buildClusters` and `o1.simplifyEqualities`: by raw index, the two signals of an
+/// equality row, and the row itself built only when it is kept.
+const EqualitySource = struct {
+    pairs: [][2]api.SignalId,
+    constraints: []const api.Constraint,
+
+    pub fn isEmpty(_: EqualitySource, _: u32) bool {
+        return false;
+    }
+
+    pub fn signals(self: EqualitySource, gpa: std.mem.Allocator, member: u32, list: *std.ArrayList(api.SignalId)) error{OutOfMemory}!void {
+        list.clearRetainingCapacity();
+        try list.appendSlice(gpa, &self.pairs[member]);
+    }
+
+    pub fn row(self: EqualitySource, gpa: std.mem.Allocator, member: u32) api.Failure!Row {
+        return .{ .a = .empty, .b = .empty, .c = try mapOf(gpa, self.constraints[member].c) };
+    }
+};
+
 /// Runs O2 on `circuit`; every allocation goes to `gpa`, intended to be an arena.
 pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) api.Failure!Full {
     const signal_count = circuit.signals.len;
@@ -835,15 +874,34 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
         forbidden.bits.set(signal.index());
     }
 
+    // Equality rows stay as their two signals; every other row gets its maps.
     const rows = try gpa.alloc(Row, circuit.constraints.len);
-    for (circuit.constraints, rows) |raw, *row| {
-        row.* = .{ .a = try algebra.mapFrom(gpa, raw.a), .b = try algebra.mapFrom(gpa, raw.b), .c = try algebra.mapFrom(gpa, raw.c) };
-        for ([_]Map{ row.a, row.b, row.c }) |map| {
-            for (map.keys()) |signal| if (signal.index() >= signal_count) return error.InvalidCircuit;
+    const equalities: EqualitySource = .{ .pairs = try gpa.alloc([2]api.SignalId, circuit.constraints.len), .constraints = circuit.constraints };
+    var lists: o1.Classified = .{};
+    for (circuit.constraints, rows, equalities.pairs, 0..) |raw, *row, *pair, index| {
+        const combinations = [_]api.LinearCombination{ raw.a, raw.b, raw.c };
+        for (combinations) |combination| try combination.validate();
+        for (combinations) |combination| {
+            for (combination.terms) |entry| if (entry.signal.index() >= signal_count) return error.InvalidCircuit;
+        }
+        const id: u32 = @intCast(index);
+        if (equalityOf(raw)) |signals| {
+            pair.* = signals;
+            row.* = .{ .a = .empty, .b = .empty, .c = .empty };
+            try lists.equalities.append(gpa, id);
+            continue;
+        }
+        row.* = .{ .a = try mapOf(gpa, raw.a), .b = try mapOf(gpa, raw.b), .c = try mapOf(gpa, raw.c) };
+        // `map_tree` as `o1.classify`, equalities aside.
+        if (row.isConstantEquality()) {
+            try lists.constant_equalities.append(gpa, id);
+        } else if (row.isLinear()) {
+            try lists.linear.append(gpa, id);
+        } else {
+            try lists.non_linear.append(gpa, id);
         }
     }
 
-    const lists = try o1.classify(gpa, rows);
     var signals: std.ArrayList(api.SignalId) = .empty;
     var deleted: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
     var log: std.ArrayList(api.Substitution) = .empty;
@@ -852,8 +910,8 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     var retained_equalities: std.ArrayList(o1.Retained) = .empty;
     const representative = try gpa.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
-    const clusters = try o1.buildClusters(gpa, rows, lists.equalities.items, signal_count);
-    try o1.simplifyEqualities(gpa, rows, clusters, forbidden, representative, &retained_equalities, &log);
+    const clusters = try o1.buildClusters(gpa, equalities, lists.equalities.items, signal_count);
+    try o1.simplifyEqualities(gpa, equalities, clusters, forbidden, representative, &retained_equalities, &log);
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
     var alias: Map = .empty;
     for (lists.linear.items) |index| {

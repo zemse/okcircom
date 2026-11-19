@@ -117,17 +117,35 @@ pub fn classify(gpa: std.mem.Allocator, rows: []const Row) error{OutOfMemory}!Cl
     return lists;
 }
 
+/// The rows `buildClusters` and `simplifyEqualities` read, by raw index: whether one is empty, its signals as
+/// `signalsOf` lists them, and a copy of it.
+pub const RowSource = struct {
+    rows: []const Row,
+
+    pub fn isEmpty(self: RowSource, member: u32) bool {
+        return self.rows[member].isEmpty();
+    }
+
+    pub fn signals(self: RowSource, gpa: std.mem.Allocator, member: u32, list: *std.ArrayList(api.SignalId)) error{OutOfMemory}!void {
+        try signalsOf(gpa, self.rows[member], list);
+    }
+
+    pub fn row(self: RowSource, gpa: std.mem.Allocator, member: u32) api.Failure!Row {
+        return self.rows[member].clone(gpa);
+    }
+};
+
 /// `build_clusters`: union of rows sharing a signal. A merge appends the older cluster after the
 /// destination's rows; surviving clusters are listed by arena slot, the slot of their newest row.
-pub fn buildClusters(gpa: std.mem.Allocator, rows: []const Row, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
+/// `rows` is a `RowSource` or has its methods.
+pub fn buildClusters(gpa: std.mem.Allocator, rows: anytype, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
     var chains: Chains = .{};
     const signal_to_cluster = try gpa.alloc(u32, signal_count);
     @memset(signal_to_cluster, none);
     var signals: std.ArrayList(api.SignalId) = .empty;
     for (members) |member| {
-        const row = rows[member];
-        if (row.isEmpty()) continue;
-        try signalsOf(gpa, row, &signals);
+        if (rows.isEmpty(member)) continue;
+        try rows.signals(gpa, member, &signals);
         const dest = try chains.add(gpa, member);
         for (signals.items) |signal| {
             const previous = signal_to_cluster[signal.index()];
@@ -223,10 +241,10 @@ pub const Retained = struct { row: Row, raw: ?u32 };
 /// `eq_cluster_simplification` for every cluster. A one-row cluster keeps its row when both signals
 /// are protected, else maps the unprotected one to the other (or the larger ID to the smaller). A
 /// larger cluster uses the least protected signal as representative, else the least signal, and keeps
-/// `s - representative` for every other protected `s`, ascending.
+/// `s - representative` for every other protected `s`, ascending. `rows` is a `RowSource` or has its methods.
 pub fn simplifyEqualities(
     gpa: std.mem.Allocator,
-    rows: []const Row,
+    rows: anytype,
     clusters: []const []const u32,
     forbidden: Forbidden,
     representative: []?api.SignalId,
@@ -240,13 +258,12 @@ pub fn simplifyEqualities(
     var larger: std.ArrayList(api.Substitution) = .empty;
     for (clusters) |cluster| {
         if (cluster.len == 1) {
-            const row = rows[cluster[0]];
-            try signalsOf(gpa, row, &signals);
+            try rows.signals(gpa, cluster[0], &signals);
             if (signals.items.len != 2) return error.InvalidCircuit;
             const s0 = signals.items[0];
             const s1 = signals.items[1];
             if (forbidden.has(s0) and forbidden.has(s1)) {
-                try retained.append(gpa, .{ .row = try row.clone(gpa), .raw = cluster[0] });
+                try retained.append(gpa, .{ .row = try rows.row(gpa, cluster[0]), .raw = cluster[0] });
                 continue;
             }
             const from = if (forbidden.has(s1)) s0 else s1;
@@ -257,7 +274,7 @@ pub fn simplifyEqualities(
         protected.clearRetainingCapacity();
         removable.clearRetainingCapacity();
         for (cluster) |member| {
-            try signalsOf(gpa, rows[member], &signals);
+            try rows.signals(gpa, member, &signals);
             for (signals.items) |signal| try (if (forbidden.has(signal)) &protected else &removable).append(gpa, signal);
         }
         sortDistinct(&protected);
@@ -340,9 +357,9 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
     var retained_equalities: std.ArrayList(Retained) = .empty;
     const representative = try gpa.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
-    const clusters = try buildClusters(gpa, rows, lists.equalities.items, signal_count);
+    const clusters = try buildClusters(gpa, RowSource{ .rows = rows }, lists.equalities.items, signal_count);
     var log: std.ArrayList(api.Substitution) = .empty;
-    try simplifyEqualities(gpa, rows, clusters, forbidden, representative, &retained_equalities, &log);
+    try simplifyEqualities(gpa, RowSource{ .rows = rows }, clusters, forbidden, representative, &retained_equalities, &log);
     const equality_frame = try gpa.alloc(?Map, signal_count);
     for (equality_frame, representative, fates) |*slot, target, *fate| {
         slot.* = null;
