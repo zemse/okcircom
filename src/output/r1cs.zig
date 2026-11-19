@@ -40,10 +40,11 @@ pub fn termKey(wire: u32) u64 {
     return key;
 }
 
+/// One term to sort: its key, wire and index in the combination.
 const Entry = struct {
     key: u64,
     wire: u32,
-    coefficient: [32]u8,
+    term: u32,
 
     fn less(_: void, left: Entry, right: Entry) bool {
         return left.key < right.key;
@@ -177,15 +178,17 @@ pub const Encoder = struct {
     fn writeCombination(self: *Encoder, circuit: api.ArtifactCircuit, writer: *std.Io.Writer, value: api.LinearCombination) (std.Io.Writer.Error || error{OutOfMemory})!void {
         self.entries.clearRetainingCapacity();
         try self.entries.ensureTotalCapacity(self.allocator, value.terms.len);
-        for (value.terms) |term| {
+        for (value.terms, 0..) |term, index| {
             const wire: u32 = @intCast(circuit.signal_to_wire[term.signal.index()].?.index());
-            self.entries.appendAssumeCapacity(.{ .key = termKey(wire), .wire = wire, .coefficient = term.coefficient.little_endian });
+            self.entries.appendAssumeCapacity(.{ .key = termKey(wire), .wire = wire, .term = @intCast(index) });
         }
-        std.mem.sort(Entry, self.entries.items, {}, Entry.less);
+        // `check` rejects a wire twice in one combination, so keys are distinct and an unstable sort gives the
+        // stable order.
+        if (self.entries.items.len > 1) std.mem.sortUnstable(Entry, self.entries.items, {}, Entry.less);
         try writer.writeInt(u32, @intCast(value.terms.len), .little);
         for (self.entries.items) |entry| {
             try writer.writeInt(u32, entry.wire, .little);
-            try writer.writeAll(entry.coefficient[0..fieldBytes()]);
+            try writer.writeAll(value.terms[entry.term].coefficient.little_endian[0..fieldBytes()]);
         }
     }
 };
