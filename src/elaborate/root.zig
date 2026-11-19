@@ -47,6 +47,17 @@ pub fn elaborateReport(allocator: std.mem.Allocator, program: api.TypedProgram, 
 /// `elaborateReport` with feature handlers offered every statement and expression first
 /// (docs/contracts/features-v1.md).
 pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, report: ?*Report, extensions: *const Extensions) api.Failure!api.Owned(api.Elaborated) {
+    return elaborateBuilding(allocator, program, report, extensions, .{});
+}
+
+/// What an elaboration builds beyond the raw circuit's signals and rows.
+pub const Build = struct {
+    /// Without it the witness plan keeps one empty body per template instance and no instances or functions.
+    plan: bool = true,
+};
+
+/// `elaborateWith` building what `build` asks for.
+pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram, report: ?*Report, extensions: *const Extensions, build: Build) api.Failure!api.Owned(api.Elaborated) {
     var owned = try api.Owned(api.Elaborated).init(allocator);
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
@@ -59,9 +70,9 @@ pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, re
     const main = try executor.prepare();
     const root = try executor.run(main);
     if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
-    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root, executor.custom_gates);
-    const functions = try owned.arena.allocator().alloc(ir.Function, executor.functions.items.len);
-    for (functions, executor.functions.items) |*copy, function| {
+    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan);
+    const functions = try owned.arena.allocator().alloc(ir.Function, if (build.plan) executor.functions.items.len else 0);
+    for (functions, executor.functions.items[0..functions.len]) |*copy, function| {
         copy.* = function;
         copy.name = try owned.arena.allocator().dupe(u8, function.name);
         copy.blocks = try copyBlocks(owned.arena.allocator(), function.blocks);
@@ -79,6 +90,8 @@ const Assembly = struct {
     rows: []api.Constraint,
     terms: []api.Term,
     instances: []ir.Instance,
+    /// Whether the witness plan is built: its instances here, the bodies and function copies in `assemble`.
+    plan: bool,
     row_count: usize = 0,
     term_count: usize = 0,
     instance_count: usize = 0,
@@ -94,12 +107,13 @@ const Assembly = struct {
         const instance = try api.InstanceId.fromIndex(self.instance_count);
         self.instance_count += 1;
         const main = node_index == self.root and offset == 0;
-        const owned = try self.arena.alloc(api.SignalId, node.locals.len);
-        for (node.locals, owned, 1..) |local, *slot, position| {
+        const owned = try self.arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
+        for (node.locals, 1..) |local, position| {
             const id = offset + @as(u32, @intCast(position));
-            slot.* = @fromBackingInt(id);
+            const signal: api.SignalId = @fromBackingInt(id);
+            if (owned.len > 0) owned[position - 1] = signal;
             self.signals[id] = .{
-                .id = slot.*,
+                .id = signal,
                 .label = id,
                 .instance = try api.InstanceId.fromIndex(node_index),
                 .name = try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, local.name }),
@@ -122,11 +136,13 @@ const Assembly = struct {
             self.rows[self.row_count] = .{ .a = self.shifted(row.a, offset), .b = self.shifted(row.b, offset), .c = self.shifted(row.c, offset), .span = span };
             self.row_count += 1;
         }
-        const children = try self.arena.alloc(api.InstanceId, node.edges.len);
-        for (node.edges, children) |edge, *child| {
+        const children = try self.arena.alloc(api.InstanceId, if (self.plan) node.edges.len else 0);
+        for (node.edges, 0..) |edge, position| {
             const child_path = try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, edge.label });
-            child.* = try self.visit(edge.child, offset + edge.in_number, child_path);
+            const child = try self.visit(edge.child, offset + edge.in_number, child_path);
+            if (self.plan) children[position] = child;
         }
+        if (!self.plan) return instance;
         const components = try self.arena.alloc(api.InstanceId, node.slot_edges.len);
         for (node.slot_edges, components) |edge, *slot| slot.* = children[edge];
         self.instances[instance.index()] = .{ .body = try ir.BodyId.fromIndex(node_index), .signals = owned, .components = components };
@@ -202,7 +218,7 @@ fn sameInstantiation(left: execute.Node, right: execute.Node) bool {
     return true;
 }
 
-fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool) api.Failure!api.Elaborated {
+fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool) api.Failure!api.Elaborated {
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
     _ = try api.SignalId.fromIndex(count);
@@ -217,7 +233,8 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
         .signals = signals,
         .rows = try arena.alloc(api.Constraint, sizes.rows),
         .terms = try arena.alloc(api.Term, sizes.terms),
-        .instances = try arena.alloc(ir.Instance, sizes.instances),
+        .instances = try arena.alloc(ir.Instance, if (plan) sizes.instances else 0),
+        .plan = plan,
         .gates = gate_indexes,
     };
     const main_instance = try assembly.visit(root, 0, "main");
@@ -235,7 +252,7 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
         position += 1;
     }
     const bodies = try arena.alloc(ir.Body, nodes.len);
-    for (nodes, bodies) |node, *body| body.* = try copyBody(arena, node.body);
+    for (nodes, bodies) |node, *body| body.* = if (plan) try copyBody(arena, node.body) else .{ .name = "", .template = node.body.template, .signals = &.{}, .components = &.{}, .registers = 0, .locals = 0, .blocks = &.{} };
     return .{
         .circuit = .{
             .signals = signals,

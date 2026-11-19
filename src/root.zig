@@ -364,7 +364,8 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         o.generator.parallel = try wasm.generate.Parallel.of(o.generator.arena, program.value);
     };
     var printed: Printed = .{};
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null);
+    // Only a kept elaboration needs its witness plan; the artifacts read its body count.
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null });
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
@@ -451,7 +452,7 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     var program = try parse(allocator, &tracker, sources.value);
     defer program.deinit();
     var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false });
     elaborated.deinit();
     return wasmFiles(arena, allocator, io, &generator, wire_signals, want, reason);
 }
@@ -509,7 +510,7 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
     // The lowering erases `parallel`, which only the C producer reads.
     generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false });
     elaborated.deinit();
     return cppFiles(arena, allocator, io, &generator, wire_signals, options, inputs_log, ir_log, reason);
 }
@@ -668,10 +669,10 @@ const Printed = struct { warnings: []const api.Reference = &.{}, logs: []const u
 /// `references`, the stages reproduce circom's reports there and `printed` receives what constraint
 /// generation printed in a successful run.
 fn elaborateProgram(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features, references: ?std.mem.Allocator, printed: ?*Printed) api.Failure!api.Owned(api.Elaborated) {
-    return elaborateObserving(allocator, tracker, parsed, features, references, printed, null);
+    return elaborateObserving(allocator, tracker, parsed, features, references, printed, null, .{});
 }
 
-fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features, references: ?std.mem.Allocator, printed: ?*Printed, observer: ?elaborate.execute.Observer) api.Failure!api.Owned(api.Elaborated) {
+fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, features: *const Features, references: ?std.mem.Allocator, printed: ?*Printed, observer: ?elaborate.execute.Observer, build: elaborate.Build) api.Failure!api.Owned(api.Elaborated) {
     const reports = references orelse if (tracker.report) |out| out.arena else null;
     tracker.begin(.semantic);
     // Lane lowerings run in lane order, each on the previous result; failures report code `lowering`. A
@@ -698,7 +699,7 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     tracker.begin(.elaborate);
     // Circom prints the type analysis warnings (CG01) before constraint generation runs.
     var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = observer, .warnings = checked.warnings };
-    const elaborated = elaborate.elaborateWith(allocator, typed.value, &executed, &features.elaboration) catch |err| {
+    const elaborated = elaborate.elaborateBuilding(allocator, typed.value, &executed, &features.elaboration, build) catch |err| {
         // The logs live in the compilation's arena, freed with the failure.
         if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
         return tracker.failAfter(.elaborate, err, @tagName(executed.code), executed.diagnostic, executed.warnings.items);
