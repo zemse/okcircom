@@ -1270,8 +1270,11 @@ fn create(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Component, a
         input.* = .{ .name = wire.name, .wire = try skeleton(lane, ex, wire.tags, wire.bus) };
         unassigned += taggedNodes(input.wire);
     }
+    // The cell waits past its statement, whose cells are freed when it ends.
+    const kept = try ex.scratch.alloc(Value, params.len);
+    for (kept, params) |*copy, value| copy.* = .{ .dims = try ex.scratch.dupe(usize, value.dims), .cells = try ex.scratch.dupe(Cell, value.cells) };
     const pending = try ex.scratch.create(CellTags);
-    pending.* = .{ .template = template, .params = params, .span = span, .component = component, .at = at, .offset = offset, .inputs = inputs, .unassigned = unassigned };
+    pending.* = .{ .template = template, .params = kept, .span = span, .component = component, .at = try ex.scratch.dupe(usize, at), .offset = offset, .inputs = inputs, .unassigned = unassigned };
     try tags.cells.put(ex.scratch, key, pending);
     // The witness creates the slot here, so input stores waiting in any block follow it.
     try reserve(ex, frame, component, at, offset, span);
@@ -1295,7 +1298,7 @@ fn reserve(ex: *Executor, frame: *Frame, component: *Component, at: []const usiz
     frame.emitter.slots += 1;
     component.cells[offset] = .{ .slot = slot, .span = span };
     try frame.slots.append(ex.scratch, @intCast(frame.links.items.len));
-    try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = at, .cell = @intCast(offset) });
+    try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = try ex.scratch.dupe(usize, at), .cell = @intCast(offset) });
     try frame.emitter.emit(ex.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
 }
 
@@ -1448,11 +1451,12 @@ fn assignInput(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Compone
         const fresh = try ex.scratch.alloc(u32, if (origin == .constrained) value.cells.len else 0);
         for (fresh) |*slot| slot.* = try frame.key(1);
         keys = fresh;
+        // The store waits past its statement, whose cells are freed when it ends.
         try waiting.queue.append(ex.scratch, .{
             .member = member.name,
-            .after = after,
-            .dims = value.dims,
-            .cells = value.cells,
+            .after = try ex.scratch.dupe(usize, after),
+            .dims = try ex.scratch.dupe(usize, value.dims),
+            .cells = try ex.scratch.dupe(Cell, value.cells),
             .keys = fresh,
             .state = state,
             .origin = origin,

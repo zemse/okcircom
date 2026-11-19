@@ -994,7 +994,7 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     defer executor.trace_len -= 1;
     // The body allocates from `frames`, freed below when the call leaves only known values behind: no
     // witness function and no lane state a handler created on first use.
-    const frames = if (executor.deferring) executor.frames else null;
+    const frames = if (executor.freeing) executor.frames else null;
     const mark = if (frames) |stack| stack.mark() else undefined;
     const functions = executor.functions.items.len;
     const lanes = executor.lanes;

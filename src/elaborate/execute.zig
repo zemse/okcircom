@@ -622,10 +622,12 @@ pub const Executor = struct {
     stack: ?*Stack = null,
     /// Frames of function calls under execution, freed when a call leaves nothing behind but known values.
     frames: ?*Stack = null,
-    /// Whether emitters defer constants and stores and statements free their values' cells, as `run` sets
-    /// it. The tags and buses lanes append to blocks directly, count the stores there and keep values past
-    /// their statement, so a program using them runs without.
+    /// Whether emitters defer constants and stores, as `run` sets it. The tags and buses lanes append to
+    /// blocks directly and count the stores there, so a program using them runs without.
     deferring: bool = false,
+    /// Whether statements free their values' cells and function calls their frames, as `run` sets it. The
+    /// buses lane keeps values past their statement, so a program using it runs without.
+    freeing: bool = false,
     program: api.Program,
     report: ?*Report,
     extensions: *const Extensions = &no_extensions,
@@ -751,13 +753,13 @@ pub const Executor = struct {
     /// its cells copied to `scratch`.
     pub fn transient(self: *Executor) std.mem.Allocator {
         const stack = self.stack orelse return self.scratch;
-        return if (self.deferring) stack.allocator() else self.scratch;
+        return if (self.freeing) stack.allocator() else self.scratch;
     }
 
     /// A point `freeTransient` frees transient cells back to.
     pub fn transientMark(self: *Executor) ?Stack.Mark {
         const stack = self.stack orelse return null;
-        return if (self.deferring) stack.mark() else null;
+        return if (self.freeing) stack.mark() else null;
     }
 
     pub fn freeTransient(self: *Executor, mark: ?Stack.Mark) void {
@@ -953,10 +955,15 @@ pub const Executor = struct {
 
     /// Executes `component main = T(args)`; returns the main node.
     pub fn run(self: *Executor, main: @FieldType(Data, "main")) api.Failure!u32 {
-        self.deferring = for (self.program.nodes) |node| {
+        var tags = false;
+        var buses = false;
+        for (self.program.nodes) |node| {
             const lane = api.features.owner(node.data) orelse continue;
-            if (lane == .tags or lane == .buses) break false;
-        } else true;
+            tags = tags or lane == .tags;
+            buses = buses or lane == .buses;
+        }
+        self.deferring = !tags and !buses;
+        self.freeing = !buses;
         const call_node = try self.get(main.initializer);
         if (call_node.data != .call) return self.malformed(call_node.span);
         var frame: Frame = .{ .template = 0, .params = &.{}, .public = &.{}, .is_main = false };

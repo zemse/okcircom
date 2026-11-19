@@ -1,5 +1,6 @@
 //! A bump allocator that frees back to a mark: the cells of values a statement computes and consumes.
 const std = @import("std");
+const builtin = @import("builtin");
 
 const Alignment = std.mem.Alignment;
 
@@ -26,6 +27,16 @@ pub const Stack = struct {
 
     /// Frees everything allocated since `to`.
     pub fn restore(self: *Stack, to: Mark) void {
+        // Debug builds overwrite what is freed, so a value kept past its mark reads garbage.
+        if (builtin.mode == .debug) {
+            var chunk = to.chunk;
+            while (chunk <= self.chunk and chunk < self.chunks.items.len) : (chunk += 1) {
+                const bytes = self.chunks.items[chunk];
+                const start = if (chunk == to.chunk) to.used else 0;
+                const end = if (chunk == self.chunk) self.used else bytes.len;
+                if (start < end) @memset(bytes[start..end], undefined);
+            }
+        }
         self.chunk = to.chunk;
         self.used = to.used;
     }
