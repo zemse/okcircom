@@ -125,6 +125,186 @@ fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: ap
     if (!c.contains(expression.constant) and number != 0) into.putAssumeCapacity(expression.constant, number);
 }
 
+/// The C of the row being eliminated. A signal's coefficient is `scale` times its stored value, so a merge with an
+/// earlier substitution (`treat_constraint_3`/`_4`), which rescales all of C, changes `scale` and rewrites only the
+/// signals of the earlier right-hand side. Entries keep the reference's order in a doubly linked list.
+const Work = struct {
+    slots: std.AutoHashMapUnmanaged(api.SignalId, u32) = .empty,
+    keys: std.ArrayList(api.SignalId) = .empty,
+    values: std.ArrayList(u256) = .empty,
+    prev: std.ArrayList(u32) = .empty,
+    next: std.ArrayList(u32) = .empty,
+    /// Live nodes in no order, for scans; `at` is each node's position in it.
+    live: std.ArrayList(u32) = .empty,
+    at: std.ArrayList(u32) = .empty,
+    head: u32 = none,
+    tail: u32 = none,
+    scale: u256 = 1,
+    /// The inverse of `scale`.
+    inverse: u256 = 1,
+    /// Whether a stored value may be zero; only a loaded row's can, and the next merge drops them.
+    zeroes: bool = false,
+
+    fn load(self: *Work, gpa: std.mem.Allocator, c: Map) error{OutOfMemory}!void {
+        self.slots.clearRetainingCapacity();
+        inline for (.{ &self.keys, &self.values, &self.prev, &self.next, &self.live, &self.at }) |list| list.clearRetainingCapacity();
+        self.head = none;
+        self.tail = none;
+        self.scale = 1;
+        self.inverse = 1;
+        self.zeroes = false;
+        try self.slots.ensureTotalCapacity(gpa, @intCast(c.count()));
+        for (c.keys(), c.values()) |signal, value| {
+            self.link(try self.node(gpa, signal, value), self.tail);
+            if (value == 0) self.zeroes = true;
+        }
+    }
+
+    fn count(self: *const Work) usize {
+        return self.live.items.len;
+    }
+
+    fn signals(self: *const Work) WorkSignals {
+        return .{ .work = self };
+    }
+
+    fn node(self: *Work, gpa: std.mem.Allocator, signal: api.SignalId, value: u256) error{OutOfMemory}!u32 {
+        const id: u32 = @intCast(self.keys.items.len);
+        try self.keys.append(gpa, signal);
+        try self.values.append(gpa, value);
+        try self.prev.append(gpa, none);
+        try self.next.append(gpa, none);
+        try self.at.append(gpa, @intCast(self.live.items.len));
+        try self.live.append(gpa, id);
+        try self.slots.put(gpa, signal, id);
+        return id;
+    }
+
+    /// Links `id` after `after`, or first for `none`.
+    fn link(self: *Work, id: u32, after: u32) void {
+        const prev = self.prev.items;
+        const next = self.next.items;
+        const following = if (after == none) self.head else next[after];
+        prev[id] = after;
+        next[id] = following;
+        if (after == none) self.head = id else next[after] = id;
+        if (following == none) self.tail = id else prev[following] = id;
+    }
+
+    fn unlink(self: *Work, id: u32) void {
+        const prev = self.prev.items[id];
+        const next = self.next.items[id];
+        if (prev == none) self.head = next else self.next.items[prev] = next;
+        if (next == none) self.tail = prev else self.prev.items[next] = prev;
+    }
+
+    fn remove(self: *Work, id: u32) void {
+        self.unlink(id);
+        const position = self.at.items[id];
+        const last = self.live.pop().?;
+        if (last != id) {
+            self.live.items[position] = last;
+            self.at.items[last] = position;
+        }
+        _ = self.slots.remove(self.keys.items[id]);
+    }
+
+    fn coefficient(self: *const Work, id: u32) error{NonCanonical}!u256 {
+        return field.mul(self.values.items[id], self.scale);
+    }
+
+    /// Drops every zero stored value, the constant one too unless `keep_constant`.
+    fn dropZeroes(self: *Work, keep_constant: bool) void {
+        if (!self.zeroes) return;
+        self.zeroes = false;
+        var id = self.head;
+        while (id != none) {
+            const next = self.next.items[id];
+            if (self.values.items[id] == 0 and !(keep_constant and self.keys.items[id] == expression.constant)) self.remove(id);
+            id = next;
+        }
+    }
+
+    /// `clear_signal_from_linear_not_normalized` of C for `out`, merged with the earlier substitution `held` for
+    /// `out`: the C of the scaled difference of both right-hand sides, cleaned of zero entries. Its order is the
+    /// reference's: the earlier right-hand side first unless it is a lone constant, then the other signals of C.
+    /// `held_inverse` is the inverse of `held.coefficient`.
+    fn merge(self: *Work, gpa: std.mem.Allocator, held: Held, held_inverse: u256, out: u32) api.Failure!void {
+        const coefficient_out = try self.coefficient(out);
+        if (coefficient_out == 0) return error.InvalidCircuit;
+        // The merged C is `-held.coefficient * C + right * held.to`, with `right` the negated coefficient of `out`.
+        self.scale = field.neg(try field.mul(held.coefficient, self.scale));
+        self.inverse = field.neg(try field.mul(held_inverse, self.inverse));
+        const factor = try field.prepare(try field.mul(field.neg(coefficient_out), self.inverse));
+        self.remove(out);
+        if (held.to.count() > 1) {
+            self.dropZeroes(false);
+            var placed: u32 = none;
+            for (held.to.keys(), held.to.values()) |signal, value| {
+                const added = try field.mulPrepared(value, factor);
+                if (self.slots.get(signal)) |id| {
+                    const merged = field.add(self.values.items[id], added);
+                    if (merged == 0) {
+                        self.remove(id);
+                        continue;
+                    }
+                    self.values.items[id] = merged;
+                    self.unlink(id);
+                    self.link(id, placed);
+                    placed = id;
+                } else if (added != 0) {
+                    const id = try self.node(gpa, signal, added);
+                    self.link(id, placed);
+                    placed = id;
+                }
+            }
+            return;
+        }
+        // A lone constant earlier right-hand side is a number, so C keeps its own order.
+        std.debug.assert(held.to.count() == 1 and held.to.keys()[0] == expression.constant);
+        self.dropZeroes(true);
+        const number = try field.mulPrepared(held.to.values()[0], factor);
+        if (self.slots.get(expression.constant)) |id| {
+            const merged = field.add(self.values.items[id], number);
+            if (merged == 0) self.remove(id) else self.values.items[id] = merged;
+        } else if (number != 0) {
+            self.link(try self.node(gpa, expression.constant, number), self.tail);
+        }
+    }
+
+    /// C as a map, in order.
+    fn map(self: *const Work, gpa: std.mem.Allocator, skip: u32) error{ OutOfMemory, NonCanonical }!Map {
+        var result: Map = .empty;
+        try result.ensureTotalCapacity(gpa, self.count());
+        const prepared = try field.prepare(self.scale);
+        var id = self.head;
+        while (id != none) : (id = self.next.items[id]) {
+            if (id != skip) result.putAssumeCapacity(self.keys.items[id], try field.mulPrepared(self.values.items[id], prepared));
+        }
+        return result;
+    }
+
+    /// The held substitution `clear_signal_from_linear_not_normalized` gives for `out` of C.
+    fn clear(self: *const Work, gpa: std.mem.Allocator, out: u32) api.Failure!Held {
+        const coefficient_out = try self.coefficient(out);
+        if (coefficient_out == 0) return error.InvalidCircuit;
+        var to = try self.map(gpa, out);
+        try expression.ensureConstant(gpa, &to);
+        return .{ .coefficient = field.neg(coefficient_out), .to = to };
+    }
+};
+
+const WorkSignals = struct {
+    work: *const Work,
+    position: usize = 0,
+
+    fn next(self: *WorkSignals) ?api.SignalId {
+        if (self.position == self.work.live.items.len) return null;
+        defer self.position += 1;
+        return self.work.keys.items[self.work.live.items[self.position]];
+    }
+};
+
 /// `take_signal_3`: the largest unprotected signal of C.
 fn largest(state: *const State, c: Map) ?api.SignalId {
     var found: ?api.SignalId = null;
@@ -185,13 +365,26 @@ fn forget(state: *const State, occurrences: *Occurrences, c: Map) void {
     }
 }
 
+const MapSignals = struct {
+    keys: []const api.SignalId,
+    position: usize = 0,
+
+    fn next(self: *MapSignals) ?api.SignalId {
+        if (self.position == self.keys.len) return null;
+        defer self.position += 1;
+        return self.keys[self.position];
+    }
+};
+
 /// `take_signal_4`: an eliminated signal of C if there is one (the lowest; the reference takes the first its
-/// hash map yields), else the unprotected signal of fewest occurrences, the largest among equals.
-fn fewest(state: *const State, occurrences: *const Occurrences, c: Map) api.Failure!?api.SignalId {
+/// hash map yields), else the unprotected signal of fewest occurrences, the largest among equals. `signals_of_c`
+/// yields the signals of C in any order.
+fn fewest(state: *const State, occurrences: *const Occurrences, signals_of_c: anytype) api.Failure!?api.SignalId {
     var eliminated: ?api.SignalId = null;
     var found: ?api.SignalId = null;
     var count: u32 = 0;
-    for (c.keys()) |signal| {
+    var signals = signals_of_c;
+    while (signals.next()) |signal| {
         if (!state.takeable(signal)) continue;
         if (state.eliminated.isSet(signal.index())) {
             if (eliminated == null or signal.index() < eliminated.?.index()) eliminated = signal;
@@ -242,31 +435,66 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
         state.eliminated.set(signal.index());
         try order.append(gpa, signal);
     }
+    // A row's C is worked in `work` and merged into `spare`, until a C long against the substitution it merges
+    // with moves to `lazy`, which rescales by a factor and needs the held coefficients inverted.
     var work: Map = .empty;
     var spare: Map = .empty;
+    var lazy: Work = .{};
+    // The inverses of the held coefficients, by holder position, as far as a lazy merge has needed them.
+    var held_inverses: std.ArrayList(u256) = .empty;
     var index = rows.len;
     while (index > 0) {
         index -= 1;
         if (taken.isSet(index)) continue;
         try copyInto(gpa, &work, rows[index].c);
-        forget(state, &occurrences, work);
-        while (work.count() != 0) {
-            const out = try fewest(state, &occurrences, work) orelse {
-                try pass.remaining.append(state.gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(state.gpa) });
+        forget(state, &occurrences, rows[index].c);
+        var is_lazy = false;
+        while (if (is_lazy) lazy.count() != 0 else work.count() != 0) {
+            const found = if (is_lazy)
+                try fewest(state, &occurrences, lazy.signals())
+            else
+                try fewest(state, &occurrences, MapSignals{ .keys = work.keys() });
+            const out = found orelse {
+                const c = if (is_lazy) try lazy.map(state.gpa, none) else try work.clone(state.gpa);
+                try pass.remaining.append(state.gpa, .{ .a = .empty, .b = .empty, .c = c });
                 break;
             };
-            if (holder.get(out)) |held| {
-                try mergeConflict(gpa, &spare, held, work, out);
-                std.mem.swap(Map, &work, &spare);
+            if (holder.getIndex(out)) |position| {
+                const held = holder.values()[position];
+                if (!is_lazy and work.count() >= lazy_min and work.count() > lazy_ratio * held.to.count()) {
+                    try lazy.load(gpa, work);
+                    is_lazy = true;
+                }
+                if (is_lazy) {
+                    if (position >= held_inverses.items.len) try invert(gpa, holder, &held_inverses);
+                    try lazy.merge(gpa, held, held_inverses.items[position], lazy.slots.get(out).?);
+                } else {
+                    try mergeConflict(gpa, &spare, held, work, out);
+                    std.mem.swap(Map, &work, &spare);
+                }
                 continue;
             }
             state.eliminated.set(out.index());
             _ = occurrences.remove(out);
-            try holder.put(gpa, out, try clear(gpa, work, out));
+            try holder.put(gpa, out, if (is_lazy) try lazy.clear(gpa, lazy.slots.get(out).?) else try clear(gpa, work, out));
             try order.append(gpa, out);
             break;
         }
     }
+}
+
+/// A C of at least `lazy_min` signals and more than `lazy_ratio` times the substitution it merges with moves to
+/// `Work`, where a merge costs about the substitution's length instead of C's.
+const lazy_min = 64;
+const lazy_ratio = 4;
+
+/// Appends to `held_inverses` the inverse of every held coefficient past it, with one field inversion
+/// (`multi_inv`). Substitutions are only appended to `holder`, so positions stay put.
+fn invert(gpa: std.mem.Allocator, holder: *const std.AutoArrayHashMapUnmanaged(api.SignalId, Held), held_inverses: *std.ArrayList(u256)) api.Failure!void {
+    const held = holder.values()[held_inverses.items.len..];
+    const coefficients = try gpa.alloc(u256, held.len);
+    for (held, coefficients) |entry, *coefficient| coefficient.* = entry.coefficient;
+    try held_inverses.appendSlice(gpa, try inverses(gpa, coefficients));
 }
 
 /// `modular_arithmetic::multi_inv`: every inverse from one field inversion.
