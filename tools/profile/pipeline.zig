@@ -194,28 +194,33 @@ pub fn main(init: std.process.Init) !u8 {
     var rec: Rec = .{ .io = io, .counting = &counting, .poller = &poller, .out = &w.interface };
     const t_start = Rec.now(&rec);
 
+    // `compileCommand` keeps its generated files in the command arena until the process exits.
+    var command_state = std.heap.ArenaAllocator.init(gpa);
+    const command = command_state.allocator();
+    // The wasm and C producers' generator, which observes the compilation's elaboration.
+    var generator: @typeInfo(@FieldType(circom.Observed, "generator")).pointer.child = .{ .arena = command };
+    var observed: circom.Observed = .{ .generator = &generator, .parallel = true };
     var report: circom.Report = .{ .arena = arena };
-    const request: circom.Request = .{
+    var request: circom.Request = .{
         .entry = entry,
         .include_dirs = includes.items,
         .options = .{ .optimization = optimization, .observer = .{ .context = &rec, .eventFn = Rec.event } },
         .clock = .{ .context = &rec, .nowFn = Rec.now },
         .substitution_log = true,
     };
+    request.observed = &observed;
     var compiled = try circom.compileFiles(gpa, io, request, &report);
-    // `compileCommand` keeps its generated files in the command arena until the process exits.
-    var command_state = std.heap.ArenaAllocator.init(gpa);
-    const command = command_state.allocator();
     var plain = request;
     plain.options.observer = null;
     plain.clock = null;
+    plain.observed = null;
     var reason: []const u8 = "";
 
     rec.start("wasm");
-    const wasm_files = try circom.generateWasm(command, gpa, io, plain, compiled.value.wire_signals, .{ .wat = false, .wasm = true }, &reason);
+    const wasm_files = try circom.wasmFiles(command, io, &generator, compiled.value.wire_signals, .{ .wat = false, .wasm = true }, &reason);
     rec.stop();
     rec.start("c");
-    const cpp_files = try circom.generateCpp(command, gpa, io, plain, compiled.value.wire_signals, .{ .stem = stem, .sanity_check = 2, .no_asm = false }, null, null, &reason);
+    const cpp_files = try circom.cppFiles(command, io, &generator, compiled.value.wire_signals, .{ .stem = stem, .sanity_check = 2, .no_asm = false }, null, null, &reason);
     rec.stop();
     rec.start("substitutions_json");
     const subs = (try output.json.substitutions(command, compiled.value.substitutions)).value;
@@ -274,6 +279,7 @@ pub fn main(init: std.process.Init) !u8 {
     const instances = compiled.value.template_instances;
     const substitutions = compiled.value.substitutions.len;
     rec.start("free");
+    observed.deinit();
     command_state.deinit();
     compiled.deinit();
     rec.stop();

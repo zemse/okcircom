@@ -56,6 +56,25 @@ pub const Request = struct {
     clock: ?driver.Clock = null,
     /// Keep the O1 substitution log in `Compiled.substitutions`, for `--simplification_substitution`.
     substitution_log: bool = false,
+    /// A generator that observes the compilation's elaboration, for `wasmFiles` and `cppFiles`.
+    observed: ?*Observed = null,
+};
+
+/// The wasm and C producers' generator; with `parallel` it also takes the program's `parallel` marks, which
+/// only the C producer reads. A successful compilation leaves it the sources and the parsed program, alive
+/// until `deinit` as they are while `generateWasm` and `generateCpp` produce.
+pub const Observed = struct {
+    generator: *wasm.Generator,
+    parallel: bool = false,
+    sources: ?api.Owned([]const api.Source) = null,
+    program: ?api.Owned(api.Program) = null,
+
+    pub fn deinit(self: *Observed) void {
+        if (self.program) |*owner| owner.deinit();
+        if (self.sources) |*owner| owner.deinit();
+        self.program = null;
+        self.sources = null;
+    }
 };
 
 /// The first failure: its stage, the lane's error code name and static message, and its location rendered
@@ -234,8 +253,10 @@ pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.
 /// Resolves the entry and its includes from the filesystem, then runs `compileSources`.
 pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned(Compiled) {
     var sources = try resolveSources(allocator, io, request, report);
-    defer sources.deinit();
-    return compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, null, request.substitution_log);
+    errdefer sources.deinit();
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, null, request.substitution_log, request.observed);
+    if (request.observed) |o| o.sources = sources else sources.deinit();
+    return compiled;
 }
 
 /// A compilation that keeps what running its witness needs: the sources (for fault locations) and the
@@ -257,7 +278,7 @@ pub fn compileWitnessFiles(allocator: std.mem.Allocator, io: std.Io, request: Re
     var sources = try resolveSources(allocator, io, request, report);
     errdefer sources.deinit();
     var elaborated: api.Owned(api.Elaborated) = undefined;
-    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated, request.substitution_log);
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated, request.substitution_log, request.observed);
     return .{ .sources = sources, .compiled = compiled, .elaborated = elaborated };
 }
 
@@ -317,12 +338,12 @@ pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source,
 /// `compileSources` dispatching to `features` instead of the registered handlers: the test adapter that
 /// lets a feature lane run its handlers through the whole pipeline.
 pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features) api.Failure!api.Owned(Compiled) {
-    return compileKeeping(allocator, sources, options, clock, report, features, null, false);
+    return compileKeeping(allocator, sources, options, clock, report, features, null, false, null);
 }
 
 /// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from,
-/// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`.
-fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool) api.Failure!api.Owned(Compiled) {
+/// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`; `observed` sees the elaboration.
+fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed) api.Failure!api.Owned(Compiled) {
     api.prime = options.field;
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
@@ -331,14 +352,18 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     tracker.sources = sources;
 
     var program = try parse(allocator, &tracker, sources);
-    defer program.deinit();
+    errdefer program.deinit();
     const unversioned, const logs = try consoleFacts(arena, program.value);
     const prelude = try arena.alloc(api.Reference, unversioned.len);
     for (prelude, unversioned) |*warning, path| warning.* = try versionWarning(arena, path);
     tracker.prelude = prelude;
 
+    // The lowering erases `parallel`, so its marks are read from the parsed program.
+    if (observed) |o| if (o.parallel) {
+        o.generator.parallel = try wasm.generate.Parallel.of(o.generator.arena, program.value);
+    };
     var printed: Printed = .{};
-    var elaborated = try elaborateProgram(allocator, &tracker, program.value, features, arena, &printed);
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null);
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
@@ -360,6 +385,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     tracker.end(.output);
     owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs, .substitutions = substitutions };
     if (keep) |out| out.* = elaborated;
+    if (observed) |o| o.program = program else program.deinit();
     return owned;
 }
 
@@ -402,14 +428,10 @@ pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calc
 /// A file of `ir_log/`, which `--irout` writes in the working directory.
 pub const IrLogFile = wasm.Generator.LogFile;
 
-pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: struct { wat: bool, wasm: bool, inputs: bool = false, irout: bool = false }, reason: *[]const u8) api.Failure!WasmFiles {
-    const files = wasm.loadFiles(arena, io, request.options.field) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.MissingSupport => {
-            reason.* = "Circom's wasm support files (build option circom_source)";
-            return error.UnsupportedFeature;
-        },
-    };
+/// What `generateWasm` and `wasmFiles` produce.
+pub const WasmWant = struct { wat: bool, wasm: bool, inputs: bool = false, irout: bool = false };
+
+pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
     var sources = try resolveSources(allocator, io, request, null);
     defer sources.deinit();
     var tracker: Tracker = try .init(.{ .no_init = request.options.no_init }, null, null);
@@ -419,6 +441,18 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
     elaborated.deinit();
+    return wasmFiles(arena, io, &generator, wire_signals, want, reason);
+}
+
+/// `generateWasm` from a generator that observed the compilation's elaboration (`Request.observed`).
+pub fn wasmFiles(arena: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
+    const files = wasm.loadFiles(arena, io, generator.prime) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MissingSupport => {
+            reason.* = "Circom's wasm support files (build option circom_source)";
+            return error.UnsupportedFeature;
+        },
+    };
     var out: WasmFiles = .{ .wat = null, .wasm = null, .witness_calculator = files.witness_calculator, .generate_witness = files.generate_witness };
     if (want.inputs and generator.reason == null) out.inputs_log = try generator.inputsLog(arena);
     if (want.irout) out.ir_log = generator.irLog(arena) catch |err| {
@@ -447,13 +481,6 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
 /// elaboration as `generateWasm`; `error.UnsupportedFeature` with `reason` set outside the C subset. With
 /// `inputs_log`, also the `--inputs` logs, and with `ir_log` the `--irout` files.
 pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
-    const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        error.MissingSupport => {
-            reason.* = "Circom's C support files (build option circom_source)";
-            return error.UnsupportedFeature;
-        },
-    };
     var sources = try resolveSources(allocator, io, request, null);
     defer sources.deinit();
     var tracker: Tracker = try .init(.{ .no_init = request.options.no_init }, null, null);
@@ -464,8 +491,21 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     // The lowering erases `parallel`, which only the C producer reads.
     generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer());
-    defer elaborated.deinit();
-    const files = cpp.generate(arena, &generator, wire_signals, support, options, reason) catch |err| switch (err) {
+    elaborated.deinit();
+    return cppFiles(arena, io, &generator, wire_signals, options, inputs_log, ir_log, reason);
+}
+
+/// `generateCpp` from a generator that observed the compilation's elaboration with the `parallel` marks
+/// (`Request.observed`).
+pub fn cppFiles(arena: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
+    const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MissingSupport => {
+            reason.* = "Circom's C support files (build option circom_source)";
+            return error.UnsupportedFeature;
+        },
+    };
+    const files = cpp.generate(arena, generator, wire_signals, support, options, reason) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.Unsupported => {
             if (reason.len == 0) reason.* = "this circuit";
@@ -785,12 +825,17 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         return failedRun(err);
     };
     var report: Report = .{ .arena = arena, .verbose = cmd.verbose, .inspect = cmd.inspect };
-    const request: Request = .{
+    var request: Request = .{
         .entry = cmd.entry,
         .include_dirs = cmd.include_dirs,
         .options = cmd.options(),
         .substitution_log = cmd.simplification_substitution,
     };
+    // The wasm and C producers read one generator that observes the compilation's elaboration.
+    var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
+    var observed: Observed = .{ .generator = &generator, .parallel = cmd.c };
+    defer observed.deinit();
+    if (cmd.wasm or cmd.wat or cmd.c) request.observed = &observed;
     var json: []const u8 = "";
     if (cmd.wtns) |path| json = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(default_max_bytes)) catch |e| {
         complain(err, @errorName(e), "cannot read the witness input", path);
@@ -809,7 +854,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var wasm_files: ?WasmFiles = null;
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
-        wasm_files = generateWasm(arena, allocator, io, request, compiled.wire_signals, .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout }, &reason) catch |e| {
+        const want: WasmWant = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout };
+        // The `parallel` marks change only what the C producer reads, unless they stopped the generator: the
+        // wasm producer then observes an elaboration without them.
+        const own = generator.reason != null and generator.parallel.any();
+        wasm_files = (if (own) generateWasm(arena, allocator, io, request, compiled.wire_signals, want, &reason) else wasmFiles(arena, io, &generator, compiled.wire_signals, want, &reason)) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
@@ -823,7 +872,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var cpp_files: ?cpp.Output = null;
     if (cmd.c) {
         var reason: []const u8 = "";
-        cpp_files = generateCpp(arena, allocator, io, request, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
+        cpp_files = cppFiles(arena, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
