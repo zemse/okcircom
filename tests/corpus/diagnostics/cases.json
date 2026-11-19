@@ -39,6 +39,8 @@
     {"name": "t3001_nested_trace", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_function_trace", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_component_not_all_inputs", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_tags_not_all_inputs", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "t3001_component_inline_array_not_all_inputs", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_dimension_mismatch_input", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_warning_smaller", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "t3001_warning_greater", "args": ["main.circom", "--r1cs", "--sym"]},

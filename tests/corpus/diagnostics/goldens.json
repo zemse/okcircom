@@ -559,6 +559,34 @@
       "files": []
     },
     {
+      "name": "t3001_tags_not_all_inputs",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Component c is created but not all its inputs are initialized\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent c = A()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "t3001_component_inline_array_not_all_inputs",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Component d is created but not all its inputs are initialized\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":11:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mcomponent d = A()\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->M\n      ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
       "name": "t3001_dimension_mismatch_input",
       "args": [
         "main.circom",
@@ -2598,8 +2626,8 @@
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 5\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./main.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./main.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n",
       "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n",
         "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n",
-        "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n",
         "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3002]\u001b[0m\u001b[1m: Consider using <== instead of <-- to add the corresponding constraint.\n The constraint representing the assignment satisfies the R1CS format and can be added to the constraint system.\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":15:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m15\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33mo <-- a * 2\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->Main\n      ->Plain\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal unused does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal o does not appear in any constraint\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[CA01]\u001b[0m\u001b[1m: In template \"Plain()\": Local signal a does not appear in any constraint\u001b[0m\n\n"
       ],
       "files": [

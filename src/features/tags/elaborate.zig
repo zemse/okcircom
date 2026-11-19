@@ -1416,9 +1416,9 @@ fn checkComponents(lane: *Lane, ex: *Executor, tags: *FrameTags) api.Failure!voi
     for (tags.frame.components.items) |component| {
         for (component.cells, 0..) |cell, offset| {
             if (tags.cells.get(.{ .component = component, .offset = offset })) |pending| {
-                if (!pending.initialized) return ex.fail(.unassigned_component_inputs, pending.span);
+                if (!pending.initialized) return ex.failDetail(.unassigned_component_inputs, pending.span, .{ .name = ex.nameText(component.name) });
             }
-            if (cell.node != null and cell.remaining != 0) return ex.fail(.unassigned_component_inputs, cell.span);
+            if (cell.node != null and cell.remaining != 0) return ex.failDetail(.unassigned_component_inputs, cell.span, .{ .name = ex.nameText(component.name) });
         }
     }
 }

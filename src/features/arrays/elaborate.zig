@@ -1533,7 +1533,7 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
     try finish(null, ex, &frame);
     for (frame.components.items) |component| {
         for (component.cells) |cell| {
-            if (cell.node != null and cell.remaining != 0) return ex.fail(.unassigned_component_inputs, cell.span);
+            if (cell.node != null and cell.remaining != 0) return ex.failDetail(.unassigned_component_inputs, cell.span, .{ .name = ex.nameText(component.name) });
         }
     }
     const index = try ex.finish(&frame);
