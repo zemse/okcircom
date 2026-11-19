@@ -329,8 +329,21 @@ pub const Generator = struct {
         }
         // `build_triggers`, `add_edge`: a cell created by a `parallel` call marks its instance and this one.
         const link_flags = frame_state.links.items;
-        for (node.edges) |edge| {
-            const at = linkIndexOfEdge(frame, edge) orelse continue;
+        const edge_links = try linkIndexesOfEdges(a, frame, node.edges);
+        // Per declared component its edges in edge order; per edge prefix the DAG component offset, every
+        // subtree's component count (`add_edge`).
+        var component_edges: std.AutoHashMapUnmanaged(*elaborate.execute.Component, std.ArrayList(u32)) = .empty;
+        const offsets = try a.alloc(usize, node.edges.len + 1);
+        offsets[0] = 0;
+        for (node.edges, edge_links, 0..) |edge, edge_link, edge_index| {
+            offsets[edge_index + 1] = offsets[edge_index] + self.instances.items[edge.child].created;
+            const at = edge_link orelse continue;
+            const entry = try component_edges.getOrPut(a, frame.links.items[at].component);
+            if (!entry.found_existing) entry.value_ptr.* = .empty;
+            try entry.value_ptr.append(a, @intCast(edge_index));
+        }
+        for (node.edges, edge_links) |edge, edge_link| {
+            const at = edge_link orelse continue;
             const flag = at < link_flags.len and link_flags[at];
             const sub = &self.instances.items[edge.child];
             sub.is_parallel_component = sub.is_parallel_component or flag;
@@ -370,10 +383,11 @@ pub const Generator = struct {
             // `ParallelClusters`: `uniform_parallel_value` while every trigger of the component agrees.
             var uniform: ?bool = null;
             var differs = false;
-            for (node.edges, 0..) |edge, edge_index| {
-                const at = linkIndexOfEdge(frame, edge) orelse continue;
+            const own_edges: []const u32 = if (component_edges.get(declared_component)) |list| list.items else &.{};
+            for (own_edges) |edge_index| {
+                const edge = node.edges[edge_index];
+                const at = edge_links[edge_index].?;
                 const link = frame.links.items[at];
-                if (link.component != declared_component) continue;
                 if (first_edge == null) first_edge = edge_index;
                 if (child) |c| {
                     if (c != edge.child) mixed = true;
@@ -389,17 +403,18 @@ pub const Generator = struct {
             if (mixed) {
                 var cells: std.ArrayList(ir.Inst.Create) = .empty;
                 var kinds: std.ArrayList(usize) = .empty;
-                for (node.edges, 0..) |edge, edge_index| {
-                    const at = linkIndexOfEdge(frame, edge) orelse continue;
+                var seen: std.AutoHashMapUnmanaged(usize, void) = .empty;
+                for (own_edges) |edge_index| {
+                    const edge = node.edges[edge_index];
+                    const at = edge_links[edge_index].?;
                     const link = frame.links.items[at];
-                    if (link.component != declared_component) continue;
                     const sub = &self.instances.items[edge.child];
                     const cell_parallel = uniform_parallel orelse ((at < link_flags.len and link_flags[at]) or sub.is_parallel);
                     var cell_name: std.ArrayList(u8) = .empty;
                     try cell_name.appendSlice(a, executor.nameText(component.name));
                     for (link.indexes) |i| try cell_name.print(a, "[{d}]", .{i});
                     sub.in_mixed = true;
-                    if (std.mem.indexOfScalar(usize, kinds.items, edge.child) == null) try kinds.append(a, edge.child);
+                    if (!(try seen.getOrPut(a, edge.child)).found_existing) try kinds.append(a, edge.child);
                     try cells.append(a, .{
                         .message_id = index,
                         .symbol = sub.header,
@@ -412,7 +427,7 @@ pub const Generator = struct {
                         .has_inputs = sub.inputs > 0,
                         .name = cell_name.items,
                         .dims = try a.dupe(usize, component.dims),
-                        .component_offset = self.componentOffset(node.edges[0..edge_index]),
+                        .component_offset = offsets[edge_index],
                         .parallel_positions = try a.dupe(bool, &.{cell_parallel}),
                         .uniform_parallel = cell_parallel,
                         .mixed_not_uniform_parallel = uniform_parallel == null,
@@ -460,7 +475,7 @@ pub const Generator = struct {
                     .has_inputs = sub.inputs > 0,
                     .name = try a.dupe(u8, executor.nameText(component.name)),
                     .dims = try a.dupe(usize, component.dims),
-                    .component_offset = self.componentOffset(node.edges[0..first_edge.?]),
+                    .component_offset = offsets[first_edge.?],
                     .component_offset_jump = sub.created,
                     .parallel_positions = defined_parallel,
                     .uniform_parallel = uniform_parallel,
@@ -648,13 +663,6 @@ pub const Generator = struct {
         for (fields) |field| try self.inputLine(a, out, field.name, field.dims, field.bus);
     }
 
-    /// The DAG component offset after `edges`: every subtree's component count (`add_edge`).
-    fn componentOffset(self: *Generator, edges: []const elaborate.execute.Edge) usize {
-        var offset: usize = 0;
-        for (edges) |edge| offset += self.instances.items[edge.child].created;
-        return offset;
-    }
-
     /// `build_function_instances`: each instance's body, in creation order; bodies may add instances.
     fn addFunctions(self: *Generator, executor: *Executor) translate.Error!void {
         var index: usize = 0;
@@ -829,27 +837,32 @@ fn originalOf(executor: *Executor, definition: elaborate.execute.Template) elabo
     return definition;
 }
 
-/// The position in `frame.links` of the component cell an edge was added for.
-fn linkIndexOfEdge(frame: *Frame, edge: elaborate.execute.Edge) ?usize {
+/// Per edge, the position in `frame.links` of the first component cell it was added for: same child, and
+/// the link's name and indexes spell the edge's label.
+fn linkIndexesOfEdges(a: std.mem.Allocator, frame: *Frame, edges: []const elaborate.execute.Edge) error{OutOfMemory}![]?usize {
+    const Key = struct { child: u32, label: []const u8 };
+    const Context = struct {
+        pub fn hash(_: @This(), key: Key) u64 {
+            return std.hash.Wyhash.hash(key.child, key.label);
+        }
+        pub fn eql(_: @This(), l: Key, r: Key) bool {
+            return l.child == r.child and std.mem.eql(u8, l.label, r.label);
+        }
+    };
+    var first: std.HashMapUnmanaged(Key, ?usize, Context, std.hash_map.default_max_load_percentage) = .empty;
+    for (edges) |edge| try first.put(a, .{ .child = edge.child, .label = edge.label }, null);
+    var label: std.ArrayList(u8) = .empty;
     for (frame.links.items, 0..) |link, at| {
-        const cell = link.component.cells[link.cell];
-        if (cell.node == null or cell.node.? != edge.child) continue;
-        if (!sameLabel(link, edge.label)) continue;
-        return at;
+        const child = link.component.cells[link.cell].node orelse continue;
+        label.clearRetainingCapacity();
+        try label.appendSlice(a, link.name);
+        for (link.indexes) |index| try label.print(a, "[{d}]", .{index});
+        const slot = first.getPtr(.{ .child = child, .label = label.items }) orelse continue;
+        if (slot.* == null) slot.* = at;
     }
-    return null;
-}
-
-fn sameLabel(link: elaborate.execute.Link, label: []const u8) bool {
-    if (!std.mem.startsWith(u8, label, link.name)) return false;
-    var rest = label[link.name.len..];
-    for (link.indexes) |index| {
-        var buf: [32]u8 = undefined;
-        const text = std.fmt.bufPrint(&buf, "[{d}]", .{index}) catch return false;
-        if (!std.mem.startsWith(u8, rest, text)) return false;
-        rest = rest[text.len..];
-    }
-    return rest.len == 0;
+    const out = try a.alloc(?usize, edges.len);
+    for (edges, out) |edge, *at| at.* = first.get(.{ .child = edge.child, .label = edge.label }).?;
+    return out;
 }
 
 fn flatten(dims: []const usize, indexes: []const usize) usize {
