@@ -427,6 +427,27 @@ pub const RawCircuit = struct {
     private_inputs: u32,
     label_count: u64,
     custom_gates: ?CustomGates = null,
+    /// Set when the signals' `name`s are left empty: their names, built on demand.
+    names: ?SignalNames = null,
+};
+
+/// The full `.sym` names of a raw circuit's signals, kept as each component instance's path and its template's
+/// local names: signal `i` is local `i - first` of instance `of[i]`, whose node is the signal's `instance`.
+pub const SignalNames = struct {
+    instances: []const Instance,
+    /// Per signal, its component instance; the constant one's entry is unused.
+    of: []const u32,
+    /// Per DAG node, its locals' names in local order.
+    locals: []const []const []const u8,
+
+    pub const Instance = struct { path: []const u8, first: u32 };
+
+    /// The name of signal `index` of `signals`, allocated in `arena`.
+    pub fn name(self: SignalNames, arena: std.mem.Allocator, signals: []const Signal, index: usize) error{OutOfMemory}![]const u8 {
+        const instance = self.instances[self.of[index]];
+        const local = self.locals[signals[index].instance.index()][index - instance.first];
+        return std.mem.concat(arena, u8, &.{ instance.path, ".", local });
+    }
 };
 
 pub const Substitution = struct {

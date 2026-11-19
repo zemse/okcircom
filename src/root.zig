@@ -364,8 +364,10 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         o.generator.parallel = try wasm.generate.Parallel.of(o.generator.arena, program.value);
     };
     var printed: Printed = .{};
-    // Only a kept elaboration needs its witness plan; the artifacts read its body count.
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null });
+    // Only a kept elaboration needs its witness plan; the artifacts read its body count. An O2 circuit's
+    // symbols borrow the names, so without `keep` they are built only for `.sym`.
+    const borrowed = options.optimization == .O2;
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = keep != null or !borrowed });
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
@@ -378,7 +380,6 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     };
     // Without `keep`, the elaboration is freed before serialization, or once `.sym` is written when an O2
     // circuit's symbols borrow its names.
-    const borrowed = options.optimization == .O2;
     var freed = false;
     if (keep == null and !borrowed) {
         elaborated.deinit();
@@ -389,6 +390,12 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     tracker.begin(.output);
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    var names_state = std.heap.ArenaAllocator.init(allocator);
+    defer names_state.deinit();
+    if (elaborated.value.circuit.names) |names| {
+        // The symbols are this compilation's own, borrowing the elaboration's (empty) names.
+        for (@constCast(circuit.symbols), 1..) |*symbol, index| symbol.name = try names.name(names_state.allocator(), elaborated.value.circuit.signals, index);
+    }
     const sym = output.symbols(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     tracker.end(.output);
     if (keep == null and borrowed) {
@@ -452,7 +459,7 @@ pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: 
     var program = try parse(allocator, &tracker, sources.value);
     defer program.deinit();
     var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false });
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false, .names = false });
     elaborated.deinit();
     return wasmFiles(arena, allocator, io, &generator, wire_signals, want, reason);
 }
@@ -510,7 +517,7 @@ pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: s
     var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
     // The lowering erases `parallel`, which only the C producer reads.
     generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false });
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false, .names = false });
     elaborated.deinit();
     return cppFiles(arena, allocator, io, &generator, wire_signals, options, inputs_log, ir_log, reason);
 }

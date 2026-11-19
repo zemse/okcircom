@@ -54,6 +54,8 @@ pub fn elaborateWith(allocator: std.mem.Allocator, program: api.TypedProgram, re
 pub const Build = struct {
     /// Without it the witness plan keeps one empty body per template instance and no instances or functions.
     plan: bool = true,
+    /// Without it the signals' names stay empty and the raw circuit's `names` builds them.
+    names: bool = true,
 };
 
 /// `elaborateWith` building what `build` asks for.
@@ -70,7 +72,7 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     const main = try executor.prepare();
     const root = try executor.run(main);
     if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
-    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan);
+    owned.value = try assemble(owned.arena.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
     const functions = try owned.arena.allocator().alloc(ir.Function, if (build.plan) executor.functions.items.len else 0);
     for (functions, executor.functions.items[0..functions.len]) |*copy, function| {
         copy.* = function;
@@ -92,6 +94,9 @@ const Assembly = struct {
     instances: []ir.Instance,
     /// Whether the witness plan is built: its instances here, the bodies and function copies in `assemble`.
     plan: bool,
+    /// Without names, each instance's path and first signal and each signal's instance, for `api.SignalNames`.
+    paths: []api.SignalNames.Instance = &.{},
+    of: []u32 = &.{},
     row_count: usize = 0,
     term_count: usize = 0,
     instance_count: usize = 0,
@@ -107,16 +112,18 @@ const Assembly = struct {
         const instance = try api.InstanceId.fromIndex(self.instance_count);
         self.instance_count += 1;
         const main = node_index == self.root and offset == 0;
+        if (self.paths.len > 0) self.paths[instance.index()] = .{ .path = path, .first = offset + 1 };
         const owned = try self.arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
         for (node.locals, 1..) |local, position| {
             const id = offset + @as(u32, @intCast(position));
             const signal: api.SignalId = @fromBackingInt(id);
             if (owned.len > 0) owned[position - 1] = signal;
+            if (self.of.len > 0) self.of[id] = @intCast(instance.index());
             self.signals[id] = .{
                 .id = signal,
                 .label = id,
                 .instance = try api.InstanceId.fromIndex(node_index),
-                .name = try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, local.name }),
+                .name = if (self.of.len > 0) "" else try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ path, local.name }),
                 .kind = if (!main) .internal else switch (local.kind) {
                     .output => .public_output,
                     .input => if (local.public) .public_input else .private_input,
@@ -218,7 +225,7 @@ fn sameInstantiation(left: execute.Node, right: execute.Node) bool {
     return true;
 }
 
-fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool) api.Failure!api.Elaborated {
+fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool) api.Failure!api.Elaborated {
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
     _ = try api.SignalId.fromIndex(count);
@@ -236,7 +243,10 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
         .instances = try arena.alloc(ir.Instance, if (plan) sizes.instances else 0),
         .plan = plan,
         .gates = gate_indexes,
+        .paths = if (names) &.{} else try arena.alloc(api.SignalNames.Instance, sizes.instances),
+        .of = if (names) &.{} else try arena.alloc(u32, count),
     };
+    if (!names) assembly.of[0] = 0;
     const main_instance = try assembly.visit(root, 0, "main");
     std.debug.assert(assembly.row_count == sizes.rows and assembly.term_count == sizes.terms and assembly.instance_count == sizes.instances);
 
@@ -263,6 +273,7 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
             .private_inputs = main.inputs - main.public_inputs,
             .label_count = count,
             .custom_gates = if (custom_gates) .{ .gates = gates, .uses = assembly.uses.items } else null,
+            .names = if (names) null else .{ .instances = assembly.paths, .of = assembly.of, .locals = try localNames(arena, nodes) },
         },
         .witness = .{
             .bodies = bodies,
@@ -272,6 +283,17 @@ fn assemble(arena: std.mem.Allocator, nodes: []const execute.Node, root: u32, cu
             .input_signals = inputs,
         },
     };
+}
+
+/// Per node, its locals' names, copied out of the executor's scratch.
+fn localNames(arena: std.mem.Allocator, nodes: []const execute.Node) error{OutOfMemory}![]const []const []const u8 {
+    const table = try arena.alloc([]const []const u8, nodes.len);
+    for (table, nodes) |*names, node| {
+        const copies = try arena.alloc([]const u8, node.locals.len);
+        for (copies, node.locals) |*copy, local| copy.* = try arena.dupe(u8, local.name);
+        names.* = copies;
+    }
+    return table;
 }
 
 fn copyBody(arena: std.mem.Allocator, body: ir.Body) error{OutOfMemory}!ir.Body {
