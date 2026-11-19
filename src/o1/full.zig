@@ -64,6 +64,8 @@ const State = struct {
     signal_to_cluster: []u32,
     /// Scratch for one cluster, reset after it: what `simplifyCluster` keeps is copied to `gpa`.
     cluster: *std.heap.ArenaAllocator,
+    /// Worker lanes for `parallelPass`; empty runs every pass on this thread.
+    lanes: []Lane = &.{},
 
     fn takeable(self: *const State, signal: api.SignalId) bool {
         return !self.forbidden.has(signal);
@@ -584,6 +586,109 @@ const none = std.math.maxInt(u32);
 /// Bytes of the cluster scratch kept between clusters.
 const cluster_retained = 64 << 20;
 
+/// At most this many threads simplify the clusters of one pass.
+const max_lanes = 12;
+
+/// A pass over at least this many rows simplifies its clusters on `State.lanes`.
+const parallel_rows = 10_000;
+
+/// One worker of `parallelPass`. Its arenas live until O2 ends, since the frames and rounds read the substitutions
+/// and rows it keeps; the log is copied out at the join.
+const Lane = struct {
+    cluster: std.heap.ArenaAllocator,
+    results: std.heap.ArenaAllocator,
+    /// `State.eliminated` for this lane; a cluster unsets what it sets, so the lane reuses it.
+    eliminated: std.DynamicBitSetUnmanaged = .{},
+    cluster_rows: std.ArrayList(Row) = .empty,
+
+    fn init(signal_count: usize) error{OutOfMemory}!Lane {
+        var lane: Lane = .{ .cluster = .init(std.heap.page_allocator), .results = .init(std.heap.page_allocator) };
+        errdefer lane.deinit();
+        lane.eliminated = try .initEmpty(lane.results.allocator(), signal_count);
+        return lane;
+    }
+
+    fn deinit(self: *Lane) void {
+        self.cluster.deinit();
+        self.results.deinit();
+    }
+};
+
+/// What one cluster of `parallelPass` yields, joined in cluster order.
+const Outcome = struct {
+    pass: Pass = .{},
+    log: std.ArrayList(api.Substitution) = .empty,
+    failure: ?api.Failure = null,
+};
+
+const Shared = struct {
+    state: *const State,
+    rows: []const Row,
+    clusters: []const []const u32,
+    /// Cluster positions, largest first.
+    order: []const u32,
+    outcomes: []Outcome,
+    next: std.atomic.Value(usize) = .init(0),
+};
+
+fn worker(shared: *Shared, lane: *Lane) void {
+    var state = shared.state.*;
+    state.gpa = lane.results.allocator();
+    state.cluster = &lane.cluster;
+    state.eliminated = lane.eliminated;
+    state.lanes = &.{};
+    while (true) {
+        const position = shared.next.fetchAdd(1, .monotonic);
+        if (position >= shared.order.len) return;
+        const index = shared.order[position];
+        const outcome = &shared.outcomes[index];
+        state.log = &outcome.log;
+        lane.cluster_rows.clearRetainingCapacity();
+        for (shared.clusters[index]) |member| lane.cluster_rows.append(state.gpa, shared.rows[member]) catch |err| {
+            outcome.failure = err;
+            break;
+        };
+        if (outcome.failure != null) continue;
+        simplifyCluster(&state, lane.cluster_rows.items, &outcome.pass) catch |err| {
+            outcome.failure = err;
+        };
+    }
+}
+
+/// `linear_simplification` on the reference's thread pool: every cluster on some lane, largest first, then the
+/// results in cluster order, as a pass on one thread would append them.
+fn parallelPass(state: *State, rows: []const Row, clusters: []const []const u32) api.Failure!Pass {
+    const gpa = state.gpa;
+    const order = try gpa.alloc(u32, clusters.len);
+    for (order, 0..) |*position, index| position.* = @intCast(index);
+    std.mem.sortUnstable(u32, order, clusters, struct {
+        fn larger(all: []const []const u32, left: u32, right: u32) bool {
+            return all[left].len > all[right].len or (all[left].len == all[right].len and left < right);
+        }
+    }.larger);
+    const outcomes = try gpa.alloc(Outcome, clusters.len);
+    @memset(outcomes, .{});
+    var shared: Shared = .{ .state = state, .rows = rows, .clusters = clusters, .order = order, .outcomes = outcomes };
+    const threads = try gpa.alloc(std.Thread, state.lanes.len - 1);
+    var started: usize = 0;
+    for (threads, state.lanes[1..]) |*thread, *lane| {
+        thread.* = std.Thread.spawn(.{}, worker, .{ &shared, lane }) catch break;
+        started += 1;
+    }
+    worker(&shared, &state.lanes[0]);
+    for (threads[0..started]) |thread| thread.join();
+
+    var pass: Pass = .{};
+    for (outcomes) |outcome| if (outcome.failure) |failure| return failure;
+    for (outcomes) |outcome| {
+        try pass.substitutions.appendSlice(gpa, outcome.pass.substitutions.items);
+        try pass.remaining.appendSlice(gpa, outcome.pass.remaining.items);
+        // The lanes' arenas end with O2, the log outlives it.
+        for (outcome.log.items) |entry| try state.log.append(gpa, .{ .signal = entry.signal, .value = .{ .terms = try gpa.dupe(api.Term, entry.value.terms) } });
+    }
+    return pass;
+}
+
 /// O1's `buildClusters` over every row of `rows`, with the signal table kept in `state`.
 fn buildClusters(state: *State, rows: []const Row) error{OutOfMemory}![]const []const u32 {
     const gpa = state.gpa;
@@ -609,6 +714,7 @@ fn linearPass(state: *State, rows: []const Row) api.Failure!Pass {
     const gpa = state.gpa;
     var pass: Pass = .{};
     const clusters = try buildClusters(state, rows);
+    if (state.lanes.len > 1 and clusters.len > 1 and rows.len >= parallel_rows) return parallelPass(state, rows, clusters);
     var cluster_rows: std.ArrayList(Row) = .empty;
     for (clusters) |cluster| {
         cluster_rows.clearRetainingCapacity();
@@ -790,6 +896,14 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
         .cluster = &cluster,
     };
     @memset(state.signal_to_cluster, none);
+    const lane_count = @min(max_lanes, std.Thread.getCpuCount() catch 1);
+    var lanes: std.ArrayList(Lane) = .empty;
+    defer for (lanes.items) |*lane| lane.deinit();
+    if (lane_count > 1) {
+        try lanes.ensureTotalCapacity(gpa, lane_count);
+        for (0..lane_count) |_| lanes.appendAssumeCapacity(try .init(signal_count));
+        state.lanes = lanes.items;
+    }
 
     // First linear pass over the classified linear rows.
     var linear_rows: std.ArrayList(Row) = .empty;
