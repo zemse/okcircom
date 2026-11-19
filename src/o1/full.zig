@@ -783,7 +783,27 @@ const Occurring = struct {
     seen: std.AutoHashMapUnmanaged(u64, void) = .empty,
     present: std.DynamicBitSetUnmanaged,
 
-    fn init(gpa: std.mem.Allocator, signal_count: usize, storage: []const Row) api.Failure!Occurring {
+    /// With the lanes, the rows are counted and listed in chunks with atomic adds per signal, and each signal's rows
+    /// sorted after.
+    fn init(lanes: []Lane, gpa: std.mem.Allocator, signal_count: usize, storage: []const Row) api.Failure!Occurring {
+        if (lanes.len < 2 or storage.len < @max(parallel_rows, 1)) return initSerial(gpa, signal_count, storage);
+        var present: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
+        const offsets = try gpa.alloc(u32, signal_count + 1);
+        @memset(offsets, 0);
+        var listing: Listing = .{ .storage = storage, .offsets = offsets, .cursor = offsets[1..] };
+        try forRows(lanes, gpa, storage.len, &listing, Listing.count);
+        for (offsets[1..], offsets[0 .. offsets.len - 1], 0..) |*offset, previous, index| {
+            if (offset.* != 0) present.set(index);
+            offset.* = std.math.add(u32, offset.*, previous) catch return error.CapacityExceeded;
+        }
+        listing.first = try gpa.alloc(u32, offsets[signal_count]);
+        listing.cursor = try gpa.dupe(u32, offsets[0..signal_count]);
+        try forRows(lanes, gpa, storage.len, &listing, Listing.fill);
+        try forRows(lanes, gpa, signal_count, &listing, Listing.sort);
+        return .{ .offsets = offsets, .first = listing.first, .present = present };
+    }
+
+    fn initSerial(gpa: std.mem.Allocator, signal_count: usize, storage: []const Row) api.Failure!Occurring {
         var present: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
         const offsets = try gpa.alloc(u32, signal_count + 1);
         @memset(offsets, 0);
@@ -817,6 +837,56 @@ const Occurring = struct {
         }
         return .{ .offsets = offsets, .first = first, .present = present };
     }
+
+    /// `init` on the lanes: a row adds itself once to each of its signals at that signal's atomic cursor.
+    const Listing = struct {
+        storage: []const Row,
+        offsets: []u32,
+        /// The count per signal, then the next free position of each signal in `first`.
+        cursor: []u32,
+        first: []u32 = &.{},
+
+        /// Each signal of `row` once, in factor order; `body(signal)` for each.
+        fn each(row: Row, context: anytype, comptime body: fn (@TypeOf(context), usize) void) void {
+            const maps = [_]Map{ row.a, row.b, row.c };
+            for (maps, 0..) |map, factor| for (map.keys()) |signal| {
+                if (signal == expression.constant) continue;
+                const earlier = for (maps[0..factor]) |other| {
+                    if (other.contains(signal)) break true;
+                } else false;
+                if (!earlier) body(context, signal.index());
+            };
+        }
+
+        fn count(self: *Listing, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+            for (self.storage[begin..end]) |row| each(row, self.cursor, struct {
+                fn add(cursor: []u32, index: usize) void {
+                    _ = @atomicRmw(u32, &cursor[index], .Add, 1, .monotonic);
+                }
+            }.add);
+        }
+
+        fn fill(self: *Listing, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+            for (self.storage[begin..end], begin..) |row, position| {
+                const At = struct {
+                    listing: *Listing,
+                    id: u32,
+
+                    fn put(at: @This(), index: usize) void {
+                        at.listing.first[@atomicRmw(u32, &at.listing.cursor[index], .Add, 1, .monotonic)] = at.id;
+                    }
+                };
+                each(row, At{ .listing = self, .id = @intCast(position) }, At.put);
+            }
+        }
+
+        fn sort(self: *Listing, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+            for (begin..end) |index| {
+                const rows = self.first[self.offsets[index]..self.offsets[index + 1]];
+                if (rows.len > 1) std.mem.sortUnstable(u32, rows, {}, std.sort.asc(u32));
+            }
+        }
+    };
 
     fn firstRows(self: *const Occurring, signal: api.SignalId) []const u32 {
         return self.first[self.offsets[signal.index()]..self.offsets[signal.index() + 1]];
@@ -1143,7 +1213,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     var rounds = options.rounds;
     if (rounds > 0) rounds -= 1;
 
-    var occurring: Occurring = try .init(gpa, signal_count, storage.items);
+    var occurring: Occurring = try .init(lanes.items, gpa, signal_count, storage.items);
     var current = linear.items;
     while (rounds > 0 and current.len > 0) {
         const pass = try linearPass(&state, current);
