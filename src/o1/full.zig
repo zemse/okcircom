@@ -700,6 +700,7 @@ fn parallelPass(state: *State, rows: []const Row, clusters: []const []const u32)
 fn buildClusters(state: *State, rows: []const Row) error{OutOfMemory}![]const []const u32 {
     const gpa = state.gpa;
     var chains: o1.Chains = .{};
+    try chains.ensureUnusedCapacity(gpa, rows.len);
     var touched: std.ArrayList(api.SignalId) = .empty;
     var signals: std.ArrayList(api.SignalId) = .empty;
     for (rows, 0..) |row, member| {
@@ -957,6 +958,33 @@ fn applyToStorage(gpa: std.mem.Allocator, storage: []Row, occurring: *Occurring,
 const parallel_rows = 10_000;
 const row_chunk = 2048;
 
+/// Runs `body(context, lane, part)` once for every part in `[0, parts)`, the parts taken in order by the lanes.
+fn forParts(lanes: []Lane, gpa: std.mem.Allocator, parts: usize, context: anytype, comptime body: fn (@TypeOf(context), *Lane, usize) void) error{OutOfMemory}!void {
+    const Context = @TypeOf(context);
+    const Parts = struct {
+        context: Context,
+        parts: usize,
+        next: std.atomic.Value(usize) = .init(0),
+
+        fn work(self: *@This(), lane: *Lane) void {
+            while (true) {
+                const part = self.next.fetchAdd(1, .monotonic);
+                if (part >= self.parts) return;
+                body(self.context, lane, part);
+            }
+        }
+    };
+    var shared: Parts = .{ .context = context, .parts = parts };
+    const threads = try gpa.alloc(std.Thread, lanes.len - 1);
+    var started: usize = 0;
+    for (threads, lanes[1..]) |*thread, *lane| {
+        thread.* = std.Thread.spawn(.{}, Parts.work, .{ &shared, lane }) catch break;
+        started += 1;
+    }
+    shared.work(&lanes[0]);
+    for (threads[0..started]) |thread| thread.join();
+}
+
 /// Runs `body(context, allocator, begin, end)` over the rows `[0, count)`: on this thread with `gpa`, or in chunks of
 /// `row_chunk` on the lanes with each lane's result arena. A chunk stops at its first failure; the failure of the
 /// lowest failing chunk is returned, as a loop on one thread would stop at it.
@@ -967,31 +995,80 @@ fn forRows(lanes: []Lane, gpa: std.mem.Allocator, count: usize, context: anytype
         context: Context,
         count: usize,
         failures: []?api.Failure,
-        next: std.atomic.Value(usize) = .init(0),
 
-        fn work(self: *@This(), lane: *Lane) void {
-            while (true) {
-                const chunk = self.next.fetchAdd(1, .monotonic);
-                if (chunk >= self.failures.len) return;
-                const begin = chunk * row_chunk;
-                body(self.context, lane.results.allocator(), begin, @min(begin + row_chunk, self.count)) catch |err| {
-                    self.failures[chunk] = err;
-                };
-            }
+        fn work(self: *const @This(), lane: *Lane, chunk: usize) void {
+            const begin = chunk * row_chunk;
+            body(self.context, lane.results.allocator(), begin, @min(begin + row_chunk, self.count)) catch |err| {
+                self.failures[chunk] = err;
+            };
         }
     };
     const failures = try gpa.alloc(?api.Failure, (count + row_chunk - 1) / row_chunk);
     @memset(failures, null);
-    var chunks: Chunks = .{ .context = context, .count = count, .failures = failures };
-    const threads = try gpa.alloc(std.Thread, lanes.len - 1);
-    var started: usize = 0;
-    for (threads, lanes[1..]) |*thread, *lane| {
-        thread.* = std.Thread.spawn(.{}, Chunks.work, .{ &chunks, lane }) catch break;
-        started += 1;
-    }
-    chunks.work(&lanes[0]);
-    for (threads[0..started]) |thread| thread.join();
+    const chunks: Chunks = .{ .context = context, .count = count, .failures = failures };
+    try forParts(lanes, gpa, failures.len, &chunks, Chunks.work);
     for (failures) |failure| if (failure) |err| return err;
+}
+
+/// Clusters per part of `parallelEqualities`.
+const cluster_part = 2048;
+
+/// `o1.simplifyEqualities` on the lanes, in parts of `cluster_part` clusters: each part's lists grow in its lane's
+/// cluster arena and its retained rows in the lane's result arena, and the parts join in part order. A part stops
+/// at its first failure; the failure of the lowest failing part is returned.
+fn parallelEqualities(
+    lanes: []Lane,
+    gpa: std.mem.Allocator,
+    out: std.mem.Allocator,
+    source: EqualitySource,
+    clusters: []const []const u32,
+    forbidden: Forbidden,
+    representative: []?api.SignalId,
+    retained: *std.ArrayList(o1.Retained),
+    log: *std.ArrayList(api.Substitution),
+) api.Failure!void {
+    const Parts = struct {
+        source: EqualitySource,
+        clusters: []const []const u32,
+        forbidden: Forbidden,
+        representative: []?api.SignalId,
+        aliases: []api.Term,
+        lists: []o1.EqualityLists,
+        failures: []?api.Failure,
+
+        fn work(self: *const @This(), lane: *Lane, part: usize) void {
+            const begin = part * cluster_part;
+            const end = @min(begin + cluster_part, self.clusters.len);
+            for (self.clusters[begin..end], self.aliases[begin..end]) |cluster, *alias| {
+                o1.equalityCluster(lane.cluster.allocator(), lane.results.allocator(), self.source, cluster, self.forbidden, self.representative, alias, &self.lists[part]) catch |err| {
+                    self.failures[part] = err;
+                    return;
+                };
+            }
+        }
+    };
+    const part_count = (clusters.len + cluster_part - 1) / cluster_part;
+    const parts: Parts = .{
+        .source = source,
+        .clusters = clusters,
+        .forbidden = forbidden,
+        .representative = representative,
+        .aliases = try out.alloc(api.Term, clusters.len),
+        .lists = try gpa.alloc(o1.EqualityLists, part_count),
+        .failures = try gpa.alloc(?api.Failure, part_count),
+    };
+    @memset(parts.lists, .{});
+    @memset(parts.failures, null);
+    try forParts(lanes, gpa, part_count, &parts, Parts.work);
+    for (parts.failures) |failure| if (failure) |err| return err;
+    var count: usize = 0;
+    for (parts.lists) |lists| count += lists.singles.items.len + lists.larger.items.len;
+    // Larger clusters run on the reference's thread pool and are logged after every one-row cluster.
+    try log.ensureUnusedCapacity(out, count);
+    for (parts.lists) |lists| log.appendSliceAssumeCapacity(lists.singles.items);
+    for (parts.lists) |lists| log.appendSliceAssumeCapacity(lists.larger.items);
+    for (parts.lists) |lists| try retained.appendSlice(gpa, lists.retained.items);
+    for (lanes) |*lane| _ = lane.cluster.reset(.{ .retain_with_limit = cluster_retained });
 }
 
 const Kind = enum { constant_equality, equality, linear, non_linear };
@@ -1178,7 +1255,11 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     const representative = try gpa.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
     const clusters = try o1.buildClusters(gpa, equalities, lists.equalities.items, signal_count);
-    try o1.simplifyEqualities(gpa, out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+    if (lanes.items.len > 1 and lists.equalities.items.len >= @max(parallel_rows, 1)) {
+        try parallelEqualities(lanes.items, gpa, out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+    } else {
+        try o1.simplifyEqualities(gpa, out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+    }
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
     var alias: Map = .empty;
     for (lists.linear.items) |index| {

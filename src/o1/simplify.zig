@@ -140,6 +140,7 @@ pub const RowSource = struct {
 /// `rows` is a `RowSource` or has its methods.
 pub fn buildClusters(gpa: std.mem.Allocator, rows: anytype, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
     var chains: Chains = .{};
+    try chains.ensureUnusedCapacity(gpa, members.len);
     const signal_to_cluster = try gpa.alloc(u32, signal_count);
     @memset(signal_to_cluster, none);
     var signals: std.ArrayList(api.SignalId) = .empty;
@@ -165,6 +166,11 @@ pub const Chains = struct {
     tail: std.ArrayList(u32) = .empty,
     /// Union-find parent of each slot; a root's chain is its cluster.
     current: std.ArrayList(u32) = .empty,
+
+    /// Room for `count` more slots.
+    pub fn ensureUnusedCapacity(self: *Chains, gpa: std.mem.Allocator, count: usize) error{OutOfMemory}!void {
+        for ([_]*std.ArrayList(u32){ &self.member, &self.next, &self.head, &self.tail, &self.current }) |list| try list.ensureUnusedCapacity(gpa, count);
+    }
 
     /// A one-row cluster in a new slot.
     pub fn add(self: *Chains, gpa: std.mem.Allocator, member: u32) error{OutOfMemory}!u32 {
@@ -253,51 +259,79 @@ pub fn simplifyEqualities(
     retained: *std.ArrayList(Retained),
     log: *std.ArrayList(api.Substitution),
 ) api.Failure!void {
-    var signals: std.ArrayList(api.SignalId) = .empty;
-    var protected: std.ArrayList(api.SignalId) = .empty;
-    var removable: std.ArrayList(api.SignalId) = .empty;
+    const aliases = try out.alloc(api.Term, clusters.len);
+    var lists: EqualityLists = .{ .retained = retained.* };
+    for (clusters, aliases) |cluster, *alias| try equalityCluster(gpa, gpa, rows, cluster, forbidden, representative, alias, &lists);
+    retained.* = lists.retained;
     // Larger clusters run on the reference's thread pool and are logged after every one-row cluster.
-    var larger: std.ArrayList(api.Substitution) = .empty;
-    for (clusters) |cluster| {
-        if (cluster.len == 1) {
-            try rows.signals(gpa, cluster[0], &signals);
-            if (signals.items.len != 2) return error.InvalidCircuit;
-            const s0 = signals.items[0];
-            const s1 = signals.items[1];
-            if (forbidden.has(s0) and forbidden.has(s1)) {
-                try retained.append(gpa, .{ .row = try rows.row(gpa, cluster[0]), .raw = cluster[0] });
-                continue;
-            }
-            const from = if (forbidden.has(s1)) s0 else s1;
-            representative[from.index()] = if (forbidden.has(s1)) s1 else s0;
-            try log.append(out, try aliasOf(out, from, representative[from.index()].?));
-            continue;
-        }
-        protected.clearRetainingCapacity();
-        removable.clearRetainingCapacity();
-        for (cluster) |member| {
-            try rows.signals(gpa, member, &signals);
-            for (signals.items) |signal| try (if (forbidden.has(signal)) &protected else &removable).append(gpa, signal);
-        }
-        sortDistinct(&protected);
-        sortDistinct(&removable);
-        const rh = if (protected.items.len != 0) protected.orderedRemove(0) else removable.orderedRemove(0);
-        for (protected.items) |signal| {
-            var difference = try expression.sub(gpa, .{ .signal = signal }, .{ .signal = rh });
-            defer difference.deinit(gpa);
-            try retained.append(gpa, .{ .row = (try constraint.fromExpression(gpa, difference)).?, .raw = null });
-        }
-        for (removable.items) |signal| {
-            representative[signal.index()] = rh;
-            try larger.append(gpa, try aliasOf(out, signal, rh));
-        }
-    }
-    try log.appendSlice(out, larger.items);
+    try log.ensureUnusedCapacity(out, lists.singles.items.len + lists.larger.items.len);
+    log.appendSliceAssumeCapacity(lists.singles.items);
+    log.appendSliceAssumeCapacity(lists.larger.items);
 }
 
-/// `S::new(from, A::Signal { symbol: to })`: `from` becomes `1 * to`.
-fn aliasOf(gpa: std.mem.Allocator, from: api.SignalId, to: api.SignalId) error{OutOfMemory}!api.Substitution {
-    return .{ .signal = from, .value = .{ .terms = try gpa.dupe(api.Term, &.{.{ .signal = to, .coefficient = expression.element(1) }}) } };
+/// What `equalityCluster` adds to, and its scratch.
+pub const EqualityLists = struct {
+    retained: std.ArrayList(Retained) = .empty,
+    /// The substitutions of one-row clusters, logged before those of larger clusters.
+    singles: std.ArrayList(api.Substitution) = .empty,
+    larger: std.ArrayList(api.Substitution) = .empty,
+    signals: std.ArrayList(api.SignalId) = .empty,
+    protected: std.ArrayList(api.SignalId) = .empty,
+    removable: std.ArrayList(api.SignalId) = .empty,
+};
+
+/// `eq_cluster_simplification` of one cluster, as `simplifyEqualities` describes it. Every substitution of the
+/// cluster maps to the same representative and shares `alias`, set here, as its value. Retained rows are built
+/// in `keep` and the lists grow in `gpa`.
+pub fn equalityCluster(
+    gpa: std.mem.Allocator,
+    keep: std.mem.Allocator,
+    rows: anytype,
+    cluster: []const u32,
+    forbidden: Forbidden,
+    representative: []?api.SignalId,
+    alias: *api.Term,
+    lists: *EqualityLists,
+) api.Failure!void {
+    const value: api.LinearCombination = .{ .terms = alias[0..1] };
+    if (cluster.len == 1) {
+        try rows.signals(gpa, cluster[0], &lists.signals);
+        if (lists.signals.items.len != 2) return error.InvalidCircuit;
+        const s0 = lists.signals.items[0];
+        const s1 = lists.signals.items[1];
+        if (forbidden.has(s0) and forbidden.has(s1)) {
+            try lists.retained.append(keep, .{ .row = try rows.row(keep, cluster[0]), .raw = cluster[0] });
+            return;
+        }
+        const from = if (forbidden.has(s1)) s0 else s1;
+        const rh = if (forbidden.has(s1)) s1 else s0;
+        representative[from.index()] = rh;
+        alias.* = .{ .signal = rh, .coefficient = expression.element(1) };
+        try lists.singles.append(gpa, .{ .signal = from, .value = value });
+        return;
+    }
+    const protected = &lists.protected;
+    const removable = &lists.removable;
+    protected.clearRetainingCapacity();
+    removable.clearRetainingCapacity();
+    for (cluster) |member| {
+        try rows.signals(gpa, member, &lists.signals);
+        for (lists.signals.items) |signal| try (if (forbidden.has(signal)) protected else removable).append(gpa, signal);
+    }
+    sortDistinct(protected);
+    sortDistinct(removable);
+    const rh = if (protected.items.len != 0) protected.orderedRemove(0) else removable.orderedRemove(0);
+    for (protected.items) |signal| {
+        var difference = try expression.sub(keep, .{ .signal = signal }, .{ .signal = rh });
+        defer difference.deinit(keep);
+        try lists.retained.append(keep, .{ .row = (try constraint.fromExpression(keep, difference)).?, .raw = null });
+    }
+    alias.* = .{ .signal = rh, .coefficient = expression.element(1) };
+    try lists.larger.ensureUnusedCapacity(gpa, removable.items.len);
+    for (removable.items) |signal| {
+        representative[signal.index()] = rh;
+        lists.larger.appendAssumeCapacity(.{ .signal = signal, .value = value });
+    }
 }
 
 /// `fast_encoded_constraint_substitution` with the single-assignment frame held as each signal's
