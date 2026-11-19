@@ -590,7 +590,7 @@ const cluster_retained = 64 << 20;
 const max_lanes = 12;
 
 /// A pass over at least this many rows simplifies its clusters on `State.lanes`.
-const parallel_rows = 10_000;
+const parallel_pass_rows = 10_000;
 
 /// One worker of `parallelPass`. Its arenas live until O2 ends, since the frames and rounds read the substitutions
 /// and rows it keeps; the log is copied out at the join.
@@ -714,7 +714,7 @@ fn linearPass(state: *State, rows: []const Row) api.Failure!Pass {
     const gpa = state.gpa;
     var pass: Pass = .{};
     const clusters = try buildClusters(state, rows);
-    if (state.lanes.len > 1 and clusters.len > 1 and rows.len >= parallel_rows) return parallelPass(state, rows, clusters);
+    if (state.lanes.len > 1 and clusters.len > 1 and rows.len >= parallel_pass_rows) return parallelPass(state, rows, clusters);
     var cluster_rows: std.ArrayList(Row) = .empty;
     for (clusters) |cluster| {
         cluster_rows.clearRetainingCapacity();
@@ -822,6 +822,98 @@ fn applyToStorage(gpa: std.mem.Allocator, storage: []Row, occurring: *Occurring,
     return linear.items;
 }
 
+/// A loop over this many rows or more runs in chunks on the lanes.
+const parallel_rows = 10_000;
+const row_chunk = 2048;
+
+/// Runs `body(context, allocator, begin, end)` over the rows `[0, count)`: on this thread with `gpa`, or in chunks of
+/// `row_chunk` on the lanes with each lane's result arena. A chunk stops at its first failure; the failure of the
+/// lowest failing chunk is returned, as a loop on one thread would stop at it.
+fn forRows(lanes: []Lane, gpa: std.mem.Allocator, count: usize, context: anytype, comptime body: fn (@TypeOf(context), std.mem.Allocator, usize, usize) api.Failure!void) api.Failure!void {
+    if (lanes.len < 2 or count < @max(parallel_rows, 1)) return body(context, gpa, 0, count);
+    const Context = @TypeOf(context);
+    const Chunks = struct {
+        context: Context,
+        count: usize,
+        failures: []?api.Failure,
+        next: std.atomic.Value(usize) = .init(0),
+
+        fn work(self: *@This(), lane: *Lane) void {
+            while (true) {
+                const chunk = self.next.fetchAdd(1, .monotonic);
+                if (chunk >= self.failures.len) return;
+                const begin = chunk * row_chunk;
+                body(self.context, lane.results.allocator(), begin, @min(begin + row_chunk, self.count)) catch |err| {
+                    self.failures[chunk] = err;
+                };
+            }
+        }
+    };
+    const failures = try gpa.alloc(?api.Failure, (count + row_chunk - 1) / row_chunk);
+    @memset(failures, null);
+    var chunks: Chunks = .{ .context = context, .count = count, .failures = failures };
+    const threads = try gpa.alloc(std.Thread, lanes.len - 1);
+    var started: usize = 0;
+    for (threads, lanes[1..]) |*thread, *lane| {
+        thread.* = std.Thread.spawn(.{}, Chunks.work, .{ &chunks, lane }) catch break;
+        started += 1;
+    }
+    chunks.work(&lanes[0]);
+    for (threads[0..started]) |thread| thread.join();
+    for (failures) |failure| if (failure) |err| return err;
+}
+
+const Kind = enum { constant_equality, equality, linear, non_linear };
+
+/// The raw rows read into maps, equality rows as their two signals, and each row's `map_tree` list.
+const Reading = struct {
+    constraints: []const api.Constraint,
+    signal_count: usize,
+    rows: []Row,
+    pairs: [][2]api.SignalId,
+    kinds: []Kind,
+
+    fn read(self: *Reading, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        for (self.constraints[begin..end], self.rows[begin..end], self.pairs[begin..end], self.kinds[begin..end]) |raw, *row, *pair, *kind| {
+            const combinations = [_]api.LinearCombination{ raw.a, raw.b, raw.c };
+            for (combinations) |combination| try combination.validate();
+            for (combinations) |combination| {
+                for (combination.terms) |entry| if (entry.signal.index() >= self.signal_count) return error.InvalidCircuit;
+            }
+            if (equalityOf(raw)) |signals| {
+                pair.* = signals;
+                row.* = .{ .a = .empty, .b = .empty, .c = .empty };
+                kind.* = .equality;
+                continue;
+            }
+            row.* = .{ .a = try mapOf(gpa, raw.a), .b = try mapOf(gpa, raw.b), .c = try mapOf(gpa, raw.c) };
+            // `map_tree` as `o1.classify`, equalities aside.
+            kind.* = if (row.isConstantEquality()) .constant_equality else if (row.isLinear()) .linear else .non_linear;
+        }
+    }
+};
+
+/// The non-linear rows under the equality, constant and linear frames, each fixed.
+const Framing = struct {
+    rows: []Row,
+    members: []const u32,
+    representative: []const ?api.SignalId,
+    constant_frame: *const Frame,
+    linear_frame: *const Frame,
+
+    fn apply(self: *Framing, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        var alias: Map = .empty;
+        var signals: std.ArrayList(api.SignalId) = .empty;
+        for (self.members[begin..end]) |index| {
+            const row = &self.rows[index];
+            _ = try o1.applyAliases(gpa, row, self.representative, &alias, &signals);
+            _ = try self.constant_frame.apply(gpa, row, &signals);
+            _ = try self.linear_frame.apply(gpa, row, &signals);
+            try constraint.fix(gpa, row);
+        }
+    }
+};
+
 /// `is_equality` of a validated raw row: its two non-constant signals, ascending, when C is exactly those with
 /// opposite coefficients and A and B are empty.
 fn equalityOf(raw: api.Constraint) ?[2]api.SignalId {
@@ -874,32 +966,34 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
         forbidden.bits.set(signal.index());
     }
 
+    const lane_count = @min(max_lanes, std.Thread.getCpuCount() catch 1);
+    var lanes: std.ArrayList(Lane) = .empty;
+    defer for (lanes.items) |*lane| lane.deinit();
+    if (lane_count > 1) {
+        try lanes.ensureTotalCapacity(gpa, lane_count);
+        for (0..lane_count) |_| lanes.appendAssumeCapacity(try .init(signal_count));
+    }
+
     // Equality rows stay as their two signals; every other row gets its maps.
-    const rows = try gpa.alloc(Row, circuit.constraints.len);
-    const equalities: EqualitySource = .{ .pairs = try gpa.alloc([2]api.SignalId, circuit.constraints.len), .constraints = circuit.constraints };
+    var reading: Reading = .{
+        .constraints = circuit.constraints,
+        .signal_count = signal_count,
+        .rows = try gpa.alloc(Row, circuit.constraints.len),
+        .pairs = try gpa.alloc([2]api.SignalId, circuit.constraints.len),
+        .kinds = try gpa.alloc(Kind, circuit.constraints.len),
+    };
+    try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.read);
+    const rows = reading.rows;
+    const equalities: EqualitySource = .{ .pairs = reading.pairs, .constraints = circuit.constraints };
     var lists: o1.Classified = .{};
-    for (circuit.constraints, rows, equalities.pairs, 0..) |raw, *row, *pair, index| {
-        const combinations = [_]api.LinearCombination{ raw.a, raw.b, raw.c };
-        for (combinations) |combination| try combination.validate();
-        for (combinations) |combination| {
-            for (combination.terms) |entry| if (entry.signal.index() >= signal_count) return error.InvalidCircuit;
-        }
+    for (reading.kinds, 0..) |kind, index| {
         const id: u32 = @intCast(index);
-        if (equalityOf(raw)) |signals| {
-            pair.* = signals;
-            row.* = .{ .a = .empty, .b = .empty, .c = .empty };
-            try lists.equalities.append(gpa, id);
-            continue;
-        }
-        row.* = .{ .a = try mapOf(gpa, raw.a), .b = try mapOf(gpa, raw.b), .c = try mapOf(gpa, raw.c) };
-        // `map_tree` as `o1.classify`, equalities aside.
-        if (row.isConstantEquality()) {
-            try lists.constant_equalities.append(gpa, id);
-        } else if (row.isLinear()) {
-            try lists.linear.append(gpa, id);
-        } else {
-            try lists.non_linear.append(gpa, id);
-        }
+        try switch (kind) {
+            .constant_equality => lists.constant_equalities.append(gpa, id),
+            .equality => lists.equalities.append(gpa, id),
+            .linear => lists.linear.append(gpa, id),
+            .non_linear => lists.non_linear.append(gpa, id),
+        };
     }
 
     var signals: std.ArrayList(api.SignalId) = .empty;
@@ -954,14 +1048,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
         .cluster = &cluster,
     };
     @memset(state.signal_to_cluster, none);
-    const lane_count = @min(max_lanes, std.Thread.getCpuCount() catch 1);
-    var lanes: std.ArrayList(Lane) = .empty;
-    defer for (lanes.items) |*lane| lane.deinit();
-    if (lane_count > 1) {
-        try lanes.ensureTotalCapacity(gpa, lane_count);
-        for (0..lane_count) |_| lanes.appendAssumeCapacity(try .init(signal_count));
-        state.lanes = lanes.items;
-    }
+    state.lanes = lanes.items;
 
     // First linear pass over the classified linear rows.
     var linear_rows: std.ArrayList(Row) = .empty;
@@ -977,12 +1064,10 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit, options: Options) ap
     // Non-linear rows under the three frames; rows that become linear feed the rounds.
     var storage: std.ArrayList(Row) = .empty;
     var linear: std.ArrayList(Row) = .empty;
+    var framing: Framing = .{ .rows = rows, .members = lists.non_linear.items, .representative = representative, .constant_frame = &constant_frame, .linear_frame = &linear_frame };
+    try forRows(lanes.items, gpa, lists.non_linear.items.len, &framing, Framing.apply);
     for (lists.non_linear.items) |index| {
         const row = &rows[index];
-        _ = try o1.applyAliases(gpa, row, representative, &alias, &signals);
-        _ = try constant_frame.apply(gpa, row, &signals);
-        _ = try linear_frame.apply(gpa, row, &signals);
-        try constraint.fix(gpa, row);
         if (row.isLinear()) {
             if (!row.isEmpty()) try linear.append(gpa, row.*);
         } else {
