@@ -149,7 +149,7 @@ pub const Generator = struct {
 
     fn enter(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
-        if (!self.frames.contains(frame) or !self.isCall(id)) return;
+        if (!self.isCall(id) or !self.frames.contains(frame)) return;
         try self.calls.append(self.arena, .{});
     }
 
@@ -204,9 +204,12 @@ pub const Generator = struct {
         if (self.asserted.contains(id) and (value.cells.len != 1 or value.cells[0].value != .number)) if (self.ownCall(frame)) |call| {
             call.dirty = true;
         };
+        // Only a call or a single cell changes anything, so most values skip the frame lookup.
+        const call_value = self.isCall(id);
+        if (!call_value and (value.dims.len != 0 or value.cells.len != 1)) return;
         const analysis = self.frames.get(frame) orelse return;
         var simplifiable = true;
-        if (self.isCall(id)) {
+        if (call_value) {
             const call = self.calls.pop() orelse return;
             simplifiable = !call.dirty;
         }
