@@ -1,0 +1,1 @@
+{"secret": "1234567", "merkleProofLength": "3", "merkleProofIndex": "5", "merkleProofSiblings": ["3", "14", "25", "36", "47", "58", "69", "80", "91", "102"], "message": "42", "scope": "7"}

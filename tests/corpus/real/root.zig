@@ -296,3 +296,63 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
     try testing.expectEqual(@as(u32, 201), totals.by_digest);
     try testing.expectEqual(@as(u32, 50), totals.rejected);
 }
+
+/// C1 real-world corpora (`projects.json`, `tools/reference/real_corpora.py`), run by `zig build circomlib`.
+const projects_json = @embedFile("projects.json");
+
+test "every real-world corpus case names recorded files, a reference capture and an argv for its entry" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Digest = struct { sha256: []const u8, byte_length: u64 };
+    const Record = struct {
+        record_version: u32,
+        oracle_binary_sha256: []const u8,
+        repos: std.json.ArrayHashMap(struct { url: []const u8, commit: []const u8, license: []const u8, committed: bool }),
+        files: []const struct { path: []const u8, sha256: []const u8, byte_length: u64, committed: bool },
+        cases: []const struct {
+            id: []const u8,
+            entry: []const u8,
+            mode: []const u8,
+            files: []const []const u8,
+            input: ?[]const u8,
+            argv: []const []const u8,
+            recorded: ?struct { problem: []const u8, follow_up: []const u8 },
+            reference: ?struct { exit_code: i32, r1cs: ?Digest, sym: ?Digest, wasm: ?Digest, witness: ?struct { exit_code: i32, wtns: ?Digest } = null },
+        },
+    };
+    const record = try std.json.parseFromSliceLeaky(Record, arena, projects_json, .{ .ignore_unknown_fields = true });
+    try testing.expectEqual(@as(u32, 1), record.record_version);
+    try testing.expect(std.mem.startsWith(u8, record.oracle_binary_sha256, "96b5c221"));
+    // Only MIT sources are committed; GPL-3.0 ones are read from the clones by digest.
+    for (record.repos.map.values()) |repo| try testing.expectEqual(std.mem.eql(u8, repo.license, "MIT"), repo.committed);
+
+    var root = try repositoryRoot(arena);
+    defer root.close(testing.io);
+    var known: std.StringHashMapUnmanaged(void) = .empty;
+    for (record.files) |file| {
+        errdefer std.debug.print("real corpus file {s}\n", .{file.path});
+        try known.put(arena, file.path, {});
+        if (!file.committed) continue;
+        const bytes = try root.readFileAlloc(testing.io, try std.fmt.allocPrint(arena, "tests/corpus/real/projects/sources/{s}", .{file.path}), arena, .limited(1 << 24));
+        try testing.expectEqualStrings(file.sha256, &digest(bytes));
+        try testing.expectEqual(file.byte_length, @as(u64, bytes.len));
+    }
+    var ids: std.StringHashMapUnmanaged(void) = .empty;
+    var witnesses: u32 = 0;
+    for (record.cases) |case| {
+        errdefer std.debug.print("real corpus case {s}\n", .{case.id});
+        try testing.expect((try ids.fetchPut(arena, case.id, {})) == null);
+        for (case.files) |path| try testing.expect(known.contains(path));
+        try testing.expectEqualStrings(case.entry, case.argv[0]);
+        try testing.expectEqualStrings(try std.fmt.allocPrint(arena, "--{s}", .{case.mode}), case.argv[4]);
+        const reference = case.reference orelse return error.TestUnexpectedResult;
+        if (reference.exit_code == 0) try testing.expect(reference.r1cs != null and reference.sym != null and reference.wasm != null);
+        if (case.input) |input| {
+            try testing.expect(known.contains(input));
+            if (reference.exit_code == 0) witnesses += @intFromBool(reference.witness != null);
+        }
+        if (case.recorded) |entry| try testing.expect(entry.problem.len > 0 and entry.follow_up.len > 0);
+    }
+    try testing.expect(witnesses > 0);
+}
