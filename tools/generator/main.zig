@@ -235,11 +235,11 @@ fn o2Run(runner: *Runner, arena: std.mem.Allocator, source: []const u8, ours: Ou
 /// dozens of runs (five templates with a T2021 each: 20 orders in 20 runs), so when the runs disagree among
 /// themselves, `ours` also passes holding the same reports as `first` in another order, counted in `stderr_order`.
 /// While `ours` holds the same reports, the runs go on until they disagree (`reruns.more`). Stderrs equal but for the
-/// input named on a `Missing input:` line pass the same way (`sameBesidesMissing`).
+/// input named on a `Missing input` line go to `someMissing`.
 fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
     if (std.mem.eql(u8, ours, first)) return true;
-    const missing = sameBesidesMissing(ours, first);
-    const same = missing or try sameReports(arena, ours, first);
+    if (audit.reruns.sameBesidesMissing(ours, first)) return someMissing(runner, arena, source, mode, ours, first);
+    const same = try sameReports(arena, ours, first);
     var varies = false;
     var index: usize = 1;
     while (audit.reruns.more(index, runner.config.stderr_runs, same, varies)) : (index += 1) {
@@ -254,29 +254,25 @@ fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mod
     return false;
 }
 
-/// Whether `a` and `b` are the same text except for the name on their `Missing input: <name>` lines. Circom picks the
-/// input it names there by hash map order, so with several unassigned inputs it names a different one by run.
-fn sameBesidesMissing(a: []const u8, b: []const u8) bool {
-    const marker = "Missing input: ";
-    var left = std.mem.splitScalar(u8, a, '\n');
-    var right = std.mem.splitScalar(u8, b, '\n');
-    var named = false;
-    while (true) {
-        const x = left.next();
-        const y = right.next();
-        if (x == null or y == null) return x == null and y == null and named;
-        if (std.mem.eql(u8, x.?, y.?)) continue;
-        const i = std.mem.indexOf(u8, x.?, marker) orelse return false;
-        const j = std.mem.indexOf(u8, y.?, marker) orelse return false;
-        if (!std.mem.eql(u8, x.?[0 .. i + marker.len], y.?[0 .. j + marker.len])) return false;
-        named = true;
+/// Whether some run of `source` names the input `ours` names on its `Missing input` lines, `ours` being `first` but
+/// for those names. Circom's name is not deterministic (`reruns.missing_variants`), so the runs go on until one prints
+/// `ours`, and when none does, `ours` still passes if the runs named `reruns.missing_variants` inputs or more, counted
+/// in `stderr_order`.
+fn someMissing(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
+    var variants: std.ArrayList([]const u8) = .empty;
+    try variants.append(arena, first);
+    var index: usize = 1;
+    while (audit.reruns.more(index, runner.config.stderr_runs, true, false)) : (index += 1) {
+        const again = try runner.run(arena, runner.config.reference, source, mode);
+        if (std.mem.eql(u8, ours, again.stderr)) return true;
+        if (!audit.reruns.sameBesidesMissing(again.stderr, first)) continue;
+        for (variants.items) |seen| {
+            if (std.mem.eql(u8, seen, again.stderr)) break;
+        } else try variants.append(arena, again.stderr);
     }
-}
-
-test "sameBesidesMissing ignores only the named input" {
-    try std.testing.expect(sameBesidesMissing("e\n Missing input: x\nz\n", "e\n Missing input: y\nz\n"));
-    try std.testing.expect(!sameBesidesMissing("e\n Missing input: x\nz\n", "e\n Missing input: y\nw\n"));
-    try std.testing.expect(!sameBesidesMissing("e\nz\n", "f\nz\n"));
+    if (variants.items.len < audit.reruns.missing_variants) return false;
+    runner.stderr_order += 1;
+    return true;
 }
 
 /// Whether `a` and `b` hold the same reports, each starting at a line that opens with circom's bold escape, in any
