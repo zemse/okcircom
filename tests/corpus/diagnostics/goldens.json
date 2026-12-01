@@ -3273,6 +3273,34 @@
       "files": []
     },
     {
+      "name": "parse_truncated_var_declaration",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedEOF { location: 53, expected: [\"\\\"!=\\\"\", \"\\\"%\\\"\", \"\\\"%=\\\"\", \"\\\"&\\\"\", \"\\\"&&\\\"\", \"\\\"&=\\\"\", \"\\\"(\\\"\", \"\\\")\\\"\", \"\\\"*\\\"\", \"\\\"**\\\"\", \"\\\"**=\\\"\", \"\\\"*=\\\"\", \"\\\"+\\\"\", \"\\\"++\\\"\", \"\\\"+=\\\"\", \"\\\",\\\"\", \"\\\"-\\\"\", \"\\\"--\\\"\", \"\\\"-->\\\"\", \"\\\"-=\\\"\", \"\\\".\\\"\", \"\\\"/\\\"\", \"\\\"/=\\\"\", \"\\\":\\\"\", \"\\\";\\\"\", \"\\\"<\\\"\", \"\\\"<--\\\"\", \"\\\"<<\\\"\", \"\\\"<<=\\\"\", \"\\\"<=\\\"\", \"\\\"<==\\\"\", \"\\\"=\\\"\", \"\\\"==\\\"\", \"\\\"===\\\"\", \"\\\"==>\\\"\", \"\\\">\\\"\", \"\\\">=\\\"\", \"\\\">>\\\"\", \"\\\">>=\\\"\", \"\\\"?\\\"\", \"\\\"[\\\"\", \"\\\"\\\\\\\\\\\"\", \"\\\"\\\\\\\\=\\\"\", \"\\\"]\\\"\", \"\\\"^\\\"\", \"\\\"^=\\\"\", \"\\\"input\\\"\", \"\\\"output\\\"\", \"\\\"{\\\"\", \"\\\"|\\\"\", \"\\\"|=\\\"\", \"\\\"||\\\"\", \"\\\"}\\\"\", \"r#\\\"[$_]*[a-zA-Z][a-zA-Z$_0-9]*\\\"#\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":1:1\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m1\u001b[0m \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31mt\u001b[0memplate Main(n) {\n  \u001b[0m\u001b[34m│\u001b[0m \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
+      "name": "parse_doubled_assignment_operator",
+      "args": [
+        "main.circom",
+        "--r1cs",
+        "--sym"
+      ],
+      "gap": "",
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:9\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     e13 \u001b[0m\u001b[31m<-- <--\u001b[0m c3.z - tg6.b;\n  \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31me13 <-- <--\u001b[0m c3.z - tg6.b;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"main.circom\":2:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     e13 <-- <-- \u001b[0m\u001b[31mc3.z - tg6.b;\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [],
+      "files": []
+    },
+    {
       "name": "parse_empty_main_expression",
       "args": [
         "main.circom",

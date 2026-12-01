@@ -224,6 +224,8 @@
     {"name": "parse_truncated_expression", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "parse_truncated_template_keyword", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "parse_truncated_after_semicolon", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "parse_truncated_var_declaration", "args": ["main.circom", "--r1cs", "--sym"]},
+    {"name": "parse_doubled_assignment_operator", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "parse_empty_main_expression", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "parse_main_missing_semicolon_eof", "args": ["main.circom", "--r1cs", "--sym"]},
     {"name": "parse_main_public_braces", "args": ["main.circom", "--r1cs", "--sym"]},
