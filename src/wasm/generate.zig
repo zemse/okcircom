@@ -325,11 +325,6 @@ pub const Generator = struct {
         slot.wires = wires.items;
         placeholder = slot.*;
 
-        // The arrays lane's copy of main may hold copies of its statements, which `Parallel` does not name.
-        if (definition.original != null and self.parallel.any()) {
-            self.fail("parallel in a main component with array arguments");
-            return error.Unsupported;
-        }
         // `build_triggers`, `add_edge`: a cell created by a `parallel` call marks its instance and this one.
         const link_flags = frame_state.links.items;
         const edge_links = try linkIndexesOfEdges(a, frame, node.edges);

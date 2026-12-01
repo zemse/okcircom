@@ -324,15 +324,15 @@ test "unsupported flags and a missing output directory fail closed" {
     try testing.expectError(error.FileNotFound, tmp.dir.statFile(testing.io, "missing", .{}));
 }
 
-test "a C-only failure from parallel marks leaves --wasm with --c failing as --c alone" {
+test "parallel marks in a main with inline-array arguments give --c alone and --wasm with --c the same C" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const exe = try executable(arena);
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
-    // Main's inline-array argument makes the arrays lane run a copy of `Main`, which the C producer rejects once
-    // the program has `parallel` marks; the wasm producer ignores them and reads its own observed elaboration.
+    // Main's inline-array argument makes the arrays lane run a copy of `Main`, whose `parallel` marks are the
+    // statements of `Main` it shares.
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "c.circom", .data =
         \\pragma circom 2.2.3;
         \\template Sq() { signal input x; signal output o; o <== x * x; }
@@ -349,9 +349,10 @@ test "a C-only failure from parallel marks leaves --wasm with --c failing as --c
     }
     // Without Circom's support files (`circom_source`) neither producer runs.
     if (!std.meta.eql(results[0].term, std.process.Child.Term{ .exited = 0 })) return error.SkipZigTest;
-    try testing.expectEqual(std.process.Child.Term{ .exited = core.exit_failure }, results[1].term);
-    try testing.expect(std.mem.indexOf(u8, results[1].stderr, "--c for parallel in a main component with array arguments") != null);
+    try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, results[1].term);
     try testing.expectEqual(results[1].term, results[2].term);
-    try testing.expectEqualStrings(results[1].stderr, results[2].stderr);
-    try testing.expectEqualStrings(results[1].stdout, results[2].stdout);
+    const alone = try tmp.dir.readFileAlloc(testing.io, "o1/c_cpp/c.cpp", arena, .limited(1 << 20));
+    const both = try tmp.dir.readFileAlloc(testing.io, "o2/c_cpp/c.cpp", arena, .limited(1 << 20));
+    try testing.expectEqualStrings(alone, both);
+    try testing.expect(std.mem.indexOf(u8, alone, "Sq_0_run_parallel") != null);
 }

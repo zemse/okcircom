@@ -92,7 +92,14 @@ const Lowering = struct {
             const initializer = try self.get(node.data.main.initializer);
             if (initializer.data == .anonymous_component) return self.reject(initializer.span, "The main component cannot contain an anonymous call");
         }
-        for (roots) |root| if ((try self.get(root)).data == .template) try self.lowerTemplate(root);
+        for (roots) |root| {
+            const node = try self.get(root);
+            if (node.data == .template and node.data.template.original == null) try self.lowerTemplate(root);
+        }
+        for (roots) |root| {
+            const node = try self.get(root);
+            if (node.data == .template and node.data.template.original != null) try self.lowerCopy(roots, root);
+        }
         for (roots) |root| if ((try self.get(root)).data == .function) try self.lowerFunction(root);
         // `type_check.rs` (T2063): main is a template call, never a parallel operation, so its `parallel` stays
         // for type checking to report after symbol analysis.
@@ -211,6 +218,24 @@ const Lowering = struct {
     }
 
     // ------------------------------------------------------------------ apply_syntactic_sugar
+
+    /// The arrays lane's copy of main's template: its array parameter declarations, then the lowered body of
+    /// the template it copies, whose nodes the wasm and C producers translate for it.
+    fn lowerCopy(self: *Lowering, roots: []const api.NodeId, root: api.NodeId) api.Failure!void {
+        const definition = (try self.get(root)).data.template;
+        const original = for (roots) |other| {
+            const node = try self.get(other);
+            if (node.data != .template or node.data.template.original != null) continue;
+            if (std.mem.eql(u8, self.names.items[node.data.template.name.index()], self.names.items[definition.original.?.index()])) break node.data.template;
+        } else return self.lowerTemplate(root);
+        const body = (try self.get(definition.body)).data;
+        const lowered = (try self.get(original.body)).data;
+        const leading = std.math.sub(usize, original.parameters.len, definition.parameters.len) catch return self.lowerTemplate(root);
+        if (body != .block or lowered != .block or leading > body.block.len) return self.lowerTemplate(root);
+        const items = try std.mem.concat(self.arena, api.NodeId, &.{ body.block[0..leading], lowered.block });
+        self.nodes.items[root.index()].data.template.body = try self.append((try self.get(definition.body)).span, .{ .block = items });
+        self.nodes.items[root.index()].data.template.parallel = false;
+    }
 
     fn lowerTemplate(self: *Lowering, root: api.NodeId) api.Failure!void {
         const definition = (try self.get(root)).data.template;

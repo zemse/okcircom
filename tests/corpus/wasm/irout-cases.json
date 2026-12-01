@@ -4073,6 +4073,50 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "irout/main_array_anonymous_loop_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate M() { signal input a; signal output c; c <== a * a; }\ntemplate T(v) {\n  signal input x[2];\n  signal output y[2];\n  for (var i = 0; i < 2; i++) {\n    y[i] <== M()(x[i] * v[i]);\n  }\n}\ncomponent main = T([5, 6]);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/main_array_parallel_call_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate M() { signal input a; signal input b; signal output c; c <== a * b; }\ntemplate T(v) {\n  signal input x;\n  signal output y;\n  component m = parallel M();\n  m.a <== x; m.b <== v[1];\n  y <== m.c;\n}\ncomponent main = T([2, 3]);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }
