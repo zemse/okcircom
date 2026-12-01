@@ -16,6 +16,8 @@
 //!                             [--multi-error-percent P]
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
+//! When the build found no parser tables (`-Dcircom_source`), okcircom's parse errors are its own, so the runner
+//! refuses a malformed share or a `--program` (B52).
 //! Outputs: OUT/summary.json, OUT/reproducers/<seed>-<mode>.{json,circom} (`<seed>-malformed` for a mutated
 //! program); OUT/work is reused scratch. A `--bus-percent` share of seeds (default 20) also declares buses and tagged
 //! templates; `--bus-percent 0` gives every seed the program it gave before buses were generated. A
@@ -24,6 +26,7 @@
 const std = @import("std");
 const audit = @import("language_audit");
 const reference = @import("reference");
+const options = @import("differential_options");
 
 const Io = std.Io;
 const Dir = Io.Dir;
@@ -409,6 +412,10 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
     }
     if (config.reference.len == 0) {
         std.debug.print("differential: set --reference or CIRCOM to the pinned reference binary\n", .{});
+        std.process.exit(2);
+    }
+    if (!options.parser_tables and (config.malformed_percent > 0 or config.program != null)) {
+        std.debug.print("differential: okcircom was built without circom's parser tables (no reference build under {s}), so its parse errors are its own; build with -Dcircom_source=PATH, or pass --malformed-percent 0 without --program\n", .{options.circom_source});
         std.process.exit(2);
     }
     return config;

@@ -38,7 +38,7 @@ pub fn build(b: *std.Build) void {
     }
     // B39 reads Circom's verbatim wasm support files from a checkout at run time; none is committed.
     const root_path = b.root.joinString(b.graph.arena, "") catch @panic("OOM");
-    const main_checkout = if (std.mem.indexOf(u8, root_path, "/.claude/worktrees/")) |at| root_path[0..at] else std.mem.trimEnd(u8, root_path, "/");
+    const main_checkout = mainCheckout(b, root_path);
     const circom_source = b.option([]const u8, "circom_source", "circom 2.2.3 checkout whose wasm support files --wasm/--wat include and whose reference build gives the parser tables (default: the main checkout's tools/local/circom-v2.2.3)") orelse
         std.fs.path.join(b.graph.arena, &.{ main_checkout, "tools/local/circom-v2.2.3" }) catch @panic("OOM");
     const wasm_options = b.addOptions();
@@ -159,6 +159,11 @@ pub fn build(b: *std.Build) void {
         if (comptime std.mem.eql(u8, lane.name, "language_audit") or std.mem.eql(u8, lane.name, "reference"))
             differential.root_module.addImport(lane.name, modules[index]);
     }
+    // Without parser tables okcircom gives its own parse errors, so the malformed share cannot match (B52).
+    const differential_options = b.addOptions();
+    differential_options.addOption(bool, "parser_tables", generated_parsers.len != 0);
+    differential_options.addOption([]const u8, "circom_source", circom_source);
+    differential.root_module.addOptions("differential_options", differential_options);
     const run_differential = b.addRunArtifact(differential);
     run_differential.addFileArg(exe.getEmittedBin());
     run_differential.addPassthruArgs();
@@ -367,6 +372,20 @@ pub fn build(b: *std.Build) void {
 
     const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile"), b.path("tools/constraints_bin") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
+}
+
+/// The checkout that holds `tools/local`: for a linked git worktree anywhere (`.git` is a file naming
+/// `<main>/.git/worktrees/<name>`), its main checkout; else the part before `/.claude/worktrees/`, or `root_path`.
+fn mainCheckout(b: *std.Build, root_path: []const u8) []const u8 {
+    const trimmed = std.mem.trimEnd(u8, root_path, "/");
+    const dot_git = std.fs.path.join(b.graph.arena, &.{ trimmed, ".git" }) catch @panic("OOM");
+    if (std.Io.Dir.cwd().readFileAlloc(b.graph.io, dot_git, b.graph.arena, .limited(4096))) |text| {
+        const gitdir = std.mem.trim(u8, text, " \t\r\n");
+        if (std.mem.startsWith(u8, gitdir, "gitdir: /")) {
+            if (std.mem.lastIndexOf(u8, gitdir, "/.git/worktrees/")) |at| return gitdir["gitdir: ".len..at];
+        }
+    } else |_| {}
+    return if (std.mem.indexOf(u8, trimmed, "/.claude/worktrees/")) |at| trimmed[0..at] else trimmed;
 }
 
 /// The `lang.rs` files under `source`'s reference build that tools/reference/lalrpop_tables.zig chooses from.
