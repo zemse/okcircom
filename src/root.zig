@@ -722,7 +722,7 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
 }
 
 /// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O2 circuit's
-/// symbol names are `raw`'s under `names` `.borrow`.
+/// symbol names are `raw`'s under `names` `.borrow`; its rows are published in `arena` and not copied again.
 fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names, release: ?o1.full.Options.Release) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
@@ -754,13 +754,13 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
         },
         .O2 => {
             tracker.begin(.o1);
-            // The log goes straight to `arena`, whose allocator is thread-safe.
-            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release, .log = if (log != null) arena else null }) catch |err| return tracker.fail(.o1, err, "", null);
+            // The log and the rows go straight to `arena`, whose allocator is thread-safe.
+            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release, .log = if (log != null) arena else null, .out = arena }) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
             tracker.end(.o1);
             if (log) |out| out.* = simplified.value.log;
             tracker.begin(.numbering);
-            const numbered = numbering.numberKeptNames(arena, raw, simplified.value.result, simplified.value.witness, names) catch |err| return tracker.fail(.numbering, err, "", null);
+            const numbered = numbering.numberKeptNames(arena, raw, simplified.value.result, simplified.value.witness, names, .borrow) catch |err| return tracker.fail(.numbering, err, "", null);
             tracker.end(.numbering);
             return numbered.value;
         },

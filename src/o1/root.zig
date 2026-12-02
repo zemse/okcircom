@@ -66,7 +66,9 @@ pub fn simplifyFull(allocator: std.mem.Allocator, circuit: api.RawCircuit, optio
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
     defer scratch.deinit();
-    owned.value = try full.run(scratch.allocator(), owned.arena.allocator(), circuit, options);
+    var own = options;
+    if (own.out != null and own.log == null) own.log = owned.arena.allocator();
+    owned.value = try full.run(scratch.allocator(), options.out orelse owned.arena.allocator(), circuit, own);
     return owned;
 }
 

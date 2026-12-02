@@ -30,6 +30,8 @@ pub const Options = struct {
     release: ?Release = null,
     /// Where the log and its terms go instead of `out`. The lanes allocate from it at once, so it must be thread-safe.
     log: ?std.mem.Allocator = null,
+    /// Where `simplifyFull` allocates the result and witness instead of its own arena, which keeps a log without `log`.
+    out: ?std.mem.Allocator = null,
 
     pub const Release = struct { context: *anyopaque, call: *const fn (*anyopaque) void };
 };
