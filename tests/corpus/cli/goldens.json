@@ -4714,7 +4714,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4725,7 +4725,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./b0880b_bus_value_switch_known.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0880b_bus_value_switch_known.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4742,7 +4741,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4753,7 +4752,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./b0880c_bus_value_switch_template_param.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0880c_bus_value_switch_template_param.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4770,7 +4768,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4781,7 +4779,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_component_input.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_component_input.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4798,7 +4795,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4809,7 +4806,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_constraint_eq.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_constraint_eq.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4826,7 +4822,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4837,7 +4833,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_field_bus.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_field_bus.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4854,7 +4849,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4865,7 +4860,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 12 (none belong to witness)\npublic outputs: 6\nwires: 7\nlabels: 19\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_nested_array.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_nested_array.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4907,7 +4901,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4918,7 +4912,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_param_witness.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_param_witness.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4935,7 +4928,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4946,7 +4939,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom picks the arm of an inline switch over buses whose condition is known at compile time; okcircom refused any bus value other than a bus access (buses/elaborate.zig:888)",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 15\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_tagged_input_component.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./b0888_bus_switch_tagged_input_component.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",

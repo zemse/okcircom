@@ -1348,26 +1348,29 @@ pub const Translator = struct {
         } });
     }
 
+    /// The shape an access designates.
+    fn accessShape(self: *Translator, id: api.NodeId) Error!Shape {
+        const access = try self.accessOf(id);
+        const symbol = self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol");
+        if (symbol.kind == .component) {
+            if (access.members.len == 0) return self.unsupported("a component used as a value");
+            const component = self.input.components[symbol.component];
+            const child = self.input.children[component.instance orelse component.instances[0]];
+            const field = self.nameText(access.members[0].name);
+            for (child.wires) |w| if (std.mem.eql(u8, w.name, field)) {
+                return (try self.walk(.{ .dims = w.dims, .size = w.size, .bus = w.bus }, access.members[0].indexes.len, access.members[1..], 0)).rest;
+            };
+            return self.unsupported("an unknown component signal");
+        }
+        return (try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, 0)).rest;
+    }
+
     /// `cast_type_expression`: the shape of an expression's value.
     fn typeOf(self: *Translator, id: api.NodeId) Error![]const usize {
         if (self.knownValue(id) != null) return &.{};
         const n = try self.node(id);
         switch (n.data) {
-            .name, .index, .member => {
-                const access = try self.accessOf(id);
-                const symbol = self.find(self.nameText(access.name)) orelse return self.unsupported("an unknown symbol");
-                if (symbol.kind == .component) {
-                    if (access.members.len == 0) return self.unsupported("a component used as a value");
-                    const component = self.input.components[symbol.component];
-                    const child = self.input.children[component.instance orelse component.instances[0]];
-                    const field = self.nameText(access.members[0].name);
-                    for (child.wires) |w| if (std.mem.eql(u8, w.name, field)) {
-                        return (try self.walk(.{ .dims = w.dims, .size = w.size, .bus = w.bus }, access.members[0].indexes.len, access.members[1..], 0)).rest.dims;
-                    };
-                    return self.unsupported("an unknown component signal");
-                }
-                return (try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, 0)).rest.dims;
-            },
+            .name, .index, .member => return (try self.accessShape(id)).dims,
             .call => {
                 const index = try self.callee(id);
                 return self.functions.list.items[index].returns;
@@ -1490,10 +1493,19 @@ pub const Translator = struct {
                     continue;
                 },
             };
+            const call_node = try self.node(call);
+            if (call_node.data == .conditional) {
+                var arm = call_node.data.conditional.yes;
+                while ((try self.node(arm)).data == .conditional) arm = (try self.node(arm)).data.conditional.yes;
+                switch ((try self.node(arm)).data) {
+                    // The reference sizes the variable by whole buses.
+                    .name, .index, .member => if ((try self.accessShape(arm)).bus != null) return self.unsupported("an inline switch over buses inside another inline switch"),
+                    else => {},
+                }
+            }
             const dims = try self.typeOf(call);
             const size = product(dims);
             const address = self.reserveVariable(size);
-            const call_node = try self.node(call);
             const call_line = try self.line(call_node.span);
             // `rmv_sugar`: the fresh variable's declaration and assignment take the expression's meta.
             self.origin = try self.here(call_node.span);

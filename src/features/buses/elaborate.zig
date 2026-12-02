@@ -16,6 +16,7 @@ const std = @import("std");
 const api = @import("api");
 const algebra = @import("algebra");
 const elaborate = @import("elaborate");
+const language = @import("field").language;
 const tags_lane = @import("tags");
 
 const execute = elaborate.execute;
@@ -873,9 +874,24 @@ fn busValued(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Fa
 /// A bus value: the addressed cells of a chain and their bus.
 const BusValue = struct { place: Place, value: Value };
 
+/// `InlineSwitchOp` over buses: a known condition gives the arm it selects; the reference panics on an
+/// unknown one, whose value is a single `NonQuadratic`.
+fn switched(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!api.NodeId {
+    var current = id;
+    while (true) {
+        const item = try ex.get(current);
+        if (item.data != .conditional) return current;
+        const choice = item.data.conditional;
+        const condition = try ex.single(try ex.eval(frame, choice.condition), (try ex.get(choice.condition)).span);
+        if (condition.value != .number) return ex.unsupported(item.span, "a bus chosen under a condition unknown at compile time crashes the reference");
+        current = if (language.truth(condition.value.number)) choice.yes else choice.no;
+    }
+}
+
 /// The value of a bus store through an unknown index, which the reference does not check: a bus access,
 /// read whole even through unknown indexes.
-fn movingBus(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!Value {
+fn movingBus(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId) api.Failure!Value {
+    const id = try switched(ex, frame, value_node);
     const item = try ex.get(id);
     const segments = try claimed(ex, frame, state, id) orelse return ex.unsupported(item.span, "bus values other than bus accesses are not supported");
     const items = try evaluated(ex, frame, segments, item.span);
@@ -883,7 +899,8 @@ fn movingBus(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Fa
     return read(ex, frame, state, try resolve(ex, frame, state, segments, items, item.span), item.span);
 }
 
-fn busValue(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!BusValue {
+fn busValue(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId) api.Failure!BusValue {
+    const id = try switched(ex, frame, value_node);
     const item = try ex.get(id);
     const segments = try claimed(ex, frame, state, id) orelse return ex.unsupported(item.span, "bus values other than bus accesses are not supported");
     const items = try evaluated(ex, frame, segments, item.span);
@@ -955,7 +972,8 @@ fn pair(ex: *Executor, state: *State, frame: *Frame, place: Place, value: Value,
 }
 
 /// `perform_assign` with a bus or a bus field as the target.
-fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, value_id: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    var value_node = value_id;
     const symbol = frame.find(segments[0].name) orelse return ex.malformed(span);
     if (symbol.data == .component) {
         const owner = try ownerOf(ex, frame, symbol.data.component, segments[0], span);
@@ -974,6 +992,7 @@ fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment
     var value: Value = undefined;
     var value_place: ?Place = null;
     if (place.instance != null) {
+        value_node = try switched(ex, frame, value_node);
         const assigned = try busValue(ex, frame, state, value_node);
         value = assigned.value;
         value_place = assigned.place;
@@ -1049,7 +1068,11 @@ const Waiting = struct {
 
 /// `assign_value_to_bus_no_init` and `assign_value_to_bus_field_no_init`: the tags checked now, the store
 /// once the component exists; the rows use fresh keys the store binds.
-fn deferInput(ex: *Executor, frame: *Frame, state: *State, pending: *tags_lane.Pending, owner: Owner, segments: []const Segment, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+fn deferInput(ex: *Executor, frame: *Frame, state: *State, pending: *tags_lane.Pending, owner: Owner, segments: []const Segment, value_id: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    // An inline switch is a bus value when its first arm is; only then is its condition evaluated here.
+    var first = value_id;
+    while ((try ex.get(first)).data == .conditional) first = (try ex.get(first)).data.conditional.yes;
+    const value_node = if (first != value_id and try busValued(ex, frame, state, first)) try switched(ex, frame, value_id) else value_id;
     const bus = try busValued(ex, frame, state, value_node);
     var value: Value = undefined;
     var value_place: ?Place = null;

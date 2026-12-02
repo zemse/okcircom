@@ -18138,6 +18138,183 @@
      "bytes": null
     }
    ]
+  },
+  {
+   "id": "buses/switch_known_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus Q() { signal z; }\nbus P() { Q() q; signal y; }\ntemplate T() { input P() p; output P() o; o <== p; }\ntemplate U() { input P() {binary} p; output P() o; o.q.z <== p.q.z * p.y; o.y <== p.y; }\ntemplate Main(k) {\n    input P() a;\n    input P() b;\n    output P() o[5];\n    o[0] <== k == 1 ? a : b;\n    o[1] <-- k == 0 ? a : b;\n    o[1].q.z === b.q.z;\n    o[1].y === b.y;\n    component c = T();\n    c.p <== k == 0 ? a : b;\n    o[2] <== c.o;\n    o[3].q <== k == 1 ? b.q : a.q;\n    o[3].y <== a.y;\n    P() {binary} ta;\n    P() {binary} tb;\n    ta <== a;\n    tb <== b;\n    component d = U();\n    d.p <== k == 1 ? ta : tb;\n    o[4] <== d.o;\n}\ncomponent main = Main(1);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 1\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 10\nwires: 11\nlabels: 27\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "43410bc7be33dfeb83ab203e1928cc02429bb16f01bd6b532a33250ed3ebed1c",
+     "byte_length": 740,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "101cb78662874ef5c3c6b7e3887b7c60f316bb1a09fb0a2c04267852049b083d",
+     "byte_length": 500,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "bea9b052fffff91b866a6d1949f5d0d573e36e93bb6a8f25ed5211aed0458f7d",
+     "byte_length": 36763,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "cbea17aba2951fb1ff6953279a2a32b0b50064cc90eb45b8573ab98ece9b6da3",
+     "byte_length": 203813,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/switch_known_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus Q() { signal z; }\nbus P() { Q() q; signal y; }\ntemplate T() { input P() p; output P() o; o <== p; }\ntemplate U() { input P() {binary} p; output P() o; o.q.z <== p.q.z * p.y; o.y <== p.y; }\ntemplate Main(k) {\n    input P() a;\n    input P() b;\n    output P() o[5];\n    o[0] <== k == 1 ? a : b;\n    o[1] <-- k == 0 ? a : b;\n    o[1].q.z === b.q.z;\n    o[1].y === b.y;\n    component c = T();\n    c.p <== k == 0 ? a : b;\n    o[2] <== c.o;\n    o[3].q <== k == 1 ? b.q : a.q;\n    o[3].y <== a.y;\n    P() {binary} ta;\n    P() {binary} tb;\n    ta <== a;\n    tb <== b;\n    component d = U();\n    d.p <== k == 1 ? ta : tb;\n    o[4] <== d.o;\n}\ncomponent main = Main(1);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 1\nlinear constraints: 21\npublic inputs: 0\nprivate inputs: 4\npublic outputs: 10\nwires: 27\nlabels: 27\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "202174851cd2ced8a7640dea4c6c32e524809365584fdb0b30ba30d8f301fcbd",
+     "byte_length": 2212,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "6996f4a3fa8546a1209e859100ff858b5a785d4052068296c966755f4b8e02e2",
+     "byte_length": 500,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "d452e24c049e8fd167d7d413cd5ddf7c3b7217b4b2e70be15c2d04fea48178c3",
+     "byte_length": 36827,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "b3d3ac29d53674bf6cd82bf7cf47251cb886ee7d1e4a84177457472efd8f1045",
+     "byte_length": 204005,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
   }
  ]
 }
