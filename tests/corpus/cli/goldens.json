@@ -3322,6 +3322,836 @@
         "o/a\\b.sym",
         "o/a\\b_substitutions.json"
       ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wasm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_js",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c_js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wat"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_js",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c_js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wasm",
+        "--wat"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_js",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c_js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_cpp",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c_cpp"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--c",
+        "--wasm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_cpp",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c_cpp"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--c",
+        "--wasm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_js",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c_cpp/Makefile",
+        "o/c_cpp/c.cpp",
+        "o/c_cpp/c.dat",
+        "o/c_cpp/calcwit.cpp",
+        "o/c_cpp/calcwit.hpp",
+        "o/c_cpp/circom.hpp",
+        "o/c_cpp/fr.asm",
+        "o/c_cpp/fr.cpp",
+        "o/c_cpp/fr.hpp",
+        "o/c_cpp/main.cpp",
+        "o/c_js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym",
+        "--wasm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_js",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym",
+        "o/c_js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--c",
+        "--no_asm",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_cpp",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c_cpp"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c.r1cs"
+        ]
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c.r1cs"
+        ]
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c.sym"
+        ]
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c.sym"
+        ]
+      },
+      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c_constraints.json"
+        ]
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym",
+        "--json"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c_constraints.json"
+        ]
+      },
+      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c_constraints.json"
+        ]
+      },
+      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c_substitutions.json"
+        ]
+      },
+      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' (16493894) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O0",
+        "--simplification_substitution"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c_substitutions.json"
+        ]
+      },
+      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' (16493895) panicked at constraint_generation/src/lib.rs:66:86:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c.sym"
+        ]
+      },
+      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c_constraints.json"
+        ]
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--r1cs",
+        "--wasm",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_cpp",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c_cpp"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--simplification_substitution",
+        "--r1cs",
+        "--wasm",
+        "--c",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_js",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym",
+        "o/c_cpp/Makefile",
+        "o/c_cpp/c.cpp",
+        "o/c_cpp/c.dat",
+        "o/c_cpp/calcwit.cpp",
+        "o/c_cpp/calcwit.hpp",
+        "o/c_cpp/circom.hpp",
+        "o/c_cpp/fr.asm",
+        "o/c_cpp/fr.cpp",
+        "o/c_cpp/fr.hpp",
+        "o/c_cpp/main.cpp",
+        "o/c_js",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--simplification_substitution",
+        "--r1cs",
+        "--wasm",
+        "--c",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_cpp",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym",
+        "o/c_cpp",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--simplification_substitution",
+        "--r1cs",
+        "--wasm",
+        "--c",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c.r1cs"
+        ]
+      },
+      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--simplification_substitution",
+        "--r1cs",
+        "--wasm",
+        "--c",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c.sym"
+        ]
+      },
+      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--simplification_substitution",
+        "--r1cs",
+        "--wasm",
+        "--c",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "o/c_substitutions.json"
+        ]
+      },
+      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' (16494071) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wasm",
+        "--inputs"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "log_input_signals.txt"
+        ]
+      },
+      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' (16494072) panicked at compiler/src/circuit_design/build.rs:579:61:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 21, kind: IsADirectory, message: \"Is a directory\" }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": []
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--c",
+        "--inputs"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [],
+        "directories": [
+          "log_input_signals_new.txt"
+        ]
+      },
+      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' (16494085) panicked at compiler/src/circuit_design/build.rs:557:61:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 21, kind: IsADirectory, message: \"Is a directory\" }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "log_input_signals.txt"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--wasm",
+        "--irout"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ir_log",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "ir_log"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--c",
+        "--irout"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ir_log",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "ir_log"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--wasm",
+        "--irout"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ir_log/stale.txt",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ir_log/template_0.txt",
+        "o/c.r1cs",
+        "o/c_js/c.wasm",
+        "o/c_js/generate_witness.js",
+        "o/c_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--c",
+        "--wasm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_js/stale.txt",
+            "bytes": "blocker\n"
+          },
+          {
+            "path": "o/c_cpp/stale.txt",
+            "bytes": "blocker\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/c_cpp/Makefile",
+        "o/c_cpp/c.cpp",
+        "o/c_cpp/c.dat",
+        "o/c_cpp/calcwit.cpp",
+        "o/c_cpp/calcwit.hpp",
+        "o/c_cpp/circom.hpp",
+        "o/c_cpp/fr.asm",
+        "o/c_cpp/fr.cpp",
+        "o/c_cpp/fr.hpp",
+        "o/c_cpp/main.cpp",
+        "o/c_js/c.wasm",
+        "o/c_js/generate_witness.js",
+        "o/c_js/witness_calculator.js"
+      ]
     }
   ]
 }

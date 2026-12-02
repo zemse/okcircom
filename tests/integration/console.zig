@@ -2,7 +2,10 @@
 //! reference's exit code, stdout, stderr and created files for each case of `cases.json` (captured by
 //! `tools/reference/cli_capture.zig`, invoked as `okcircom`); every capture of the foundation, mixed and
 //! adversarial corpora holds its own. Exact cases must match byte for byte; `help` is the reference help
-//! followed by the okcircom extensions; `unsupported` fails naming the owning bucket and writes nothing.
+//! followed by the okcircom extensions; `unsupported` fails naming the owning bucket and writes nothing. A case's
+//! `setup` (directories, then files) is staged after the fixture, and a setup file left in place must keep its
+//! bytes. A `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and
+//! still differ, so it fails once it matches.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
 //! `report_gaps`, which must still differ.
 const std = @import("std");
@@ -19,8 +22,10 @@ const File = struct { path: []const u8, bytes: []const u8 };
 const Fixture = struct { files: []const File, directories: []const []const u8 };
 const Captured = struct {
     args: []const []const u8,
-    expect: enum { exact, help, rejected, unsupported },
+    expect: enum { exact, help, rejected, unsupported, listed },
     bucket: []const u8,
+    setup: ?Fixture = null,
+    reason: ?[]const u8 = null,
     exit: u8,
     stdout: []const u8,
     stderr: []const u8,
@@ -52,6 +57,20 @@ fn created(arena: std.mem.Allocator, dir: Dir, fixture: Fixture) ![]const []cons
     return list.items;
 }
 
+/// Whether every setup file still in `dir` holds the bytes the setup wrote.
+fn setupKept(arena: std.mem.Allocator, dir: Dir, setup: Fixture) !bool {
+    for (setup.files) |file| {
+        const stat = dir.statFile(testing.io, file.path, .{ .follow_symlinks = false }) catch |err| switch (err) {
+            error.FileNotFound, error.NotDir => continue,
+            else => return err,
+        };
+        if (stat.kind != .file) continue;
+        const bytes = try dir.readFileAlloc(testing.io, file.path, arena, .limited(1 << 20));
+        if (!std.mem.eql(u8, bytes, file.bytes)) return false;
+    }
+    return true;
+}
+
 fn equalLists(left: []const []const u8, right: []const []const u8) bool {
     if (left.len != right.len) return false;
     for (left, right) |a, b| if (!std.mem.eql(u8, a, b)) return false;
@@ -71,6 +90,13 @@ test "the command line matches the reference's goldens through the executable" {
         defer tmp.cleanup();
         for (goldens.fixture.files) |file| try tmp.dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
         for (goldens.fixture.directories) |path| try tmp.dir.createDirPath(testing.io, path);
+        if (case.setup) |setup| {
+            for (setup.directories) |path| try tmp.dir.createDirPath(testing.io, path);
+            for (setup.files) |file| {
+                if (std.fs.path.dirname(file.path)) |parent| try tmp.dir.createDirPath(testing.io, parent);
+                try tmp.dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
+            }
+        }
         const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, case.args });
         const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
         const exit: u8 = switch (result.term) {
@@ -78,14 +104,18 @@ test "the command line matches the reference's goldens through the executable" {
             else => 255,
         };
         const files = try created(arena, tmp.dir, goldens.fixture);
-        const matched = switch (case.expect) {
-            .exact => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and equalLists(files, case.files),
+        const kept = if (case.setup) |setup| try setupKept(arena, tmp.dir, setup) else true;
+        const same = kept and exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and equalLists(files, case.files);
+        const matched = kept and switch (case.expect) {
+            .exact => same,
             .help => exit == case.exit and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout, core.driver.cli.extensions_help })) and result.stderr.len == 0,
             .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and files.len == 0,
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
+            .listed => !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer),
         };
         if (!matched) {
             mismatches += 1;
+            if (case.expect == .listed and same) std.debug.print("listed case now matches, make it exact: ", .{});
             std.debug.print("{t} {any}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ case.expect, case.args, exit, case.exit, result.stdout, case.stdout, result.stderr, case.stderr });
         }
     }

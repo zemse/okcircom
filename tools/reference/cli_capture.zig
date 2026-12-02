@@ -1,20 +1,25 @@
 //! B35 CLI capture: `cli-capture CIRCOM CASES_JSON OUT_DIR` runs the pinned reference once per case of
 //! `tests/corpus/cli/cases.json`, each in a fresh copy of the fixture under `OUT_DIR/stage/<n>`, invoked
 //! through a symlink named `okcircom` so clap prints that program name, and writes `OUT_DIR/goldens.json`:
-//! every case with its exit code, stdout, stderr and the files it created. Never builds the reference.
+//! every case with its exit code, stdout, stderr and the files it created. A case's `setup` adds directories,
+//! then files, after the fixture, such as an entry blocking an output; a setup file still there afterwards is
+//! listed among the created files and must keep its bytes. Never builds the reference.
 const std = @import("std");
 const Dir = std.Io.Dir;
 
 pub const File = struct { path: []const u8, bytes: []const u8 };
 pub const Fixture = struct { files: []const File, directories: []const []const u8 };
-pub const Expect = enum { exact, help, rejected, unsupported };
-pub const Case = struct { args: []const []const u8, expect: Expect, bucket: []const u8 = "" };
+pub const Expect = enum { exact, help, rejected, unsupported, listed };
+/// `reason` says why a `listed` case differs from the reference.
+pub const Case = struct { args: []const []const u8, expect: Expect, bucket: []const u8 = "", setup: ?Fixture = null, reason: ?[]const u8 = null };
 pub const Cases = struct { fixture: Fixture, cases: []const Case };
 
 pub const Captured = struct {
     args: []const []const u8,
     expect: Expect,
     bucket: []const u8,
+    setup: ?Fixture = null,
+    reason: ?[]const u8 = null,
     exit: u8,
     stdout: []const u8,
     stderr: []const u8,
@@ -26,6 +31,29 @@ pub const Goldens = struct { binary_sha256: []const u8, version: []const u8, fix
 pub fn stage(io: std.Io, dir: Dir, fixture: Fixture) !void {
     for (fixture.files) |file| try dir.writeFile(io, .{ .sub_path = file.path, .data = file.bytes });
     for (fixture.directories) |path| try dir.createDirPath(io, path);
+}
+
+/// Writes a case's setup into `dir` after the fixture: its directories, then its files.
+pub fn stageSetup(io: std.Io, dir: Dir, setup: Fixture) !void {
+    for (setup.directories) |path| try dir.createDirPath(io, path);
+    for (setup.files) |file| {
+        if (std.fs.path.dirname(file.path)) |parent| try dir.createDirPath(io, parent);
+        try dir.writeFile(io, .{ .sub_path = file.path, .data = file.bytes });
+    }
+}
+
+/// Whether every setup file still in `dir` holds the bytes the setup wrote.
+pub fn setupKept(arena: std.mem.Allocator, io: std.Io, dir: Dir, setup: Fixture) !bool {
+    for (setup.files) |file| {
+        const stat = dir.statFile(io, file.path, .{ .follow_symlinks = false }) catch |err| switch (err) {
+            error.FileNotFound, error.NotDir => continue,
+            else => return err,
+        };
+        if (stat.kind != .file) continue;
+        const bytes = try dir.readFileAlloc(io, file.path, arena, .limited(1 << 20));
+        if (!std.mem.eql(u8, bytes, file.bytes)) return false;
+    }
+    return true;
 }
 
 /// The files under `dir` that the fixture did not create, sorted.
@@ -79,6 +107,7 @@ pub fn main(init: std.process.Init) !void {
         var dir = try out.openDir(io, name, .{ .iterate = true });
         defer dir.close(io);
         try stage(io, dir, plan.fixture);
+        if (case.setup) |setup| try stageSetup(io, dir, setup);
         try dir.symLink(io, circom, "okcircom", .{});
         // The link's own path, not its target, so the reference sees `okcircom` as its name.
         const program = try std.fs.path.join(arena, &.{ try dir.realPathFileAlloc(io, ".", arena), "okcircom" });
@@ -88,7 +117,11 @@ pub fn main(init: std.process.Init) !void {
             .exited => |code| code,
             else => return error.ReferenceCrashed,
         };
-        entry.* = .{ .args = case.args, .expect = case.expect, .bucket = case.bucket, .exit = exit, .stdout = result.stdout, .stderr = result.stderr, .files = try created(arena, io, dir, plan.fixture) };
+        if (case.setup) |setup| if (!try setupKept(arena, io, dir, setup)) {
+            std.log.err("case {d}: the reference rewrote a setup file", .{index});
+            return error.SetupChanged;
+        };
+        entry.* = .{ .args = case.args, .expect = case.expect, .bucket = case.bucket, .setup = case.setup, .reason = case.reason, .exit = exit, .stdout = result.stdout, .stderr = result.stderr, .files = try created(arena, io, dir, plan.fixture) };
     }
     const goldens: Goldens = .{
         .binary_sha256 = &std.fmt.bytesToHex(digest, .lower),
@@ -96,5 +129,5 @@ pub fn main(init: std.process.Init) !void {
         .fixture = plan.fixture,
         .cases = captured,
     };
-    try out.writeFile(io, .{ .sub_path = "goldens.json", .data = try std.json.Stringify.valueAlloc(arena, goldens, .{ .whitespace = .indent_2 }) });
+    try out.writeFile(io, .{ .sub_path = "goldens.json", .data = try std.json.Stringify.valueAlloc(arena, goldens, .{ .whitespace = .indent_2, .emit_null_optional_fields = false }) });
 }

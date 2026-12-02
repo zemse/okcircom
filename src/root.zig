@@ -986,10 +986,8 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     if (ir_log) |files| writeIrLog(io, files) catch return failedRun(err);
     if (cpp_files) |files| {
         const c_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ cmd.stem, "_cpp" }));
-        writeCpp(io, c_folder, cmd.stem, files) catch |e| {
-            complain(err, @errorName(e), "cannot write the C++ files into", c_folder);
-            return failedRun(err);
-        };
+        // `write_c` drops its error (`map_err(|_| {})`): nothing comes before the trailer.
+        writeCpp(io, c_folder, cmd.stem, files) catch return failedRun(err);
         for (files.notices) |notice| out.writeAll(notice) catch {};
         const c_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".cpp"));
         const dat_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".dat"));
@@ -999,10 +997,8 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     if (wasm_files) |files| {
         const stem = cmd.stem;
         const js_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ stem, "_js" }));
-        writeWasm(io, js_folder, stem, files) catch |e| {
-            complain(err, @errorName(e), "cannot write the wasm files into", js_folder);
-            return failedRun(err);
-        };
+        // As `write_wasm`, which drops its error.
+        writeWasm(io, js_folder, stem, files) catch return failedRun(err);
         if (files.wat != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wat"))) catch {};
         if (files.wasm != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wasm"))) catch {};
     }
