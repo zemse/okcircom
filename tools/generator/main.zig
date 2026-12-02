@@ -235,10 +235,12 @@ fn o2Run(runner: *Runner, arena: std.mem.Allocator, source: []const u8, ours: Ou
 /// dozens of runs (five templates with a T2021 each: 20 orders in 20 runs), so when the runs disagree among
 /// themselves, `ours` also passes holding the same reports as `first` in another order, counted in `stderr_order`.
 /// While `ours` holds the same reports, the runs go on until they disagree (`reruns.more`). Stderrs equal but for the
-/// input named on a `Missing input` line go to `someMissing`.
+/// input named on a `Missing input` line go to `someMissing`, and those equal but for the component and span of a
+/// `Component X is created but not all its inputs are initialized` report go to `someUnassigned`.
 fn someStderr(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
     if (std.mem.eql(u8, ours, first)) return true;
     if (audit.reruns.sameBesidesMissing(ours, first)) return someMissing(runner, arena, source, mode, ours, first);
+    if (audit.reruns.sameBesidesUnassigned(ours, first)) return someUnassigned(runner, arena, source, mode, ours, first);
     const same = try sameReports(arena, ours, first);
     var varies = false;
     var index: usize = 1;
@@ -271,6 +273,32 @@ fn someMissing(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mo
         } else try variants.append(arena, again.stderr);
     }
     if (variants.items.len < audit.reruns.missing_variants) return false;
+    runner.stderr_order += 1;
+    return true;
+}
+
+/// Whether some run of `source` names the component `ours` names on its `Component X is created but not all its inputs
+/// are initialized` report, with its span, `ours` being `first` but for those. Circom's component is not deterministic
+/// (`reruns.unassigned_variants`), so the runs go on until one prints `ours`. When none does, `ours` still passes if
+/// the runs named `reruns.unassigned_variants` components or more, none of them `ours`'s (circom gives a component one
+/// span, so a component a run named with another span fails), and `ours`'s span is one circom could print for it in
+/// `source` (`reruns.unassignedFits`), counted in `stderr_order`.
+fn someUnassigned(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mode: Mode, ours: []const u8, first: []const u8) !bool {
+    var variants: std.ArrayList([]const u8) = .empty;
+    try variants.append(arena, first);
+    var index: usize = 1;
+    while (audit.reruns.more(index, runner.config.stderr_runs, true, false)) : (index += 1) {
+        const again = try runner.run(arena, runner.config.reference, source, mode);
+        if (std.mem.eql(u8, ours, again.stderr)) return true;
+        if (!audit.reruns.sameBesidesUnassigned(again.stderr, first)) continue;
+        for (variants.items) |seen| {
+            if (std.mem.eql(u8, seen, again.stderr)) break;
+        } else try variants.append(arena, again.stderr);
+    }
+    if (variants.items.len < audit.reruns.unassigned_variants) return false;
+    const name = audit.reruns.unassignedName(ours).?;
+    for (variants.items) |seen| if (std.mem.eql(u8, audit.reruns.unassignedName(seen).?, name)) return false;
+    if (!audit.reruns.unassignedFits(source, ours)) return false;
     runner.stderr_order += 1;
     return true;
 }
