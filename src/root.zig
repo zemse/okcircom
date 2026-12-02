@@ -901,10 +901,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
         const want: WasmWant = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout };
-        // The `parallel` marks change only what the C producer reads, unless they stopped the generator: the
-        // wasm producer then observes an elaboration without them.
-        const own = generator.reason != null and generator.parallel.any();
-        wasm_files = (if (own) generateWasm(arena, allocator, io, request, compiled.wire_signals, want, &reason) else wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason)) catch |e| {
+        wasm_files = wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
