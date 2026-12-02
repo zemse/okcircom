@@ -355,6 +355,20 @@ fn exactRow(gpa: std.mem.Allocator, row: Row) error{OutOfMemory}!Row {
     return .{ .a = try expression.cloneExact(gpa, row.a), .b = try expression.cloneExact(gpa, row.b), .c = try expression.cloneExact(gpa, row.c) };
 }
 
+/// A row being rewritten under the frames, with its scratch in `work`, which the next row's `init` resets. Dropping an
+/// entry rebuilds a map's index, so scratch kept across rows would keep every index it built.
+const Rewrite = struct {
+    gpa: std.mem.Allocator,
+    row: Row = .{ .a = .empty, .b = .empty, .c = .empty },
+    alias: Map = .empty,
+    signals: std.ArrayList(api.SignalId) = .empty,
+
+    fn init(work: *std.heap.ArenaAllocator) Rewrite {
+        _ = work.reset(.retain_capacity);
+        return .{ .gpa = work.allocator() };
+    }
+};
+
 /// The held substitution `clear_signal_from_linear_not_normalized` gives for `out` of C.
 fn clear(gpa: std.mem.Allocator, c: Map, out: api.SignalId) api.Failure!Held {
     const cleared = try constraint.clearSignalNotNormalized(gpa, .{ .a = .empty, .b = .empty, .c = c }, out);
@@ -1187,23 +1201,23 @@ const Framing = struct {
     constant_frame: *const Frame,
     linear_frame: *const Frame,
 
-    /// A row that a frame rewrites is rewritten in `scratch` and copied back at its size.
+    /// A row that a frame rewrites is rewritten in `work` and copied back at its size.
     fn apply(self: *Framing, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
-        var alias: Map = .empty;
-        var signals: std.ArrayList(api.SignalId) = .empty;
-        var scratch: Row = .{ .a = .empty, .b = .empty, .c = .empty };
+        var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        defer work.deinit();
         for (self.members[begin..end]) |index| {
             const row = &self.rows[index];
             if (!self.rewrites(row.*)) {
                 try constraint.fix(gpa, row);
                 continue;
             }
-            try copyRow(gpa, &scratch, row.*);
-            _ = try o1.applyAliases(gpa, &scratch, self.representative, &alias, &signals);
-            _ = try self.constant_frame.apply(gpa, &scratch, &signals);
-            _ = try self.linear_frame.apply(gpa, &scratch, &signals);
-            try constraint.fix(gpa, &scratch);
-            row.* = try exactRow(gpa, scratch);
+            var rewrite: Rewrite = .init(&work);
+            try copyRow(rewrite.gpa, &rewrite.row, row.*);
+            _ = try o1.applyAliases(rewrite.gpa, &rewrite.row, self.representative, &rewrite.alias, &rewrite.signals);
+            _ = try self.constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals);
+            _ = try self.linear_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals);
+            try constraint.fix(rewrite.gpa, &rewrite.row);
+            row.* = try exactRow(gpa, rewrite.row);
         }
     }
 
@@ -1398,9 +1412,10 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
             try log.append(log_out, .{ .signal = signal, .value = try algebra.combinationFrom(log_out, cleared.to) });
         }
     }
-    // The linear rows under the equality and constant frames; a row they rewrite is rewritten in `scratch` and
+    // The linear rows under the equality and constant frames; a row they rewrite is rewritten in `work` and
     // copied back at its size.
-    var scratch: Row = .{ .a = .empty, .b = .empty, .c = .empty };
+    var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer work.deinit();
     for (lists.linear.items) |index| {
         const row = &rows[index];
         const rewritten = rewritten: {
@@ -1410,10 +1425,11 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
             break :rewritten false;
         };
         if (!rewritten) continue;
-        try copyRow(gpa, &scratch, row.*);
-        if (try o1.applyAliases(gpa, &scratch, representative, &alias, &signals)) try constraint.fix(gpa, &scratch);
-        if (try constant_frame.apply(gpa, &scratch, &signals)) try constraint.fix(gpa, &scratch);
-        row.* = try exactRow(gpa, scratch);
+        var rewrite: Rewrite = .init(&work);
+        try copyRow(rewrite.gpa, &rewrite.row, row.*);
+        if (try o1.applyAliases(rewrite.gpa, &rewrite.row, representative, &rewrite.alias, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
+        if (try constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
+        row.* = try exactRow(gpa, rewrite.row);
     }
 
     // Every row is a map of its own or a retained copy from here on.
