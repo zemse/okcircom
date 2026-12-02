@@ -620,10 +620,10 @@ pub fn settle(allocator: std.mem.Allocator, matches: *const Matches, probe: anyt
 /// A requested Circom feature okcircom does not implement yet, with the backlog bucket that owns it.
 pub const Missing = struct { flag: []const u8, bucket: []const u8 };
 
-/// The first requested feature outside the implemented subset, in a fixed order. Flags that cannot change
-/// the requested artifacts (`--sanity_check`, `--no_asm`, `--irout`, `--inputs` without `--c`/`--wasm`/
-/// `--wat`, `--parallel`, `--use_old_simplification_heuristics` below O2) are accepted, as the reference
-/// output is then the same without them.
+/// The first requested feature outside the implemented subset. Every Circom 2.2.3 flag and option is
+/// implemented; `--parallel` is read by nothing in the reference, and `--irout`, `--inputs`, `--no_asm` and
+/// `--sanity_check` change only the `--c`/`--wasm`/`--wat` output, as there. What remains are circuits the
+/// wasm and C producers refuse, which fail naming B39 or B40 once compiled.
 pub fn missing(command: Command) ?Missing {
     if (command.strict_witness and command.wtns == null) return .{ .flag = "--strict-witness without --wtns", .bucket = "okcircom extensions" };
     return null;
@@ -787,6 +787,27 @@ test "unimplemented flags name their buckets and inert flags are accepted" {
         const found = missing((try settleTest(arena, argv)).command);
         if (bucket) |name| try std.testing.expectEqualStrings(name, found.?.bucket) else try std.testing.expect(found == null);
     }
+    // Every Circom argument alone, by its long or short name, and all of them at once.
+    var all: std.ArrayList([]const u8) = .empty;
+    for (args) |arg| {
+        if (arg.extension) continue;
+        const help = std.mem.eql(u8, arg.name, "hclap_help") or std.mem.eql(u8, arg.name, "vclap_version");
+        const name = if (arg.long) |long| try std.mem.concat(arena, u8, &.{ "--", long }) else try std.fmt.allocPrint(arena, "-{c}", .{arg.short.?});
+        const value: ?[]const u8 = if (arg.value == null) null else if (std.mem.eql(u8, arg.name, "simplification_rounds")) "3" else arg.default orelse "lib";
+        const one: []const []const u8 = if (value) |text| &.{ "c.circom", name, text } else &.{ "c.circom", name };
+        const parsed = try parseTest(arena, one);
+        if (help) {
+            try std.testing.expect(parsed == .help or parsed == .version);
+            continue;
+        }
+        var reserved: ?[]const u8 = null;
+        try std.testing.expectEqual(@as(?Missing, null), missing((try settle(arena, &parsed.matches, Everything{}, &reserved)).command));
+        if (std.mem.eql(u8, arg.name, "no_simplification") or std.mem.eql(u8, arg.name, "reduced_simplification")) continue;
+        try all.appendSlice(arena, one[1..]);
+    }
+    const everything = (try settleTest(arena, try std.mem.concat(arena, []const u8, &.{ &.{"c.circom"}, all.items }))).command;
+    try std.testing.expect(everything.c and everything.wasm and everything.wat and everything.irout and everything.inputs and everything.parallel and everything.no_init);
+    try std.testing.expectEqual(@as(?Missing, null), missing(everything));
 }
 
 test "clap errors render as the reference prints them" {
