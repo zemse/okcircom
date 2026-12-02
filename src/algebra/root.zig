@@ -103,3 +103,22 @@ test "boundary conversion negates only C and keeps zero entries" {
     try std.testing.expectEqual(@as(u256, 0), expression.residue(row.value.c.terms[0].coefficient));
     try std.testing.expectEqual(expression.minusOne() - 1, expression.residue(row.value.c.terms[1].coefficient));
 }
+
+test "cloneExact keeps order, zero entries and lookups at exactly the map's size" {
+    const gpa = std.testing.allocator;
+    var map: expression.Map = .empty;
+    defer map.deinit(gpa);
+    for (0..40) |index| try map.put(gpa, @fromBackingInt(@as(u32, @intCast(80 - 2 * index))), index % 3);
+    var copy = try expression.cloneExact(gpa, map);
+    defer copy.deinit(gpa);
+    try std.testing.expectEqual(map.count(), copy.entries.capacity);
+    try std.testing.expectEqualSlices(api.SignalId, map.keys(), copy.keys());
+    try std.testing.expectEqualSlices(u256, map.values(), copy.values());
+    for (map.keys(), map.values()) |signal, value| try std.testing.expectEqual(value, copy.get(signal).?);
+    try std.testing.expect(!copy.contains(@fromBackingInt(1)));
+    try copy.put(gpa, @fromBackingInt(1), 7);
+    try std.testing.expectEqual(@as(u256, 7), copy.get(@fromBackingInt(1)).?);
+    var empty = try expression.cloneExact(gpa, .empty);
+    defer empty.deinit(gpa);
+    try std.testing.expectEqual(@as(usize, 0), empty.count());
+}

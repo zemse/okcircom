@@ -286,15 +286,23 @@ const Work = struct {
         }
     }
 
-    /// C as a map, in order.
+    /// C as a map, in order, at exactly its size.
     fn map(self: *const Work, gpa: std.mem.Allocator, skip: u32) error{ OutOfMemory, NonCanonical }!Map {
         var result: Map = .empty;
-        try result.ensureTotalCapacity(gpa, self.count());
+        if (self.count() == 0) return result;
+        try result.entries.setCapacity(gpa, self.count());
+        result.entries.len = self.count();
         const prepared = try field.prepare(self.scale);
+        var kept: usize = 0;
         var id = self.head;
         while (id != none) : (id = self.next.items[id]) {
-            if (id != skip) result.putAssumeCapacity(self.keys.items[id], try field.mulPrepared(self.values.items[id], prepared));
+            if (id == skip) continue;
+            result.keys()[kept] = self.keys.items[id];
+            result.values()[kept] = try field.mulPrepared(self.values.items[id], prepared);
+            kept += 1;
         }
+        result.entries.len = kept;
+        try result.reIndex(gpa);
         return result;
     }
 
@@ -336,6 +344,17 @@ fn copyInto(gpa: std.mem.Allocator, into: *Map, source: Map) error{OutOfMemory}!
     for (source.keys(), source.values()) |signal, value| into.putAssumeCapacity(signal, value);
 }
 
+fn copyRow(gpa: std.mem.Allocator, into: *Row, source: Row) error{OutOfMemory}!void {
+    try copyInto(gpa, &into.a, source.a);
+    try copyInto(gpa, &into.b, source.b);
+    try copyInto(gpa, &into.c, source.c);
+}
+
+/// `row` copied at exactly its size, for a row kept at rest.
+fn exactRow(gpa: std.mem.Allocator, row: Row) error{OutOfMemory}!Row {
+    return .{ .a = try expression.cloneExact(gpa, row.a), .b = try expression.cloneExact(gpa, row.b), .c = try expression.cloneExact(gpa, row.c) };
+}
+
 /// The held substitution `clear_signal_from_linear_not_normalized` gives for `out` of C.
 fn clear(gpa: std.mem.Allocator, c: Map, out: api.SignalId) api.Failure!Held {
     const cleared = try constraint.clearSignalNotNormalized(gpa, .{ .a = .empty, .b = .empty, .c = c }, out);
@@ -355,7 +374,7 @@ fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
         try copyInto(gpa, &work, rows[index].c);
         while (work.count() != 0) {
             const out = largest(state, work) orelse {
-                try pass.remaining.append(state.gpa, .{ .a = .empty, .b = .empty, .c = try work.clone(state.gpa) });
+                try pass.remaining.append(state.gpa, .{ .a = .empty, .b = .empty, .c = try expression.cloneExact(state.gpa, work) });
                 break;
             };
             if (holder.get(out)) |held| {
@@ -469,7 +488,7 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
             else
                 try fewest(state, &occurrences, MapSignals{ .keys = work.keys() });
             const out = found orelse {
-                const c = if (is_lazy) try lazy.map(state.gpa, none) else try work.clone(state.gpa);
+                const c = if (is_lazy) try lazy.map(state.gpa, none) else try expression.cloneExact(state.gpa, work);
                 try pass.remaining.append(state.gpa, .{ .a = .empty, .b = .empty, .c = c });
                 break;
             };
@@ -587,7 +606,7 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
     }
     sortBySignal(Substitution, &done);
     for (done.values()) |substitution| {
-        const kept: Substitution = .{ .from = substitution.from, .to = try substitution.to.clone(state.gpa) };
+        const kept: Substitution = .{ .from = substitution.from, .to = try expression.cloneExact(state.gpa, substitution.to) };
         try pass.substitutions.append(state.gpa, kept);
         try state.log.append(state.log_list, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.out, kept.to) });
     }
@@ -1081,16 +1100,19 @@ fn parallelEqualities(
 
 const Kind = enum { constant_equality, equality, linear, non_linear };
 
-/// The raw rows read into maps, equality rows as their two signals, and each row's `map_tree` list.
+/// The raw rows read into maps, equality rows as their two signals, and each row's `map_tree` list. Only the
+/// other rows get a slot in `rows`, in row order.
 const Reading = struct {
     constraints: []const api.Constraint,
     signal_count: usize,
-    rows: []Row,
     pairs: [][2]api.SignalId,
     kinds: []Kind,
+    /// Per chunk of `row_chunk` raw rows, how many get a slot, then the first slot.
+    slots: []usize,
+    rows: []Row = &.{},
 
-    fn read(self: *Reading, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
-        for (self.constraints[begin..end], self.rows[begin..end], self.pairs[begin..end], self.kinds[begin..end]) |raw, *row, *pair, *kind| {
+    fn classify(self: *Reading, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        for (self.constraints[begin..end], self.pairs[begin..end], self.kinds[begin..end], begin..) |raw, *pair, *kind, position| {
             const combinations = [_]api.LinearCombination{ raw.a, raw.b, raw.c };
             for (combinations) |combination| try combination.validate();
             for (combinations) |combination| {
@@ -1098,13 +1120,26 @@ const Reading = struct {
             }
             if (equalityOf(raw)) |signals| {
                 pair.* = signals;
-                row.* = .{ .a = .empty, .b = .empty, .c = .empty };
                 kind.* = .equality;
                 continue;
             }
-            row.* = .{ .a = try mapOf(gpa, raw.a), .b = try mapOf(gpa, raw.b), .c = try mapOf(gpa, raw.c) };
-            // `map_tree` as `o1.classify`, equalities aside.
-            kind.* = if (row.isConstantEquality()) .constant_equality else if (row.isLinear()) .linear else .non_linear;
+            self.slots[position / row_chunk] += 1;
+            // `map_tree` as `o1.classify`, equalities aside; the signals of a raw row are distinct.
+            const linear = raw.a.terms.len == 0 and raw.b.terms.len == 0;
+            const constant = for (raw.c.terms) |entry| {
+                if (entry.signal == expression.constant) break true;
+            } else false;
+            kind.* = if (linear and raw.c.terms.len == @as(usize, if (constant) 2 else 1)) .constant_equality else if (linear) .linear else .non_linear;
+        }
+    }
+
+    fn read(self: *Reading, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        if (begin == end) return;
+        var slot = self.slots[begin / row_chunk];
+        for (self.constraints[begin..end], self.kinds[begin..end]) |raw, kind| {
+            if (kind == .equality) continue;
+            self.rows[slot] = .{ .a = try mapOf(gpa, raw.a), .b = try mapOf(gpa, raw.b), .c = try mapOf(gpa, raw.c) };
+            slot += 1;
         }
     }
 };
@@ -1117,16 +1152,32 @@ const Framing = struct {
     constant_frame: *const Frame,
     linear_frame: *const Frame,
 
+    /// A row that a frame rewrites is rewritten in `scratch` and copied back at its size.
     fn apply(self: *Framing, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
         var alias: Map = .empty;
         var signals: std.ArrayList(api.SignalId) = .empty;
+        var scratch: Row = .{ .a = .empty, .b = .empty, .c = .empty };
         for (self.members[begin..end]) |index| {
             const row = &self.rows[index];
-            _ = try o1.applyAliases(gpa, row, self.representative, &alias, &signals);
-            _ = try self.constant_frame.apply(gpa, row, &signals);
-            _ = try self.linear_frame.apply(gpa, row, &signals);
-            try constraint.fix(gpa, row);
+            if (!self.rewrites(row.*)) {
+                try constraint.fix(gpa, row);
+                continue;
+            }
+            try copyRow(gpa, &scratch, row.*);
+            _ = try o1.applyAliases(gpa, &scratch, self.representative, &alias, &signals);
+            _ = try self.constant_frame.apply(gpa, &scratch, &signals);
+            _ = try self.linear_frame.apply(gpa, &scratch, &signals);
+            try constraint.fix(gpa, &scratch);
+            row.* = try exactRow(gpa, scratch);
         }
+    }
+
+    /// Whether any frame maps a signal of `row`.
+    fn rewrites(self: *const Framing, row: Row) bool {
+        for ([_]Map{ row.a, row.b, row.c }) |map| for (map.keys()) |signal| {
+            if (self.representative[signal.index()] != null or self.constant_frame.slots[signal.index()] != none or self.linear_frame.slots[signal.index()] != none) return true;
+        };
+        return false;
     }
 };
 
@@ -1182,11 +1233,17 @@ fn equalityOf(raw: api.Constraint) ?[2]api.SignalId {
     return if (first.signal.index() < second.signal.index()) .{ first.signal, second.signal } else .{ second.signal, first.signal };
 }
 
-/// `algebra.mapFrom` of a combination already validated.
+/// `algebra.mapFrom` of a combination already validated, at exactly its size.
 fn mapOf(gpa: std.mem.Allocator, combination: api.LinearCombination) error{OutOfMemory}!Map {
     var map: Map = .empty;
-    try map.ensureTotalCapacity(gpa, combination.terms.len);
-    for (combination.terms) |entry| map.putAssumeCapacity(entry.signal, expression.residue(entry.coefficient));
+    if (combination.terms.len == 0) return map;
+    try map.entries.setCapacity(gpa, combination.terms.len);
+    map.entries.len = combination.terms.len;
+    for (map.keys(), map.values(), combination.terms) |*signal, *value, entry| {
+        signal.* = entry.signal;
+        value.* = expression.residue(entry.coefficient);
+    }
+    try map.reIndex(gpa);
     return map;
 }
 
@@ -1238,22 +1295,36 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     var reading: Reading = .{
         .constraints = circuit.constraints,
         .signal_count = signal_count,
-        .rows = try gpa.alloc(Row, circuit.constraints.len),
         .pairs = try gpa.alloc([2]api.SignalId, circuit.constraints.len),
         .kinds = try gpa.alloc(Kind, circuit.constraints.len),
+        .slots = try gpa.alloc(usize, (circuit.constraints.len + row_chunk - 1) / row_chunk),
     };
+    @memset(reading.slots, 0);
+    try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.classify);
+    var slot_count: usize = 0;
+    for (reading.slots) |*first| {
+        slot_count += first.*;
+        first.* = slot_count - first.*;
+    }
+    reading.rows = try gpa.alloc(Row, slot_count);
     try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.read);
     const rows = reading.rows;
     const equalities: EqualitySource = .{ .pairs = reading.pairs, .constraints = circuit.constraints };
+    // Equality rows by raw index, the others by slot.
     var lists: o1.Classified = .{};
+    var slot: u32 = 0;
     for (reading.kinds, 0..) |kind, index| {
-        const id: u32 = @intCast(index);
+        if (kind == .equality) {
+            try lists.equalities.append(gpa, @intCast(index));
+            continue;
+        }
         try switch (kind) {
-            .constant_equality => lists.constant_equalities.append(gpa, id),
-            .equality => lists.equalities.append(gpa, id),
-            .linear => lists.linear.append(gpa, id),
-            .non_linear => lists.non_linear.append(gpa, id),
+            .constant_equality => lists.constant_equalities.append(gpa, slot),
+            .linear => lists.linear.append(gpa, slot),
+            .non_linear => lists.non_linear.append(gpa, slot),
+            .equality => unreachable,
         };
+        slot += 1;
     }
 
     var signals: std.ArrayList(api.SignalId) = .empty;
@@ -1272,9 +1343,6 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
     var alias: Map = .empty;
-    for (lists.linear.items) |index| {
-        if (try o1.applyAliases(gpa, &rows[index], representative, &alias, &signals)) try constraint.fix(gpa, &rows[index]);
-    }
     for (lists.constant_equalities.items) |index| {
         if (try o1.applyAliases(gpa, &rows[index], representative, &alias, &signals)) try constraint.fix(gpa, &rows[index]);
     }
@@ -1295,8 +1363,22 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
             try log.append(log_out, .{ .signal = signal, .value = try algebra.combinationFrom(log_out, cleared.to) });
         }
     }
+    // The linear rows under the equality and constant frames; a row they rewrite is rewritten in `scratch` and
+    // copied back at its size.
+    var scratch: Row = .{ .a = .empty, .b = .empty, .c = .empty };
     for (lists.linear.items) |index| {
-        if (try constant_frame.apply(gpa, &rows[index], &signals)) try constraint.fix(gpa, &rows[index]);
+        const row = &rows[index];
+        const rewritten = rewritten: {
+            for ([_]Map{ row.a, row.b, row.c }) |map| for (map.keys()) |signal| {
+                if (representative[signal.index()] != null or constant_frame.slots[signal.index()] != none) break :rewritten true;
+            };
+            break :rewritten false;
+        };
+        if (!rewritten) continue;
+        try copyRow(gpa, &scratch, row.*);
+        if (try o1.applyAliases(gpa, &scratch, representative, &alias, &signals)) try constraint.fix(gpa, &scratch);
+        if (try constant_frame.apply(gpa, &scratch, &signals)) try constraint.fix(gpa, &scratch);
+        row.* = try exactRow(gpa, scratch);
     }
 
     // Every row is a map of its own or a retained copy from here on.
@@ -1361,7 +1443,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         try storage.append(gpa, row);
     }
     for (lconst.items) |retained| {
-        var row = try retained.clone(gpa);
+        var row = try exactRow(gpa, retained);
         try constraint.fix(gpa, &row);
         occurring.mark(row);
         try storage.append(gpa, row);

@@ -62,6 +62,18 @@ pub fn initialized(gpa: std.mem.Allocator) Error!Map {
     return map;
 }
 
+/// A copy of `map` allocated at exactly its size, for a map kept at rest; its next insertion regrows it.
+pub fn cloneExact(gpa: std.mem.Allocator, map: Map) error{OutOfMemory}!Map {
+    var copy: Map = .empty;
+    if (map.count() == 0) return copy;
+    try copy.entries.setCapacity(gpa, map.count());
+    copy.entries.len = map.count();
+    @memcpy(copy.keys(), map.keys());
+    @memcpy(copy.values(), map.values());
+    try copy.reIndex(gpa);
+    return copy;
+}
+
 pub fn ensureConstant(gpa: std.mem.Allocator, map: *Map) Error!void {
     _ = try map.getOrPutValue(gpa, constant, 0);
 }
