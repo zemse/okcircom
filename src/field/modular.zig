@@ -134,12 +134,17 @@ pub fn Modular(comptime prime: api.Prime) type {
             return if (small) b else montMul(b, r2);
         }
 
+        const one_prepared = if (small) 1 else r1;
         const minus_one_prepared = if (small) modulus - 1 else modulus - r1;
 
-        /// `mul(a, b)` for `prepared = prepare(b)`.
+        /// `mul(a, b)` for `prepared = prepare(b)`. A factor of 1 or -1 on either side skips the product: `b` is
+        /// one Montgomery reduction of `prepared`.
         pub fn mulPrepared(a: u256, prepared: u256) error{NonCanonical}!u256 {
             if (a >= modulus) return error.NonCanonical;
+            if (prepared == one_prepared) return a;
             if (prepared == minus_one_prepared) return neg(a);
+            if (a == 1) return if (small) prepared else reduce(prepared);
+            if (a == modulus - 1) return neg(if (small) prepared else reduce(prepared));
             if (small) {
                 const x: u128 = @intCast(a);
                 const y: u128 = @intCast(prepared);
@@ -147,6 +152,26 @@ pub fn Modular(comptime prime: api.Prime) type {
             } else {
                 return montMul(a, prepared);
             }
+        }
+
+        /// `t / R mod p` for `t < p`: `montMul(t, 1)` without the products by the zero limbs of 1.
+        fn reduce(t_in: u256) u256 {
+            var t: [5]u64 = @as([4]u64, @bitCast(t_in)) ++ [1]u64{0};
+            inline for (0..4) |_| {
+                const m = t[0] *% inv;
+                var s: u128 = @as(u128, m) * p[0] + t[0];
+                var carry: u64 = @truncate(s >> 64);
+                inline for (1..4) |j| {
+                    s = @as(u128, m) * p[j] + t[j] + carry;
+                    t[j - 1] = @truncate(s);
+                    carry = @truncate(s >> 64);
+                }
+                s = @as(u128, t[4]) + carry;
+                t[3] = @truncate(s);
+                t[4] = @truncate(s >> 64);
+            }
+            const result: u256 = @bitCast(t[0..4].*);
+            return if (t[4] != 0 or result >= modulus) result -% modulus else result;
         }
 
         /// Square and multiply in Montgomery form, converting in and out once; `x ** 0 == 1` as in Circom.
@@ -332,6 +357,11 @@ fn expectAgainstOracle(comptime prime: api.Prime) !void {
             const a = operand(modulus, random);
             try expectSame(O.mul(a, b), F.mulPrepared(a, prepared));
         }
+    }
+    for (0..200) |_| {
+        const b = operand(modulus, random);
+        const prepared = F.prepare(b) catch continue;
+        for ([_]u256{ 0, 1, modulus - 1 }) |a| try expectSame(O.mul(a, b), F.mulPrepared(a, prepared));
     }
     for (edge) |a| {
         const expected: anyerror!u256 = if (a == 0) error.DivisionByZero else if (a >= modulus) error.NonCanonical else O.pow(a, modulus - 2);
