@@ -229,6 +229,23 @@ pub fn build(b: *std.Build) void {
     run_cpp.has_side_effects = true;
     run_cpp.addPassthruArgs();
     b.step("cpp", "Compare okcircom's --c output with the captured reference (needs circom_source; circomlib cases need the clone)").dependOn(&run_cpp.step);
+    // B40a: builds the --c --no_asm output natively, with nlohmann/json and GMP under `cpp_prefix`.
+    const cpp_witness = b.addExecutable(.{ .name = "cpp-witness", .root_module = b.createModule(.{
+        .root_source_file = b.path("tests/corpus/cpp/witness.zig"),
+        .target = target,
+        .optimize = optimize,
+    }) });
+    const run_cpp_witness = b.addRunArtifact(cpp_witness);
+    run_cpp_witness.addFileArg(exe.getEmittedBin());
+    run_cpp_witness.addArg(b.root.joinString(b.graph.arena, "") catch @panic("OOM"));
+    run_cpp_witness.addArg(circomlib_clone);
+    run_cpp_witness.addArg(b.option([]const u8, "make", "make the cpp-witness gate runs the generated Makefile with (default: make on PATH)") orelse "make");
+    run_cpp_witness.addArg(b.option([]const u8, "cxx", "C++ compiler the cpp-witness gate builds the generated code with (default: c++ on PATH)") orelse "c++");
+    run_cpp_witness.addArg(b.option([]const u8, "cpp_prefix", "prefix whose include/ holds nlohmann/json.hpp and gmp.h and whose lib/ holds GMP, for the cpp-witness gate (default /opt/homebrew)") orelse "/opt/homebrew");
+    run_cpp_witness.addArg(std.fs.path.join(b.graph.arena, &.{ root_path, ".zig-cache/cpp-witness" }) catch @panic("OOM"));
+    run_cpp_witness.has_side_effects = true;
+    run_cpp_witness.addPassthruArgs();
+    b.step("cpp-witness", "Build okcircom's --c --no_asm output, run it on the witness corpora and compare the .wtns with the reference's").dependOn(&run_cpp_witness.step);
 
     // B26a circomlib witness gate: the same clone, okcircom's witness interpreter in process, no node.
     const circomlib_witness = b.addExecutable(.{ .name = "circomlib-witness", .root_module = b.createModule(.{
