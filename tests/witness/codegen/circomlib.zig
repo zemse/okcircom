@@ -6,18 +6,23 @@
 //! witness bytes or digest where it accepts, a rejection where it rejects. Every input set also runs with
 //! `--strict` against the interpreter under `strict` (`strict_runs`). B38: the `<fixture>.o2-<set>` goldens form
 //! a fixture of their own, `<fixture>.o2`, compiled under `--O2`; likewise `.o2r1-`, `.o2r2-` and `.o2old-` sets
-//! under `--O2round 1`, `--O2round 2` and the old heuristics.
+//! under `--O2round 1`, `--O2round 2` and the old heuristics. The C1 real-world cases of `projects.json` with an
+//! input and a reference witness are fixtures `real/<case id>` (real.zig), compiled under their mode and `-l`
+//! paths and checked the same way against the reference's witness digest. `ml_mnist_o2` runs only when `--only`
+//! names it exactly, and a case whose reference `.r1cs` is over 64 MiB is skipped; both count as `excluded`.
 //!
 //!   zig build codegen-circomlib [-- --backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N]
-//!                                  [--circomlib PATH] [--out DIR]
+//!                                  [--circomlib PATH] [--real-src PATH|none] [--out DIR]
 //!
 //! Projects are written to OUT/<fixture>-<backend> (default zig-out/codegen-circomlib) and kept only for
 //! failing cases. Each case prints its generated main source size and build time; `--shard K/N` runs the
-//! fixtures whose position is K modulo N.
+//! fixtures whose position is K modulo N, the real cases sorted in with the circomlib fixtures. REAL_SRC
+//! defaults to the `real-src` sibling of the circomlib clone; `--real-src none` leaves the real cases out.
 const std = @import("std");
 const api = @import("api");
 const manifest = @import("manifest");
 const harness = @import("harness.zig");
+const real = @import("real.zig");
 
 const Io = std.Io;
 const Dir = Io.Dir;
@@ -27,6 +32,8 @@ const Config = struct {
     cargo: []const u8,
     corpus: []const u8,
     circomlib: []const u8,
+    /// Null: REAL_SRC, else the circomlib clone's `real-src` sibling.
+    real_src: ?[]const u8 = null,
     backends: []const harness.Backend = &.{ .zig, .rust },
     only: []const u8 = "",
     jobs: usize = 4,
@@ -36,13 +43,13 @@ const Config = struct {
 };
 
 fn usage() noreturn {
-    std.debug.print("usage: codegen-circomlib ZIG CARGO CORPUS CIRCOMLIB [--backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N] [--circomlib PATH] [--out DIR]\n", .{});
+    std.debug.print("usage: codegen-circomlib ZIG CARGO CORPUS CIRCOMLIB [--backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N] [--circomlib PATH] [--real-src PATH|none] [--out DIR]\n", .{});
     std.process.exit(2);
 }
 
 fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
     if (args.len < 5) usage();
-    var config: Config = .{ .zig = args[1], .cargo = args[2], .corpus = args[3], .circomlib = environ.get("CIRCOMLIB") orelse args[4] };
+    var config: Config = .{ .zig = args[1], .cargo = args[2], .corpus = args[3], .circomlib = environ.get("CIRCOMLIB") orelse args[4], .real_src = environ.get("REAL_SRC") };
     var index: usize = 5;
     while (index < args.len) : (index += 2) {
         if (index + 1 >= args.len) usage();
@@ -67,6 +74,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             if (config.shards == 0 or config.shard >= config.shards) usage();
         } else if (std.mem.eql(u8, flag, "--circomlib")) {
             config.circomlib = value;
+        } else if (std.mem.eql(u8, flag, "--real-src")) {
+            config.real_src = value;
         } else if (std.mem.eql(u8, flag, "--out")) {
             config.out = value;
         } else usage();
@@ -101,6 +110,24 @@ const Fixture = struct {
     options: api.CompileOptions,
     sets: []const Set,
 };
+
+const real_prefix = "real/";
+/// Real cases left out unless `--only` names them exactly: ml_mnist_o2's `.r1cs` is 490 MB and the reference
+/// rejects its input.
+const excluded = [_][]const u8{"ml_mnist_o2"};
+const max_real_r1cs = 64 << 20;
+
+/// The real case's single input set, named by its id, with the reference's outcome.
+fn realSet(arena: std.mem.Allocator, case: real.Case, checked: std.StringHashMapUnmanaged([]const u8)) !Set {
+    const witness = real.witness(case).?;
+    const outcome: Outcome = if (witness.exit_code != 0)
+        .{ .@"error" = witness.@"error" orelse "rejected", .wtns_sha256 = null, .wtns_bytes = 0 }
+    else if (witness.wtns) |wtns|
+        .{ .@"error" = null, .wtns_sha256 = wtns.sha256, .wtns_bytes = wtns.byte_length }
+    else
+        return error.InvalidManifest;
+    return .{ .name = case.id, .json = try arena.dupe(u8, checked.get(case.input.?) orelse return error.InvalidManifest), .outcome = outcome, .wtns = null };
+}
 
 /// The fixture's sources in plan order: the wrapper is main and the circomlib files come from the clone,
 /// checked against their digests.
@@ -230,6 +257,16 @@ pub fn main(init: std.process.Init) !void {
         const fixture = fixtureKey(name);
         if (fixtures.items.len == 0 or !std.mem.eql(u8, fixtures.items[fixtures.items.len - 1], fixture)) try fixtures.append(arena, fixture);
     }
+    // The real cases with a witness to check, as fixtures `real/<id>`.
+    const use_real = if (config.real_src) |path| !std.mem.eql(u8, path, "none") else true;
+    const record: ?real.Record = if (use_real) try real.load(io, arena, corpus) else null;
+    var real_cases: std.StringHashMapUnmanaged(real.Case) = .empty;
+    if (record) |manifest_record| for (manifest_record.cases) |case| {
+        if (real.witness(case) == null) continue;
+        const name = try std.fmt.allocPrint(arena, real_prefix ++ "{s}", .{case.id});
+        try real_cases.put(arena, name, case);
+        try fixtures.append(arena, name);
+    };
     var selected: std.ArrayList([]const u8) = .empty;
     std.mem.sortUnstable([]const u8, fixtures.items, {}, struct {
         fn less(_: void, a: []const u8, b: []const u8) bool {
@@ -243,18 +280,57 @@ pub fn main(init: std.process.Init) !void {
         unique += 1;
     }
     fixtures.shrinkRetainingCapacity(unique);
+    var selected_real: std.ArrayList(real.Case) = .empty;
+    var skipped: usize = 0;
     for (fixtures.items, 0..) |fixture, position| {
-        if (position % config.shards == config.shard and std.mem.indexOf(u8, fixture, config.only) != null) try selected.append(arena, fixture);
+        if (position % config.shards != config.shard or std.mem.indexOf(u8, fixture, config.only) == null) continue;
+        if (real_cases.get(fixture)) |case| {
+            const named = std.mem.eql(u8, config.only, fixture) or std.mem.eql(u8, config.only, case.id);
+            const r1cs = if (case.reference.?.r1cs) |digest| digest.byte_length else 0;
+            const why: ?[]const u8 = for (excluded) |id| {
+                if (std.mem.eql(u8, id, case.id)) break "left out by default, run it with --only " ++ real_prefix ++ "<id>";
+            } else if (r1cs > max_real_r1cs) "the reference .r1cs is over 64 MiB" else null;
+            if (why != null and !named) {
+                skipped += 1;
+                std.debug.print("{s} excluded: {s} ({d} r1cs bytes)\n", .{ fixture, why.?, r1cs });
+                continue;
+            }
+            try selected_real.append(arena, case);
+        }
+        try selected.append(arena, fixture);
     }
 
     try cwd.createDirPath(io, config.out);
     const work_root = try cwd.realPathFileAlloc(io, config.out, arena);
-    var totals: struct { cases: usize = 0, built: usize = 0, runs: usize = 0, strict_runs: usize = 0, identical: usize = 0, rejected: usize = 0, failures: usize = 0 } = .{};
+    // Every file the selected real cases stage is checked before anything runs.
+    var checked: std.StringHashMapUnmanaged([]const u8) = .empty;
+    if (selected_real.items.len > 0) {
+        const clone = try cwd.realPathFileAlloc(io, config.circomlib, arena);
+        const real_config: real.Config = .{ .circomlib = clone, .real_src = config.real_src orelse try std.fs.path.join(arena, &.{ std.fs.path.dirname(clone) orelse ".", "real-src" }) };
+        var mounts = cwd.openDir(io, real_config.real_src, .{}) catch |err| {
+            std.debug.print(
+                \\codegen-circomlib: no real-src at {s} ({t}); clone the repositories projects.json's `repos` names into it
+                \\  (`git -c core.hooksPath=/dev/null clone --depth 1 ...`), or pass --real-src PATH (or REAL_SRC), or --real-src none.
+                \\
+            , .{ real_config.real_src, err });
+            std.process.exit(2);
+        };
+        mounts.close(io);
+        checked = try real.check(io, arena, corpus, real_config, record.?, selected_real.items);
+    }
+    var totals: struct { cases: usize = 0, real: usize = 0, excluded: usize = 0, built: usize = 0, runs: usize = 0, strict_runs: usize = 0, identical: usize = 0, rejected: usize = 0, failures: usize = 0 } = .{ .real = selected_real.items.len, .excluded = skipped };
 
     // Up to `jobs` fixture and backend pairs at a time, each batch in its own arena.
     var pending: std.ArrayList(Job) = .empty;
     var fixture_list: std.ArrayList(Fixture) = .empty;
     for (selected.items) |fixture| {
+        if (real_cases.get(fixture)) |case| {
+            const stage_path = try std.fmt.allocPrint(arena, "{s}/{s}.stage", .{ work_root, fixture });
+            const sets = try arena.alloc(Set, 1);
+            sets[0] = try realSet(arena, case, checked);
+            try fixture_list.append(arena, .{ .name = fixture, .sources = try real.sources(io, gpa, arena, checked, case, stage_path), .options = try real.options(case), .sets = sets });
+            continue;
+        }
         var sets: std.ArrayList(Set) = .empty;
         for (names.items) |name| {
             if (std.mem.eql(u8, fixtureKey(name), fixture)) try sets.append(arena, try loadSet(io, arena, cases, name));
@@ -347,8 +423,8 @@ pub fn main(init: std.process.Init) !void {
             }
         }
     }
-    std.debug.print("codegen-circomlib (shard {d}/{d}): cases={d} built={d} runs={d} strict_runs={d} identical={d} rejected={d} failures={d}\n", .{
-        config.shard, config.shards, totals.cases, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.rejected, totals.failures,
+    std.debug.print("codegen-circomlib (shard {d}/{d}): cases={d} real={d} excluded={d} built={d} runs={d} strict_runs={d} identical={d} rejected={d} failures={d}\n", .{
+        config.shard, config.shards, totals.cases, totals.real, totals.excluded, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.rejected, totals.failures,
     });
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
 }
