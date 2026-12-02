@@ -20,8 +20,13 @@ tools/local/circomlib) is the pinned v2.0.5 clone.
 (`--r1cs --sym --wasm`, its mode, its -l, `-o out`), requires both runs to agree, and when the case has an input
 runs the generated generate_witness.js with node (NODE, pinned in tools/witness_reference/reference.json). It
 records exit codes, stdout and stderr (the staging root written `{root}`), and the .r1cs, .sym, .wasm and .wtns by
-digest into projects.json, then removes SCRATCH's case directories. `zig build circomlib` runs every case with
-okcircom (`tests/corpus/real/projects.zig`).
+digest into projects.json, then removes SCRATCH's case directories. Each case then runs twice more with the
+ceremony flags (its argv plus `--c --simplification_substitution`, as the user's ceremony builds run), recording
+every file under out/ (.r1cs, .sym, <stem>_js/, <stem>_cpp/, <stem>_substitutions.json) as {path, sha256,
+byte_length}; when the two runs disagree, the case's `ceremony` names what differed in `nondeterministic` and
+keeps no digest for it, except a substitutions log whose entry lines still agree (circom writes them in thread
+and hash order, COMPATIBILITY.md §9): `logs` keeps tools/reference/json_log.zig's digests of it. `zig build
+circomlib` runs every case with okcircom (`tests/corpus/real/projects.zig`).
 """
 import hashlib, json, os, re, shutil, subprocess, sys
 
@@ -196,6 +201,12 @@ def argv(case, mode):
     return args + ["-o", "out"]
 
 
+def ceremony_argv(case):
+    args = list(case["argv"])
+    at = args.index("--wasm") + 1
+    return args[:at] + ["--c", "--simplification_substitution"] + args[at:]
+
+
 def plan():
     for name, repo in REPOS.items():
         head = subprocess.run(["git", "-C", clone_root(name), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
@@ -204,6 +215,7 @@ def plan():
     old = json.load(open(RECORD)) if os.path.exists(RECORD) else {"cases": []}
     captured = {case["id"]: case.get("reference") for case in old["cases"]}
     recorded = {case["id"]: case.get("recorded") for case in old["cases"]}
+    ceremonies = {case["id"]: case.get("ceremony") for case in old["cases"]}
     files, cases = {}, []
     for case_id, entry, libs, input_path in CASES:
         paths = closure(entry, libs)
@@ -217,6 +229,8 @@ def plan():
             case["argv"] = argv(case, mode)
             case["recorded"] = recorded.get(id)
             case["reference"] = captured.get(id)
+            ceremony = ceremonies.get(id)
+            case["ceremony"] = ceremony if ceremony and ceremony["argv"] == ceremony_argv(case) else {"argv": ceremony_argv(case)}
             cases.append(case)
     if os.path.isdir(SOURCES):
         shutil.rmtree(SOURCES)
@@ -257,7 +271,8 @@ def digest_of(path):
     return {"sha256": sha(data), "byte_length": len(data)}
 
 
-def run_once(case, stage):
+def staged(case, stage):
+    """Writes the case's files and an empty out/ under `stage`; returns its real path."""
     if os.path.exists(stage):
         shutil.rmtree(stage)
     for path in case["files"]:
@@ -265,7 +280,11 @@ def run_once(case, stage):
         with open(f"{stage}/{path}", "wb") as handle:
             handle.write(read_staged(path))
     os.makedirs(f"{stage}/out")
-    root = os.path.realpath(stage)
+    return os.path.realpath(stage)
+
+
+def run_once(case, stage):
+    root = staged(case, stage)
     compiled = subprocess.run([CIRCOM] + case["argv"], cwd=stage, capture_output=True, timeout=1800)
     stem = os.path.splitext(os.path.basename(case["entry"]))[0]
     result = {
@@ -288,6 +307,75 @@ def run_once(case, stage):
     return result
 
 
+def run_ceremony(case, stage):
+    """The ceremony argv in a fresh staging; every file under out/ by digest, then out/ removed."""
+    root = staged(case, stage)
+    compiled = subprocess.run([CIRCOM] + case["ceremony"]["argv"], cwd=stage, capture_output=True, timeout=1800)
+    outputs, logs = [], {}
+    for directory, _, names in os.walk(f"{stage}/out"):
+        for name in names:
+            path = os.path.relpath(os.path.join(directory, name), stage)
+            outputs.append(dict(path=path, **digest_of(f"{stage}/{path}")))
+            if path.endswith("_substitutions.json"):
+                logs[path] = log_digests(open(f"{stage}/{path}", "rb").read(), case["mode"] == "O2")
+    shutil.rmtree(stage)
+    return {
+        "exit_code": compiled.returncode,
+        "stdout": compiled.stdout.decode().replace(root, "{root}"),
+        "stderr": compiled.stderr.decode().replace(root, "{root}"),
+        "outputs": sorted(outputs, key=lambda output: output["path"]),
+        "logs": logs,
+    }
+
+
+def log_digests(data, o2):
+    """tools/reference/json_log.zig's entriesDigest and (below O2) constantsDigest of a substitutions log, or
+    None when `data` is not a log in the reference's layout."""
+    if not data.startswith(b"{") or not data.endswith(b"\n}"):
+        return None
+    entries = []
+    if len(data) > 3:
+        if data[1:2] != b"\n":
+            return None
+        lines = data[2:-2].split(b"\n")
+        for index, line in enumerate(lines):
+            last = index == len(lines) - 1
+            entry = line if last else line.rstrip(b",")
+            if (entry == line and not last) or not entry.startswith(b'"'):
+                return None
+            entries.append(entry)
+    elif len(data) != 3:
+        return None
+    digests = {"entries_sha256": sha(b"\n".join(sorted(entries)))}
+    if not o2:
+        constants = []
+        for line in data.split(b"\n"):
+            entry = line.rstrip(b",")
+            at = entry.find(b'" : ')
+            if at >= 0 and (entry[at + 4:] == b"{}" or entry[at + 4:].startswith(b'{"0":')):
+                constants.append(entry)
+        digests["constants_sha256"] = sha(b"\n".join(constants))
+    return digests
+
+
+def agreed(runs, o2):
+    """The first run with what the two runs disagree on dropped and named in `nondeterministic`. A substitutions
+    log whose entry lines (and, below O2, constant substitutions) still agree keeps json_log.zig's
+    order-insensitive digests in `logs`."""
+    first, second = runs
+    differ = [key for key in ("exit_code", "stdout", "stderr") if first[key] != second[key]]
+    one, two = ({output["path"]: output for output in run["outputs"]} for run in runs)
+    differ += [path for path in sorted(set(one) | set(two)) if one.get(path) != two.get(path)]
+    result = {key: value for key, value in first.items() if key not in differ and key != "logs"}
+    result["outputs"] = [output for output in first["outputs"] if output["path"] not in differ]
+    if differ:
+        result["nondeterministic"] = differ
+        logs = [dict(path=path, **first["logs"][path]) for path in differ if first["logs"].get(path) and first["logs"][path] == second["logs"].get(path)]
+        if logs:
+            result["logs"] = logs
+    return result
+
+
 def capture(scratch, only):
     if sha(open(CIRCOM, "rb").read()) != ORACLE_SHA256:
         sys.exit(f"{CIRCOM} is not the pinned circom")
@@ -302,7 +390,11 @@ def capture(scratch, only):
             sys.exit(f"{case['id']}: the reference runs differ")
         shutil.rmtree(f"{scratch}/{case['id']}")
         case["reference"] = runs[0]
-        print(case["id"], runs[0]["exit_code"], runs[0].get("witness", {}).get("exit_code"), flush=True)
+        case["ceremony"] = {"argv": ceremony_argv(case)}
+        ceremony = agreed([run_ceremony(case, f"{scratch}/{case['id']}/c{n}") for n in range(2)], case["mode"] == "O2")
+        shutil.rmtree(f"{scratch}/{case['id']}")
+        case["ceremony"]["reference"] = ceremony
+        print(case["id"], runs[0]["exit_code"], runs[0].get("witness", {}).get("exit_code"), ceremony["exit_code"] if "exit_code" in ceremony else "?", len(ceremony["outputs"]), " ".join(ceremony.get("nondeterministic", [])), flush=True)
         with open(RECORD, "w") as handle:
             json.dump(record, handle, indent=1)
             handle.write("\n")
