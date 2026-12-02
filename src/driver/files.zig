@@ -94,11 +94,19 @@ pub const Directory = struct {
     /// in pieces; the caller writes, syncs and closes it.
     pub fn create(self: *Directory, metadata: api.ArtifactMetadata) api.Failure!Io.File {
         const staging = self.staging orelse return error.InvalidCircuit;
-        if (self.count == max_artifacts or !plainName(metadata.path)) return error.InvalidCircuit;
+        if (self.count == max_artifacts or !self.plainName(metadata.path)) return error.InvalidCircuit;
         for (self.names[0..self.count]) |name| if (std.mem.eql(u8, name, metadata.path)) return error.InvalidCircuit;
         self.names[self.count] = metadata.path;
         self.count += 1;
         return staging.createFile(self.io, metadata.path, .{ .exclusive = true }) catch error.Io;
+    }
+
+    /// One path component, as `driver.artifactName` allows, that is neither the staging directory nor a prior
+    /// file's name inside it.
+    fn plainName(self: *const Directory, name: []const u8) bool {
+        if (!@import("root.zig").artifactName(name) or std.mem.eql(u8, name, &self.stage_name)) return false;
+        for (0..max_artifacts) |index| if (std.mem.eql(u8, name, priorName(index))) return false;
+        return true;
     }
 
     fn write(raw: *anyopaque, metadata: api.ArtifactMetadata, bytes: []const u8) api.Failure!void {
@@ -174,11 +182,6 @@ fn priorName(index: usize) []const u8 {
         break :names list;
     };
     return names[index];
-}
-
-/// One path component that is not hidden, so it cannot escape the directory or collide with staging names.
-fn plainName(name: []const u8) bool {
-    return name.len > 0 and name[0] != '.' and std.mem.indexOfAny(u8, name, "/\\") == null;
 }
 
 fn warn(what: []const u8, name: []const u8, err: anyerror) void {
@@ -273,13 +276,23 @@ test "abort after staging writes nothing and invalid names are refused" {
     try publication.stageFn(publication.context);
     const staged = artifact(.r1cs, "main.r1cs", "data");
     try publication.writeFn(publication.context, staged.metadata, staged.bytes);
-    for ([_][]const u8{ ".hidden", "a/b", "", "main.r1cs" }) |path| {
+    for ([_][]const u8{ "a/b", "", ".", "..", "main.r1cs", ".prior-0", &directory.stage_name }) |path| {
         try testing.expectError(error.InvalidCircuit, publication.writeFn(publication.context, artifact(.sym, path, "x").metadata, "x"));
     }
     publication.abortFn(publication.context);
     var buffer: [256]u8 = undefined;
     try testing.expectEqualStrings("", try listing(tmp.dir, &buffer));
     var again: Directory = .init(testing.io, tmp.dir);
-    try testing.expectError(error.InvalidCircuit, publish(again.publication(), &.{artifact(.r1cs, ".okcircom-stage-x", "data")}));
+    try testing.expectError(error.InvalidCircuit, publish(again.publication(), &.{artifact(.r1cs, "../main.r1cs", "data")}));
     try testing.expectEqualStrings("", try listing(tmp.dir, &buffer));
+}
+
+test "names Circom derives from any input stem are published" {
+    var tmp = testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    var directory: Directory = .init(testing.io, tmp.dir);
+    try publish(directory.publication(), &.{ artifact(.r1cs, ".circom.r1cs", "r1cs"), artifact(.sym, "a:b\\c.sym", "sym"), artifact(.wtns, "..wtns", "wtns") });
+    try expectContents(tmp.dir, ".circom.r1cs", "r1cs");
+    var buffer: [256]u8 = undefined;
+    try testing.expectEqualStrings("..wtns .circom.r1cs a:b\\c.sym", try listing(tmp.dir, &buffer));
 }

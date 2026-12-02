@@ -48,9 +48,15 @@ pub fn complete(publication: Publication, staged: []const Artifact, artifacts: [
     try publication.commitFn(publication.context);
 }
 
+/// An artifact is one entry of the output directory, named as Circom names it from the input's file stem, so
+/// any single path component: `.circom` gives `.circom.r1cs`, `a:b.circom` gives `a:b.r1cs`.
+pub fn artifactName(name: []const u8) bool {
+    return name.len > 0 and !std.mem.eql(u8, name, ".") and !std.mem.eql(u8, name, "..") and std.mem.indexOfAny(u8, name, "/\x00") == null;
+}
+
 fn write(publication: Publication, staged: []const Artifact, artifacts: []const Artifact) api.Failure!void {
     for (artifacts, 0..) |artifact, index| {
-        if (!@import("manifest").relativePath(artifact.metadata.path)) return error.InvalidCircuit;
+        if (!artifactName(artifact.metadata.path)) return error.InvalidCircuit;
         for ([_][]const Artifact{ staged, artifacts[0..index] }) |priors| for (priors) |prior| {
             if (prior.metadata.kind == artifact.metadata.kind or std.mem.eql(u8, prior.metadata.path, artifact.metadata.path)) return error.InvalidCircuit;
         };

@@ -5,7 +5,11 @@
       {"path": "main.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal input b; signal output c; c <== a * b; }\ncomponent main {public [a]} = T();\n"},
       {"path": "nopragma.circom", "bytes": "template T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"},
       {"path": "bad.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a * a; }\ncomponent main = T();\n"},
-      {"path": "warn.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; signal e; c <-- a * a; d <== a * a - 1; e <== d * 3; }\ncomponent main = T();\n"}
+      {"path": "warn.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; signal e; c <-- a * a; d <== a * a - 1; e <== d * 3; }\ncomponent main = T();\n"},
+      {"path": ".circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"},
+      {"path": "..circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"},
+      {"path": "a:b.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"},
+      {"path": "a\\b.circom", "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"}
     ],
     "directories": ["o", "d"]
   },
@@ -202,6 +206,11 @@
     {"args": ["warn.circom", "-o", "o", "--prime", "vesta", "--verbose", "--O2", "--sym", "--json"], "expect": "exact"},
     {"args": ["warn.circom", "-o", "o", "--prime", "vesta", "--verbose", "--inspect", "--simplification_substitution"], "expect": "exact"},
     {"args": ["nopragma.circom", "-o", "o", "--prime", "vesta", "--O2round", "2", "--json"], "expect": "exact"},
-    {"args": ["bad.circom", "-o", "o", "--prime", "vesta", "--json", "--inspect"], "expect": "rejected"}
+    {"args": ["bad.circom", "-o", "o", "--prime", "vesta", "--json", "--inspect"], "expect": "rejected"},
+    {"args": [".circom", "-o", "o", "--r1cs", "--sym", "--json", "--simplification_substitution"], "expect": "exact"},
+    {"args": [".circom", "--wasm", "--c", "--r1cs"], "expect": "exact"},
+    {"args": ["..circom", "-o", "o", "--r1cs", "--sym"], "expect": "exact"},
+    {"args": ["a:b.circom", "-o", "o", "--r1cs", "--sym", "--json"], "expect": "exact"},
+    {"args": ["a\\b.circom", "-o", "o", "--sym", "--simplification_substitution"], "expect": "exact"}
   ]
 }

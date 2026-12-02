@@ -22,6 +22,22 @@
       {
         "path": "warn.circom",
         "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; signal output d; signal e; c <-- a * a; d <== a * a - 1; e <== d * 3; }\ncomponent main = T();\n"
+      },
+      {
+        "path": ".circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"
+      },
+      {
+        "path": "..circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"
+      },
+      {
+        "path": "a:b.circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"
+      },
+      {
+        "path": "a\\b.circom",
+        "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; c <== a * a; }\ncomponent main = T();\n"
       }
     ],
     "directories": [
@@ -3199,6 +3215,113 @@
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Non quadratic constraints are not allowed!\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"bad.circom\":2:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output c; \u001b[0m\u001b[31mc <== a * a * a\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "files": []
+    },
+    {
+      "args": [
+        ".circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym",
+        "--json",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/.circom_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/.circom.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/.circom.sym\n\u001b[32mConstraints written in:\u001b[0m o/.circom_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/.circom.r1cs",
+        "o/.circom.sym",
+        "o/.circom_constraints.json",
+        "o/.circom_substitutions.json"
+      ]
+    },
+    {
+      "args": [
+        ".circom",
+        "--wasm",
+        "--c",
+        "--r1cs"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./.circom.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./.circom_cpp/.circom.cpp and ./.circom_cpp/.circom.dat\n\u001b[32mWritten successfully:\u001b[0m ./.circom_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mWritten successfully:\u001b[0m ./.circom_js/.circom.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        ".circom.r1cs",
+        ".circom_cpp/.circom.cpp",
+        ".circom_cpp/.circom.dat",
+        ".circom_cpp/Makefile",
+        ".circom_cpp/calcwit.cpp",
+        ".circom_cpp/calcwit.hpp",
+        ".circom_cpp/circom.hpp",
+        ".circom_cpp/fr.asm",
+        ".circom_cpp/fr.cpp",
+        ".circom_cpp/fr.hpp",
+        ".circom_cpp/main.cpp",
+        ".circom_js/.circom.wasm",
+        ".circom_js/generate_witness.js",
+        ".circom_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "..circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/..r1cs\n\u001b[32mWritten successfully:\u001b[0m o/..sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/..r1cs",
+        "o/..sym"
+      ]
+    },
+    {
+      "args": [
+        "a:b.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/a:b.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/a:b.sym\n\u001b[32mConstraints written in:\u001b[0m o/a:b_constraints.json\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/a:b.r1cs",
+        "o/a:b.sym",
+        "o/a:b_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "a\\b.circom",
+        "-o",
+        "o",
+        "--sym",
+        "--simplification_substitution"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/a\\b_substitutions.json\n\u001b[32mWritten successfully:\u001b[0m o/a\\b.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "o/a\\b.sym",
+        "o/a\\b_substitutions.json"
+      ]
     }
   ]
 }
