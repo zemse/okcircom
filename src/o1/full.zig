@@ -723,18 +723,53 @@ fn parallelPass(state: *State, rows: []const Row, clusters: []const []const u32)
     return pass;
 }
 
-/// O1's `buildClusters` over every row of `rows`, with the signal table kept in `state`.
-fn buildClusters(state: *State, rows: []const Row) error{OutOfMemory}![]const []const u32 {
+/// Every row's `signalsOf` list, at `offsets[row]` in `flat` with `lengths[row]` entries.
+const RowSignals = struct {
+    rows: []const Row,
+    offsets: []const usize,
+    lengths: []u32,
+    flat: []api.SignalId,
+
+    fn fill(self: *const RowSignals, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        for (begin..end) |index| {
+            const list = o1.signalsInto(self.rows[index], self.flat[self.offsets[index]..self.offsets[index + 1]]);
+            self.lengths[index] = @intCast(list.len);
+        }
+    }
+
+    fn of(self: *const RowSignals, index: usize) []const api.SignalId {
+        return self.flat[self.offsets[index]..][0..self.lengths[index]];
+    }
+};
+
+/// O1's `buildClusters` over every row of `rows`, with the signal table kept in `state`. The rows' signal lists
+/// are listed on the lanes first; the merges stay in row order on this thread.
+fn buildClusters(state: *State, rows: []const Row) api.Failure![]const []const u32 {
     const gpa = state.gpa;
+    // A small pass, as in most later rounds, lists into `gpa` rather than paying a map and unmap per array.
+    const scratch = if (rows.len < parallel_rows) gpa else std.heap.page_allocator;
+    const offsets = try scratch.alloc(usize, rows.len + 1);
+    defer scratch.free(offsets);
+    var total: usize = 0;
+    for (rows, offsets[0..rows.len]) |row, *offset| {
+        offset.* = total;
+        total += o1.termCount(row);
+    }
+    offsets[rows.len] = total;
+    const lengths = try scratch.alloc(u32, rows.len);
+    defer scratch.free(lengths);
+    const flat = try scratch.alloc(api.SignalId, total);
+    defer scratch.free(flat);
+    const listing: RowSignals = .{ .rows = rows, .offsets = offsets, .lengths = lengths, .flat = flat };
+    try forRows(state.lanes, gpa, rows.len, &listing, RowSignals.fill);
+
     var chains: o1.Chains = .{};
     try chains.ensureUnusedCapacity(gpa, rows.len);
     var touched: std.ArrayList(api.SignalId) = .empty;
-    var signals: std.ArrayList(api.SignalId) = .empty;
     for (rows, 0..) |row, member| {
         if (row.isEmpty()) continue;
-        try o1.signalsOf(gpa, row, &signals);
         const dest = try chains.add(gpa, @intCast(member));
-        for (signals.items) |signal| {
+        for (listing.of(member)) |signal| {
             const previous = state.signal_to_cluster[signal.index()];
             state.signal_to_cluster[signal.index()] = dest;
             if (previous != none) chains.merge(previous, dest) else try touched.append(gpa, signal);
@@ -1699,5 +1734,54 @@ test "sortBySignal orders a large map by ascending signal with values kept besid
         try testing.expectEqual(signal.index() * 3, value);
         if (position > 0) try testing.expect(map.keys()[position - 1].index() < signal.index());
         try testing.expectEqual(value, map.get(signal).?);
+    }
+}
+
+test "buildClusters on the lanes lists the clusters o1.buildClusters lists on one thread" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const signal_count = 40_000;
+    var prng: std.Random.DefaultPrng = .init(11);
+    const random = prng.random();
+    const rows = try arena.alloc(Row, parallel_rows + 3 * row_chunk + 17);
+    for (rows, 0..) |*row, index| {
+        row.* = .{ .a = .empty, .b = .empty, .c = .empty };
+        if (index % 97 == 0) continue;
+        if (index % 89 == 0) try row.a.put(arena, expression.constant, 1);
+        for (0..random.uintAtMost(usize, 4)) |_| try row.b.put(arena, signalId(random.intRangeLessThan(u32, 1, signal_count)), 1);
+        for (0..1 + random.uintAtMost(usize, 3)) |_| try row.c.put(arena, signalId(random.intRangeLessThan(u32, 1, signal_count)), 2);
+    }
+    const members = try arena.alloc(u32, rows.len);
+    for (members, 0..) |*member, index| member.* = @intCast(index);
+    const expected = try o1.buildClusters(arena, o1.RowSource{ .rows = rows }, members, signal_count);
+
+    var log: std.ArrayList(api.Substitution) = .empty;
+    var cluster = std.heap.ArenaAllocator.init(testing.allocator);
+    defer cluster.deinit();
+    var lanes: [4]Lane = undefined;
+    for (&lanes) |*lane| lane.* = try .init(signal_count, arena);
+    defer for (&lanes) |*lane| lane.deinit();
+    for ([_][]Lane{ &.{}, lanes[0..2], &lanes }) |pass_lanes| {
+        var state: State = .{
+            .gpa = arena,
+            .forbidden = .{ .bits = try .initEmpty(arena, signal_count) },
+            .old_heuristics = false,
+            .signal_count = signal_count,
+            .log = &log,
+            .log_list = arena,
+            .out = arena,
+            .eliminated = try .initEmpty(arena, signal_count),
+            .signal_to_cluster = try arena.alloc(u32, signal_count),
+            .cluster = &cluster,
+            .lanes = pass_lanes,
+        };
+        @memset(state.signal_to_cluster, none);
+        for (0..2) |_| {
+            const clusters = try buildClusters(&state, rows);
+            try testing.expectEqual(expected.len, clusters.len);
+            for (expected, clusters) |want, got| try testing.expectEqualSlices(u32, want, got);
+            for (state.signal_to_cluster) |slot| try testing.expectEqual(none, slot);
+        }
     }
 }

@@ -68,11 +68,23 @@ pub fn signalId(index: usize) api.SignalId {
 /// entries count.
 pub fn signalsOf(gpa: std.mem.Allocator, row: Row, list: *std.ArrayList(api.SignalId)) error{OutOfMemory}!void {
     list.clearRetainingCapacity();
-    try list.ensureTotalCapacity(gpa, row.a.count() + row.b.count() + row.c.count());
+    try list.ensureTotalCapacity(gpa, termCount(row));
+    list.items.len = signalsInto(row, list.allocatedSlice()).len;
+}
+
+/// Entries of A, B and C together: room enough for `signalsInto`.
+pub fn termCount(row: Row) usize {
+    return row.a.count() + row.b.count() + row.c.count();
+}
+
+/// `signalsOf` written to the front of `buffer`, which holds at least `termCount(row)` entries.
+pub fn signalsInto(row: Row, buffer: []api.SignalId) []api.SignalId {
+    var list: std.ArrayList(api.SignalId) = .initBuffer(buffer);
     for ([_]Map{ row.a, row.b, row.c }) |map| {
         for (map.keys()) |signal| if (signal != expression.constant) list.appendAssumeCapacity(signal);
     }
-    sortDistinct(list);
+    sortDistinct(&list);
+    return list.items;
 }
 
 fn lessSignal(_: void, left: api.SignalId, right: api.SignalId) bool {
