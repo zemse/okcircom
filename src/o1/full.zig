@@ -1402,8 +1402,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     state.lanes = lanes.items;
 
     // First linear pass over the classified linear rows.
-    var linear_rows: std.ArrayList(Row) = .empty;
-    for (lists.linear.items) |index| try linear_rows.append(gpa, rows[index]);
+    var linear_rows: std.ArrayList(Row) = try .initCapacity(gpa, lists.linear.items.len);
+    for (lists.linear.items) |index| linear_rows.appendAssumeCapacity(rows[index]);
     const first = try linearPass(&state, linear_rows.items);
     var linear_frame: Frame = try .init(gpa, signal_count);
     for (first.substitutions.items) |substitution| {
@@ -1412,19 +1412,24 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     try lconst.appendSlice(gpa, first.remaining.items);
 
-    // Non-linear rows under the three frames; rows that become linear feed the rounds.
-    var storage: std.ArrayList(Row) = .empty;
+    // Non-linear rows under the three frames; rows that become linear feed the rounds. The others move to the
+    // front of `rows`, which nothing reads after this, and are the storage in place.
     var linear: std.ArrayList(Row) = .empty;
     var framing: Framing = .{ .rows = rows, .members = lists.non_linear.items, .representative = representative, .constant_frame = &constant_frame, .linear_frame = &linear_frame };
     try forRows(lanes.items, gpa, lists.non_linear.items.len, &framing, Framing.apply);
+    var kept: usize = 0;
     for (lists.non_linear.items) |index| {
-        const row = &rows[index];
+        const row = rows[index];
         if (row.isLinear()) {
-            if (!row.isEmpty()) try linear.append(gpa, row.*);
+            if (!row.isEmpty()) try linear.append(gpa, row);
         } else {
-            try storage.append(gpa, row.*);
+            std.debug.assert(kept <= index);
+            rows[kept] = row;
+            kept += 1;
         }
     }
+    var storage: std.ArrayList(Row) = .fromOwnedSlice(rows);
+    storage.shrinkRetainingCapacity(kept);
     var rounds = options.rounds;
     if (rounds > 0) rounds -= 1;
 
