@@ -36,6 +36,7 @@ pub const Code = enum {
     assignment_output,
     uninitialized_signal,
     uninitialized_component,
+    uninitialized_component_assignment,
     missing_inputs,
     unassigned_component_inputs,
     unknown_dimension,
@@ -90,6 +91,7 @@ pub const Code = enum {
             .assignment_output => "Exception caused by invalid assignment: trying to assign a value to an output signal of a component",
             .uninitialized_signal => "Exception caused by invalid access: trying to access to a signal that is not initialized",
             .uninitialized_component => "Exception caused by invalid access: trying to access to a component that is not initialized",
+            .uninitialized_component_assignment => "Exception caused by invalid assignment: trying to assign a value to a signal of a component that has not been initialized",
             .missing_inputs => "Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.",
             .unassigned_component_inputs => "Component is created but not all its inputs are initialized",
             .unknown_dimension => "Array dimension with unknown size",
@@ -1396,7 +1398,7 @@ pub const Executor = struct {
             .component => |component| {
                 const member = access.member orelse return self.malformed(span);
                 const cell = try self.componentCell(component, before, span);
-                if (cell.node == null) return self.unsupported(span, "assignments to components before their creation are not supported");
+                if (cell.node == null) return self.fail(.uninitialized_component_assignment, span);
                 const child = self.nodes.items[cell.node.?];
                 const declared = child.find(member) orelse return self.malformed(span);
                 if (declared.kind != .input) return self.fail(.assignment_output, span);

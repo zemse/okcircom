@@ -5918,7 +5918,7 @@
         ],
         "directories": []
       },
-      "reason": "class B: Circom reports T20461 for a component input assigned an unknown value before the component's template is known; okcircom refuses at elaborate/execute.zig:1399",
+      "reason": "class B: Circom reports T20461 at typing for a component input assigned an unknown value before the component's template is known; okcircom reports the run-time T3001 that circom gives a known value (elaborate/execute.zig:1399)",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399_assign_before_create.circom\":3:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c; c.a <== \u001b[0m\u001b[31ma\u001b[0m; c = T(); b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -7240,7 +7240,7 @@
         ],
         "directories": []
       },
-      "reason": "class B: Circom reports T20461 for a component input assigned an unknown value before the component's template is known; okcircom refuses at elaborate/execute.zig:1399",
+      "reason": "class B: Circom reports T20461 at typing for a component input assigned an unknown value before the component's template is known; okcircom reports the run-time T3001 that circom gives a known value (elaborate/execute.zig:1399)",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1469_assign_before_create_tags.circom\":3:98\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c; c.a <== \u001b[0m\u001b[31mq\u001b[0m; c = T(); b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -7298,6 +7298,31 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1586b_input_twice_partial.circom\":3:96\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x[0] <== a; c.x <== [a, a]; \u001b[0m\u001b[31mc.a <== q\u001b[0m; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34m------------\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34m│\u001b[0m                              \n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "files": [
         "t1586b_input_twice_partial.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399b_assign_known_before_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399b_assign_known_before_create.circom",
+            "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c; c.a <== 3; c = T(); b <== c.b + a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to a signal of a component that has not been initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399b_assign_known_before_create.circom\":3:62\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c; \u001b[0m\u001b[31mc.a <== 3\u001b[0m; c = T(); b <== c.b + a; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                              \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399b_assign_known_before_create.circom"
       ]
     }
   ]
