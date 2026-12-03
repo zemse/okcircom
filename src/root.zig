@@ -1278,33 +1278,58 @@ const Emission = struct {
             };
             return;
         }
-        // As `driver.extend`, a failure aborts the publication.
-        for (self.artifacts[first..self.staged]) |artifact| self.writeStreamed(artifact.metadata) catch |err| {
-            self.directory.publication().abortFn(&self.directory);
-            self.failure = err;
-            return;
-        };
+        // As `driver.extend`, a failure aborts the publication. The files are created in publication order, then
+        // written at the same time, each from lanes of its own.
+        var files: [2]Pieces = undefined;
+        var count: usize = 0;
+        defer for (files[0..count]) |*file| file.file.close(self.io);
+        for (self.artifacts[first..self.staged]) |artifact| {
+            files[count] = .{ .io = self.io, .kind = artifact.metadata.kind, .file = self.directory.create(artifact.metadata) catch |err| return self.abandon(err) };
+            count += 1;
+        }
+        const helper: ?std.Thread = if (count == 2) std.Thread.spawn(.{}, writeStreamed, .{ self, &files[0] }) catch null else null;
+        for (files[0..count], 0..) |*file, index| if (index > 0 or helper == null) self.writeStreamed(file);
+        if (helper) |thread| thread.join();
+        for (files[0..count]) |file| if (file.failure) |err| return self.abandon(err);
     }
 
-    /// Creates the staged `.r1cs` or `.sym`, writes it chunk by chunk from the lanes, and syncs it.
-    fn writeStreamed(self: *Emission, metadata: api.ArtifactMetadata) api.Failure!void {
+    fn abandon(self: *Emission, err: api.Failure) void {
+        self.directory.publication().abortFn(&self.directory);
+        self.failure = err;
+    }
+
+    /// Writes the staged `.r1cs` or `.sym` chunk by chunk from the lanes, and syncs it.
+    fn writeStreamed(self: *Emission, file: *Pieces) void {
         const layouts = self.streamed.?;
-        var file: Pieces = .{ .io = self.io, .file = try self.directory.create(metadata) };
-        defer file.file.close(self.io);
-        switch (metadata.kind) {
-            .r1cs => try output.streamR1cs(self.allocator, self.circuit, layouts.r1cs, &file),
-            .sym => try output.streamSymbols(self.allocator, self.circuit, layouts.names, layouts.sym, &file),
+        // Sized first, so the lanes write inside the file instead of each extending it.
+        file.file.setLength(self.io, if (file.kind == .r1cs) layouts.r1cs.length else layouts.sym.length) catch {
+            file.failure = error.Io;
+            return;
+        };
+        (switch (file.kind) {
+            .r1cs => output.streamR1cs(self.allocator, self.circuit, layouts.r1cs, file),
+            .sym => output.streamSymbols(self.allocator, self.circuit, layouts.names, layouts.sym, file),
             else => unreachable,
+        }) catch |err| {
+            file.failure = err;
+            return;
+        };
+        if (file.failed.load(.monotonic)) {
+            file.failure = error.Io;
+            return;
         }
-        if (file.failed.load(.monotonic)) return error.Io;
-        file.file.sync(self.io) catch return error.Io;
+        file.file.sync(self.io) catch {
+            file.failure = error.Io;
+        };
     }
 
     /// A staged file written in pieces at their offsets, from any lane; after a failed write the rest are dropped.
     const Pieces = struct {
         io: std.Io,
+        kind: api.ArtifactKind,
         file: std.Io.File,
         failed: std.atomic.Value(bool) = .init(false),
+        failure: ?api.Failure = null,
 
         pub fn put(self: *Pieces, offset: u64, bytes: []const u8) void {
             if (self.failed.load(.monotonic)) return;

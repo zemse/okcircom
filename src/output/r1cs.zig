@@ -230,10 +230,31 @@ const Rows = struct {
         self.lengths[chunk] = std.math.add(u64, 3 * 4 * @as(u64, self.rows(chunk).len), bytes) catch return error.CapacityExceeded;
     }
 
-    /// `measure`, then the checks `write` makes, without writing.
+    /// `measure`, then the checks `write` makes, without sorting or writing: a combination fails when `write`
+    /// would, though not always with its error, which `Encoder.check` gives.
     fn check(self: *const Rows, scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
         try self.measure(scratch, chunk);
-        try self.render(scratch, chunk, null);
+        var wires: std.ArrayList(u32) = .empty;
+        defer wires.deinit(scratch);
+        for (self.rows(chunk)) |row| {
+            for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| {
+                _ = std.math.cast(u32, combination.terms.len) orelse return error.CapacityExceeded;
+                wires.clearRetainingCapacity();
+                try wires.ensureTotalCapacity(scratch, combination.terms.len);
+                for (combination.terms) |term| {
+                    wires.appendAssumeCapacity(try resolve(self.circuit, term.signal));
+                    _ = try field.encode(term.coefficient);
+                }
+                // A wire twice in one combination; distinct wires have distinct `termKey`s.
+                const items = wires.items;
+                if (items.len <= 16) {
+                    for (items, 0..) |wire, index| for (items[index + 1 ..]) |other| if (wire == other) return error.InvalidCircuit;
+                } else {
+                    std.mem.sortUnstable(u32, items, {}, std.sort.asc(u32));
+                    for (items[1..], items[0 .. items.len - 1]) |wire, prior| if (wire == prior) return error.InvalidCircuit;
+                }
+            }
+        }
     }
 
     fn write(self: *const Rows, scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
@@ -242,8 +263,8 @@ const Rows = struct {
         std.debug.assert(writer.end == writer.buffer.len);
     }
 
-    /// Checks the chunk's rows and, with `writer`, writes them.
-    fn render(self: *const Rows, scratch: std.mem.Allocator, chunk: usize, writer: ?*std.Io.Writer) api.Failure!void {
+    /// Checks the chunk's rows and writes them.
+    fn render(self: *const Rows, scratch: std.mem.Allocator, chunk: usize, writer: *std.Io.Writer) api.Failure!void {
         var entries: std.ArrayList(Entry) = .empty;
         defer entries.deinit(scratch);
         for (self.rows(chunk)) |row| {
@@ -262,7 +283,7 @@ const Rows = struct {
                         if (entry.key == prior.key) return error.InvalidCircuit;
                     }
                 }
-                if (writer) |out| writeSorted(out, combination, entries.items) catch return error.Io;
+                writeSorted(writer, combination, entries.items) catch return error.Io;
             }
         }
     }
@@ -439,6 +460,14 @@ test "streamed pieces match the encoded file past the lane threshold" {
     }
     // `measure` checks every row, as `encode` does when it writes them.
     rows[24_000].a.terms = try arena.dupe(api.Term, &.{ term(5, 1), term(5, 2) });
+    try std.testing.expectError(error.InvalidCircuit, encode(allocator, circuit));
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, circuit));
+    // Past the pairwise check's size too.
+    const wide = try arena.alloc(api.Term, 40);
+    for (wide, 0..) |*slot, index| slot.* = term(100 + index, 1);
+    rows[24_000].a.terms = wide;
+    _ = try measure(arena, circuit);
+    wide[39] = term(100, 7);
     try std.testing.expectError(error.InvalidCircuit, encode(allocator, circuit));
     try std.testing.expectError(error.InvalidCircuit, measure(arena, circuit));
 }
