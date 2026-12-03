@@ -4,11 +4,14 @@ Status: harness, frozen corpus and [protocol](../../docs/bench-protocol.md) comm
 
 **Rebaseline 2026-11-18 (current main, one binary, every series): headline 2.13, 0 failed, 2 cases below 1, 1 over the memory budget**; see [Rebaseline](#rebaseline-2026-11-18). It replaces the figures above as the reference for later batches.
 
+**B31 acceptance 2026-12-04 (main `77cf55c`): headline 2.55, 0 failed, 0 cases below 1, 1 over the memory budget. The frozen 10x target is not met**; see [Acceptance](#acceptance-2026-12-04).
+
 Files:
 
 - `batches/baseline-*.json`: every raw sample (warmups included) of each batch, with host, pins, okcircom SHA, build mode, git HEAD, seed and `uptime` before and after.
 - `baseline.json`, `baseline.md`: `okcircom-bench summarize` over all baseline batches; `baseline.md` lists every unit with medians, quartiles, ranges, ratios and RSS.
 - `batches/parser-rerun.json`, `parser-rerun.json`, `parser-rerun.md`: the parser group rerun after the B50 fix, summarized on its own (see [Parser rerun](#parser-rerun-2026-11-17)).
+- `batches/final-*.json`, `acceptance.json`, `acceptance.md`: the B31 acceptance batches on one binary of main `77cf55c` (see [Acceptance](#acceptance-2026-12-04)).
 - `batches/rebaseline-*.json`, `rebaseline.json`, `rebaseline.md`: every group and series rerun on one binary of main `3af5b83`, the O2 series included (see [Rebaseline](#rebaseline-2026-11-18)).
 - [headroom.md](headroom.md): stage trace, measured intrinsics, floors and ranked headroom for O1 and O2 (P1).
 
@@ -113,6 +116,52 @@ Headline cases where the reference takes at least 100 ms:
 | `circomlib/poseidon_3_o1` | 105.1 | 51.2 | 2.05 | 105.5 | 37.3 |
 
 Over all successful headline cases okcircom's median peak RSS is 0.58 of the reference's (geometric mean); the largest ratio is `output_4000` (4.11).
+
+## Acceptance (2026-12-04)
+
+B31 run on one okcircom binary of main `77cf55c` (`zig build bench -Doptimize=ReleaseFast`, okcircom `d3143066b4e1`, clean tree), under the unchanged protocol `8b4704e3737c` and corpus `ce7ae9c0c1ec`, reference pinned, node v25.9.0. Each batch ran alone in its own compute-lock hold, 2 warmup and 11 measured pairs per unit, between the final gate runs (no build or test ran inside a batch's hold). Every okcircom artifact of every run matched the reference's byte for byte; no unit failed and none was flagged noisy. Load from other sessions was 3.8 to 7.2 (higher than the rebaseline's 3 to 5); the reference's own medians on the generated workloads were 20 to 24% slower than in the rebaseline, so absolute times are not comparable across the two runs, ratios are. Thread series: the default series; the harness records 1 effective thread because okcircom has no `--threads` flag, although O2, the output lanes and the writer now use several threads inside one run.
+
+| Batch | Units | Time (IST) | Load before (1, 5, 15 min) | Load after |
+| --- | --- | --- | --- | --- |
+| `final-a`: foundation, mixed, circomlib, `both` | 202 | 23:46 to 23:53 | 6.17 7.00 7.17 | 4.09 4.88 5.98 |
+| `final-b`: parser, arith, alias, output, startup, all modes | 29 | 23:54 to 00:02 | 3.77 4.70 5.87 | 4.26 4.53 5.25 |
+| `final-d2`: witness end to end, generated Zig and Rust (after a fresh `prepare`) | 19 | 00:32 to 00:34 | 4.85 5.36 5.26 | 4.42 5.09 5.17 |
+| `final-o2`: O2 `--r1cs --sym` | 77 | 00:08 to 00:16 | 4.41 4.39 4.88 | 4.23 4.43 4.71 |
+
+Not rerun: circomlib `r1cs`/`sym` alone (`rebaseline-c`, so those rows have 9 cases instead of 14) and O2 `--json`; both are informational. `acceptance.json` and `acceptance.md` are the tool's summary of the four batches and list every unit.
+
+| Aggregate | Cases | Failed | Geomean | Min | Max | Below 1 | Over memory budget | Rebaseline |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| O1 `.r1cs`+`.sym`, frozen corpus (headline) | 110 | 0 | **2.55** | 1.16 | 60.72 | 0 | 1 | 2.13 |
+| headline cases with reference median >= 100 ms | 34 | 0 | 3.82 | 1.18 | 60.72 | 0 | 1 | 2.90 |
+| O0 `.r1cs`+`.sym` | 101 | 0 | 2.38 | 1.13 | 63.77 | 0 | 0 | 1.99 |
+| O1 `.r1cs` only (9 cases) | 9 | 0 | 3.47 | 1.17 | 8.87 | 0 | 1 | 2.55 (14) |
+| O1 `.sym` only (9 cases) | 9 | 0 | 3.42 | 1.18 | 8.59 | 0 | 1 | 2.51 (14) |
+| witness end to end | 9 | 0 | 7.45 | 5.48 | 9.57 | 0 | 0 | 5.48 |
+| generated Zig witness binary against node | 5 | 0 | 14.98 | 10.91 | 30.12 | 0 | 0 | 15.25 |
+| generated Rust witness binary against node | 5 | 0 | 14.66 | 9.49 | 31.69 | 0 | 0 | 14.41 |
+| startup (`--help` against `--version`) | 1 | 0 | 0.90 | | | 1 | 0 | 0.99 |
+| O2 `.r1cs`+`.sym` | 77 | 0 | 3.58 | 1.44 | 44.06 | 0 | 2 | 2.30 |
+
+Gate result: criterion 1 fails (2.55 against 10.0), criterion 2 passes (0 failed), criterion 3 fails (`output/output_4000` 424 MiB against the reference's 141, budget 291). **The frozen 10x target is not met.**
+
+By group (headline cases):
+
+| Group | Cases | Geomean | Reference total ms | okcircom total ms | Rebaseline geomean |
+| --- | --- | --- | --- | --- | --- |
+| foundation | 22 | 1.89 | 474 | 96 | 1.88 |
+| mixed | 6 | 1.53 | 40 | 26 | 1.50 |
+| circomlib | 73 | 2.80 | 14282 | 3482 | 2.23 |
+| parser | 3 | 1.65 | 2951 | 2292 | 1.17 |
+| arith | 2 | 2.62 | 1440 | 542 | |
+| alias | 2 | 6.75 | 1441 | 163 | |
+| output | 2 | 7.24 | 2746 | 350 | |
+
+By reference time band: under 10 ms 42 cases at 1.52, 10 to 50 ms 25 at 2.98, 50 to 200 ms 21 at 3.07, 200 to 1000 ms 14 at 4.65, 1 s and more 8 at 5.00. The 42 cases under 10 ms cap the headline as described in [Distance to 10x](#distance-to-10x): okcircom `--help` now takes 3.05 ms against the reference's `--version` 2.76 ms.
+
+Lowest headline ratios: `circomlib/poseidon_old_2_o1` 1.16, `parser/parser_8000` 1.18, then the small foundation cases at 1.28 to 1.32. Regression budget (protocol, against okcircom medians): against the 2026-11-15 baseline, 41 headline cases are more than 10% and 1 ms slower, nearly all the poseidon, smt and small circomlib cases (for example `poseidon_1_o1` 47.6 to 85.5 ms), and 8 poseidon/smt cases grew RSS by more than 10% and 4 MiB; this is the LALRPOP check on the success path that the rebaseline already showed (headroom rank 2), not new since then. Against the rebaseline no headline case grew RSS, and only `arith_10000` (44.5 to 53.0 ms) and `arith_100000` (416.5 to 489.5 ms) are slower by the budget's measure, while the reference ran 24% slower on the same cases in the same pairs, so their ratios (2.48 to 2.57, 2.52 to 2.66) did not fall. These batches come from a different session than the baseline, so the protocol's rule against comparing runs from different sessions applies to every one of these numbers.
+
+O2 series: `o2/poseidon_16` 0.29 to 2.28 (RSS 793 to 153 MiB), `o2/alias_1000` 2.11 to 44.06 (1540 to 21 MiB), `o2/linear_20000` 2.21 to 7.41 (1647 to 983 MiB). Over budget: `o2/linear_2000` (99 against 42 MiB) and `o2/linear_20000` (983 against 344 MiB), down from 6 cases.
 
 ## Rebaseline (2026-11-18)
 
