@@ -26,7 +26,7 @@ pub const Options = struct {
     rounds: usize = std.math.maxInt(usize),
     /// `--use_old_simplification_heuristics`: never the fewest-occurrences elimination.
     old_heuristics: bool = false,
-    /// Called once the circuit's rows are read for the last time: the caller may free them then.
+    /// Called once the circuit's rows are read for the last time, before the equality frame: the caller may free them.
     release: ?Release = null,
     /// Where the log and its terms go instead of `out`. The lanes allocate from it at once, so it must be thread-safe.
     log: ?std.mem.Allocator = null,
@@ -78,6 +78,8 @@ const State = struct {
     cluster: *std.heap.ArenaAllocator,
     /// Worker lanes for `parallelPass`; empty runs every pass on this thread.
     lanes: []Lane = &.{},
+    /// Whether the lanes keep what a pass makes in their read arenas rather than their result arenas.
+    lanes_read: bool = false,
 
     fn takeable(self: *const State, signal: api.SignalId) bool {
         return !self.forbidden.has(signal);
@@ -642,7 +644,7 @@ const parallel_pass_rows = 10_000;
 const Lane = struct {
     cluster: std.heap.ArenaAllocator,
     results: std.heap.ArenaAllocator,
-    /// The non-linear rows of the band being read, then the framing's scratch; see `run`.
+    /// The rows of the band being read, then the first linear pass and the framing's scratch; see `run`.
     read: std.heap.ArenaAllocator,
     /// A child of O2's log allocator, never freed here: its memory belongs to the log.
     log: std.heap.ArenaAllocator,
@@ -683,7 +685,7 @@ const Shared = struct {
 
 fn worker(shared: *Shared, lane: *Lane) void {
     var state = shared.state.*;
-    state.gpa = lane.results.allocator();
+    state.gpa = if (state.lanes_read) lane.read.allocator() else lane.results.allocator();
     state.out = lane.log.allocator();
     state.log_list = state.gpa;
     state.cluster = &lane.cluster;
@@ -1206,12 +1208,11 @@ const Reading = struct {
         }
     }
 
-    fn read(self: *Reading, gpa: std.mem.Allocator, non_linear: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+    fn read(self: *Reading, _: std.mem.Allocator, into: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
         if (begin == end) return;
         var slot = self.slots[begin / row_chunk];
         for (self.constraints[begin..end], self.kinds[begin..end]) |raw, kind| {
             if (kind == .equality) continue;
-            const into = if (kind == .non_linear) non_linear else gpa;
             self.rows[slot] = .{ .a = try mapOf(into, raw.a), .b = try mapOf(into, raw.b), .c = try mapOf(into, raw.c) };
             slot += 1;
         }
@@ -1324,10 +1325,14 @@ fn mapOf(gpa: std.mem.Allocator, combination: api.LinearCombination) error{OutOf
 }
 
 /// O2's equality rows for `o1.buildClusters` and `o1.simplifyEqualities`: by raw index, the two signals of an
-/// equality row, and the row itself built only when it is kept.
+/// equality row, and the row itself built only when it is kept. Only a row whose two signals are both protected is
+/// kept, so only those rows' C terms are copied from the raw circuit, in `kept`.
 const EqualitySource = struct {
     pairs: [][2]api.SignalId,
-    constraints: []const api.Constraint,
+    /// Ascending raw index.
+    kept: []const Kept,
+
+    const Kept = struct { index: u32, c: api.LinearCombination };
 
     pub fn isEmpty(_: EqualitySource, _: u32) bool {
         return false;
@@ -1339,7 +1344,12 @@ const EqualitySource = struct {
     }
 
     pub fn row(self: EqualitySource, gpa: std.mem.Allocator, member: u32) api.Failure!Row {
-        return .{ .a = .empty, .b = .empty, .c = try mapOf(gpa, self.constraints[member].c) };
+        const at = std.sort.binarySearch(Kept, self.kept, member, struct {
+            fn order(index: u32, kept: Kept) std.math.Order {
+                return std.math.order(index, kept.index);
+            }
+        }.order) orelse return error.InvalidCircuit;
+        return .{ .a = .empty, .b = .empty, .c = try mapOf(gpa, self.kept[at].c) };
     }
 };
 
@@ -1383,9 +1393,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         first.* = slot_count - first.*;
     }
     reading.rows = try gpa.alloc(Row, slot_count);
-    // The non-linear rows are read band by band, a band's into `read` on this thread and the lanes' read arenas,
-    // whose states then move to `bands`. The framing copies a band's rows out and unmaps its arenas, so at most
-    // one band of originals stays beside the copies.
+    // The rows are read band by band, a band's into `read` on this thread and the lanes' read arenas, whose states
+    // then move to `bands`. The framing copies a band's non-linear rows out and unmaps its arenas, so at most one
+    // band of originals stays beside the copies; its linear rows are dead by then.
     var read = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer read.deinit();
     var bands: std.ArrayList(std.heap.ArenaAllocator.State) = .empty;
@@ -1403,13 +1413,18 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         read = .init(std.heap.page_allocator);
     }
     const rows = reading.rows;
-    const equalities: EqualitySource = .{ .pairs = reading.pairs, .constraints = circuit.constraints };
     // Equality rows by raw index, the others by slot.
     var lists: o1.Classified = .{};
+    var kept_equalities: std.ArrayList(EqualitySource.Kept) = .empty;
     var slot: u32 = 0;
     for (reading.kinds, 0..) |kind, index| {
         if (kind == .equality) {
             try lists.equalities.append(gpa, @intCast(index));
+            const pair = reading.pairs[index];
+            if (forbidden.has(pair[0]) and forbidden.has(pair[1])) {
+                const c = try gpa.dupe(api.Term, circuit.constraints[index].c.terms);
+                try kept_equalities.append(gpa, .{ .index = @intCast(index), .c = .{ .terms = c } });
+            }
             continue;
         }
         try switch (kind) {
@@ -1420,6 +1435,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         };
         slot += 1;
     }
+    const equalities: EqualitySource = .{ .pairs = reading.pairs, .kept = kept_equalities.items };
+    // Every row is a map of its own or a kept equality's copy from here on.
+    if (options.release) |release| release.call(release.context);
 
     var signals: std.ArrayList(api.SignalId) = .empty;
     var deleted: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
@@ -1455,7 +1473,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         try o1.signalsOf(gpa, rows[index], &signals);
         const signal = signals.pop() orelse return error.InvalidCircuit;
         if (forbidden.has(signal)) {
-            try lconst.append(gpa, rows[index]);
+            try lconst.append(gpa, try exactRow(gpa, rows[index]));
         } else {
             const cleared = try constraint.clearSignal(gpa, rows[index], signal);
             try constant_frame.put(gpa, signal, cleared.to);
@@ -1464,7 +1482,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         }
     }
     // The linear rows under the equality and constant frames; a row they rewrite is rewritten in `work` and
-    // copied back at its size.
+    // copied back at its size into `read`, which is reset after the framing.
     var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer work.deinit();
     for (lists.linear.items) |index| {
@@ -1480,11 +1498,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         try copyRow(rewrite.gpa, &rewrite.row, row.*);
         if (try o1.applyAliases(rewrite.gpa, &rewrite.row, representative, &rewrite.alias, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
         if (try constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
-        row.* = try exactRow(gpa, rewrite.row);
+        row.* = try exactRow(read.allocator(), rewrite.row);
     }
-
-    // Every row is a map of its own or a retained copy from here on.
-    if (options.release) |release| release.call(release.context);
 
     var cluster = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer cluster.deinit();
@@ -1503,16 +1518,19 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     @memset(state.signal_to_cluster, none);
     state.lanes = lanes.items;
 
-    // First linear pass over the classified linear rows.
+    // First linear pass over the classified linear rows. Its substitutions serve only the linear frame, so the lanes
+    // keep them in their read arenas, unmapped after the framing.
     var linear_rows: std.ArrayList(Row) = try .initCapacity(gpa, lists.linear.items.len);
     for (lists.linear.items) |index| linear_rows.appendAssumeCapacity(rows[index]);
+    state.lanes_read = true;
     const first = try linearPass(&state, linear_rows.items);
+    state.lanes_read = false;
     var linear_frame: Frame = try .init(gpa, signal_count);
     for (first.substitutions.items) |substitution| {
         deleted.set(substitution.from.index());
         try linear_frame.put(gpa, substitution.from, substitution.to);
     }
-    try lconst.appendSlice(gpa, first.remaining.items);
+    for (first.remaining.items) |row| try lconst.append(gpa, try exactRow(gpa, row));
 
     // Non-linear rows under the three frames; rows that become linear feed the rounds. The others move to the
     // front of `rows`, which nothing reads after this, and are the storage in place.
@@ -1531,7 +1549,10 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         }
     }
     std.debug.assert(member == lists.non_linear.items.len);
-    for (lanes.items) |*lane| _ = lane.read.reset(.free_all);
+    for (lanes.items) |*lane| {
+        _ = lane.read.reset(.free_all);
+        lane.cluster_rows = .empty;
+    }
     _ = read.reset(.free_all);
     var kept: usize = 0;
     for (lists.non_linear.items) |index| {
@@ -1793,6 +1814,57 @@ test "both heuristics leave non-overlapping substitutions that solve every linea
             const full = try run(arena, arena, circuit, .{ .old_heuristics = old });
             try checkElimination(arena, circuit, full, 3);
         }
+    }
+}
+
+/// Outputs s1..s4 with s1 = s2, a one-row cluster kept since both are protected, and s3 = s5, s5 = s6, s6 = s4, a
+/// larger one that keeps s4 - s3; then `groups` times x = y, y + 2*z + 5 = 0 and x * z = w over internal signals.
+fn groupCircuit(arena: std.mem.Allocator, groups: u32) !api.RawCircuit {
+    var rows: std.ArrayList(api.Constraint) = .empty;
+    const minus = field.neg(1);
+    for ([_][2]u32{ .{ 1, 2 }, .{ 3, 5 }, .{ 5, 6 }, .{ 6, 4 } }) |pair| {
+        try rows.append(arena, .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(try arena.dupe(api.Term, &.{ term(pair[0], 1), term(pair[1], minus) })) });
+    }
+    for (0..groups) |group| {
+        const x: u32 = @intCast(7 + 4 * group);
+        try rows.append(arena, .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(try arena.dupe(api.Term, &.{ term(x, 1), term(x + 1, minus) })) });
+        try rows.append(arena, .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(try arena.dupe(api.Term, &.{ term(x + 1, 1), term(x + 2, 2), term(0, 5) })) });
+        try rows.append(arena, .{ .a = lc(try arena.dupe(api.Term, &.{term(x, 1)})), .b = lc(try arena.dupe(api.Term, &.{term(x + 2, 1)})), .c = lc(try arena.dupe(api.Term, &.{term(x + 3, 1)})) });
+    }
+    return testCircuit(arena, 7 + 4 * groups, 4, 0, rows.items);
+}
+
+test "the raw rows are not read once released" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // Overwrites every raw term in place, as freeing the rows would leave them.
+    const Garble = struct {
+        fn call(context: *anyopaque) void {
+            const circuit: *const api.RawCircuit = @ptrCast(@alignCast(context));
+            const garbage: api.Term = .{ .signal = @fromBackingInt(0x7fff_ffff), .coefficient = .{ .little_endian = @splat(0xa5) } };
+            for (circuit.constraints) |row| {
+                for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| @memset(@constCast(combination.terms), garbage);
+            }
+        }
+    };
+    // The larger circuit lists its equalities and runs its first linear pass on the lanes.
+    for ([_]u32{ 6, parallel_rows }) |groups| {
+        const expected = try run(arena, arena, try groupCircuit(arena, groups), .{});
+        var circuit = try groupCircuit(arena, groups);
+        const full = try run(arena, arena, circuit, .{ .release = .{ .context = &circuit, .call = Garble.call } });
+        try testing.expectEqual(@as(u32, 0x7fff_ffff), circuit.constraints[0].c.terms[0].signal.index());
+        try testing.expectEqualDeep(expected.result, full.result);
+        try testing.expectEqualSlices(api.SignalId, expected.witness, full.witness);
+        try testing.expectEqual(expected.private_inputs_witness, full.private_inputs_witness);
+        try testing.expectEqualDeep(expected.log, full.log);
+        // s1 - s2 and s4 - s3 are kept.
+        var kept: usize = 0;
+        for (full.result.constraints) |row| {
+            if (row.c.terms.len == 2 and coefficientOf(row.c, 1) != null and coefficientOf(row.c, 2) != null) kept += 1;
+            if (row.c.terms.len == 2 and coefficientOf(row.c, 3) != null and coefficientOf(row.c, 4) != null) kept += 1;
+        }
+        try testing.expectEqual(@as(usize, 2), kept);
     }
 }
 
