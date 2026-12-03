@@ -705,20 +705,20 @@ fn worker(shared: *Shared, lane: *Lane) void {
 }
 
 /// `linear_simplification` on the reference's thread pool: every cluster on some lane, largest first, then the
-/// results in cluster order, as a pass on one thread would append them.
-fn parallelPass(state: *State, rows: []const Row, clusters: []const []const u32) api.Failure!Pass {
+/// results in cluster order, as a pass on one thread would append them. The order and the outcomes go to `scratch`.
+fn parallelPass(state: *State, scratch: std.mem.Allocator, rows: []const Row, clusters: []const []const u32) api.Failure!Pass {
     const gpa = state.gpa;
-    const order = try gpa.alloc(u32, clusters.len);
+    const order = try scratch.alloc(u32, clusters.len);
     for (order, 0..) |*position, index| position.* = @intCast(index);
     std.mem.sortUnstable(u32, order, clusters, struct {
         fn larger(all: []const []const u32, left: u32, right: u32) bool {
             return all[left].len > all[right].len or (all[left].len == all[right].len and left < right);
         }
     }.larger);
-    const outcomes = try gpa.alloc(Outcome, clusters.len);
+    const outcomes = try scratch.alloc(Outcome, clusters.len);
     @memset(outcomes, .{});
     var shared: Shared = .{ .state = state, .rows = rows, .clusters = clusters, .order = order, .outcomes = outcomes };
-    const threads = try gpa.alloc(std.Thread, state.lanes.len - 1);
+    const threads = try scratch.alloc(std.Thread, state.lanes.len - 1);
     var started: usize = 0;
     for (threads, state.lanes[1..]) |*thread, *lane| {
         thread.* = std.Thread.spawn(.{}, worker, .{ &shared, lane }) catch break;
@@ -756,10 +756,9 @@ const RowSignals = struct {
     }
 };
 
-/// O1's `buildClusters` over every row of `rows`, with the signal table kept in `state`. The rows' signal lists
-/// are listed on the lanes first; the merges stay in row order on this thread.
-fn buildClusters(state: *State, rows: []const Row) api.Failure![]const []const u32 {
-    const gpa = state.gpa;
+/// O1's `buildClusters` over every row of `rows` into `gpa`, with the signal table kept in `state`. The rows' signal
+/// lists are listed on the lanes first; the merges stay in row order on this thread.
+fn buildClusters(state: *State, gpa: std.mem.Allocator, rows: []const Row) api.Failure![]const []const u32 {
     // A small pass, as in most later rounds, lists into `gpa` rather than paying a map and unmap per array.
     const scratch = if (rows.len < parallel_rows) gpa else std.heap.page_allocator;
     const offsets = try scratch.alloc(usize, rows.len + 1);
@@ -793,16 +792,20 @@ fn buildClusters(state: *State, rows: []const Row) api.Failure![]const []const u
     return chains.collect(gpa);
 }
 
-/// `linear_simplification`: `build_clusters` over `rows`, then every cluster in cluster order.
+/// `linear_simplification`: `build_clusters` over `rows`, then every cluster in cluster order. The clusters of a
+/// large pass are unmapped at its end.
 fn linearPass(state: *State, rows: []const Row) api.Failure!Pass {
-    const gpa = state.gpa;
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    // A small pass, as in most later rounds, keeps them in `state.gpa` rather than paying a map and unmap.
+    const scratch = if (rows.len < parallel_rows) state.gpa else arena.allocator();
     var pass: Pass = .{};
-    const clusters = try buildClusters(state, rows);
-    if (state.lanes.len > 1 and clusters.len > 1 and rows.len >= parallel_pass_rows) return parallelPass(state, rows, clusters);
+    const clusters = try buildClusters(state, scratch, rows);
+    if (state.lanes.len > 1 and clusters.len > 1 and rows.len >= parallel_pass_rows) return parallelPass(state, scratch, rows, clusters);
     var cluster_rows: std.ArrayList(Row) = .empty;
     for (clusters) |cluster| {
         cluster_rows.clearRetainingCapacity();
-        for (cluster) |member| try cluster_rows.append(gpa, rows[member]);
+        for (cluster) |member| try cluster_rows.append(scratch, rows[member]);
         try simplifyCluster(state, cluster_rows.items, &pass);
     }
     return pass;
@@ -1095,6 +1098,7 @@ const cluster_part = 2048;
 fn parallelEqualities(
     lanes: []Lane,
     gpa: std.mem.Allocator,
+    scratch: std.mem.Allocator,
     out: std.mem.Allocator,
     source: EqualitySource,
     clusters: []const []const u32,
@@ -1130,12 +1134,12 @@ fn parallelEqualities(
         .forbidden = forbidden,
         .representative = representative,
         .aliases = try out.alloc(api.Term, clusters.len),
-        .lists = try gpa.alloc(o1.EqualityLists, part_count),
-        .failures = try gpa.alloc(?api.Failure, part_count),
+        .lists = try scratch.alloc(o1.EqualityLists, part_count),
+        .failures = try scratch.alloc(?api.Failure, part_count),
     };
     @memset(parts.lists, .{});
     @memset(parts.failures, null);
-    try forParts(lanes, gpa, part_count, &parts, Parts.work);
+    try forParts(lanes, scratch, part_count, &parts, Parts.work);
     for (parts.failures) |failure| if (failure) |err| return err;
     var count: usize = 0;
     for (parts.lists) |lists| count += lists.singles.items.len + lists.larger.items.len;
@@ -1384,11 +1388,17 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     var retained_equalities: std.ArrayList(o1.Retained) = .empty;
     const representative = try gpa.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
-    const clusters = try o1.buildClusters(gpa, equalities, lists.equalities.items, signal_count);
-    if (lanes.items.len > 1 and lists.equalities.items.len >= @max(parallel_rows, 1)) {
-        try parallelEqualities(lanes.items, gpa, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
-    } else {
-        try o1.simplifyEqualities(gpa, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+    {
+        // The clusters and their lists are unmapped once the frame and the log hold what they give.
+        var equality = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        defer equality.deinit();
+        const scratch = equality.allocator();
+        const clusters = try o1.buildClusters(scratch, equalities, lists.equalities.items, signal_count);
+        if (lanes.items.len > 1 and lists.equalities.items.len >= @max(parallel_rows, 1)) {
+            try parallelEqualities(lanes.items, gpa, scratch, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+        } else {
+            try o1.simplifyEqualities(gpa, scratch, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+        }
     }
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
     var alias: Map = .empty;
@@ -1493,6 +1503,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         current = try applyToStorage(gpa, storage.items, &occurring, pass.substitutions.items);
         rounds -= 1;
     }
+    // No cluster is simplified after the rounds: the cluster arenas they retain are unmapped before publishing.
+    for (lanes.items) |*lane| _ = lane.cluster.reset(.free_all);
+    _ = cluster.reset(.free_all);
 
     for (current) |row| {
         occurring.mark(row);
@@ -1794,7 +1807,7 @@ test "buildClusters on the lanes lists the clusters o1.buildClusters lists on on
         };
         @memset(state.signal_to_cluster, none);
         for (0..2) |_| {
-            const clusters = try buildClusters(&state, rows);
+            const clusters = try buildClusters(&state, arena, rows);
             try testing.expectEqual(expected.len, clusters.len);
             for (expected, clusters) |want, got| try testing.expectEqualSlices(u32, want, got);
             for (state.signal_to_cluster) |slot| try testing.expectEqual(none, slot);

@@ -262,7 +262,10 @@ pub const Retained = struct { row: Row, raw: ?u32 };
 /// `s - representative` for every other protected `s`, ascending. `rows` is a `RowSource` or has its methods.
 pub fn simplifyEqualities(
     gpa: std.mem.Allocator,
-    /// The log and its terms go here, everything else to `gpa`.
+    /// The lists of one-row and larger clusters' substitutions and their scratch, freed by the caller once
+    /// `log` holds them.
+    scratch: std.mem.Allocator,
+    /// The log and its terms go here, the retained rows to `gpa`.
     out: std.mem.Allocator,
     rows: anytype,
     clusters: []const []const u32,
@@ -273,7 +276,7 @@ pub fn simplifyEqualities(
 ) api.Failure!void {
     const aliases = try out.alloc(api.Term, clusters.len);
     var lists: EqualityLists = .{ .retained = retained.* };
-    for (clusters, aliases) |cluster, *alias| try equalityCluster(gpa, gpa, rows, cluster, forbidden, representative, alias, &lists);
+    for (clusters, aliases) |cluster, *alias| try equalityCluster(scratch, gpa, rows, cluster, forbidden, representative, alias, &lists);
     retained.* = lists.retained;
     // Larger clusters run on the reference's thread pool and are logged after every one-row cluster.
     try log.ensureUnusedCapacity(out, lists.singles.items.len + lists.larger.items.len);
@@ -407,7 +410,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
     @memset(representative, null);
     const clusters = try buildClusters(gpa, RowSource{ .rows = rows }, lists.equalities.items, signal_count);
     var log: std.ArrayList(api.Substitution) = .empty;
-    try simplifyEqualities(gpa, gpa, RowSource{ .rows = rows }, clusters, forbidden, representative, &retained_equalities, &log);
+    try simplifyEqualities(gpa, gpa, gpa, RowSource{ .rows = rows }, clusters, forbidden, representative, &retained_equalities, &log);
     const equality_frame = try gpa.alloc(?Map, signal_count);
     for (equality_frame, representative, fates) |*slot, target, *fate| {
         slot.* = null;
