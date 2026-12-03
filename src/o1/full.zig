@@ -642,6 +642,8 @@ const parallel_pass_rows = 10_000;
 const Lane = struct {
     cluster: std.heap.ArenaAllocator,
     results: std.heap.ArenaAllocator,
+    /// The non-linear rows of the band being read, then the framing's scratch; see `run`.
+    read: std.heap.ArenaAllocator,
     /// A child of O2's log allocator, never freed here: its memory belongs to the log.
     log: std.heap.ArenaAllocator,
     /// `State.eliminated` for this lane; a cluster unsets what it sets, so the lane reuses it.
@@ -649,7 +651,7 @@ const Lane = struct {
     cluster_rows: std.ArrayList(Row) = .empty,
 
     fn init(signal_count: usize, log: std.mem.Allocator) error{OutOfMemory}!Lane {
-        var lane: Lane = .{ .cluster = .init(std.heap.page_allocator), .results = .init(std.heap.page_allocator), .log = .init(log) };
+        var lane: Lane = .{ .cluster = .init(std.heap.page_allocator), .results = .init(std.heap.page_allocator), .read = .init(std.heap.page_allocator), .log = .init(log) };
         errdefer lane.deinit();
         lane.eliminated = try .initEmpty(lane.results.allocator(), signal_count);
         return lane;
@@ -658,6 +660,7 @@ const Lane = struct {
     fn deinit(self: *Lane) void {
         self.cluster.deinit();
         self.results.deinit();
+        self.read.deinit();
     }
 };
 
@@ -1068,23 +1071,36 @@ fn forParts(lanes: []Lane, gpa: std.mem.Allocator, parts: usize, context: anytyp
 /// `row_chunk` on the lanes with each lane's result arena. A chunk stops at its first failure; the failure of the
 /// lowest failing chunk is returned, as a loop on one thread would stop at it.
 fn forRows(lanes: []Lane, gpa: std.mem.Allocator, count: usize, context: anytype, comptime body: fn (@TypeOf(context), std.mem.Allocator, usize, usize) api.Failure!void) api.Failure!void {
-    if (lanes.len < 2 or count < @max(parallel_rows, 1)) return body(context, gpa, 0, count);
+    const Context = @TypeOf(context);
+    const Body = struct {
+        fn call(self: Context, results: std.mem.Allocator, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+            return body(self, results, begin, end);
+        }
+    };
+    return forReadRows(lanes, gpa, gpa, 0, count, context, Body.call);
+}
+
+/// `forRows` over the rows `[first, end)`, chunked from `first`, whose body also gets `read` on this thread or the
+/// lane's read arena.
+fn forReadRows(lanes: []Lane, gpa: std.mem.Allocator, read: std.mem.Allocator, first: usize, end: usize, context: anytype, comptime body: fn (@TypeOf(context), std.mem.Allocator, std.mem.Allocator, usize, usize) api.Failure!void) api.Failure!void {
+    if (lanes.len < 2 or end - first < @max(parallel_rows, 1)) return body(context, gpa, read, first, end);
     const Context = @TypeOf(context);
     const Chunks = struct {
         context: Context,
-        count: usize,
+        first: usize,
+        end: usize,
         failures: []?api.Failure,
 
         fn work(self: *const @This(), lane: *Lane, chunk: usize) void {
-            const begin = chunk * row_chunk;
-            body(self.context, lane.results.allocator(), begin, @min(begin + row_chunk, self.count)) catch |err| {
+            const begin = self.first + chunk * row_chunk;
+            body(self.context, lane.results.allocator(), lane.read.allocator(), begin, @min(begin + row_chunk, self.end)) catch |err| {
                 self.failures[chunk] = err;
             };
         }
     };
-    const failures = try gpa.alloc(?api.Failure, (count + row_chunk - 1) / row_chunk);
+    const failures = try gpa.alloc(?api.Failure, (end - first + row_chunk - 1) / row_chunk);
     @memset(failures, null);
-    const chunks: Chunks = .{ .context = context, .count = count, .failures = failures };
+    const chunks: Chunks = .{ .context = context, .first = first, .end = end, .failures = failures };
     try forParts(lanes, gpa, failures.len, &chunks, Chunks.work);
     for (failures) |failure| if (failure) |err| return err;
 }
@@ -1153,8 +1169,12 @@ fn parallelEqualities(
 
 const Kind = enum { constant_equality, equality, linear, non_linear };
 
+/// The raw rows are read in at most this many bands, each at least `band_min_rows` long.
+const read_bands = 8;
+const band_min_rows = 100 * parallel_rows;
+
 /// The raw rows read into maps, equality rows as their two signals, and each row's `map_tree` list. Only the
-/// other rows get a slot in `rows`, in row order.
+/// other rows get a slot in `rows`, in row order; the non-linear ones are read into the read arenas.
 const Reading = struct {
     constraints: []const api.Constraint,
     signal_count: usize,
@@ -1186,12 +1206,13 @@ const Reading = struct {
         }
     }
 
-    fn read(self: *Reading, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+    fn read(self: *Reading, gpa: std.mem.Allocator, non_linear: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
         if (begin == end) return;
         var slot = self.slots[begin / row_chunk];
         for (self.constraints[begin..end], self.kinds[begin..end]) |raw, kind| {
             if (kind == .equality) continue;
-            self.rows[slot] = .{ .a = try mapOf(gpa, raw.a), .b = try mapOf(gpa, raw.b), .c = try mapOf(gpa, raw.c) };
+            const into = if (kind == .non_linear) non_linear else gpa;
+            self.rows[slot] = .{ .a = try mapOf(into, raw.a), .b = try mapOf(into, raw.b), .c = try mapOf(into, raw.c) };
             slot += 1;
         }
     }
@@ -1205,14 +1226,16 @@ const Framing = struct {
     constant_frame: *const Frame,
     linear_frame: *const Frame,
 
-    /// A row that a frame rewrites is rewritten in `work` and copied back at its size.
-    fn apply(self: *Framing, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+    /// A row that a frame rewrites is rewritten in `work`, any other is fixed with `read`; either is copied back into
+    /// `gpa` at its size, so nothing of it is left where it was read.
+    fn apply(self: *Framing, gpa: std.mem.Allocator, read: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
         var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer work.deinit();
         for (self.members[begin..end]) |index| {
             const row = &self.rows[index];
             if (!self.rewrites(row.*)) {
-                try constraint.fix(gpa, row);
+                try constraint.fix(read, row);
+                row.* = try exactRow(gpa, row.*);
                 continue;
             }
             var rewrite: Rewrite = .init(&work);
@@ -1360,7 +1383,25 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         first.* = slot_count - first.*;
     }
     reading.rows = try gpa.alloc(Row, slot_count);
-    try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.read);
+    // The non-linear rows are read band by band, a band's into `read` on this thread and the lanes' read arenas,
+    // whose states then move to `bands`. The framing copies a band's rows out and unmaps its arenas, so at most
+    // one band of originals stays beside the copies.
+    var read = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer read.deinit();
+    var bands: std.ArrayList(std.heap.ArenaAllocator.State) = .empty;
+    defer for (bands.items) |band| band.promote(std.heap.page_allocator).deinit();
+    const band_rows = row_chunk * @max((reading.slots.len + read_bands - 1) / read_bands, (band_min_rows + row_chunk - 1) / row_chunk);
+    const band_count = (circuit.constraints.len + band_rows - 1) / band_rows;
+    try bands.ensureTotalCapacity(gpa, band_count * (lanes.items.len + 1));
+    for (0..band_count) |band| {
+        try forReadRows(lanes.items, gpa, read.allocator(), band * band_rows, @min((band + 1) * band_rows, circuit.constraints.len), &reading, Reading.read);
+        for (lanes.items) |*lane| {
+            bands.appendAssumeCapacity(lane.read.state);
+            lane.read = .init(std.heap.page_allocator);
+        }
+        bands.appendAssumeCapacity(read.state);
+        read = .init(std.heap.page_allocator);
+    }
     const rows = reading.rows;
     const equalities: EqualitySource = .{ .pairs = reading.pairs, .constraints = circuit.constraints };
     // Equality rows by raw index, the others by slot.
@@ -1477,7 +1518,21 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     // front of `rows`, which nothing reads after this, and are the storage in place.
     var linear: std.ArrayList(Row) = .empty;
     var framing: Framing = .{ .rows = rows, .members = lists.non_linear.items, .representative = representative, .constant_frame = &constant_frame, .linear_frame = &linear_frame };
-    try forRows(lanes.items, gpa, lists.non_linear.items.len, &framing, Framing.apply);
+    var member: usize = 0;
+    for (0..band_count) |band| {
+        const band_first = member;
+        const chunk_end = (band + 1) * band_rows / row_chunk;
+        const slot_end = if (chunk_end < reading.slots.len) reading.slots[chunk_end] else slot_count;
+        while (member < lists.non_linear.items.len and lists.non_linear.items[member] < slot_end) member += 1;
+        try forReadRows(lanes.items, gpa, read.allocator(), band_first, member, &framing, Framing.apply);
+        for (bands.items[band * (lanes.items.len + 1) ..][0 .. lanes.items.len + 1]) |*arena| {
+            arena.promote(std.heap.page_allocator).deinit();
+            arena.* = .init;
+        }
+    }
+    std.debug.assert(member == lists.non_linear.items.len);
+    for (lanes.items) |*lane| _ = lane.read.reset(.free_all);
+    _ = read.reset(.free_all);
     var kept: usize = 0;
     for (lists.non_linear.items) |index| {
         const row = rows[index];
