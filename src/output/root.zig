@@ -58,6 +58,34 @@ pub fn symbolsNamed(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, 
     return sym_format.encode(allocator, circuit, names);
 }
 
+/// Where `streamR1cs` writes the pieces of `.r1cs`.
+pub const R1csLayout = r1cs_format.Layout;
+
+/// Checks a circuit as `r1cs` does, failing as it does, and lays out the file in `allocator` without writing it.
+pub fn r1csLayout(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!R1csLayout {
+    return r1cs_format.measure(allocator, circuit) catch |err| switch (err) {
+        error.OutOfMemory => error.OutOfMemory,
+        else => {
+            var encoder: Encoder = .init(allocator);
+            defer encoder.deinit();
+            _ = try encoder.check(circuit);
+            return err;
+        },
+    };
+}
+
+/// `r1cs`'s bytes for a laid out circuit, handed in pieces to `out.put(offset, bytes)`, from the lanes.
+pub const streamR1cs = r1cs_format.stream;
+
+/// Where `streamSymbols` writes the pieces of `.sym`.
+pub const SymbolsLayout = sym_format.Layout;
+
+/// Checks a circuit as `symbols` (or, with `names`, `symbolsNamed`) does and lays out the file in `allocator`.
+pub const symbolsLayout = sym_format.measure;
+
+/// The `.sym` bytes for a laid out circuit and the same `names`, handed in pieces to `out.put(offset, bytes)`.
+pub const streamSymbols = sym_format.stream;
+
 test {
     _ = r1cs_format;
     _ = sym_format;

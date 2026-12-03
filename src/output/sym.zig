@@ -60,7 +60,12 @@ const Records = struct {
     }
 
     fn write(self: *const Records, _: std.mem.Allocator, chunk: usize) api.Failure!void {
-        var writer: std.Io.Writer = .fixed(self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
+        try self.render(chunk, self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
+    }
+
+    /// Writes the chunk's measured records into `bytes`, its exact length.
+    fn render(self: *const Records, chunk: usize, bytes: []u8) api.Failure!void {
+        var writer: std.Io.Writer = .fixed(bytes);
         for (self.symbols(chunk), self.plan.begin(chunk)..) |symbol, index| emit(&writer, symbol, try nameOf(self.names, symbol, index)) catch return error.Io;
         std.debug.assert(writer.end == writer.buffer.len);
     }
@@ -83,6 +88,41 @@ pub fn encode(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names:
     try lanes.run(allocator, plan, &records, Records.write);
     owner.value = records.buffer;
     return owner;
+}
+
+/// Where `stream` writes the file's chunks of symbols, and the file's length.
+pub const Layout = struct {
+    plan: lanes.Plan,
+    lengths: []u64,
+    offsets: []u64,
+    length: u64,
+};
+
+/// Checks `circuit` as `encode` does and lays out the file it writes, in `allocator`, without writing it.
+pub fn measure(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names: ?Names) api.Failure!Layout {
+    const plan: lanes.Plan = .of(circuit.symbols.len, symbol_chunk);
+    var records: Records = .{ .circuit = circuit, .names = names, .plan = plan, .lengths = try allocator.alloc(u64, plan.chunks), .offsets = try allocator.alloc(u64, plan.chunks) };
+    try lanes.run(allocator, plan, &records, Records.measure);
+    const length = try lanes.place(records.offsets, records.lengths, 0);
+    return .{ .plan = plan, .lengths = records.lengths, .offsets = records.offsets, .length = length };
+}
+
+/// The bytes `encode` produces for a `measure`d circuit and the same `names`, rendered chunk by chunk on the
+/// lanes and handed to `out.put(offset, bytes)`.
+pub fn stream(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names: ?Names, layout: Layout, out: anytype) api.Failure!void {
+    const Chunks = struct {
+        records: Records,
+        out: @TypeOf(out),
+
+        fn fill(self: *const @This(), scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
+            const bytes = try scratch.alloc(u8, std.math.cast(usize, self.records.lengths[chunk]) orelse return error.CapacityExceeded);
+            defer scratch.free(bytes);
+            try self.records.render(chunk, bytes);
+            self.out.put(self.records.offsets[chunk], bytes);
+        }
+    };
+    const chunks: Chunks = .{ .records = .{ .circuit = circuit, .names = names, .plan = layout.plan, .lengths = layout.lengths, .offsets = layout.offsets }, .out = out };
+    try lanes.run(allocator, layout.plan, &chunks, Chunks.fill);
 }
 
 /// Writes `label,wire,component,name\n` per symbol in the supplied order, with `-1` for an eliminated wire.
@@ -176,8 +216,26 @@ test "names written from their parts match built names past the lane threshold" 
     defer written.deinit();
     try std.testing.expectEqualStrings(expected.value, written.value);
     try std.testing.expect(std.mem.startsWith(u8, written.value, "1,-1,1,main.c[0].x[0]\n"));
+    // Streamed in chunks, from built names and from their parts, the bytes are the same.
+    for ([_]api.ArtifactCircuit{ circuit, lazy }, [_]?Names{ null, names }) |source, from| {
+        const layout = try measure(arena, source, from);
+        try std.testing.expectEqual(@as(u64, expected.value.len), layout.length);
+        const streamed = try arena.alloc(u8, expected.value.len);
+        @memset(streamed, 0);
+        try stream(allocator, source, from, layout, &Pieces{ .buffer = streamed });
+        try std.testing.expectEqualStrings(expected.value, streamed);
+    }
     // A symbol past the signals has no name.
     var short = names;
     short.signals = signals[0..count];
     try std.testing.expectError(error.InvalidCircuit, encode(allocator, lazy, short));
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, lazy, short));
 }
+
+/// A test sink for `stream`: each piece copied into `buffer` at its offset.
+const Pieces = struct {
+    buffer: []u8,
+    pub fn put(self: *const Pieces, offset: u64, bytes: []const u8) void {
+        @memcpy(self.buffer[offset..][0..bytes.len], bytes);
+    }
+};

@@ -219,19 +219,34 @@ const Rows = struct {
     offsets: []u64,
     buffer: []u8 = &.{},
 
+    fn rows(self: *const Rows, chunk: usize) []const api.Constraint {
+        return self.circuit.constraints[self.plan.begin(chunk)..self.plan.end(chunk)];
+    }
+
     fn measure(self: *const Rows, _: std.mem.Allocator, chunk: usize) api.Failure!void {
-        const rows = self.circuit.constraints[self.plan.begin(chunk)..self.plan.end(chunk)];
         var terms: u64 = 0;
-        for (rows) |row| terms += row.a.terms.len + row.b.terms.len + row.c.terms.len;
+        for (self.rows(chunk)) |row| terms += row.a.terms.len + row.b.terms.len + row.c.terms.len;
         const bytes = std.math.mul(u64, terms, termLength()) catch return error.CapacityExceeded;
-        self.lengths[chunk] = std.math.add(u64, 3 * 4 * @as(u64, rows.len), bytes) catch return error.CapacityExceeded;
+        self.lengths[chunk] = std.math.add(u64, 3 * 4 * @as(u64, self.rows(chunk).len), bytes) catch return error.CapacityExceeded;
+    }
+
+    /// `measure`, then the checks `write` makes, without writing.
+    fn check(self: *const Rows, scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
+        try self.measure(scratch, chunk);
+        try self.render(scratch, chunk, null);
     }
 
     fn write(self: *const Rows, scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
         var writer: std.Io.Writer = .fixed(self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
+        try self.render(scratch, chunk, &writer);
+        std.debug.assert(writer.end == writer.buffer.len);
+    }
+
+    /// Checks the chunk's rows and, with `writer`, writes them.
+    fn render(self: *const Rows, scratch: std.mem.Allocator, chunk: usize, writer: ?*std.Io.Writer) api.Failure!void {
         var entries: std.ArrayList(Entry) = .empty;
         defer entries.deinit(scratch);
-        for (self.circuit.constraints[self.plan.begin(chunk)..self.plan.end(chunk)]) |row| {
+        for (self.rows(chunk)) |row| {
             for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| {
                 _ = std.math.cast(u32, combination.terms.len) orelse return error.CapacityExceeded;
                 entries.clearRetainingCapacity();
@@ -247,10 +262,9 @@ const Rows = struct {
                         if (entry.key == prior.key) return error.InvalidCircuit;
                     }
                 }
-                writeSorted(&writer, combination, entries.items) catch return error.Io;
+                if (writer) |out| writeSorted(out, combination, entries.items) catch return error.Io;
             }
         }
-        std.debug.assert(writer.end == writer.buffer.len);
     }
 };
 
@@ -265,24 +279,81 @@ pub fn encode(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Fa
     defer allocator.free(offsets);
     var rows: Rows = .{ .circuit = circuit, .plan = plan, .lengths = lengths, .offsets = offsets };
     try lanes.run(allocator, plan, &rows, Rows.measure);
-    const custom = try customLengths(circuit);
-    const sections = if (circuit.custom_gates != null) 2 * section_record_length + custom[0] + custom[1] else 0;
-    const start = preamble_length + section_record_length;
-    const rows_end = try lanes.place(rows.offsets, rows.lengths, start);
-    const total = std.math.add(u64, rows_end, 2 * section_record_length + headerLength() + @as(u64, wires) * 8 + sections) catch return error.CapacityExceeded;
-    const length = std.math.cast(usize, total) orelse return error.CapacityExceeded;
+    const layout = try place(circuit, &rows, wires);
+    const length = std.math.cast(usize, layout.length) orelse return error.CapacityExceeded;
     var owner = try api.Owned([]const u8).init(allocator);
     errdefer owner.deinit();
     const bytes = try owner.arena.allocator().alloc(u8, length);
     rows.buffer = bytes;
-    var head: std.Io.Writer = .fixed(bytes[0..start]);
-    writeStart(&head, circuit, rows_end - start) catch return error.Io;
+    var head: std.Io.Writer = .fixed(bytes[0..layout.start]);
+    writeStart(&head, circuit, layout.rows_end - layout.start) catch return error.Io;
     try lanes.run(allocator, plan, &rows, Rows.write);
-    var tail: std.Io.Writer = .fixed(bytes[rows_end..]);
-    writeRest(&tail, circuit, wires, custom) catch return error.Io;
+    var tail: std.Io.Writer = .fixed(bytes[layout.rows_end..]);
+    writeRest(&tail, circuit, wires, layout.custom) catch return error.Io;
     std.debug.assert(tail.end == tail.buffer.len);
     owner.value = bytes;
     return owner;
+}
+
+/// Where `stream` writes the file's pieces: the measured chunks of rows and the file's length. Fails as `encode`
+/// would, with every row checked.
+pub const Layout = struct {
+    plan: lanes.Plan,
+    lengths: []u64,
+    offsets: []u64,
+    wires: u32,
+    custom: [2]u64,
+    /// Where the rows start and end.
+    start: u64,
+    rows_end: u64,
+    length: u64,
+};
+
+/// Checks `circuit` as `encode` does and lays out the file it writes, in `allocator`, without writing it.
+pub fn measure(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!Layout {
+    const wires = try checkWires(circuit);
+    const plan: lanes.Plan = .of(circuit.constraints.len, row_chunk);
+    var rows: Rows = .{ .circuit = circuit, .plan = plan, .lengths = try allocator.alloc(u64, plan.chunks), .offsets = try allocator.alloc(u64, plan.chunks) };
+    try lanes.run(allocator, plan, &rows, Rows.check);
+    return place(circuit, &rows, wires);
+}
+
+/// The layout of measured `rows`, laid out after the preamble.
+fn place(circuit: api.ArtifactCircuit, rows: *Rows, wires: u32) api.Failure!Layout {
+    const custom = try customLengths(circuit);
+    const sections = if (circuit.custom_gates != null) 2 * section_record_length + custom[0] + custom[1] else 0;
+    const start = preamble_length + section_record_length;
+    const rows_end = try lanes.place(rows.offsets, rows.lengths, start);
+    const length = std.math.add(u64, rows_end, 2 * section_record_length + headerLength() + @as(u64, wires) * 8 + sections) catch return error.CapacityExceeded;
+    return .{ .plan = rows.plan, .lengths = rows.lengths, .offsets = rows.offsets, .wires = wires, .custom = custom, .start = start, .rows_end = rows_end, .length = length };
+}
+
+/// The bytes `encode` produces for a `measure`d circuit, handed in pieces to `out.put(offset, bytes)`: the rows
+/// rendered chunk by chunk on the lanes, the rest a buffer at a time on this thread.
+pub fn stream(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, layout: Layout, out: anytype) api.Failure!void {
+    var buffer: [1 << 16]u8 = undefined;
+    var head: lanes.Placed(@TypeOf(out)) = .init(out, 0, &buffer);
+    writeStart(&head.writer, circuit, layout.rows_end - layout.start) catch return error.Io;
+    head.writer.flush() catch return error.Io;
+    const Chunks = struct {
+        rows: Rows,
+        out: @TypeOf(out),
+
+        fn fill(self: *const @This(), scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
+            const bytes = try scratch.alloc(u8, std.math.cast(usize, self.rows.lengths[chunk]) orelse return error.CapacityExceeded);
+            defer scratch.free(bytes);
+            var writer: std.Io.Writer = .fixed(bytes);
+            try self.rows.render(scratch, chunk, &writer);
+            std.debug.assert(writer.end == bytes.len);
+            self.out.put(self.rows.offsets[chunk], bytes);
+        }
+    };
+    const chunks: Chunks = .{ .rows = .{ .circuit = circuit, .plan = layout.plan, .lengths = layout.lengths, .offsets = layout.offsets }, .out = out };
+    try lanes.run(allocator, layout.plan, &chunks, Chunks.fill);
+    var tail: lanes.Placed(@TypeOf(out)) = .init(out, layout.rows_end, &buffer);
+    writeRest(&tail.writer, circuit, layout.wires, layout.custom) catch return error.Io;
+    tail.writer.flush() catch return error.Io;
+    std.debug.assert(tail.offset == layout.length);
 }
 
 /// Lengths of the custom gates used and applied sections, validating every use's gate and wires.
@@ -325,3 +396,57 @@ test "term keys follow minimal little-endian byte order" {
     try std.testing.expect(termKey(257) < termKey(255));
     try std.testing.expect(termKey(255) < termKey(65535));
 }
+
+test "streamed pieces match the encoded file past the lane threshold" {
+    const allocator = std.testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const wires = 20_000;
+    const signal_to_wire = try arena.alloc(?api.WireId, wires);
+    const wire_to_label = try arena.alloc(u64, wires);
+    for (signal_to_wire, wire_to_label, 0..) |*wire, *label, index| {
+        wire.* = @fromBackingInt(@intCast(index));
+        label.* = index;
+    }
+    const term = struct {
+        fn of(signal: usize, value: u64) api.Term {
+            var bytes: [32]u8 = @splat(0);
+            std.mem.writeInt(u64, bytes[0..8], value, .little);
+            return .{ .signal = @fromBackingInt(@intCast(signal)), .coefficient = .{ .little_endian = bytes } };
+        }
+    }.of;
+    const rows = try arena.alloc(api.Constraint, 25_000);
+    for (rows, 0..) |*row, index| {
+        const a = try arena.dupe(api.Term, &.{ term(1 + index % (wires - 1), index + 1), term(0, 3) });
+        const b = try arena.dupe(api.Term, &.{term(1 + index * 3 % (wires - 1), 2)});
+        row.* = .{ .a = .{ .terms = a }, .b = .{ .terms = b }, .c = .{ .terms = &.{} } };
+    }
+    const signals = try arena.dupe(api.SignalId, &.{ @fromBackingInt(1), @fromBackingInt(2) });
+    const gates: api.CustomGates = .{ .gates = &.{.{ .name = "Gate", .parameters = &.{term(0, 5).coefficient} }}, .uses = &.{.{ .gate = 0, .signals = signals }} };
+    var circuit: api.ArtifactCircuit = .{ .constraints = rows, .signal_to_wire = signal_to_wire, .wire_to_label = wire_to_label, .symbols = &.{}, .public_outputs = 1, .public_inputs = 1, .private_inputs = 1, .label_count = wires, .custom_gates = gates };
+    for ([_]?api.CustomGates{ gates, null }) |custom| {
+        circuit.custom_gates = custom;
+        var expected = try encode(allocator, circuit);
+        defer expected.deinit();
+        const layout = try measure(arena, circuit);
+        try std.testing.expect(layout.plan.chunks > 1);
+        try std.testing.expectEqual(@as(u64, expected.value.len), layout.length);
+        const streamed = try arena.alloc(u8, expected.value.len);
+        @memset(streamed, 0);
+        try stream(allocator, circuit, layout, &Pieces{ .buffer = streamed });
+        try std.testing.expectEqualSlices(u8, expected.value, streamed);
+    }
+    // `measure` checks every row, as `encode` does when it writes them.
+    rows[24_000].a.terms = try arena.dupe(api.Term, &.{ term(5, 1), term(5, 2) });
+    try std.testing.expectError(error.InvalidCircuit, encode(allocator, circuit));
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, circuit));
+}
+
+/// A test sink for `stream`: each piece copied into `buffer` at its offset.
+const Pieces = struct {
+    buffer: []u8,
+    pub fn put(self: *const Pieces, offset: u64, bytes: []const u8) void {
+        @memcpy(self.buffer[offset..][0..bytes.len], bytes);
+    }
+};

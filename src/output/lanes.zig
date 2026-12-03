@@ -83,6 +83,43 @@ pub fn place(offsets: []u64, lengths: []const u64, start: u64) api.Failure!u64 {
     return end;
 }
 
+/// A writer that hands its bytes to `out.put(offset, bytes)` at consecutive offsets from `offset`, a buffer at
+/// a time; `flush` sends the rest. It must not move once written to.
+pub fn Placed(comptime Out: type) type {
+    return struct {
+        out: Out,
+        /// Where the next byte sent goes.
+        offset: u64,
+        writer: std.Io.Writer,
+
+        pub fn init(out: Out, offset: u64, buffer: []u8) @This() {
+            return .{ .out = out, .offset = offset, .writer = .{ .vtable = &.{ .drain = drain }, .buffer = buffer } };
+        }
+
+        fn drain(writer: *std.Io.Writer, data: []const []const u8, splat: usize) std.Io.Writer.Error!usize {
+            const self: *@This() = @alignCast(@fieldParentPtr("writer", writer));
+            self.send(writer.buffered());
+            writer.end = 0;
+            var written: usize = 0;
+            for (data[0 .. data.len - 1]) |bytes| {
+                self.send(bytes);
+                written += bytes.len;
+            }
+            for (0..splat) |_| {
+                self.send(data[data.len - 1]);
+                written += data[data.len - 1].len;
+            }
+            return written;
+        }
+
+        fn send(self: *@This(), bytes: []const u8) void {
+            if (bytes.len == 0) return;
+            self.out.put(self.offset, bytes);
+            self.offset += bytes.len;
+        }
+    };
+}
+
 test "every chunk runs once and the lowest failing chunk wins" {
     const Seen = struct {
         hits: []std.atomic.Value(u32),
@@ -99,4 +136,23 @@ test "every chunk runs once and the lowest failing chunk wins" {
     for (hits) |hit| try std.testing.expectEqual(@as(u32, 1), hit.load(.monotonic));
     try std.testing.expectEqual(@as(usize, 39_000), plan.begin(39));
     try std.testing.expectEqual(@as(usize, 40_000), plan.end(39));
+}
+
+test "a placed writer sends every byte at its offset" {
+    const Sink = struct {
+        bytes: [64]u8 = @splat(0),
+        pub fn put(self: *@This(), offset: u64, bytes: []const u8) void {
+            @memcpy(self.bytes[offset..][0..bytes.len], bytes);
+        }
+    };
+    var sink: Sink = .{};
+    var buffer: [4]u8 = undefined;
+    var placed: Placed(*Sink) = .init(&sink, 3, &buffer);
+    try placed.writer.writeAll("ab");
+    try placed.writer.writeInt(u32, 0x64636261, .little);
+    try placed.writer.splatByteAll('z', 6);
+    try placed.writer.writeAll("0123456789");
+    try placed.writer.flush();
+    try std.testing.expectEqual(@as(u64, 3 + 22), placed.offset);
+    try std.testing.expectEqualStrings("\x00\x00\x00ababcdzzzzzz0123456789", sink.bytes[0..25]);
 }

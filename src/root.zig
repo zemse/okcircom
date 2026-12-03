@@ -58,6 +58,8 @@ pub const Request = struct {
     substitution_log: bool = false,
     /// A generator that observes the compilation's elaboration, for `wasmFiles` and `cppFiles`.
     observed: ?*Observed = null,
+    /// Lay out `.r1cs` and `.sym` in `Compiled.streamed` instead of encoding them, for the CLI to write in pieces.
+    stream_outputs: bool = false,
 };
 
 /// The wasm and C producers' generator; with `parallel` it also takes the program's `parallel` marks, which
@@ -104,12 +106,15 @@ pub const Report = struct {
 };
 
 pub const Compiled = struct {
-    /// Without symbols after an O2 compilation that did not keep its elaboration: `sym` holds them.
+    /// Without symbols after an O2 compilation that did not keep its elaboration, unless `streamed`: `sym` holds them.
     circuit: api.ArtifactCircuit,
     /// Final-wire witness extraction map: entry `w` is the original signal whose value is wire `w`.
     wire_signals: []const api.SignalId,
+    /// Empty when `streamed`.
     r1cs: []const u8,
     sym: []const u8,
+    /// Under `Request.stream_outputs`: how `.r1cs` and `.sym` are written from `circuit`.
+    streamed: ?Streamed = null,
     /// Template specializations elaborated (the reference's DAG nodes), as its `template instances` line.
     template_instances: usize = 0,
     /// Paths of the sources without `pragma circom`, in load order: the reference warns P1004 for each.
@@ -123,6 +128,17 @@ pub const Compiled = struct {
     /// The O1 substitution log over original signal IDs, when `Request.substitution_log` asked for it
     /// (empty at O0, where the reference writes an empty log).
     substitutions: []const api.Substitution = &.{},
+};
+
+/// `.r1cs` and `.sym` checked and laid out, not written.
+pub const Streamed = struct {
+    r1cs: output.R1csLayout,
+    sym: output.SymbolsLayout,
+    /// Where `.sym` takes its symbols' names from, when they carry none.
+    names: ?output.SymbolNames,
+    /// The elaboration `names` borrow, handed over by an O2 compilation that did not keep it; whoever writes
+    /// `.sym` frees it.
+    elaborated: ?api.Owned(api.Elaborated) = null,
 };
 
 const Tracker = struct {
@@ -255,7 +271,7 @@ pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.
 pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned(Compiled) {
     var sources = try resolveSources(allocator, io, request, report);
     errdefer sources.deinit();
-    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, null, request.substitution_log, request.observed);
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, null, request.substitution_log, request.observed, request.stream_outputs);
     if (request.observed) |o| o.sources = sources else sources.deinit();
     return compiled;
 }
@@ -279,7 +295,7 @@ pub fn compileWitnessFiles(allocator: std.mem.Allocator, io: std.Io, request: Re
     var sources = try resolveSources(allocator, io, request, report);
     errdefer sources.deinit();
     var elaborated: api.Owned(api.Elaborated) = undefined;
-    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated, request.substitution_log, request.observed);
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated, request.substitution_log, request.observed, request.stream_outputs);
     return .{ .sources = sources, .compiled = compiled, .elaborated = elaborated };
 }
 
@@ -339,12 +355,13 @@ pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source,
 /// `compileSources` dispatching to `features` instead of the registered handlers: the test adapter that
 /// lets a feature lane run its handlers through the whole pipeline.
 pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features) api.Failure!api.Owned(Compiled) {
-    return compileKeeping(allocator, sources, options, clock, report, features, null, false, null);
+    return compileKeeping(allocator, sources, options, clock, report, features, null, false, null, false);
 }
 
 /// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from,
 /// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`; `observed` sees the elaboration.
-fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed) api.Failure!api.Owned(Compiled) {
+/// With `stream_outputs`, `.r1cs` and `.sym` are checked and laid out in `Compiled.streamed`, not encoded.
+fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed, stream_outputs: bool) api.Failure!api.Owned(Compiled) {
     api.prime = options.field;
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
@@ -396,19 +413,31 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
 
     tracker.begin(.output);
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
-    const r1cs = output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     // Symbols borrowing the elaboration's (empty) names are written with names from their parts.
-    const sym = (if (elaborated.value.circuit.names) |names|
-        output.symbolsNamed(arena, circuit, .{ .names = names, .signals = elaborated.value.circuit.signals })
-    else
-        output.symbols(arena, circuit)) catch |err| return tracker.fail(.output, err, "", null);
+    const names: ?output.SymbolNames = if (freed) null else if (elaborated.value.circuit.names) |names| .{ .names = names, .signals = elaborated.value.circuit.signals } else null;
+    var r1cs: []const u8 = "";
+    var sym: []const u8 = "";
+    var streamed: ?Streamed = null;
+    if (stream_outputs) {
+        const r1cs_layout = output.r1csLayout(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+        const sym_layout = output.symbolsLayout(arena, circuit, names) catch |err| return tracker.fail(.output, err, "", null);
+        streamed = .{ .r1cs = r1cs_layout, .sym = sym_layout, .names = names };
+    } else {
+        r1cs = (output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null)).value;
+        sym = ((if (names) |found| output.symbolsNamed(arena, circuit, found) else output.symbols(arena, circuit)) catch |err| return tracker.fail(.output, err, "", null)).value;
+    }
     tracker.end(.output);
     if (keep == null and borrowed) {
-        elaborated.deinit();
+        // A streamed `.sym` still reads the names: the elaboration goes with the layouts.
+        if (streamed) |*layouts| {
+            layouts.elaborated = elaborated;
+        } else {
+            elaborated.deinit();
+            circuit.symbols = &.{};
+        }
         freed = true;
-        circuit.symbols = &.{};
     }
-    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs.value, .sym = sym.value, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs, .substitutions = substitutions };
+    owned.value = .{ .circuit = circuit, .wire_signals = wire_signals.value, .r1cs = r1cs, .sym = sym, .streamed = streamed, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs, .substitutions = substitutions };
     if (keep) |out| out.* = elaborated;
     if (observed) |o| o.program = program else program.deinit();
     return owned;
@@ -870,6 +899,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         .include_dirs = cmd.include_dirs,
         .options = cmd.options(),
         .substitution_log = cmd.simplification_substitution,
+        .stream_outputs = true,
     };
     // The wasm and C producers read one generator that observes the compilation's elaboration; its arena is
     // freed once they copied their files out.
@@ -1126,7 +1156,8 @@ fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled
 /// The requested artifacts, and the witness when `--wtns` ran, published into the existing output directory as
 /// one staged set. `start` stages on a thread while the wasm and C producers run: the lanes write each chunk of
 /// the substitutions file at its offset as they render it, while `.r1cs` and `.sym` are written on a thread of
-/// their own. `finish` writes the rest and commits, and reports a failure of either step.
+/// their own, rendered chunk by chunk at their offsets when the compilation laid them out (`Compiled.streamed`).
+/// `finish` writes the rest and commits, and reports a failure of either step.
 const Emission = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -1146,6 +1177,9 @@ const Emission = struct {
     /// The staged substitutions file while its chunks are written, and whether a write to it failed.
     substitutions: ?std.Io.File = null,
     substitutions_failed: std.atomic.Value(bool) = .init(false),
+    /// The compilation's circuit and layouts, when `.r1cs` and `.sym` are streamed; this owns their elaboration.
+    circuit: api.ArtifactCircuit = undefined,
+    streamed: ?Streamed = null,
     committed: bool = false,
 
     const Entry = struct { bool, api.ArtifactKind, []const u8, []const u8 };
@@ -1174,7 +1208,16 @@ const Emission = struct {
 
     fn start(self: *Emission, compiled: Compiled) error{OutOfMemory}!void {
         self.log = compiled.substitutions;
+        self.circuit = compiled.circuit;
+        self.streamed = compiled.streamed;
+        // Only `.sym` reads the elaboration.
+        if (!self.command.sym) self.release();
         try self.add(requested(self.command, compiled, null, .{})[0..3]);
+        if (self.streamed) |layouts| for (self.artifacts[0..self.count]) |*artifact| switch (artifact.metadata.kind) {
+            .r1cs => artifact.metadata.byte_length = layouts.r1cs.length,
+            .sym => artifact.metadata.byte_length = layouts.sym.length,
+            else => {},
+        };
         if (self.count == 0) return;
         self.staged = self.count;
         self.thread = std.Thread.spawn(.{}, work, .{self}) catch blk: {
@@ -1224,13 +1267,56 @@ const Emission = struct {
         };
     }
 
-    /// Writes `start`'s artifacts after the streamed substitutions file.
+    /// Writes `start`'s artifacts after the streamed substitutions file, then frees the elaboration.
     fn writeStaged(self: *Emission) void {
+        defer self.release();
         if (self.failure != null) return;
-        const streamed = @intFromBool(self.command.simplification_substitution);
-        driver.extend(self.directory.publication(), self.artifacts[0..streamed], self.artifacts[streamed..self.staged]) catch |err| {
+        const first = @intFromBool(self.command.simplification_substitution);
+        if (self.streamed == null) {
+            driver.extend(self.directory.publication(), self.artifacts[0..first], self.artifacts[first..self.staged]) catch |err| {
+                self.failure = err;
+            };
+            return;
+        }
+        // As `driver.extend`, a failure aborts the publication.
+        for (self.artifacts[first..self.staged]) |artifact| self.writeStreamed(artifact.metadata) catch |err| {
+            self.directory.publication().abortFn(&self.directory);
             self.failure = err;
+            return;
         };
+    }
+
+    /// Creates the staged `.r1cs` or `.sym`, writes it chunk by chunk from the lanes, and syncs it.
+    fn writeStreamed(self: *Emission, metadata: api.ArtifactMetadata) api.Failure!void {
+        const layouts = self.streamed.?;
+        var file: Pieces = .{ .io = self.io, .file = try self.directory.create(metadata) };
+        defer file.file.close(self.io);
+        switch (metadata.kind) {
+            .r1cs => try output.streamR1cs(self.allocator, self.circuit, layouts.r1cs, &file),
+            .sym => try output.streamSymbols(self.allocator, self.circuit, layouts.names, layouts.sym, &file),
+            else => unreachable,
+        }
+        if (file.failed.load(.monotonic)) return error.Io;
+        file.file.sync(self.io) catch return error.Io;
+    }
+
+    /// A staged file written in pieces at their offsets, from any lane; after a failed write the rest are dropped.
+    const Pieces = struct {
+        io: std.Io,
+        file: std.Io.File,
+        failed: std.atomic.Value(bool) = .init(false),
+
+        pub fn put(self: *Pieces, offset: u64, bytes: []const u8) void {
+            if (self.failed.load(.monotonic)) return;
+            driver.files.writePositionalAll(self.io, self.file, bytes, offset) catch self.failed.store(true, .monotonic);
+        }
+    };
+
+    /// Frees the elaboration a streamed `.sym` borrows its names from, once nothing writes from it.
+    fn release(self: *Emission) void {
+        const layouts = if (self.streamed) |*found| found else return;
+        if (layouts.elaborated) |*owner| owner.deinit();
+        layouts.elaborated = null;
     }
 
     fn join(self: *Emission) void {
@@ -1270,6 +1356,7 @@ const Emission = struct {
     /// Withdraws whatever was staged unless `finish` committed it.
     fn deinit(self: *Emission) void {
         self.join();
+        self.release();
         if (self.dir) |dir| {
             if (!self.committed) self.directory.publication().abortFn(&self.directory);
             dir.close(self.io);
