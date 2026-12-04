@@ -215,10 +215,8 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8, prime: api.Pr
         switch (failed) {
             .input => |rejection| {
                 const message = try std.fmt.allocPrint(arena, "{f}", .{rejection});
-                const same = if (rejection.reason == .syntax)
-                    std.mem.startsWith(u8, expected, "SyntaxError: ") and !std.mem.startsWith(u8, expected, "SyntaxError: Cannot convert ")
-                else
-                    std.mem.eql(u8, message, expected);
+                // The reference's line is the first of the message.
+                const same = std.mem.eql(u8, message[0 .. std.mem.indexOfScalar(u8, message, '\n') orelse message.len], expected);
                 if (!same) return .{ .problem = try std.fmt.allocPrint(arena, "rejects with '{s}', the reference with '{s}'", .{ message, expected }) };
                 return .{ .matched = .input_rejection };
             },
@@ -302,10 +300,10 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     try testing.expectEqual(0, problems);
-    // 139 goldens: 111 byte-identical witnesses (13 of B42's custom templates), 17 input rejections matching
+    // 150 goldens: 111 byte-identical witnesses (13 of B42's custom templates), 28 input rejections matching
     // the reference's error line, 10 run-time check failures or divisions by zero and the listed divergences.
     try testing.expectEqual(111, counts.get(.identical));
-    try testing.expectEqual(17, counts.get(.input_rejection));
+    try testing.expectEqual(28, counts.get(.input_rejection));
     try testing.expectEqual(10, counts.get(.runtime_rejection));
     try testing.expectEqual(divergences.len, counts.get(.divergent));
 }

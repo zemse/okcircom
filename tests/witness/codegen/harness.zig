@@ -193,10 +193,8 @@ pub fn run(io: Io, arena: std.mem.Allocator, project: []const u8, relative: []co
     };
     if (status == 0) return .{ .wtns = try dir.readFileAlloc(io, "witness.wtns", arena, .limited(1 << 30)) };
     const text = try dir.readFileAlloc(io, "stderr", arena, .limited(1 << 20));
-    // The last line.
-    const trimmed = std.mem.trimEnd(u8, text, "\n");
-    const line = if (std.mem.lastIndexOfScalar(u8, trimmed, '\n')) |at| trimmed[at + 1 ..] else trimmed;
-    return .{ .failed = .{ .status = status, .line = line } };
+    // The whole report: a JSON.parse message can span lines.
+    return .{ .failed = .{ .status = status, .line = std.mem.trimEnd(u8, text, "\n") } };
 }
 
 /// Input JSON setting main input `position` (in `plan.input_signals` order) to `values[position]`:

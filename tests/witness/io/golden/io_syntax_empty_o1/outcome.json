@@ -1,0 +1,10 @@
+{
+  "case_id": "io_syntax_empty_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 1,
+  "error": "SyntaxError: Unexpected end of JSON input",
+  "wasm_sha256": "b7136f25ecf0ac0f43fc6f4552b1d32e35b4a7c5c3aa77a4208456405015c43f",
+  "wtns_sha256": null,
+  "wtns_bytes": 0
+}

@@ -177,10 +177,8 @@ fn check(gpa: std.mem.Allocator, scratch: std.mem.Allocator, io: Io, cases: Dir,
         switch (failed) {
             .input => |rejection| {
                 const message = try std.fmt.allocPrint(scratch, "{f}", .{rejection});
-                const same = if (rejection.reason == .syntax)
-                    std.mem.startsWith(u8, expected, "SyntaxError: ") and !std.mem.startsWith(u8, expected, "SyntaxError: Cannot convert ")
-                else
-                    std.mem.eql(u8, message, expected);
+                // The reference's line is the first of the message.
+                const same = std.mem.eql(u8, message[0 .. std.mem.indexOfScalar(u8, message, '\n') orelse message.len], expected);
                 if (!same) return .{ .problem = try std.fmt.allocPrint(scratch, "rejects with '{s}', the reference with '{s}'", .{ message, expected }) };
                 return .{ .matched = .input_rejection };
             },

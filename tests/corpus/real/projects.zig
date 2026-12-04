@@ -5,7 +5,8 @@
 //! checked against its digest. okcircom then runs the case's argv (`--r1cs --sym --wasm`, its mode, its -l,
 //! `-o out`) and must match the reference's exit code, stdout, stderr (staging root as `{root}`) and `.r1cs`,
 //! `.sym` and `.wasm` bytes by digest. A case with an input runs again with `--wtns` into `wout`; its `.wtns`
-//! must match the reference's (the pinned circom's wasm under node), or both must reject the input. Every case
+//! must match the reference's (the pinned circom's wasm under node), or both must reject the input with the
+//! same error line (okcircom's first stderr line, node's first `Error` line). Every case
 //! then runs its `ceremony` argv (the same plus `--c --simplification_substitution`, the flags of the user's
 //! ceremony builds) into a fresh `out`: exit code, stdout, stderr and every file under `out` (`.r1cs`, `.sym`,
 //! `<stem>_js/`, `<stem>_cpp/`, `<stem>_substitutions.json`) must match by digest, with no file missing or extra.
@@ -231,6 +232,11 @@ fn compareRun(io: Io, stage: Dir, config: Config, case: Case, expected: Referenc
         else => return "witness crashed",
     }
     if (!same(witness.wtns, wtns)) return "wtns";
+    // A rejection's first stderr line is the reference's error line.
+    if (witness.@"error") |line| {
+        const bytes = try stage.readFileAlloc(io, "wtns-stderr", scratch, .limited(1 << 24));
+        if (!std.mem.eql(u8, bytes[0 .. std.mem.indexOfScalar(u8, bytes, '\n') orelse bytes.len], line)) return "witness error";
+    }
     return null;
 }
 

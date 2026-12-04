@@ -12,8 +12,7 @@ fn p() u256 {
 }
 
 pub const Reason = enum {
-    /// `JSON.parse` fails (`SyntaxError`). Also invalid UTF-8 and unpaired `\u` surrogates, which the
-    /// reference decodes or keeps and this parser rejects.
+    /// `JSON.parse` fails: `SyntaxError: ` and V8's message, held as the subject.
     syntax,
     /// A null reaches `qualify_input` (`TypeError: Cannot convert undefined or null to object`).
     null_value,
@@ -35,13 +34,16 @@ pub const Reason = enum {
     too_many_signals,
     /// `Not all inputs have been set. Only N out of M`.
     not_all_set,
+    /// Nesting deep enough that `qualify_input` or `flatArray` overflows V8's stack (see `Qualifier`)
+    /// (`RangeError: Maximum call stack size exceeded`).
+    stack_overflow,
 };
 
-/// The first rejection. `subject` is the qualified key, or the string `BigInt` rejected, truncated to
-/// the buffer.
+/// The first rejection. `subject` is V8's message for `syntax`, otherwise the qualified key or the
+/// string `BigInt` rejected, as WTF-8, cut at a code point to the buffer.
 pub const Rejection = struct {
     reason: Reason,
-    subject_buffer: [256]u8 = undefined,
+    subject_buffer: [1 << 16]u8 = undefined,
     subject_len: usize = 0,
     /// The rejected JSON number, for `not_integer`.
     number: f64 = 0,
@@ -53,33 +55,39 @@ pub const Rejection = struct {
         return self.subject_buffer[0..self.subject_len];
     }
 
-    fn init(reason: Reason, text: []const u8) Rejection {
-        var out: Rejection = .{ .reason = reason };
-        out.subject_len = @min(text.len, out.subject_buffer.len);
-        @memcpy(out.subject_buffer[0..out.subject_len], text[0..out.subject_len]);
-        return out;
+    /// Fills `out` in place, so recursive callers keep no buffer on the stack.
+    noinline fn fill(out: *Rejection, reason: Reason, text: []const u8) void {
+        out.reason = reason;
+        out.number, out.set, out.total = .{ 0, 0, 0 };
+        var len = @min(text.len, out.subject_buffer.len);
+        while (len < text.len and len > 0 and text[len] & 0xC0 == 0x80) len -= 1;
+        out.subject_len = len;
+        @memcpy(out.subject_buffer[0..len], text[0..len]);
     }
 
     /// The reference's error line as node prints it, for example
-    /// `Error: Too many values for input signal a`. `syntax` renders without V8's parser detail.
+    /// `Error: Too many values for input signal a`.
     pub fn format(self: *const Rejection, writer: *std.Io.Writer) std.Io.Writer.Error!void {
-        const text = self.subject();
-        switch (self.reason) {
-            .syntax => try writer.writeAll("SyntaxError"),
-            .null_value => try writer.writeAll("TypeError: Cannot convert undefined or null to object"),
-            .mixed_types => try writer.print("Error: Types are not the same in the key {s}", .{text}),
-            .not_enough_values => try writer.print("Error: Not enough values for input signal {s}", .{text}),
-            .too_many_values => try writer.print("Error: Too many values for input signal {s}", .{text}),
-            .signal_not_found => try writer.print("Error: Signal {s} not found", .{text}),
+        const parts: [2][]const u8 = switch (self.reason) {
+            .syntax => .{ "SyntaxError: ", "" },
+            .null_value => .{ "TypeError: Cannot convert undefined or null to object", "" },
+            .mixed_types => .{ "Error: Types are not the same in the key ", "" },
+            .not_enough_values => .{ "Error: Not enough values for input signal ", "" },
+            .too_many_values => .{ "Error: Too many values for input signal ", "" },
+            .signal_not_found => .{ "Error: Signal ", " not found" },
             .not_integer => {
                 try writer.writeAll("RangeError: The number ");
                 try jsNumber(writer, self.number);
-                try writer.writeAll(" cannot be converted to a BigInt because it is not an integer");
+                return writer.writeAll(" cannot be converted to a BigInt because it is not an integer");
             },
-            .not_bigint => try writer.print("SyntaxError: Cannot convert {s} to a BigInt", .{text}),
-            .too_many_signals => try writer.writeAll("Error: Error: Too many signals set."),
-            .not_all_set => try writer.print("Error: Not all inputs have been set. Only {d} out of {d}", .{ self.set, self.total }),
-        }
+            .not_bigint => .{ "SyntaxError: Cannot convert ", " to a BigInt" },
+            .too_many_signals => .{ "Error: Error: Too many signals set.", "" },
+            .not_all_set => return writer.print("Error: Not all inputs have been set. Only {d} out of {d}", .{ self.set, self.total }),
+            .stack_overflow => .{ "RangeError: Maximum call stack size exceeded", "" },
+        };
+        try writer.writeAll(parts[0]);
+        try writeText(writer, self.subject());
+        try writer.writeAll(parts[1]);
     }
 };
 
@@ -118,7 +126,8 @@ fn jsNumber(writer: *std.Io.Writer, x: f64) std.Io.Writer.Error!void {
 }
 
 /// A parsed JSON value. Object members are in `Object.keys` order with duplicates merged as `JSON.parse`
-/// merges them: the last value at the first key's position.
+/// merges them: the last value at the first key's position. Strings and keys are WTF-8, so a lone
+/// surrogate survives as in V8.
 const Value = union(enum) {
     null,
     boolean: bool,
@@ -141,73 +150,408 @@ const Value = union(enum) {
     }
 };
 
+/// `readFileSync(path, "utf8")`: the bytes as UTF-16 code units, each maximal invalid UTF-8
+/// subsequence replaced by U+FFFD as the WHATWG decoder (and V8's) replaces it.
+fn decode(arena: std.mem.Allocator, bytes: []const u8) error{OutOfMemory}![]const u16 {
+    // No byte decodes to more than one unit, and four bytes to at most two.
+    var out: std.ArrayList(u16) = try .initCapacity(arena, bytes.len);
+    var needed: u2 = 0;
+    var seen: u2 = 0;
+    var codepoint: u21 = 0;
+    var lower: u8 = 0x80;
+    var upper: u8 = 0xBF;
+    var index: usize = 0;
+    while (index < bytes.len) {
+        const byte = bytes[index];
+        if (needed == 0) {
+            index += 1;
+            switch (byte) {
+                0x00...0x7F => out.appendAssumeCapacity(byte),
+                0xC2...0xDF => {
+                    needed = 1;
+                    codepoint = byte & 0x1F;
+                },
+                0xE0...0xEF => {
+                    if (byte == 0xE0) lower = 0xA0;
+                    if (byte == 0xED) upper = 0x9F;
+                    needed = 2;
+                    codepoint = byte & 0x0F;
+                },
+                0xF0...0xF4 => {
+                    if (byte == 0xF0) lower = 0x90;
+                    if (byte == 0xF4) upper = 0x8F;
+                    needed = 3;
+                    codepoint = byte & 0x07;
+                },
+                else => out.appendAssumeCapacity(0xFFFD),
+            }
+            continue;
+        }
+        if (byte < lower or byte > upper) {
+            // The sequence so far is replaced and this byte starts over.
+            needed, seen, lower, upper = .{ 0, 0, 0x80, 0xBF };
+            out.appendAssumeCapacity(0xFFFD);
+            continue;
+        }
+        lower, upper = .{ 0x80, 0xBF };
+        index += 1;
+        codepoint = (codepoint << 6) | (byte & 0x3F);
+        seen += 1;
+        if (seen < needed) continue;
+        needed, seen = .{ 0, 0 };
+        if (codepoint < 0x10000) {
+            out.appendAssumeCapacity(@intCast(codepoint));
+        } else {
+            out.appendAssumeCapacity(@intCast(0xD800 + ((codepoint - 0x10000) >> 10)));
+            out.appendAssumeCapacity(@intCast(0xDC00 + (codepoint & 0x3FF)));
+        }
+    }
+    if (needed != 0) out.appendAssumeCapacity(0xFFFD);
+    return out.items;
+}
+
+/// UTF-16 code units as WTF-8: a surrogate pair as its code point, a lone surrogate as itself.
+fn wtf8(arena: std.mem.Allocator, units: []const u16) error{OutOfMemory}![]const u8 {
+    var out: std.ArrayList(u8) = try .initCapacity(arena, units.len * 3);
+    var index: usize = 0;
+    while (index < units.len) : (index += 1) {
+        var codepoint: u21 = units[index];
+        if (codepoint >= 0xD800 and codepoint < 0xDC00 and index + 1 < units.len and units[index + 1] >= 0xDC00 and units[index + 1] < 0xE000) {
+            codepoint = 0x10000 + ((codepoint - 0xD800) << 10) + (units[index + 1] - 0xDC00);
+            index += 1;
+        }
+        var buffer: [4]u8 = undefined;
+        out.appendSliceAssumeCapacity(buffer[0 .. std.unicode.wtf8Encode(codepoint, &buffer) catch unreachable]);
+    }
+    return out.items;
+}
+
+/// WTF-8 as node writes a string to a stream: UTF-8, each lone surrogate (or a cut sequence) as U+FFFD.
+fn writeText(writer: *std.Io.Writer, text: []const u8) std.Io.Writer.Error!void {
+    var index: usize = 0;
+    while (index < text.len) {
+        const width = std.unicode.utf8ByteSequenceLength(text[index]) catch 1;
+        if (index + width > text.len) return writer.writeAll("\u{FFFD}");
+        const slice = text[index .. index + width];
+        index += width;
+        // Three-byte encodings of U+D800 to U+DFFF.
+        if (width == 3 and slice[0] == 0xED and slice[1] >= 0xA0) {
+            try writer.writeAll("\u{FFFD}");
+        } else try writer.writeAll(slice);
+    }
+}
+
+/// `JSON.parse` as V8 runs it: the same grammar, and on failure V8's message for the same position.
 const Parser = struct {
     arena: std.mem.Allocator,
-    scanner: std.json.Scanner,
+    source: []const u16,
+    at: usize = 0,
+    /// V8's `SyntaxError` message, set with `error.Syntax`.
+    message: []const u8 = "",
 
-    fn value(self: *Parser) error{ OutOfMemory, Syntax }!Value {
-        const token = self.scanner.nextAlloc(self.arena, .alloc_always) catch |err| return switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
-            else => error.Syntax,
-        };
-        return self.from(token);
+    const Error = error{ OutOfMemory, Syntax };
+
+    fn current(self: *const Parser) ?u16 {
+        return if (self.at < self.source.len) self.source[self.at] else null;
     }
 
-    fn from(self: *Parser, token: std.json.Token) error{ OutOfMemory, Syntax }!Value {
-        switch (token) {
-            .null => return .null,
-            .true => return .{ .boolean = true },
-            .false => return .{ .boolean = false },
-            .allocated_number => |text| return .{ .number = text },
-            .allocated_string => |text| return .{ .string = text },
-            .array_begin => {
-                var items: std.ArrayList(Value) = .empty;
-                while (true) {
-                    const next = self.scanner.nextAlloc(self.arena, .alloc_always) catch |err| return switch (err) {
-                        error.OutOfMemory => error.OutOfMemory,
-                        else => error.Syntax,
-                    };
-                    if (next == .array_end) break;
-                    try items.append(self.arena, try self.from(next));
-                }
-                return .{ .array = items.items };
-            },
-            .object_begin => {
-                var members: std.ArrayList(Value.Member) = .empty;
-                var positions: std.StringHashMapUnmanaged(usize) = .empty;
-                while (true) {
-                    const next = self.scanner.nextAlloc(self.arena, .alloc_always) catch |err| return switch (err) {
-                        error.OutOfMemory => error.OutOfMemory,
-                        else => error.Syntax,
-                    };
-                    const key = switch (next) {
-                        .object_end => break,
-                        .allocated_string => |text| text,
-                        else => return error.Syntax,
-                    };
-                    const member = try self.value();
-                    const entry = try positions.getOrPut(self.arena, key);
+    fn is(self: *const Parser, c: u8) bool {
+        return if (self.current()) |unit| unit == c else false;
+    }
+
+    fn digit(self: *const Parser) bool {
+        return if (self.current()) |unit| unit >= '0' and unit <= '9' else false;
+    }
+
+    fn skipDigits(self: *Parser) void {
+        while (self.digit()) self.at += 1;
+    }
+
+    fn skipSpace(self: *Parser) void {
+        while (self.current()) |unit| switch (unit) {
+            ' ', '\t', '\n', '\r' => self.at += 1,
+            else => return,
+        };
+    }
+
+    /// `Check`: skips whitespace and consumes `c` if it is next.
+    fn check(self: *Parser, c: u8) bool {
+        self.skipSpace();
+        if (!self.is(c)) return false;
+        self.at += 1;
+        return true;
+    }
+
+    /// `Expect`: consumes `c` or fails with `message`.
+    fn expect(self: *Parser, c: u8, message: []const u8) Error!void {
+        if (!self.is(c)) return self.fail(message);
+        self.at += 1;
+    }
+
+    fn expectNext(self: *Parser, c: u8, message: []const u8) Error!void {
+        self.skipSpace();
+        return self.expect(c, message);
+    }
+
+    /// `ReportUnexpectedToken` with a message of its own: `message`, then the cursor's position and V8's line and
+    /// column (`\r\n`, `\r` and `\n` end a line).
+    fn fail(self: *Parser, message: []const u8) Error {
+        var line: usize = 1;
+        var line_start: usize = 0;
+        var index: usize = 0;
+        while (index < self.at) : (index += 1) {
+            if (self.source[index] == '\r' and index + 1 < self.at and self.source[index + 1] == '\n') index += 1;
+            if (self.source[index] == '\r' or self.source[index] == '\n') {
+                line += 1;
+                line_start = index + 1;
+            }
+        }
+        self.message = try std.fmt.allocPrint(self.arena, "{s} at position {d} (line {d} column {d})", .{ message, self.at, line, 1 + self.at - line_start });
+        return error.Syntax;
+    }
+
+    /// `ReportUnexpectedCharacter`: the message V8 looks up for the character at the cursor. Context
+    /// is the whole source up to 20 units, otherwise 10 units either side of the cursor.
+    fn unexpected(self: *Parser) Error {
+        const c = self.current() orelse {
+            self.message = "Unexpected end of JSON input";
+            return error.Syntax;
+        };
+        switch (c) {
+            '"' => return self.fail("Unexpected string in JSON"),
+            '-', '0'...'9' => return self.fail("Unexpected number in JSON"),
+            else => {},
+        }
+        var text: std.Io.Writer.Allocating = .init(self.arena);
+        self.describe(&text.writer, c) catch return error.OutOfMemory;
+        self.message = text.written();
+        return error.Syntax;
+    }
+
+    fn describe(self: *const Parser, writer: *std.Io.Writer, c: u16) std.Io.Writer.Error!void {
+        const source = self.source;
+        for ([_][]const u8{ "[object Object]", "undefined", "Infinity", "NaN" }) |special| {
+            if (source.len != special.len) continue;
+            for (source, special) |unit, byte| {
+                if (unit != byte) break;
+            } else {
+                try writer.writeByte('"');
+                try writeUnits(writer, source);
+                return writer.writeAll("\" is not valid JSON");
+            }
+        }
+        const context = 10;
+        const pos = self.at;
+        try writer.writeAll("Unexpected token '");
+        try writeUnits(writer, &.{c});
+        try writer.writeAll("', ");
+        if (source.len <= 2 * context) {
+            try writer.writeByte('"');
+            try writeUnits(writer, source);
+            try writer.writeAll("\"");
+        } else if (pos < context) {
+            try writer.writeByte('"');
+            try writeUnits(writer, source[0 .. pos + context]);
+            try writer.writeAll("\"...");
+        } else if (pos < source.len - context) {
+            try writer.writeAll("...\"");
+            try writeUnits(writer, source[pos - context .. pos + context]);
+            try writer.writeAll("\"...");
+        } else {
+            try writer.writeAll("...\"");
+            try writeUnits(writer, source[pos - context ..]);
+            try writer.writeAll("\"");
+        }
+        try writer.writeAll(" is not valid JSON");
+    }
+
+    /// `ScanLiteral`, the first character matched already.
+    fn literal(self: *Parser, word: []const u8) Error!void {
+        for (word[1..]) |c| {
+            self.at += 1;
+            if (!self.is(c)) return self.unexpected();
+        }
+        self.at += 1;
+    }
+
+    /// `ParseJsonNumber`: the number's text.
+    fn number(self: *Parser) Error![]const u8 {
+        const start = self.at;
+        if (self.is('-')) self.at += 1;
+        if (self.is('0')) {
+            self.at += 1;
+            if (self.digit()) return self.fail("Unexpected number in JSON");
+        } else {
+            if (!self.digit()) return self.fail("No number after minus sign in JSON");
+            self.skipDigits();
+        }
+        if (self.is('.')) {
+            self.at += 1;
+            if (!self.digit()) return self.fail("Unterminated fractional number in JSON");
+            self.skipDigits();
+        }
+        if (self.is('e') or self.is('E')) {
+            self.at += 1;
+            if (self.is('+') or self.is('-')) self.at += 1;
+            if (!self.digit()) return self.fail("Exponent part is missing a number in JSON");
+            self.skipDigits();
+        }
+        const text = try self.arena.alloc(u8, self.at - start);
+        for (text, self.source[start..self.at]) |*byte, unit| byte.* = @intCast(unit);
+        return text;
+    }
+
+    /// `ScanJsonString` after the opening quote: the string as WTF-8.
+    fn string(self: *Parser) Error![]const u8 {
+        var units: std.ArrayList(u16) = .empty;
+        while (true) {
+            const c = self.current() orelse return self.fail("Unterminated string in JSON");
+            switch (c) {
+                '"' => break,
+                '\\' => {
+                    self.at += 1;
+                    const escape = self.current() orelse return self.unexpected();
+                    if (escape > 0xFF) return self.unexpected();
+                    try units.append(self.arena, switch (escape) {
+                        '"', '\\', '/' => escape,
+                        'b' => 0x08,
+                        'f' => 0x0C,
+                        'n' => '\n',
+                        'r' => '\r',
+                        't' => '\t',
+                        'u' => unit: {
+                            var value: u16 = 0;
+                            for (0..4) |_| {
+                                self.at += 1;
+                                const hex = self.current() orelse return self.fail("Bad Unicode escape in JSON");
+                                if (hex > 0x7F) return self.fail("Bad Unicode escape in JSON");
+                                value = value * 16 + (std.fmt.charToDigit(@intCast(hex), 16) catch return self.fail("Bad Unicode escape in JSON"));
+                            }
+                            break :unit value;
+                        },
+                        else => return self.fail("Bad escaped character in JSON"),
+                    });
+                },
+                0x00...0x1F => return self.fail("Bad control character in string literal in JSON"),
+                else => try units.append(self.arena, c),
+            }
+            self.at += 1;
+        }
+        self.at += 1;
+        return wtf8(self.arena, units.items);
+    }
+
+    /// An open array (`key` unused) or object, as V8's continuation stack holds it.
+    const Open = struct {
+        object: bool,
+        key: []const u8 = "",
+        items: std.ArrayList(Value) = .empty,
+        members: std.ArrayList(Value.Member) = .empty,
+        positions: std.StringHashMapUnmanaged(usize) = .empty,
+    };
+
+    /// `ParseJsonValue`, iterative as V8's is, so nesting depth is bounded by memory only.
+    fn document(self: *Parser) Error!Value {
+        var open: std.ArrayList(Open) = .empty;
+        while (true) {
+            self.skipSpace();
+            const c = self.current() orelse return self.unexpected();
+            var value: Value = switch (c) {
+                '"' => string: {
+                    self.at += 1;
+                    break :string .{ .string = try self.string() };
+                },
+                '-', '0'...'9' => .{ .number = try self.number() },
+                '{' => object: {
+                    self.at += 1;
+                    if (self.check('}')) break :object .{ .object = &.{} };
+                    try self.expectNext('"', "Expected property name or '}' in JSON");
+                    const key = try self.string();
+                    try self.expectNext(':', "Expected ':' after property name in JSON");
+                    try open.append(self.arena, .{ .object = true, .key = key });
+                    continue;
+                },
+                '[' => array: {
+                    self.at += 1;
+                    if (self.check(']')) break :array .{ .array = &.{} };
+                    try open.append(self.arena, .{ .object = false });
+                    continue;
+                },
+                't' => literal: {
+                    try self.literal("true");
+                    break :literal .{ .boolean = true };
+                },
+                'f' => literal: {
+                    try self.literal("false");
+                    break :literal .{ .boolean = false };
+                },
+                'n' => literal: {
+                    try self.literal("null");
+                    break :literal .null;
+                },
+                else => return self.unexpected(),
+            };
+            // Stores the value into the innermost open array or object, closing those that end.
+            while (open.items.len > 0) {
+                const top = &open.items[open.items.len - 1];
+                if (top.object) {
+                    const entry = try top.positions.getOrPut(self.arena, top.key);
                     if (entry.found_existing) {
-                        members.items[entry.value_ptr.*].value = member;
+                        top.members.items[entry.value_ptr.*].value = value;
                     } else {
-                        entry.value_ptr.* = members.items.len;
-                        try members.append(self.arena, .{ .key = key, .value = member });
+                        entry.value_ptr.* = top.members.items.len;
+                        try top.members.append(self.arena, .{ .key = top.key, .value = value });
                     }
+                    if (self.check(',')) {
+                        try self.expectNext('"', "Expected double-quoted property name in JSON");
+                        top.key = try self.string();
+                        try self.expectNext(':', "Expected ':' after property name in JSON");
+                        break;
+                    }
+                    try self.expect('}', "Expected ',' or '}' after property value in JSON");
+                    // Array-index keys first, ascending; the rest in insertion order.
+                    std.mem.sort(Value.Member, top.members.items, {}, struct {
+                        fn less(_: void, a: Value.Member, b: Value.Member) bool {
+                            const x = arrayIndex(a.key) orelse return false;
+                            const y = arrayIndex(b.key) orelse return true;
+                            return x < y;
+                        }
+                    }.less);
+                    value = .{ .object = top.members.items };
+                } else {
+                    try top.items.append(self.arena, value);
+                    if (self.check(',')) break;
+                    try self.expect(']', "Expected ',' or ']' after array element in JSON");
+                    value = .{ .array = top.items.items };
                 }
-                // Array-index keys first, ascending; the rest in insertion order.
-                std.mem.sort(Value.Member, members.items, {}, struct {
-                    fn less(_: void, a: Value.Member, b: Value.Member) bool {
-                        const x = arrayIndex(a.key) orelse return false;
-                        const y = arrayIndex(b.key) orelse return true;
-                        return x < y;
-                    }
-                }.less);
-                return .{ .object = members.items };
-            },
-            else => return error.Syntax,
+                _ = open.pop();
+            } else return value;
         }
     }
 };
+
+/// UTF-16 code units as UTF-8, each lone surrogate as U+FFFD.
+fn writeUnits(writer: *std.Io.Writer, units: []const u16) std.Io.Writer.Error!void {
+    var index: usize = 0;
+    while (index < units.len) : (index += 1) {
+        var codepoint: u21 = units[index];
+        if (codepoint >= 0xD800 and codepoint < 0xDC00 and index + 1 < units.len and units[index + 1] >= 0xDC00 and units[index + 1] < 0xE000) {
+            codepoint = 0x10000 + ((codepoint - 0xD800) << 10) + (units[index + 1] - 0xDC00);
+            index += 1;
+        } else if (codepoint >= 0xD800 and codepoint < 0xE000) codepoint = 0xFFFD;
+        try writer.printUnicodeCodepoint(codepoint);
+    }
+}
+
+/// `JSON.parse(text)`; on `error.Syntax` V8's message is in `message`.
+fn parse(arena: std.mem.Allocator, json: []const u8, message: *[]const u8) error{ OutOfMemory, Syntax }!Value {
+    var parser: Parser = .{ .arena = arena, .source = try decode(arena, json) };
+    errdefer message.* = parser.message;
+    const root = try parser.document();
+    parser.skipSpace();
+    if (parser.current() != null) return parser.fail("Unexpected non-whitespace character after JSON");
+    return root;
+}
 
 /// The array index a canonical numeric key names (`0` to `2^32 - 2`).
 fn arrayIndex(key: []const u8) ?u32 {
@@ -218,23 +562,28 @@ fn arrayIndex(key: []const u8) ?u32 {
     return @intCast(value);
 }
 
-fn parse(arena: std.mem.Allocator, json: []const u8) error{ OutOfMemory, Syntax }!Value {
-    if (!std.unicode.utf8ValidateSlice(json)) return error.Syntax;
-    var parser: Parser = .{ .arena = arena, .scanner = .initCompleteInput(arena, json) };
-    const root = try parser.value();
-    const end = parser.scanner.next() catch return error.Syntax;
-    if (end != .end_of_document) return error.Syntax;
-    return root;
-}
-
 const Leaf = struct { key: []const u8, value: Value };
 
 /// `qualify_input` into `input1`: an ordered map from qualified key to the value assigned there.
+///
+/// It also tracks the reference's JavaScript stack, which the recursion of `qualify_input`,
+/// `qualify_input_list` and `flatArray`'s `fillArray` overflows on deep nesting, in quarters of a
+/// `fillArray` frame above the first `qualify_input`: an object member costs 14 (`qualify_input`,
+/// `forEach` and its callback), a `qualify_input_list` call 7, the `qualify_input` it calls on an
+/// element 7, each `fillArray` frame 4, and more than 31182 overflows. Fitted to where the pinned node
+/// overflows on nested arrays, nested objects and arrays inside objects; node's own boundary moves by a
+/// level with the process's environment (the working directory), and after about 100 nested lists of
+/// objects V8 optimizes `qualify_input_list` into smaller frames, which this does not follow.
 const Qualifier = struct {
     arena: std.mem.Allocator,
     leaves: std.ArrayList(Leaf) = .empty,
     positions: std.StringHashMapUnmanaged(usize) = .empty,
-    rejection: ?Rejection = null,
+    rejection: *Rejection,
+
+    const stack_limit = 31182;
+    const member_frames = 14;
+    const list_frame = 7;
+    const fill_frame = 4;
 
     fn assign(self: *Qualifier, key: []const u8, value: Value) error{OutOfMemory}!void {
         // `input1["__proto__"] = v` sets the prototype, not a key.
@@ -248,38 +597,52 @@ const Qualifier = struct {
         }
     }
 
-    fn qualify(self: *Qualifier, prefix: []const u8, value: Value) error{ OutOfMemory, Rejected }!void {
+    /// `qualify_input` with `stack` in use, its own frame included.
+    fn qualify(self: *Qualifier, prefix: []const u8, value: Value, stack: u32) error{ OutOfMemory, Rejected }!void {
+        if (stack > stack_limit) return self.reject(.stack_overflow, "");
         switch (value) {
             .array => {
+                if (!fillFits(value, stack_limit - stack)) return self.reject(.stack_overflow, "");
                 var flat: std.ArrayList(Value) = .empty;
                 try flatten(self.arena, &flat, value);
                 if (flat.items.len > 0) {
                     const kind = flat.items[0].kind();
-                    for (flat.items[1..]) |item| if (item.kind() != kind) return self.reject(.init(.mixed_types, prefix));
-                    if (kind == .object) return self.qualifyList(prefix, value);
+                    for (flat.items[1..]) |item| if (item.kind() != kind) return self.reject(.mixed_types, prefix);
+                    if (kind == .object) return self.qualifyList(prefix, value, stack + list_frame);
                 }
                 try self.assign(prefix, value);
             },
-            .null => return self.reject(.init(.null_value, "")),
+            .null => return self.reject(.null_value, ""),
             .object => |members| for (members) |member| {
                 const key = if (prefix.len == 0) member.key else try std.fmt.allocPrint(self.arena, "{s}.{s}", .{ prefix, member.key });
-                try self.qualify(key, member.value);
+                try self.qualify(key, member.value, stack + member_frames);
             },
             else => try self.assign(prefix, value),
         }
     }
 
-    fn qualifyList(self: *Qualifier, prefix: []const u8, value: Value) error{ OutOfMemory, Rejected }!void {
+    fn qualifyList(self: *Qualifier, prefix: []const u8, value: Value, stack: u32) error{ OutOfMemory, Rejected }!void {
+        if (stack > stack_limit) return self.reject(.stack_overflow, "");
         switch (value) {
             .array => |items| for (items, 0..) |item, index| {
-                try self.qualifyList(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ prefix, index }), item);
+                try self.qualifyList(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ prefix, index }), item, stack + list_frame);
             },
-            else => try self.qualify(prefix, value),
+            else => try self.qualify(prefix, value, stack + list_frame),
         }
     }
 
-    fn reject(self: *Qualifier, rejection: Rejection) error{Rejected} {
-        self.rejection = rejection;
+    /// Whether `flatArray(value)`'s deepest `fillArray` frame fits in `room`.
+    fn fillFits(value: Value, room: u32) bool {
+        if (room < fill_frame) return false;
+        switch (value) {
+            .array => |items| for (items) |item| if (!fillFits(item, room - fill_frame)) return false,
+            else => {},
+        }
+        return true;
+    }
+
+    fn reject(self: *Qualifier, reason: Reason, text: []const u8) error{Rejected} {
+        self.rejection.fill(reason, text);
         return error.Rejected;
     }
 };
@@ -292,10 +655,10 @@ fn flatten(arena: std.mem.Allocator, out: *std.ArrayList(Value), value: Value) e
     }
 }
 
-/// `fnvHash` over the key's UTF-16 code units: FNV-1a 64, one code unit per round.
+/// `fnvHash` over the key's UTF-16 code units: FNV-1a 64, one code unit per round. `key` is WTF-8.
 pub fn fnv(key: []const u8) u64 {
     var hash: u64 = 0xCBF29CE484222325;
-    var view = std.unicode.Utf8View.initUnchecked(key).iterator();
+    var view = std.unicode.Wtf8View.initUnchecked(key).iterator();
     while (view.nextCodepoint()) |codepoint| {
         if (codepoint < 0x10000) {
             hash = (hash ^ codepoint) *% 0x100000001B3;
@@ -487,9 +850,11 @@ pub fn inputsReport(allocator: std.mem.Allocator, json: []const u8, signals: []c
     var scratch_state = std.heap.ArenaAllocator.init(allocator);
     defer scratch_state.deinit();
     const scratch = scratch_state.allocator();
+    // A caller without a record still needs one to fill.
+    const record = rejection orelse try scratch.create(Rejection);
     const fail = struct {
-        fn fail(out: ?*Rejection, value: Rejection) api.Failure {
-            if (out) |slot| slot.* = value;
+        fn fail(out: *Rejection, reason: Reason, text: []const u8) api.Failure {
+            out.fill(reason, text);
             return error.InvalidCircuit;
         }
     }.fail;
@@ -499,14 +864,15 @@ pub fn inputsReport(allocator: std.mem.Allocator, json: []const u8, signals: []c
     for (names, inputs) |*name, signal| name.* = signal.name;
     const entries = try table(scratch, names);
 
-    const root = parse(scratch, json) catch |err| return switch (err) {
+    var message: []const u8 = "";
+    const root = parse(scratch, json, &message) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Syntax => fail(rejection, .init(.syntax, "")),
+        error.Syntax => fail(record, .syntax, message),
     };
-    var qualifier: Qualifier = .{ .arena = scratch };
-    qualifier.qualify("", root) catch |err| return switch (err) {
+    var qualifier: Qualifier = .{ .arena = scratch, .rejection = record };
+    qualifier.qualify("", root, 0) catch |err| return switch (err) {
         error.OutOfMemory => error.OutOfMemory,
-        error.Rejected => fail(rejection, qualifier.rejection.?),
+        error.Rejected => error.InvalidCircuit,
     };
 
     const values = try scratch.alloc(?u256, inputs.len);
@@ -522,21 +888,21 @@ pub fn inputsReport(allocator: std.mem.Allocator, json: []const u8, signals: []c
                 targets = entry.inputs;
                 break;
             }
-        } else if (negative) return fail(rejection, .init(.signal_not_found, leaf.key));
+        } else if (negative) return fail(record, .signal_not_found, leaf.key);
         var flat: std.ArrayList(Value) = .empty;
         try flatten(scratch, &flat, leaf.value);
-        if (flat.items.len < targets.len) return fail(rejection, .init(.not_enough_values, leaf.key));
-        if (flat.items.len > targets.len) return fail(rejection, .init(.too_many_values, leaf.key));
+        if (flat.items.len < targets.len) return fail(record, .not_enough_values, leaf.key);
+        if (flat.items.len > targets.len) return fail(record, .too_many_values, leaf.key);
         for (flat.items, targets) |item, target| {
-            const value = normalize(item) catch |err| return fail(rejection, switch (err) {
-                error.NotInteger => blk: {
-                    var out: Rejection = .init(.not_integer, "");
-                    out.number = std.fmt.parseFloat(f64, item.number) catch 0;
-                    break :blk out;
+            const value = normalize(item) catch |err| switch (err) {
+                error.NotInteger => {
+                    record.fill(.not_integer, "");
+                    record.number = std.fmt.parseFloat(f64, item.number) catch 0;
+                    return error.InvalidCircuit;
                 },
-                error.NotBigInt => .init(.not_bigint, item.string),
-            });
-            if (remaining == 0) return fail(rejection, .init(.too_many_signals, ""));
+                error.NotBigInt => return fail(record, .not_bigint, item.string),
+            };
+            if (remaining == 0) return fail(record, .too_many_signals, "");
             values[target] = value;
             negative = negative or value > (p() - 1) / 2;
             remaining -= 1;
@@ -544,10 +910,10 @@ pub fn inputsReport(allocator: std.mem.Allocator, json: []const u8, signals: []c
         }
     }
     if (set < inputs.len) {
-        var out: Rejection = .init(.not_all_set, "");
-        out.set = set;
-        out.total = inputs.len;
-        return fail(rejection, out);
+        record.fill(.not_all_set, "");
+        record.set = set;
+        record.total = inputs.len;
+        return error.InvalidCircuit;
     }
 
     var owned = try api.Owned([]const api.SignalValue).init(allocator);

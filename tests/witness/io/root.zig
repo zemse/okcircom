@@ -58,8 +58,8 @@ fn expectValues(signals: []const api.Signal, json: []const u8, expected: []const
 fn expectRejection(signals: []const api.Signal, json: []const u8, message: []const u8) !void {
     var rejection: lane.Rejection = undefined;
     try testing.expectError(error.InvalidCircuit, lane.inputsReport(gpa, json, signals, &rejection));
-    var buffer: [512]u8 = undefined;
-    const text = try std.fmt.bufPrint(&buffer, "{f}", .{rejection});
+    const text = try std.fmt.allocPrint(gpa, "{f}", .{rejection});
+    defer gpa.free(text);
     try testing.expectEqualStrings(message, text);
 }
 
@@ -103,14 +103,67 @@ test "rejections match the reference messages" {
     try expectRejection(&plain, "{\"a\":{\"x\":3},\"b\":[1,2]}", "Error: Too many values for input signal a.x");
     try expectRejection(&plain, "[1,2,3]", "Error: Too many values for input signal ");
     try expectRejection(&plain, "{\"a\":3,\"b\":{\"0\":1,\"1\":2}}", "Error: Too many values for input signal b.0");
-    try expectRejection(&plain, "{\"a\":3,\"b\":[1,2]", "SyntaxError");
-    try expectRejection(&plain, "", "SyntaxError");
-    try expectRejection(&plain, "{\"a\":3,\"b\":[1,2]} x", "SyntaxError");
+    try expectRejection(&plain, "{\"a\":3,\"b\":[1,2]", "SyntaxError: Expected ',' or '}' after property value in JSON at position 16 (line 1 column 17)");
+    try expectRejection(&plain, "", "SyntaxError: Unexpected end of JSON input");
+    try expectRejection(&plain, "{\"a\":3,\"b\":[1,2]} x", "SyntaxError: Unexpected non-whitespace character after JSON at position 18 (line 1 column 19)");
     try expectRejection(&plain, "null", "TypeError: Cannot convert undefined or null to object");
     // An unknown name after an input above (p - 1) / 2 reads a negative size.
     try expectRejection(&plain, "{\"b\":[\"-1\",\"2\"],\"zz\":[],\"a\":3}", "Error: Signal zz not found");
     try expectValues(&plain, "{\"b\":[\"10944121435919637611123202872628637544274182200208017171849102093287904247808\",\"2\"],\"zz\":[],\"a\":3}", &.{ 3, (p - 1) / 2, 2 });
     try expectRejection(&plain, "{\"b\":[\"10944121435919637611123202872628637544274182200208017171849102093287904247809\",\"2\"],\"zz\":[],\"a\":3}", "Error: Signal zz not found");
+}
+
+test "JSON.parse failures carry V8's message" {
+    try expectRejection(&plain, "{\"a\":3,\"b\":[01,2]}", "SyntaxError: Unexpected number in JSON at position 13 (line 1 column 14)");
+    try expectRejection(&plain, "{\"a\":\"\\u12\"}", "SyntaxError: Bad Unicode escape in JSON at position 10 (line 1 column 11)");
+    try expectRejection(&plain, "[\"\\", "SyntaxError: Unexpected end of JSON input");
+    try expectRejection(&plain, "{\"a\" 1}", "SyntaxError: Expected ':' after property name in JSON at position 5 (line 1 column 6)");
+    try expectRejection(&plain, "{\"a\":\n1\r\n,x}", "SyntaxError: Expected double-quoted property name in JSON at position 10 (line 3 column 2)");
+    try expectRejection(&plain, "-", "SyntaxError: No number after minus sign in JSON at position 1 (line 1 column 2)");
+    try expectRejection(&plain, "[1.e]", "SyntaxError: Unterminated fractional number in JSON at position 3 (line 1 column 4)");
+    try expectRejection(&plain, "[1e+]", "SyntaxError: Exponent part is missing a number in JSON at position 4 (line 1 column 5)");
+    try expectRejection(&plain, "\"a\x01\"", "SyntaxError: Bad control character in string literal in JSON at position 2 (line 1 column 3)");
+    try expectRejection(&plain, "\"a\\x\"", "SyntaxError: Bad escaped character in JSON at position 3 (line 1 column 4)");
+    try expectRejection(&plain, "NaN", "SyntaxError: \"NaN\" is not valid JSON");
+    try expectRejection(&plain, "trUe", "SyntaxError: Unexpected token 'U', \"trUe\" is not valid JSON");
+    // Context: the whole source up to 20 code units, otherwise 10 either side of the token.
+    try expectRejection(&plain, "{\"a\":3,\n\"b\":[1,2,]}", "SyntaxError: Unexpected token ']', \"{\"a\":3,\n\"b\":[1,2,]}\" is not valid JSON");
+    try expectRejection(&plain, "[x                   ]", "SyntaxError: Unexpected token 'x', \"[x         \"... is not valid JSON");
+    try expectRejection(&plain, "[          x         ]", "SyntaxError: Unexpected token 'x', ...\"          x         \"... is not valid JSON");
+    try expectRejection(&plain, "[                   x", "SyntaxError: Unexpected token 'x', ...\"          x\" is not valid JSON");
+    // The file is read as node decodes UTF-8: a byte order mark is a character, invalid bytes and
+    // lone surrogates print as U+FFFD.
+    try expectRejection(&plain, "\u{FEFF}{\"a\":3}", "SyntaxError: Unexpected token '\u{FEFF}', \"\u{FEFF}{\"a\":3}\" is not valid JSON");
+    try expectRejection(&plain, "{\"a\":\"\xff\xfe1\",\"b\":[1,2]}", "SyntaxError: Cannot convert \u{FFFD}\u{FFFD}1 to a BigInt");
+    try expectRejection(&plain, "{\"a\":3,\"b\":[1,2],\"c\xc3\":1}", "Error: Too many values for input signal c\u{FFFD}");
+    try expectRejection(&plain, "{\"a\":3,\"b\":[1,2],\"\\ud800\":1}", "Error: Too many values for input signal \u{FFFD}");
+    try expectValues(&plain, "{\"a\":3,\"b\":[1,2],\"\\ud83d\":[],\"\xf0\x9f\x98\x80\":[]}", &.{ 3, 1, 2 });
+}
+
+test "nesting deep enough to overflow V8's stack is a RangeError" {
+    var buffer: [40000]u8 = undefined;
+    for ([_]struct { usize, bool }{ .{ 7791, false }, .{ 7792, true } }) |case| {
+        var writer: std.Io.Writer = .fixed(&buffer);
+        try writer.writeAll("{\"a\":1,\"b\":");
+        for (0..case[0]) |_| try writer.writeByte('[');
+        try writer.writeByte('1');
+        for (0..case[0]) |_| try writer.writeByte(']');
+        try writer.writeByte('}');
+        try expectRejection(&plain, writer.buffered(), if (case[1]) "RangeError: Maximum call stack size exceeded" else "Error: Not enough values for input signal b");
+    }
+    for ([_]struct { usize, bool }{ .{ 2226, false }, .{ 2227, true } }) |case| {
+        var writer: std.Io.Writer = .fixed(&buffer);
+        try writer.writeAll("{\"a\":1,\"b\":[1,2],\"x\":");
+        for (0..case[0]) |_| try writer.writeAll("{\"y\":");
+        try writer.writeByte('1');
+        for (0..case[0]) |_| try writer.writeByte('}');
+        try writer.writeByte('}');
+        var key: [40000]u8 = undefined;
+        var key_writer: std.Io.Writer = .fixed(&key);
+        try key_writer.writeAll("Error: Too many values for input signal x");
+        for (0..case[0]) |_| try key_writer.writeAll(".y");
+        try expectRejection(&plain, writer.buffered(), if (case[1]) "RangeError: Maximum call stack size exceeded" else key_writer.buffered());
+    }
 }
 
 test "buses: qualified, whole and aliased names" {

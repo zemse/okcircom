@@ -179,7 +179,7 @@ test "every committed witness golden is consistent" {
         if (outcome.@"error" == null) accepted += 1 else rejected += 1;
     }
     try testing.expectEqual(112, accepted);
-    try testing.expectEqual(27, rejected);
+    try testing.expectEqual(38, rejected);
 }
 
 test "every committed O2 witness of an O1 golden is consistent" {

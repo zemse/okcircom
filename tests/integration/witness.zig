@@ -589,10 +589,9 @@ fn check(gpa: std.mem.Allocator, arena: std.mem.Allocator, exe: []const u8, case
         }
         const line = result.stderr[0 .. std.mem.indexOfScalar(u8, result.stderr, '\n') orelse result.stderr.len];
         const rest = result.stderr[@min(line.len + 1, result.stderr.len)..];
-        if (std.mem.startsWith(u8, rest, "okcircom: error[input/")) {
-            // V8 adds parser detail after `SyntaxError: `; okcircom prints the class only.
-            const same = if (std.mem.eql(u8, line, "SyntaxError")) std.mem.startsWith(u8, expected, "SyntaxError: ") else std.mem.eql(u8, line, expected);
-            if (!same) {
+        // A JSON.parse message can span lines; okcircom's own line follows it.
+        if (std.mem.indexOf(u8, result.stderr, "\nokcircom: error[input/") != null) {
+            if (!std.mem.eql(u8, line, expected)) {
                 std.debug.print("{s}: rejects with '{s}', the reference with '{s}'\n", .{ case.name, line, expected });
                 return error.TestUnexpectedResult;
             }
@@ -708,9 +707,9 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
     }
     errdefer std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
     try testing.expectEqual(0, problems);
-    // As tests/witness/io/golden.zig: 111 identical, 17 input rejections, 10 run-time failures, 1 divergence.
+    // As tests/witness/io/golden.zig: 111 identical, 28 input rejections, 10 run-time failures, 1 divergence.
     try testing.expectEqual(111, tally.kinds.get(.identical));
-    try testing.expectEqual(17, tally.kinds.get(.input_rejection));
+    try testing.expectEqual(28, tally.kinds.get(.input_rejection));
     try testing.expectEqual(10, tally.kinds.get(.runtime_rejection));
     try testing.expectEqual(divergent.len, tally.kinds.get(.divergent));
     // Every accepted golden has a captured reference digest, so all 111 are cross-checked.

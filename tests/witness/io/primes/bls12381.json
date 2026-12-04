@@ -367,6 +367,50 @@
    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
+   "case_id": "io_bom_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "SyntaxError: Unexpected token '\ufeff', \"\ufeff{\"pa\": 1,\"... is not valid JSON",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_deep_array_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "RangeError: Maximum call stack size exceeded",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_deep_array_shallow_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "Error: Not enough values for input signal pb",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_deep_object_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "RangeError: Maximum call stack size exceeded",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
    "case_id": "io_exponent_string_o1",
    "mode": "O1",
    "repetitions": 2,
@@ -416,6 +460,39 @@
    "repetitions": 2,
    "exit_code": 1,
    "error": "Error: Too many values for input signal pb[0]",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_invalid_utf8_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "Error: Too many values for input signal z\ufffd\ufffd",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_lone_surrogate_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "Error: Too many values for input signal \ufffdz",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_long_key_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "Error: Too many values for input signal kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
    "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
    "wtns_sha256": null,
    "wtns_bytes": 0,
@@ -499,11 +576,55 @@
    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
+   "case_id": "io_syntax_context_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "SyntaxError: Unexpected token 'x', ...\" 4, \"sa\": x5, \"sb\": \"... is not valid JSON",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_syntax_empty_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "SyntaxError: Unexpected end of JSON input",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_syntax_number_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "SyntaxError: Unexpected number in JSON at position 8 (line 1 column 9)",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
    "case_id": "io_syntax_o1",
    "mode": "O1",
    "repetitions": 2,
    "exit_code": 1,
    "error": "SyntaxError: Expected double-quoted property name in JSON at position 23 (line 1 column 24)",
+   "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
+   "wtns_sha256": null,
+   "wtns_bytes": 0,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
+   "case_id": "io_syntax_string_o1",
+   "mode": "O1",
+   "repetitions": 3,
+   "exit_code": 1,
+   "error": "SyntaxError: Unterminated string in JSON at position 81 (line 1 column 82)",
    "wasm_sha256": "dd847810db3b799787925e686790cb5664d9790c5fd4bc99c03e14845239fa00",
    "wtns_sha256": null,
    "wtns_bytes": 0,
