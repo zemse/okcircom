@@ -17,6 +17,10 @@ pub const Options = struct {
     /// their own, so the reference reports several at once in its hash map order. Their draws come from a stream
     /// of their own, so with 0 every seed gives the bytes it gave before.
     multi_error_percent: u8 = 0,
+    /// Share of seeds, in percent, whose `===` and signal `assert` statements hold for every input, so a witness run
+    /// computes values instead of failing a check. Drawn from a stream of its own, so with 0 every seed gives the
+    /// bytes it gave before.
+    satisfiable_percent: u8 = 0,
 };
 
 pub const Mutation = enum {
@@ -80,6 +84,8 @@ pub const Program = struct {
     /// Kinds of the extra failing definitions, in source order (`multi_error_percent`).
     extra_errors: std.EnumSet(ExtraError) = .empty,
     extra_count: u8 = 0,
+    /// Whether its checks hold for every input (`Options.satisfiable_percent`).
+    satisfiable: bool = false,
 };
 
 const prime = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
@@ -120,6 +126,8 @@ const Generator = struct {
     extra_random: std.Random,
     extra_count: u8 = 0,
     extra_errors: std.EnumSet(ExtraError) = .empty,
+    /// Writes `===` and signal `assert` statements that hold for every input (`Options.satisfiable_percent`).
+    satisfiable: bool = false,
 
     fn chance(self: *Generator, percent: u8) bool {
         return self.random.uintLessThan(u8, 100) < percent;
@@ -364,7 +372,11 @@ const Generator = struct {
                 try self.witness(3);
                 try w.writeAll(";\n");
                 if (self.chance(50)) {
-                    try w.print("    {s} * {s} === {s} + {s};\n", .{ name, self.signal(), self.signal(), name });
+                    const a = self.signal();
+                    const b = self.signal();
+                    if (self.satisfiable) {
+                        try w.print("    {s} * ({s} - {s} + 1) === {s} - {s} + {s};\n", .{ name, a, a, b, b, name });
+                    } else try w.print("    {s} * {s} === {s} + {s};\n", .{ name, a, b, name });
                 }
                 try self.addSignal(name);
             },
@@ -435,8 +447,10 @@ const Generator = struct {
                     try self.known(0);
                     try w.writeAll(" || 1");
                 } else {
-                    try w.print("{s} != ", .{self.signal()});
+                    const s = self.signal();
+                    try w.print("{s} != ", .{s});
                     try self.known(1);
+                    if (self.satisfiable) try w.print(" || {s} == {s}", .{ s, s });
                 }
                 try w.writeAll(");\n");
             },
@@ -461,9 +475,18 @@ const Generator = struct {
             else => {
                 const name = try self.fresh("e");
                 try w.print("    signal {s};\n    {s} <-- ", .{ name, name });
+                const start = w.end;
                 try self.linear();
+                const hint = try self.arena.dupe(u8, w.buffered()[start..]);
                 try w.print(";\n    {s} === ", .{name});
-                try self.linear();
+                if (self.satisfiable) {
+                    try w.writeAll(hint);
+                    // Draws the replaced operand anyway, so the rest of the program stays the plain one's.
+                    var discarding: std.Io.Writer.Discarding = .init(&.{});
+                    self.out = &discarding.writer;
+                    defer self.out = w;
+                    try self.linear();
+                } else try self.linear();
                 try w.writeAll(";\n");
             },
         }
@@ -834,6 +857,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     defer output.deinit();
     var bus_prng: std.Random.DefaultPrng = .init(seed ^ 0x3c6ef372fe94f82b);
     var extra_prng: std.Random.DefaultPrng = .init(seed ^ 0xa54ff53a5f1d36f1);
+    var satisfiable_prng: std.Random.DefaultPrng = .init(seed ^ 0x510e527fade682d1);
     var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
         const mutations = std.enums.values(Mutation);
@@ -845,6 +869,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
         generator.bus_mutation = mutations[1 + generator.bus_random.uintLessThan(usize, mutations.len - 1)];
     }
     if (generator.extra_random.uintLessThan(u8, 100) < options.multi_error_percent) generator.extra_count = generator.extra_random.intRangeAtMost(u8, 2, 4);
+    generator.satisfiable = satisfiable_prng.random().uintLessThan(u8, 100) < options.satisfiable_percent;
     generator.program(options) catch |err| return switch (err) {
         error.WriteFailed, error.OutOfMemory => error.OutOfMemory,
     };
@@ -859,7 +884,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
             source = shorter;
         }
     }
-    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation, .extra_errors = generator.extra_errors, .extra_count = generator.extra_count };
+    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation, .extra_errors = generator.extra_errors, .extra_count = generator.extra_count, .satisfiable = generator.satisfiable };
 }
 
 test "generation is deterministic per seed and varies across seeds" {
@@ -964,4 +989,39 @@ test "extra failing definitions only appear with multi_error_percent and leave t
     }
     try std.testing.expectEqual(std.enums.values(ExtraError).len, seen.count());
     try std.testing.expect(with > 100 and with < 300);
+}
+
+test "satisfiable checks only appear with satisfiable_percent and keep the program's shape" {
+    const allocator = std.testing.allocator;
+    var with: usize = 0;
+    for (0..2000) |seed| {
+        const plain = try generate(allocator, seed, .{ .bus_percent = 20 });
+        defer allocator.free(plain.source);
+        try std.testing.expect(!plain.satisfiable);
+        const checked = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 100 });
+        defer allocator.free(checked.source);
+        try std.testing.expect(checked.satisfiable);
+        try std.testing.expectEqual(plain.mutation, checked.mutation);
+        try std.testing.expectEqual(std.mem.count(u8, plain.source, "\n"), std.mem.count(u8, checked.source, "\n"));
+        try std.testing.expectEqual(std.mem.count(u8, plain.source, "==="), std.mem.count(u8, checked.source, "==="));
+        // The linear check repeats its hint, and the quadratic one cancels its operands.
+        var lines = std.mem.splitScalar(u8, checked.source, '\n');
+        var hint: ?[]const u8 = null;
+        while (lines.next()) |line| {
+            if (std.mem.indexOf(u8, line, " <-- ")) |at| {
+                hint = line[at + " <-- ".len .. line.len - 1];
+            } else if (std.mem.indexOf(u8, line, " === ")) |at| {
+                const left = std.mem.trim(u8, line[0..at], " ");
+                if (std.mem.indexOf(u8, left, " * (") != null) continue;
+                if (std.mem.indexOfScalar(u8, left, ' ') != null) continue;
+                if (hint) |text| {
+                    if (std.mem.eql(u8, line[at + " === ".len .. line.len - 1], text)) with += 1;
+                }
+            }
+        }
+        const partial = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 50 });
+        defer allocator.free(partial.source);
+        try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.satisfiable) checked.source else plain.source));
+    }
+    try std.testing.expect(with > 100);
 }

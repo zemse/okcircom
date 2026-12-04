@@ -13,7 +13,8 @@
 //!                             [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N]
 //!                             [--reduce-per-signature N] [--dump yes] [--prime NAME]
 //!                             [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
-//!                             [--multi-error-percent P]
+//!                             [--multi-error-percent P] [--satisfiable-percent P]
+//!                             [--codegen yes [--jobs N] [--node PATH]]
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
 //! When the build found no parser tables (`-Dcircom_source`), okcircom's parse errors are its own, so the runner
@@ -22,18 +23,22 @@
 //! program); OUT/work is reused scratch. A `--bus-percent` share of seeds (default 20) also declares buses and tagged
 //! templates; `--bus-percent 0` gives every seed the program it gave before buses were generated. A
 //! `--multi-error-percent` share (default 10) also declares two to four unused definitions that each fail, so circom
-//! reports several errors in its hash map order; `--multi-error-percent 0` gives the programs from before.
+//! reports several errors in its hash map order; `--multi-error-percent 0` gives the programs from before. A
+//! `--satisfiable-percent` share (default 0, 75 with `--codegen yes`) writes checks that hold for every input.
+//! `--codegen yes` compares `--wasm`, `--wat` and `--c` outputs and witness values instead (codegen.zig), on `--jobs`
+//! threads, with no malformed share.
 const std = @import("std");
 const audit = @import("language_audit");
 const reference = @import("reference");
 const options = @import("differential_options");
+const codegen = @import("codegen.zig");
 
 const Io = std.Io;
 const Dir = Io.Dir;
 
 const Mode = enum { O0, O1, O2 };
 
-const Class = enum { accepted, rejected, crash, timeout };
+pub const Class = enum { accepted, rejected, crash, timeout };
 
 const Outcome = struct {
     class: Class,
@@ -59,7 +64,7 @@ const Mismatch = struct {
     signature: []const u8,
 };
 
-const Config = struct {
+pub const Config = struct {
     okcircom: []const u8,
     reference: []const u8,
     seed: u64 = 1,
@@ -87,6 +92,14 @@ const Config = struct {
     multi_error_percent: u8 = 10,
     /// Reference runs a differing stderr is checked against, for reports in hash map order, and differing O2 outputs.
     stderr_runs: u32 = 8,
+    /// Compares `--wasm`, `--wat` and `--c` outputs and witness values instead (codegen.zig).
+    codegen: bool = false,
+    /// Threads of the codegen mode; 0 picks one per core, up to 8.
+    jobs: usize = 0,
+    /// The node that runs circom's `generate_witness.js` in the codegen mode; NODE or the PATH otherwise.
+    node: ?[]const u8 = null,
+    /// `generate.Options.satisfiable_percent`; null gives 75 in the codegen mode and 0 otherwise.
+    satisfiable_percent: ?u8 = null,
 };
 
 const Runner = struct {
@@ -173,7 +186,7 @@ const Runner = struct {
 };
 
 /// The text inside the first `error[...]`, ANSI escapes and all, trimmed to the tag.
-fn errorTag(stderr: []const u8) []const u8 {
+pub fn errorTag(stderr: []const u8) []const u8 {
     const start = (std.mem.indexOf(u8, stderr, "error[") orelse return "") + "error[".len;
     const end = std.mem.indexOfScalarPos(u8, stderr, start, ']') orelse return "";
     return stderr[start..end];
@@ -305,7 +318,7 @@ fn someUnassigned(runner: *Runner, arena: std.mem.Allocator, source: []const u8,
 
 /// Whether `a` and `b` hold the same reports, each starting at a line that opens with circom's bold escape, in any
 /// order.
-fn sameReports(arena: std.mem.Allocator, a: []const u8, b: []const u8) !bool {
+pub fn sameReports(arena: std.mem.Allocator, a: []const u8, b: []const u8) !bool {
     const left = try reports(arena, a);
     const right = try reports(arena, b);
     if (left.len != right.len) return false;
@@ -384,7 +397,7 @@ fn usage() noreturn {
         \\usage: differential OKCIRCOM --reference PATH [--seed N] [--cases N] [--invalid-percent P]
         \\       [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--dump yes]
         \\       [--prime NAME] [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
-        \\       [--multi-error-percent P]
+        \\       [--multi-error-percent P] [--satisfiable-percent P] [--codegen yes [--jobs N] [--node PATH]]
         \\
     , .{});
     std.process.exit(2);
@@ -430,6 +443,14 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.multi_error_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--stderr-runs")) {
             config.stderr_runs = @max(1, try std.fmt.parseUnsigned(u32, value, 10));
+        } else if (std.mem.eql(u8, flag, "--codegen")) {
+            config.codegen = std.mem.eql(u8, value, "yes");
+        } else if (std.mem.eql(u8, flag, "--jobs")) {
+            config.jobs = try std.fmt.parseUnsigned(usize, value, 10);
+        } else if (std.mem.eql(u8, flag, "--node")) {
+            config.node = value;
+        } else if (std.mem.eql(u8, flag, "--satisfiable-percent")) {
+            config.satisfiable_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--reduce-per-signature")) {
             config.reduce_per_signature = try std.fmt.parseUnsigned(u32, value, 10);
         } else usage();
@@ -438,7 +459,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
         std.debug.print("differential: set --reference or CIRCOM to the pinned reference binary\n", .{});
         std.process.exit(2);
     }
-    if (!options.parser_tables and (config.malformed_percent > 0 or config.program != null)) {
+    if (config.node == null) config.node = environ.get("NODE");
+    if (!options.parser_tables and ((config.malformed_percent > 0 and !config.codegen) or config.program != null)) {
         std.debug.print("differential: okcircom was built without circom's parser tables (no reference build under {s}), so its parse errors are its own; build with -Dcircom_source=PATH, or pass --malformed-percent 0 without --program\n", .{options.circom_source});
         std.process.exit(2);
     }
@@ -479,7 +501,20 @@ fn side(arena: std.mem.Allocator, outcome: Outcome) !SideJson {
     };
 }
 
-fn hexDigest(arena: std.mem.Allocator, bytes: []const u8) ![]const u8 {
+/// `node`'s real path, searched on `path` when it has no slash. Exits when there is none.
+fn findNode(io: Io, arena: std.mem.Allocator, node: ?[]const u8, path: []const u8) ![]const u8 {
+    const name = node orelse "node";
+    if (std.mem.indexOfScalar(u8, name, '/') != null) return Dir.cwd().realPathFileAlloc(io, name, arena);
+    var entries = std.mem.tokenizeScalar(u8, path, ':');
+    while (entries.next()) |entry| {
+        const candidate = try std.fs.path.join(arena, &.{ entry, name });
+        if (Dir.cwd().access(io, candidate, .{ .execute = true })) |_| return Dir.cwd().realPathFileAlloc(io, candidate, arena) else |_| {}
+    }
+    std.debug.print("differential: --codegen yes runs circom's generate_witness.js under node; none on PATH, set --node or NODE\n", .{});
+    std.process.exit(2);
+}
+
+pub fn hexDigest(arena: std.mem.Allocator, bytes: []const u8) ![]const u8 {
     var sum: [32]u8 = undefined;
     std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
     return arena.dupe(u8, &std.fmt.bytesToHex(sum, .lower));
@@ -604,13 +639,17 @@ pub fn main(init: std.process.Init) !void {
 
     const prefix = if (config.prepend) |path| try cwd.readFileAlloc(io, path, arena, .limited(1 << 20)) else "";
     const fixed = if (config.program) |path| try cwd.readFileAlloc(io, path, arena, .limited(1 << 20)) else null;
+    if (config.codegen) {
+        const node = try findNode(io, arena, config.node, init.environ_map.get("PATH") orelse "");
+        return codegen.main(gpa, io, arena, config, node, out, prefix, fixed);
+    }
     var groups: std.ArrayList(Group) = .empty;
     var totals: Totals = .{};
     const start = Io.Timestamp.now(io, .awake);
 
     for (0..config.cases) |offset| {
         const seed = config.seed + offset;
-        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent });
+        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 0 });
         if (fixed) |source| {
             gpa.free(program.source);
             program.source = try gpa.dupe(u8, source);
@@ -675,4 +714,8 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("programs={d} malformed={d} multi_error={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} o2_row_order={d} stderr_order={d} runs={d} wall_ms={d}\n", .{
         totals.programs, totals.malformed, totals.multi_error, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.o2_row_order, runner.stderr_order, runner.runs, elapsed,
     });
+}
+
+test {
+    _ = codegen;
 }

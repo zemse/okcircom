@@ -168,6 +168,8 @@ pub fn build(b: *std.Build) void {
     run_differential.addFileArg(exe.getEmittedBin());
     run_differential.addPassthruArgs();
     b.step("differential", "Compare okcircom with the reference on generated programs (needs --reference or CIRCOM)").dependOn(&run_differential.step);
+    // The runner's own helpers (codegen input JSON, failed lines) need no reference.
+    unit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = differential.root_module })).step);
 
     // B24 circomlib gate: needs the ignored circomlib clone, so it stays out of `test`.
     const circomlib = b.addExecutable(.{ .name = "circomlib", .root_module = b.createModule(.{
