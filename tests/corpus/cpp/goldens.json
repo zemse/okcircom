@@ -70757,6 +70757,203 @@
      "bytes": null
     }
    ]
+  },
+  {
+   "id": "buses/switch_nested_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus Q() { signal a; }\nbus P() { signal x; Q() y[2]; }\ntemplate A() { output P() o[2]; o[0].x <== 1; o[0].y[0].a <== 2; o[0].y[1].a <== 3; o[1].x <== 4; o[1].y[0].a <== 5; o[1].y[1].a <== 6; }\ntemplate Main(k) {\n    input P() p[2];\n    input P() q[2];\n    input P() r[2][2];\n    output P() o[2];\n    output P() s;\n    output Q() t[2];\n    output P() u[2];\n    output P() v[2];\n    signal output z;\n    o <== k == 0 ? p : (k == 1 ? q : p);\n    s <== k == 2 ? p[0] : (k == 0 ? q[1] : p[1]);\n    t <== k == 0 ? p[1].y : (k == 1 ? q[0].y : p[0].y);\n    component c = A();\n    u <== k == 0 ? p : (k == 2 ? p : c.o);\n    v <== k == 0 ? r[0] : (k == 1 ? r[1] : (k == 2 ? q : p));\n    z <== o[1].y[1].a * s.x;\n}\ncomponent main = Main(1);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/c.cpp and o/c_cpp/c.dat\n\u001b[32mWritten successfully:\u001b[0m o/c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c_cpp/Makefile",
+     "sha256": "4c4f78fe8b0dd44636af4f3291c96f2e4c9a87a1461aa99c72f4346d3f1653a8",
+     "byte_length": 380,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.cpp",
+     "sha256": "33bb8924401792f1be8372b145fe0cb093322580665edfa7555716ce08c66e6c",
+     "byte_length": 9405,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/c.dat",
+     "sha256": "c6a23dee4d1a1eeb8257b36d257cb36cef2f13507c6d32632b321c426dccce12",
+     "byte_length": 6624,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.cpp",
+     "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+     "byte_length": 3468,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/calcwit.hpp",
+     "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+     "byte_length": 1498,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/circom.hpp",
+     "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+     "byte_length": 1873,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.asm",
+     "sha256": "8d261723a9d05668dcb2b5f4e53e84498476b3cfeb17d84834bd434b246780c1",
+     "byte_length": 163278,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.cpp",
+     "sha256": "4078f766e2ec8311a663ca0abfc5148319c4225074ccc85f789102fb26e39c54",
+     "byte_length": 6962,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/fr.hpp",
+     "sha256": "42339e6a440b40fba7befcb2bb8b2b1c702a30bbfb7947e131130eeb7a0eff44",
+     "byte_length": 6883,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_cpp/main.cpp",
+     "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+     "byte_length": 11023,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/switch_kept_eq_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus P() { signal x; signal y; }\ntemplate Main(k) { input P() p; input P() q; output P() o; o <== p; o === (k == 0 ? p : q); }\ncomponent main = Main(0);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' (32800055) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": []
+  },
+  {
+   "id": "switch/kept_log_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate Main() { signal input s; signal output o; o <== s; log(s == 0 ? 1 : 2); }\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' (32800096) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": []
+  },
+  {
+   "id": "switch/kept_assert_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate Main() { signal input s; signal output o; o <== s; assert(s == 0 ? 1 : 1); }\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' (32800135) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": []
   }
  ]
 }

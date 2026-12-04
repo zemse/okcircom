@@ -4117,6 +4117,28 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "irout/buses/switch_nested_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus Q() { signal a; }\nbus P() { signal x; Q() y[2]; }\ntemplate A() { output P() o[2]; o[0].x <== 1; o[0].y[0].a <== 2; o[0].y[1].a <== 3; o[1].x <== 4; o[1].y[0].a <== 5; o[1].y[1].a <== 6; }\ntemplate Main(k) {\n    input P() p[2];\n    input P() q[2];\n    input P() r[2][2];\n    output P() o[2];\n    output P() s;\n    output Q() t[2];\n    output P() u[2];\n    output P() v[2];\n    signal output z;\n    o <== k == 0 ? p : (k == 1 ? q : p);\n    s <== k == 2 ? p[0] : (k == 0 ? q[1] : p[1]);\n    t <== k == 0 ? p[1].y : (k == 1 ? q[0].y : p[0].y);\n    component c = A();\n    u <== k == 0 ? p : (k == 2 ? p : c.o);\n    v <== k == 0 ? r[0] : (k == 1 ? r[1] : (k == 2 ? q : p));\n    z <== o[1].y[1].a * s.x;\n}\ncomponent main = Main(1);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }

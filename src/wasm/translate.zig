@@ -1131,7 +1131,7 @@ pub const Translator = struct {
     /// `get_expression_size`: one cell except for a variable access, translated for its indexes' constants.
     fn expressionSize(self: *Translator, id: api.NodeId) Error!usize {
         if (self.knownValue(id) != null) return 1;
-        if (self.auto.contains(id)) return product(try self.typeOf(id));
+        if (self.auto.contains(id)) return product(try self.autoDims(id));
         const n = try self.node(id);
         switch (n.data) {
             .name, .index, .member => return (try self.process(try self.accessOf(id))).length,
@@ -1195,7 +1195,7 @@ pub const Translator = struct {
             .node => |id| blk: {
                 if (self.knownValue(id) != null) break :blk 1;
                 // A fresh variable `sugar_cleaner` moved the element into.
-                if (self.auto.contains(id)) break :blk product(try self.typeOf(id));
+                if (self.auto.contains(id)) break :blk product(try self.autoDims(id));
                 const right_node = try self.node(id);
                 break :blk if (right_node.data == .name or right_node.data == .index or right_node.data == .member) (try self.process(try self.accessOf(id))).length else 1;
             },
@@ -1255,6 +1255,8 @@ pub const Translator = struct {
                 }
                 return self.lineCompute(op, &.{ lhe, rhe }, n.span);
             },
+            // `sugar_cleaner` moved every other inline switch out; this one reaches `translate.rs:824`.
+            .conditional => return self.unsupported("an inline switch kept in an expression (the reference panics)"),
             else => return self.unsupported("an expression outside the v1 wasm subset"),
         }
     }
@@ -1363,6 +1365,24 @@ pub const Translator = struct {
             return self.unsupported("an unknown component signal");
         }
         return (try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, 0)).rest;
+    }
+
+    /// The shape of the fresh variable `sugar_cleaner` moves an expression into: a bus value's variable holds
+    /// every signal of the buses it copies.
+    fn autoDims(self: *Translator, id: api.NodeId) Error![]const usize {
+        const dims = try self.typeOf(id);
+        if (self.knownValue(id) != null) return dims;
+        var arm = id;
+        while ((try self.node(arm)).data == .conditional) arm = (try self.node(arm)).data.conditional.yes;
+        switch ((try self.node(arm)).data) {
+            .name, .index, .member => {
+                const shape = try self.accessShape(arm);
+                const count = product(shape.dims);
+                if (shape.bus != null and count != 0) return std.mem.concat(self.arena, usize, &.{ dims, &.{shape.size / count} });
+            },
+            else => {},
+        }
+        return dims;
     }
 
     /// `cast_type_expression`: the shape of an expression's value.
@@ -1494,16 +1514,7 @@ pub const Translator = struct {
                 },
             };
             const call_node = try self.node(call);
-            if (call_node.data == .conditional) {
-                var arm = call_node.data.conditional.yes;
-                while ((try self.node(arm)).data == .conditional) arm = (try self.node(arm)).data.conditional.yes;
-                switch ((try self.node(arm)).data) {
-                    // The reference sizes the variable by whole buses.
-                    .name, .index, .member => if ((try self.accessShape(arm)).bus != null) return self.unsupported("an inline switch over buses inside another inline switch"),
-                    else => {},
-                }
-            }
-            const dims = try self.typeOf(call);
+            const dims = try self.autoDims(call);
             const size = product(dims);
             const address = self.reserveVariable(size);
             const call_line = try self.line(call_node.span);

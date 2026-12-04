@@ -2,7 +2,8 @@
 //! `tests/corpus/real/cpp.json` (`tools/reference/json_capture.zig` captures with `--c`) and
 //! compares the exit code, stdout, stderr and every created file by SHA-256. A case okcircom rejects naming
 //! a bucket is a gap and must write nothing; a reference rejection must be rejected too and write nothing (its
-//! report is the console gates' concern). Anything else that differs is a failure.
+//! report is the console gates' concern); a case okcircom refuses because the reference panics on it is
+//! listed when the reference did panic. Anything else that differs is a failure.
 //!
 //! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/cpp/primes/NAME*.json`,
 //! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
@@ -45,7 +46,7 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 643;
+const minimum_exact = 645;
 
 /// Cases okcircom writes although they differ. It must stay empty: a circuit the C producer cannot
 /// reproduce is refused before anything is written, as a gap.
@@ -134,7 +135,20 @@ fn created(arena: std.mem.Allocator, io: std.Io, dir: Dir, known: std.StringHash
     return list.items;
 }
 
-const Verdict = union(enum) { exact, rejected, gap, failure: []const u8 };
+const Verdict = union(enum) { exact, rejected, gap, crash, failure: []const u8 };
+
+/// A refusal of a construct the reference panics on (exit 101): every file okcircom wrote first must be one the
+/// reference wrote before it panicked, byte for byte.
+fn crashVerdict(arena: std.mem.Allocator, case: Case, files: []const File) !Verdict {
+    if (case.exit != 101) return .{ .failure = try std.fmt.allocPrint(arena, "refused as a reference panic, the reference exited {d}", .{case.exit}) };
+    for (files) |file| {
+        const output = for (case.outputs) |output| {
+            if (std.mem.eql(u8, output.path, file.path)) break output;
+        } else return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s}, the reference did not", .{file.path}) };
+        if (!std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s} differing from the reference's", .{file.path}) };
+    }
+    return .crash;
+}
 
 fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, stderr: []const u8, files: []const File) !Verdict {
     // A feature okcircom names a backlog owner for: B40 for C constructs, another bucket for the rest.
@@ -145,6 +159,7 @@ fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, std
         if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "an unimplemented-feature rejection wrote {d} files", .{files.len}) };
         return .gap;
     }
+    if (exit == 1 and std.mem.indexOf(u8, stderr, "error[UnsupportedFeature]: the reference panics on") != null) return crashVerdict(arena, case, files);
     if (exit != case.exit) return .{ .failure = try std.fmt.allocPrint(arena, "exit {d}, the reference exited {d}\nstderr:\n{s}", .{ exit, case.exit, stderr }) };
     if (case.exit != 0) {
         if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "a rejection wrote {d} files", .{files.len}) };
@@ -253,6 +268,7 @@ pub fn main(init: std.process.Init) !void {
                 .exact => totals.exact += 1,
                 .rejected => totals.rejected += 1,
                 .gap => totals.gaps += 1,
+                .crash => totals.deliberate += 1,
                 .failure => |why| {
                     if (listed) {
                         totals.deliberate += 1;

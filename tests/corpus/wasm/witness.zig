@@ -196,6 +196,11 @@ pub fn main(init: std.process.Init) !void {
                     continue;
                 }
                 totals.failures += 1;
+                // The reference compiled every recorded case, so a refusal saying it panics is wrong.
+                if (std.mem.indexOf(u8, compile.stderr, "error[UnsupportedFeature]: the reference panics on") != null) {
+                    std.debug.print("FAIL {s}: refused as a reference panic, but the reference compiled it\n{s}\n", .{ name, compile.stderr });
+                    continue;
+                }
                 std.debug.print("FAIL {s}: compile failed\n{s}\n", .{ name, compile.stderr });
                 continue;
             }

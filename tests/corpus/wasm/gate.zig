@@ -2,7 +2,8 @@
 //! `tests/corpus/real/wasm.json` (`tools/reference/json_capture.zig` captures with `--wasm`/`--wat`) and
 //! compares the exit code, stdout, stderr and every created file by SHA-256. A case okcircom rejects naming
 //! B39 is a gap and must write nothing; a reference rejection must be rejected too and write nothing (its
-//! report is the console gates' concern). Anything else that differs is a failure.
+//! report is the console gates' concern); a case okcircom refuses because the reference panics on it is
+//! listed when the reference did panic. Anything else that differs is a failure.
 //!
 //! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/wasm/primes/NAME*.json`,
 //! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
@@ -50,10 +51,10 @@ const minimum_exact_at = [_]Floor{
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 631;
+const minimum_exact = 635;
 
 /// The fewest exact `--irout` cases.
-const minimum_exact_irout = 608;
+const minimum_exact_irout = 609;
 
 /// The fewest exact `--irout` cases at each other prime (`--irout --prime`).
 const minimum_exact_irout_at = [_]Floor{
@@ -71,12 +72,8 @@ const minimum_exact_irout_at = [_]Floor{
 const known_gaps = [_][]const u8{};
 
 /// Cases whose reference output cannot be reproduced, with why. A listed case fails if it starts matching.
-const deliberate = [_]struct { []const u8, []const u8 }{
-    .{ "buses/bus_edges_o0", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
-    .{ "buses/bus_edges_o1", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
-    .{ "irout/buses/bus_edges_o0", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
-    .{ "irout/buses/bus_edges_o1", "the reference panics in get_info_buses (divide by zero), printing its thread id" },
-};
+/// A refusal saying the reference panics (`bus_edges`: `get_info_buses` divides by zero) is listed by its verdict.
+const deliberate = [_]struct { []const u8, []const u8 }{};
 
 /// Cases whose stderr differs for reasons the console gates own; their files are still compared.
 const console_gaps = [_][]const u8{};
@@ -153,7 +150,20 @@ fn created(arena: std.mem.Allocator, io: std.Io, dir: Dir, known: std.StringHash
     return list.items;
 }
 
-const Verdict = union(enum) { exact, rejected, gap, failure: []const u8 };
+const Verdict = union(enum) { exact, rejected, gap, crash, failure: []const u8 };
+
+/// A refusal of a construct the reference panics on (exit 101): every file okcircom wrote first must be one the
+/// reference wrote before it panicked, byte for byte.
+fn crashVerdict(arena: std.mem.Allocator, case: Case, files: []const File) !Verdict {
+    if (case.exit != 101) return .{ .failure = try std.fmt.allocPrint(arena, "refused as a reference panic, the reference exited {d}", .{case.exit}) };
+    for (files) |file| {
+        const output = for (case.outputs) |output| {
+            if (std.mem.eql(u8, output.path, file.path)) break output;
+        } else return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s}, the reference did not", .{file.path}) };
+        if (!std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s} differing from the reference's", .{file.path}) };
+    }
+    return .crash;
+}
 
 fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, stderr: []const u8, files: []const File) !Verdict {
     // A feature okcircom names a backlog owner for: B39 for wasm constructs, another bucket for the rest.
@@ -161,6 +171,7 @@ fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, std
         if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "an unimplemented-feature rejection wrote {d} files", .{files.len}) };
         return .gap;
     }
+    if (exit == 1 and std.mem.indexOf(u8, stderr, "error[UnsupportedFeature]: the reference panics on") != null) return crashVerdict(arena, case, files);
     if (exit != case.exit) return .{ .failure = try std.fmt.allocPrint(arena, "exit {d}, the reference exited {d}\nstderr:\n{s}", .{ exit, case.exit, stderr }) };
     if (case.exit != 0) {
         if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "a rejection wrote {d} files", .{files.len}) };
@@ -275,6 +286,7 @@ pub fn main(init: std.process.Init) !void {
             switch (verdict) {
                 .exact => totals.exact += 1,
                 .rejected => totals.rejected += 1,
+                .crash => totals.deliberate += 1,
                 .gap => {
                     totals.gaps += 1;
                     const at = std.mem.indexOf(u8, result.stderr, "error[") orelse 0;

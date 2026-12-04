@@ -545,7 +545,7 @@ pub const Generator = struct {
                 const count = translate.product(field.dims);
                 // The reference divides a field's size by its element count (`get_info_buses`) and panics.
                 if (count == 0) {
-                    self.fail("a bus field of no elements");
+                    self.fail("a bus field of no elements (the reference panics)");
                     return error.Unsupported;
                 }
                 slot.* = .{ .name = try a.dupe(u8, field.text), .dims = try a.dupe(usize, field.dims), .size = count * field.element, .offset = field.offset, .bus = if (field.bus) |inner| @as(usize, inner) else null };
@@ -569,7 +569,7 @@ pub const Generator = struct {
             const count = translate.product(wire.dims);
             // The reference divides the bus array's size by its element count and panics.
             if (count == 0) {
-                self.fail("a bus array of no elements");
+                self.fail("a bus array of no elements (the reference panics)");
                 return error.Unsupported;
             }
             var names: std.ArrayList(Element) = .empty;

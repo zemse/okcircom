@@ -934,6 +934,10 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         wasm_files = wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
+                if (wasm.referencePanic(reason)) |construct| {
+                    err.print("okcircom: error[UnsupportedFeature]: the reference panics on --wasm and --wat for {s}, so okcircom refuses it\n", .{construct}) catch {};
+                    return failedRun(err);
+                }
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
                 return failedRun(err);
             }
@@ -948,6 +952,10 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         cpp_files = cppFiles(arena, allocator, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
+                if (wasm.referencePanic(reason)) |construct| {
+                    err.print("okcircom: error[UnsupportedFeature]: the reference panics on --c for {s}, so okcircom refuses it\n", .{construct}) catch {};
+                    return failedRun(err);
+                }
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
                 return failedRun(err);
             }
