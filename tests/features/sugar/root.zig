@@ -325,7 +325,7 @@ fn expectRejected(bytes: []const u8, expected: anyerror, code: []const u8, messa
     try testing.expectEqualStrings(message, report.message);
 }
 
-test "malformed sugar is rejected at its span; anonymous components in a for step fail closed" {
+test "malformed sugar is rejected at its span" {
     const header = "template A() { signal input x; signal output o; o <== x; } template N() { signal input x; x === 1; }\n";
     try expectRejected(header ++ "template T() { signal input a; (a, _, _) <== (1, 2); } component main = T();", error.InvalidSource, "lowering", "The number of elements in both tuples does not coincide");
     try expectRejected(header ++ "template T() { signal input a; A()(a); } component main = T();", error.InvalidSource, "lowering", "This expression must be a tuple or an anonymous component");
@@ -334,7 +334,6 @@ test "malformed sugar is rejected at its span; anonymous components in a for ste
     try expectRejected(header ++ "template T() { signal input a; signal output o; o <== A()(a, a); } component main = T();", error.InvalidSource, "lowering", "The number of template input signals must coincide with the number of input parameters ");
     try expectRejected(header ++ "template T() { signal input a; signal output o; log(A()(a)); o <== a; } component main = T();", error.InvalidSource, "lowering", "An anonymous component cannot be used inside a log");
     try expectRejected(header ++ "template T() { signal input a; signal output o; o <== a; assert((a, a)); } component main = T();", error.InvalidSource, "lowering", "A tuple cannot be used in a return ");
-    try expectRejected(header ++ "template T() { signal input a; signal output o; var i = 0; for (i = 0; i < 1; i = A()(a)) { o <== a; } } component main = T();", error.UnsupportedFeature, "lowering", "anonymous components in a for step are not supported");
 }
 
 test "a program without sugar is left unchanged" {

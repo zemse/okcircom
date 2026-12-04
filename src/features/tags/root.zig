@@ -58,6 +58,7 @@ pub const Deferred = elaboration_handler.Deferred;
 pub const busMember = elaboration_handler.busMember;
 pub const waitingCell = elaboration_handler.waitingCell;
 pub const deferBusInput = elaboration_handler.deferBusInput;
+pub const deferMisplaced = elaboration_handler.deferMisplaced;
 pub const checkBusInput = elaboration_handler.checkBusInput;
 pub const componentWire = elaboration_handler.componentWire;
 pub const missingTags = elaboration_handler.missingTags;

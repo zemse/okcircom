@@ -899,15 +899,29 @@ fn movingBus(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId
     return read(ex, frame, state, try resolve(ex, frame, state, segments, items, item.span), item.span);
 }
 
-fn busValue(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId) api.Failure!BusValue {
+/// `input` is the store's span when the target is a whole input bus of a component: the reference reads a bus
+/// through unknown indexes as one signal value and refuses to store it there as into an output.
+fn busValue(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId, input: ?api.Span) api.Failure!BusValue {
+    switch (try busRead(ex, frame, state, value_node)) {
+        .value => |value| return value,
+        .moving => |span| {
+            if (input) |at| return ex.fail(.assignment_output, at);
+            return ex.unsupported(span, "a whole bus read through an unknown index crashes the reference");
+        },
+    }
+}
+
+/// A bus value, or the span of a bus access read through unknown indexes, which the reference reads as one
+/// signal value.
+fn busRead(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId) api.Failure!union(enum) { value: BusValue, moving: api.Span } {
     const id = try switched(ex, frame, value_node);
     const item = try ex.get(id);
     const segments = try claimed(ex, frame, state, id) orelse return ex.unsupported(item.span, "bus values other than bus accesses are not supported");
     const items = try evaluated(ex, frame, segments, item.span);
-    if (moves(items)) return ex.unsupported(item.span, "whole buses read through unknown indexes are not supported");
+    if (moves(items)) return .{ .moving = item.span };
     const place = try resolve(ex, frame, state, segments, items, item.span);
     if (place.instance == null) return ex.malformed(item.span);
-    return .{ .place = place, .value = try read(ex, frame, state, place, item.span) };
+    return .{ .value = .{ .place = place, .value = try read(ex, frame, state, place, item.span) } };
 }
 
 /// One store into the target cell `cell` (own cell index or child local) of `value`.
@@ -993,7 +1007,7 @@ fn assign(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment
     var value_place: ?Place = null;
     if (place.instance != null) {
         value_node = try switched(ex, frame, value_node);
-        const assigned = try busValue(ex, frame, state, value_node);
+        const assigned = try busValue(ex, frame, state, value_node, if (place.owner == .component and segments.len == 2) span else null);
         value = assigned.value;
         value_place = assigned.place;
     } else value = try ex.eval(frame, value_node);
@@ -1077,7 +1091,11 @@ fn deferInput(ex: *Executor, frame: *Frame, state: *State, pending: *tags_lane.P
     var value: Value = undefined;
     var value_place: ?Place = null;
     if (bus) {
-        const assigned = try busValue(ex, frame, state, value_node);
+        const assigned = switch (try busRead(ex, frame, state, value_node)) {
+            .value => |assigned| assigned,
+            // Queued as a signal store, which fails as a store into an output once the component exists.
+            .moving => |at| if (segments.len == 2) return tags_lane.deferMisplaced(ex, frame, pending, segments[1].name, span) else return ex.unsupported(at, "a whole bus read through an unknown index crashes the reference"),
+        };
         value = assigned.value;
         value_place = assigned.place;
     } else value = try ex.eval(frame, value_node);
@@ -1117,11 +1135,11 @@ fn deferInput(ex: *Executor, frame: *Frame, state: *State, pending: *tags_lane.P
     try addRows(ex, frame, value, pairs.items, row_keys, origin, span);
 }
 
-/// Stores a deferred input once its component exists, into the block it was made in.
-fn replay(context: *anyopaque, ex: *Executor, frame: *Frame, cell: *ComponentCell, child_index: u32) api.Failure!void {
+/// Stores a deferred input once its component exists, into the block it was made in; failures are reported
+/// at `span`, the statement completing the component's tagged inputs.
+fn replay(context: *anyopaque, ex: *Executor, frame: *Frame, cell: *ComponentCell, child_index: u32, span: api.Span) api.Failure!void {
     const entry: *Waiting = @ptrCast(@alignCast(context));
     const state = entry.state;
-    const span = entry.span;
     const child = ex.nodes.items[child_index];
     const declared = child.find(entry.names[0]) orelse return ex.malformed(span);
     if (declared.kind != .input) return ex.fail(.assignment_output, span);
@@ -1151,7 +1169,7 @@ fn replay(context: *anyopaque, ex: *Executor, frame: *Frame, cell: *ComponentCel
             .value = entry.value.cells[item[1]].register,
             .origin = entry.origin,
             .trigger = trigger,
-            .span = span,
+            .span = entry.span,
         } });
     }
 }
@@ -1159,8 +1177,8 @@ fn replay(context: *anyopaque, ex: *Executor, frame: *Frame, cell: *ComponentCel
 /// `ConstraintEquality` of two buses: each pair of signals in `get_accesses_bus` order.
 fn constrainBuses(ex: *Executor, frame: *Frame, state: *State, left_node: api.NodeId, right_node: api.NodeId, span: api.Span) api.Failure!void {
     if (frame.unknown) return ex.fail(.constraint_in_unknown, span);
-    const left = try busValue(ex, frame, state, left_node);
-    const right = try busValue(ex, frame, state, right_node);
+    const left = try busValue(ex, frame, state, left_node, null);
+    const right = try busValue(ex, frame, state, right_node, null);
     if (!std.mem.eql(usize, left.place.dims, right.place.dims)) return ex.fail(if (left.place.dims.len != right.place.dims.len) .out_of_bounds else .mismatched_dimensions, span);
     const index = left.place.instance.?;
     const instance = state.instances.items[index];

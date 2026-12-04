@@ -102,6 +102,8 @@ const Queued = struct {
     unknown: bool,
     block: usize,
     span: api.Span,
+    /// A bus read through unknown indexes the reference stores as a signal into a bus input: `AssignmentOutput`.
+    misplaced: bool = false,
 };
 
 /// `ComponentRepresentation` of a cell whose template has tagged inputs.
@@ -128,10 +130,10 @@ const CellTags = struct {
 pub const Pending = CellTags;
 
 /// An input store another lane defers until its component exists: `replay` performs it on the created cell
-/// bound to child node `child`.
+/// bound to child node `child`, reporting failures at `span`, the statement that completed the tagged inputs.
 pub const Deferred = struct {
     context: *anyopaque,
-    replay: *const fn (context: *anyopaque, ex: *Executor, frame: *Frame, cell: *ComponentCell, child: u32) api.Failure!void,
+    replay: *const fn (context: *anyopaque, ex: *Executor, frame: *Frame, cell: *ComponentCell, child: u32, span: api.Span) api.Failure!void,
 };
 
 const CellKey = struct { component: *Component, offset: usize };
@@ -890,7 +892,18 @@ pub fn deferBusInput(ex: *Executor, frame: *Frame, pending: *Pending, path: []co
     const tags = try frameOf(lane, ex, frame) orelse return ex.malformed(span);
     try checkInputTags(ex, pending, path, assigned, span);
     try (if (whole) &pending.buses else &pending.fields).append(ex.scratch, deferred);
-    if (pending.unassigned == 0) try initialize(lane, ex, tags, pending);
+    if (pending.unassigned == 0) try initialize(lane, ex, tags, pending, span);
+}
+
+/// `assign_value_to_signal_no_init` of a `<--` store of a bus read through unknown indexes, which the
+/// reference reads as one signal value, into bus input `name`: the tags checked now, and `AssignmentOutput`
+/// once the component exists, `name` being no input signal.
+pub fn deferMisplaced(ex: *Executor, frame: *Frame, pending: *Pending, name: api.NameId, span: api.Span) api.Failure!void {
+    const lane = try laneOf(ex);
+    const tags = try frameOf(lane, ex, frame) orelse return ex.malformed(span);
+    try checkInputTags(ex, pending, &.{name}, .{}, span);
+    try pending.queue.append(ex.scratch, .{ .member = name, .after = &.{}, .dims = &.{}, .cells = &.{}, .keys = &.{}, .state = .none, .origin = .witness, .unknown = frame.unknown, .block = frame.emitter.current, .span = span, .misplaced = true });
+    if (pending.unassigned == 0) try initialize(lane, ex, tags, pending, span);
 }
 
 /// `handle_tag_assignment_init`: an assignment to the input at `path` of a created component repeats the
@@ -1464,7 +1477,7 @@ fn assignInput(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Compone
             .block = frame.emitter.current,
             .span = span,
         });
-        if (waiting.unassigned == 0) try initialize(lane, ex, tags, waiting);
+        if (waiting.unassigned == 0) try initialize(lane, ex, tags, waiting, span);
     } else {
         const child_index = cell.node orelse return ex.unsupported(span, "assignments to components before their creation are not supported");
         if (!input) return ex.fail(.assignment_output, span);
@@ -1483,7 +1496,7 @@ fn assignInput(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Compone
             .unknown = frame.unknown,
             .block = frame.emitter.current,
             .span = span,
-        });
+        }, span);
     }
     if (origin != .constrained) return;
     if (frame.unknown) return ex.fail(.constraint_in_unknown, span);
@@ -1552,8 +1565,9 @@ fn checkCreated(ex: *Executor, wire: TagWire, assigned: TagWire, span: api.Span)
 }
 
 /// Runs a component whose tagged inputs are all assigned (`execute_template_call_complete` with the
-/// collected tag values), links it and replays the queued input assignments.
-fn initialize(lane: *Lane, ex: *Executor, tags: *FrameTags, pending: *CellTags) api.Failure!void {
+/// collected tag values), links it and replays the queued input assignments; a replay fails at `span`, the
+/// statement that assigned the last tagged input.
+fn initialize(lane: *Lane, ex: *Executor, tags: *FrameTags, pending: *CellTags, span: api.Span) api.Failure!void {
     const frame = tags.frame;
     ex.lend(frame);
     const executed = instantiate(lane, ex, pending.template, pending.params, pending.inputs, pending.span);
@@ -1563,27 +1577,27 @@ fn initialize(lane: *Lane, ex: *Executor, tags: *FrameTags, pending: *CellTags) 
     try bind(ex, cell, child_index);
     pending.initialized = true;
     // `initialize_component`: signals, then whole buses, then bus fields.
-    for (pending.queue.items) |entry| _ = try storeInput(ex, frame, cell, child_index, entry);
-    for (pending.buses.items) |entry| try entry.replay(entry.context, ex, frame, cell, child_index);
-    for (pending.fields.items) |entry| try entry.replay(entry.context, ex, frame, cell, child_index);
+    for (pending.queue.items) |entry| _ = try storeInput(ex, frame, cell, child_index, entry, span);
+    for (pending.buses.items) |entry| try entry.replay(entry.context, ex, frame, cell, child_index, span);
+    for (pending.fields.items) |entry| try entry.replay(entry.context, ex, frame, cell, child_index, span);
 }
 
 /// The core's assignment to a created component's input: checks, assignment states, keys and witness
-/// stores. Queued assignments keep the keys their constraints already use.
-fn storeInput(ex: *Executor, frame: *Frame, cell: *ComponentCell, child_index: u32, entry: Queued) api.Failure![]const u32 {
+/// stores, failing at `span`. Queued assignments keep the keys their constraints already use.
+fn storeInput(ex: *Executor, frame: *Frame, cell: *ComponentCell, child_index: u32, entry: Queued, span: api.Span) api.Failure![]const u32 {
     const child = ex.nodes.items[child_index];
-    const declared = child.find(entry.member) orelse return ex.malformed(entry.span);
-    if (declared.kind != .input) return ex.fail(.assignment_output, entry.span);
-    _ = try ex.checkDims(declared.dims, entry.after, entry.dims, entry.span);
+    const declared = child.find(entry.member) orelse return ex.malformed(span);
+    if (declared.kind != .input or entry.misplaced) return ex.fail(.assignment_output, span);
+    _ = try ex.checkDims(declared.dims, entry.after, entry.dims, span);
     const offset, _ = execute.locate(declared.dims, entry.after).?;
     const first = declared.first + @as(u32, @intCast(offset));
-    try ex.markAssigned(cell.inputs[first .. first + entry.cells.len], entry.state, entry.span);
+    try ex.markAssigned(cell.inputs[first .. first + entry.cells.len], entry.state, span);
     const keys = try ex.scratch.alloc(u32, entry.cells.len);
     for (keys, entry.cells, 0..) |*slot, item, position| {
         const local = first + @as(u32, @intCast(position));
         if (entry.keys.len > 0) {
             if (cell.keys[local] != 0 and cell.keys[local] != entry.keys[position])
-                return ex.unsupported(entry.span, "an input assigned twice before its component with tagged inputs is created is not supported");
+                return ex.unsupported(span, "an input assigned twice before its component with tagged inputs is created is not supported");
             cell.keys[local] = entry.keys[position];
             slot.* = entry.keys[position];
         } else {

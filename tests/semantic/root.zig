@@ -271,7 +271,7 @@ test "types follow type_check from main" {
         .{ "template T() { signal input a[2]; signal output o; o <== a; } component main = T();", .{ .rejected = .assign_different_dimensions } },
         .{ "template T() { signal input a[2]; signal output o[2]; o <== a; } component main = T();", .accepted },
         .{ "template T() { signal output o; o[0] <== 1; } component main = T();", .{ .rejected = .invalid_array_access } },
-        .{ "template P() { signal input i; } template T() { component c[2]; c[0] = P(); c[1] = P(); c.i <== 1; } component main = T();", .{ .rejected = .invalid_array_access } },
+        .{ "template P() { signal input i; } template T() { component c[2]; c[0] = P(); c[1] = P(); c.i <== 1; } component main = T();", .{ .rejected = .invalid_partial_array } },
         .{ "template P() { signal output o; o <== 1; } template T() { signal output o[2]; component c[2]; c[0] = P(); c[1] = P(); o <== c; } component main = T();", .{ .rejected = .invalid_partial_array } },
         .{ "template P() { signal input i; } template T() { component c; c.i <== 1; } component main = T();", .{ .rejected = .uninitialized_component } },
         .{ "template P() { signal input i; } template T() { component c = P(); c.x <== 1; } component main = T();", .{ .rejected = .invalid_signal_access } },

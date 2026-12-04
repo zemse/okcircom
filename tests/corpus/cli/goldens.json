@@ -4593,7 +4593,7 @@
         ],
         "directories": []
       },
-      "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a component's whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig:890",
+      "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a component's whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
       "stderr": "\nthread 'main' (18309937) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -4619,7 +4619,7 @@
         ],
         "directories": []
       },
-      "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a whole bus of a component array element chosen by an unknown index; okcircom refuses at buses/elaborate.zig:890",
+      "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a whole bus of a component array element chosen by an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
       "stderr": "\nthread 'main' (18309938) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -4966,7 +4966,7 @@
         ],
         "directories": []
       },
-      "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig:890",
+      "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
       "stderr": "\nthread 'main' (18310071) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -5006,7 +5006,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -5017,7 +5017,6 @@
         ],
         "directories": []
       },
-      "reason": "class B: Circom reports T3001 (assigning an output signal of a component) for <-- into a component's input bus from a bus read through an unknown index; okcircom refuses reading the value first at buses/elaborate.zig:890",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b0890c_component_input_witness_unknown_index.circom\":4:81\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; component c = T(); \u001b[0m\u001b[31mc.p <-- p[i]\u001b[0m; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -5057,7 +5056,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -5068,7 +5067,6 @@
         ],
         "directories": []
       },
-      "reason": "class B (no refusal): both report T3001 for an input assigned twice before its component with tagged inputs exists, but Circom marks the assignment that completes the tagged inputs as found here, okcircom the second assignment",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b1121_bus_input_twice_before_create.circom\":4:103\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; signal input a; output P() o; P() {binary} q; q <== p; component c = T(); c.x <== a; c.x <== a; \u001b[0m\u001b[31mc.p <== q\u001b[0m; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                       \u001b[0m\u001b[34m---------\u001b[0m             \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                       \u001b[0m\u001b[34m│\u001b[0m                      \n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                       \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -5083,7 +5081,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -5094,7 +5092,6 @@
         ],
         "directories": []
       },
-      "reason": "class B (no refusal): for a bus input assigned twice before its component with tagged inputs exists, Circom reports T3001 Bus contains fields that have been previously initialized at the assignment that completes the tagged inputs; okcircom reports Signal has been already assigned at the second assignment",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Bus contains fields that have been previously initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b1121b_bus_input_twice_tagged.circom\":4:109\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; output P() o; P() {binary} b; b <== p; component c = T(); c.q <== p; c.q <== p; \u001b[0m\u001b[31mc.p <== b\u001b[0m; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                             \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -5327,7 +5324,7 @@
         ],
         "directories": []
       },
-      "reason": "class C: Circom panics (type_check.rs:986, anonymous calls unreachable) on an anonymous component in main's arguments; okcircom refuses at semantic/analysis.zig:1039",
+      "reason": "class C: Circom panics (type_check.rs:986, anonymous calls unreachable) on an anonymous component in main's arguments; okcircom refuses at semantic/analysis.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
       "stderr": "\nthread 'main' (18310122) panicked at type_analysis/src/analyzers/type_check.rs:986:15:\ninternal error: entered unreachable code: Anonymous calls should not be reachable at this point.\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -5378,7 +5375,7 @@
         ],
         "directories": []
       },
-      "reason": "class C: Circom panics (type_check.rs:986, anonymous calls unreachable) on an anonymous component inside main's arguments; okcircom refuses at semantic/analysis.zig:1039",
+      "reason": "class C: Circom panics (type_check.rs:986, anonymous calls unreachable) on an anonymous component inside main's arguments; okcircom refuses at semantic/analysis.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
       "stderr": "\nthread 'main' (18310124) panicked at type_analysis/src/analyzers/type_check.rs:986:15:\ninternal error: entered unreachable code: Anonymous calls should not be reachable at this point.\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -5907,7 +5904,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -5918,7 +5915,6 @@
         ],
         "directories": []
       },
-      "reason": "class B: Circom reports T20461 at typing for a component input assigned an unknown value before the component's template is known; okcircom reports the run-time T3001 that circom gives a known value (elaborate/execute.zig:1399)",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399_assign_before_create.circom\":3:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c; c.a <== \u001b[0m\u001b[31ma\u001b[0m; c = T(); b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -5933,7 +5929,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -5944,7 +5940,6 @@
         ],
         "directories": []
       },
-      "reason": "class B (no refusal): Circom reports T2043 for a member read of a whole component array, okcircom T2032",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1503_partial_component_access.circom\":3:123\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c[2]; c[0] = T(); c[1] = T(); c[0].a <== a; c[1].a <== a; b <== \u001b[0m\u001b[31mc.b\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                           \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -5959,7 +5954,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -5970,7 +5965,6 @@
         ],
         "directories": []
       },
-      "reason": "class B (no refusal): Circom reports T2043 for a member read of a whole component array, okcircom T2032",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1503b_component_array_whole.circom\":3:132\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c[2]; c[0] = T(); c[1] = T(); c[0].a <== a; c[1].a <== a; b <== c[0].b + \u001b[0m\u001b[31mc.b\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                    \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -5985,7 +5979,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -5996,7 +5990,6 @@
         ],
         "directories": []
       },
-      "reason": "class B (no refusal): Circom reports T2043 for a member store into a whole component array, okcircom T2032",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1503c_component_array_input_whole.circom\":3:92\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a[2]; signal output b; component c[2]; c[0] = T(); c[1] = T(); \u001b[0m\u001b[31mc.a <== a\u001b[0m; b <== c[0].b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                            \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -6911,7 +6904,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -6922,7 +6915,6 @@
         ],
         "directories": []
       },
-      "reason": "class B: Circom reports T2005 for an anonymous component assigned in a for step; okcircom refuses it while lowering at sugar/lower.zig:496",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2005]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"s0496b_anon_assign_for_step.circom\":3:72\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var i = 0; for (i = 0; \u001b[0m\u001b[31mi < 1\u001b[0m; i = A()(a)) { o <== a; } }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                        \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mThere are constraints depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -7229,7 +7221,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -7240,7 +7232,6 @@
         ],
         "directories": []
       },
-      "reason": "class B: Circom reports T20461 at typing for a component input assigned an unknown value before the component's template is known; okcircom reports the run-time T3001 that circom gives a known value (elaborate/execute.zig:1399)",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1469_assign_before_create_tags.circom\":3:98\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c; c.a <== \u001b[0m\u001b[31mq\u001b[0m; c = T(); b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                  \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -7255,7 +7246,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -7266,7 +7257,6 @@
         ],
         "directories": []
       },
-      "reason": "class B (no refusal): both report T3001 for an input assigned twice before its component with tagged inputs exists, but Circom marks the assignment that completes the tagged inputs as found here, okcircom the second assignment",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1586_input_twice_before_create.circom\":3:96\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x <== a; c.x <== a; \u001b[0m\u001b[31mc.a <== q\u001b[0m; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34m---------\u001b[0m             \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34m│\u001b[0m                      \n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -7281,7 +7271,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -7292,7 +7282,6 @@
         ],
         "directories": []
       },
-      "reason": "class B (no refusal): both report T3001 for an input assigned twice before its component with tagged inputs exists, but Circom marks the assignment that completes the tagged inputs as found here, okcircom the second assignment",
       "exit": 1,
       "stdout": "",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1586b_input_twice_partial.circom\":3:96\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x[0] <== a; c.x <== [a, a]; \u001b[0m\u001b[31mc.a <== q\u001b[0m; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34m------------\u001b[0m                  \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34m│\u001b[0m                              \n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -7323,6 +7312,688 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to a signal of a component that has not been initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399b_assign_known_before_create.circom\":3:62\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c; \u001b[0m\u001b[31mc.a <== 3\u001b[0m; c = T(); b <== c.b + a; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                              \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "files": [
         "e1399b_assign_known_before_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "b0890e_component_output_bus_unknown_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b0890e_component_output_bus_unknown_index.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { output P() o; signal input z; o.x <== z; o.y <== z; }\ntemplate M() { signal input i; input P() p[2]; output P() o; component c = T(); c.o <-- p[i]; c.z <== i; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b0890e_component_output_bus_unknown_index.circom\":4:81\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; component c = T(); \u001b[0m\u001b[31mc.o <-- p[i]\u001b[0m; c.z <== i; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "b0890e_component_output_bus_unknown_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "b0890f_component_bus_field_unknown_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b0890f_component_bus_field_unknown_index.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\nbus Q() { P() p; signal z; }\ntemplate T() { input Q() q; output P() o; o <== q.p; }\ntemplate M() { signal input i; input P() p[2]; input Q() q; output P() o; component c = T(); c.q.p <-- p[i]; c.q.z <== q.z; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "class C: Circom panics (bus_representation.rs:286, unreachable) storing with <-- a whole bus read through an unknown index into a field of a component's input bus; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
+      "exit": 101,
+      "stdout": "",
+      "stderr": "\nthread 'main' (32932220) panicked at constraint_generation/src/environment_utils/bus_representation.rs:286:34:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "b0890f_component_bus_field_unknown_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "b0890g_waiting_component_bus_unknown_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b0890g_waiting_component_bus_unknown_index.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() {binary} p; input P() q; output P() o; o.x <== p.x * q.x; o.y <== p.y; }\ntemplate M() { signal input i; input P() p[2]; output P() o; P() {binary} b; b <== p[0]; component c = T(); c.q <-- p[i]; c.p <== b; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b0890g_waiting_component_bus_unknown_index.circom\":4:123\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; P() {binary} b; b <== p[0]; component c = T(); c.q <-- p[i]; \u001b[0m\u001b[31mc.p <== b\u001b[0m; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                           \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "b0890g_waiting_component_bus_unknown_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "b0890h_component_array_input_unknown_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b0890h_component_array_input_unknown_index.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p; output P() o; o <== p; }\ntemplate M() { signal input i; input P() p[2]; output P() o; component c[2]; c[0] = T(); c[1] = T(); c[0].p <-- p[i]; c[1].p <== p[1]; o <== c[1].o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b0890h_component_array_input_unknown_index.circom\":4:102\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; component c[2]; c[0] = T(); c[1] = T(); \u001b[0m\u001b[31mc[0].p <-- p[i]\u001b[0m; c[1].p <== p[1]; o <== c[1].o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                      \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "b0890h_component_array_input_unknown_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "b0890i_component_input_array_unknown_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b0890i_component_input_array_unknown_index.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p[2]; output P() o; o <== p[0]; }\ntemplate M() { signal input i; input P() p[2]; output P() o; component c = T(); c.p[0] <-- p[i]; c.p[1] <== p[0]; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b0890i_component_input_array_unknown_index.circom\":4:81\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; component c = T(); \u001b[0m\u001b[31mc.p[0] <-- p[i]\u001b[0m; c.p[1] <== p[0]; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "b0890i_component_input_array_unknown_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "b1121c_waiting_bus_unknown_index_after_twice.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b1121c_waiting_bus_unknown_index_after_twice.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() {binary} p; input P() q; signal input z; output P() o; o.x <== p.x * q.x; o.y <== p.y + z; }\ntemplate M() { signal input i; input P() p[2]; output P() o; P() {binary} b; b <== p[0]; component c = T(); c.q <-- p[i]; c.z <== i; c.z <== i; c.p <== b; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b1121c_waiting_bus_unknown_index_after_twice.circom\":4:145\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; P() {binary} b; b <== p[0]; component c = T(); c.q <-- p[i]; c.z <== i; c.z <== i; \u001b[0m\u001b[31mc.p <== b\u001b[0m; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                                 \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "b1121c_waiting_bus_unknown_index_after_twice.circom"
+      ]
+    },
+    {
+      "args": [
+        "b1121d_bus_input_twice_values.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b1121d_bus_input_twice_values.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() {binary} p; input P() q; output P() o; o.x <== p.x * q.x; o.y <== p.y; }\ntemplate M() { signal input i; input P() p[2]; output P() o; P() {binary} b; b <== p[0]; component c = T(); c.q <== p[1]; c.q <== p[0]; c.p <== b; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Bus contains fields that have been previously initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b1121d_bus_input_twice_values.circom\":4:137\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; P() {binary} b; b <== p[0]; component c = T(); c.q <== p[1]; c.q <== p[0]; \u001b[0m\u001b[31mc.p <== b\u001b[0m; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                         \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "b1121d_bus_input_twice_values.circom"
+      ]
+    },
+    {
+      "args": [
+        "b1121e_tagged_bus_unknown_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "b1121e_tagged_bus_unknown_index.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() {binary} p; input P() q; output P() o; o.x <== p.x * q.x; o.y <== p.y; }\ntemplate M() { signal input i; input P() p[2]; output P() o; component c = T(); c.p <-- p[i]; c.q <== p[0]; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Invalid assignment: missing tags required by input signal. \n Missing tag: input signal p requires tag binary\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"b1121e_tagged_bus_unknown_index.circom\":4:81\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; output P() o; component c = T(); \u001b[0m\u001b[31mc.p <-- p[i]\u001b[0m; c.q <== p[0]; o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "b1121e_tagged_bus_unknown_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399c_assign_before_switch_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399c_assign_before_switch_create.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T(n) { signal input a; signal output b; b <== a * n; }\ntemplate M(k) { signal input a; signal output b; component c; c = k == 1 ? T(1) : T(2); c.a <== a; b <== c.b; }\ncomponent main = M(1);\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399c_assign_before_switch_create.circom\":3:97\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(k) { signal input a; signal output b; component c; c = k == 1 ? T(1) : T(2); c.a <== \u001b[0m\u001b[31ma\u001b[0m; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                 \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399c_assign_before_switch_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399d_assign_before_create_in_loop.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399d_assign_before_create_in_loop.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c[3]; for (var i = 0; i < 3; i++) { if (i > 0) { c[i - 1].a <== a; } c[i] = T(); } c[2].a <== a; b <== c[2].b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399d_assign_before_create_in_loop.circom\":3:123\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c[3]; for (var i = 0; i < 3; i++) { if (i > 0) { c[i - 1].a <== \u001b[0m\u001b[31ma\u001b[0m; } c[i] = T(); } c[2].a <== a; b <== c[2].b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399d_assign_before_create_in_loop.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399e_assign_before_create_array_main.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399e_assign_before_create_array_main.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M(n) { signal input a; signal output b; component c; c.a <== a; c = T(); b <== c.b * n[0]; }\ncomponent main = M([1, 2]);\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399e_assign_before_create_array_main.circom\":3:71\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(n) { signal input a; signal output b; component c; c.a <== \u001b[0m\u001b[31ma\u001b[0m; c = T(); b <== c.b * n[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                       \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399e_assign_before_create_array_main.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399f_bus_field_before_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399f_bus_field_before_create.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p; output P() o; o <== p; }\ntemplate M() { input P() p; output P() o; component c; c.p.x <== p.x; c.p.y <== p.y; c = T(); o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399f_bus_field_before_create.circom\":4:66\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; output P() o; component c; c.p.x <== \u001b[0m\u001b[31mp.x\u001b[0m; c.p.y <== p.y; c = T(); o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                  \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399f_bus_field_before_create.circom\":4:81\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; output P() o; component c; c.p.x <== p.x; c.p.y <== \u001b[0m\u001b[31mp.y\u001b[0m; c = T(); o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                 \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399f_bus_field_before_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399g_bus_before_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399g_bus_before_create.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p; output P() o; o <== p; }\ntemplate M() { input P() p; output P() o; component c; c.p <== p; c = T(); o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399g_bus_before_create.circom\":4:64\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; output P() o; component c; c.p <== \u001b[0m\u001b[31mp\u001b[0m; c = T(); o <== c.o; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399g_bus_before_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399h_unknown_index_before_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399h_unknown_index_before_create.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a[2]; signal output b; var i = a[0] == 0 ? 0 : 1; component c[2]; c[i].a <== 3; c[0] = T(); c[1] = T(); b <== c[0].b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399h_unknown_index_before_create.circom\":3:95\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a[2]; signal output b; var i = a[0] == 0 ? 0 : 1; component c[2]; \u001b[0m\u001b[31mc[i].a <== 3\u001b[0m; c[0] = T(); c[1] = T(); b <== c[0].b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                               \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399h_unknown_index_before_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399i_witness_before_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399i_witness_before_create.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c; c.a <-- a; c = T(); b <== c.b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20461]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1399i_witness_before_create.circom\":3:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c; c.a <-- \u001b[0m\u001b[31ma\u001b[0m; c = T(); b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mEvery component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1399i_witness_before_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1399j_parallel_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1399j_parallel_create.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c; c = parallel T(); c.a <== a; b <== c.b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./e1399j_parallel_create.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./e1399j_parallel_create.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "e1399j_parallel_create.circom",
+        "e1399j_parallel_create.r1cs",
+        "e1399j_parallel_create.sym"
+      ]
+    },
+    {
+      "args": [
+        "e1503d_component_array_over_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1503d_component_array_over_index.circom",
+            "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c[2]; c[0] = T(); c[1] = T(); c[0].a <== a; c[1].a <== a; b <== c[0][1].b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1503d_component_array_over_index.circom\":3:123\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c[2]; c[0] = T(); c[1] = T(); c[0].a <== a; c[1].a <== a; b <== \u001b[0m\u001b[31mc[0][1].b\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                           \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1503d_component_array_over_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1503e_component_scalar_indexed.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1503e_component_scalar_indexed.circom",
+            "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c; c = T(); c.a <== a; b <== c[0].b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1503e_component_scalar_indexed.circom\":3:88\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c; c = T(); c.a <== a; b <== \u001b[0m\u001b[31mc[0].b\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                        \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1503e_component_scalar_indexed.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1503f_component_matrix_row.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1503f_component_matrix_row.circom",
+            "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c[2][2]; for (var i = 0; i < 2; i++) { for (var j = 0; j < 2; j++) { c[i][j] = T(); c[i][j].a <== a; } } b <== c[1].b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1503f_component_matrix_row.circom\":3:170\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c[2][2]; for (var i = 0; i < 2; i++) { for (var j = 0; j < 2; j++) { c[i][j] = T(); c[i][j].a <== a; } } b <== \u001b[0m\u001b[31mc[1].b\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                                                          \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1503f_component_matrix_row.circom"
+      ]
+    },
+    {
+      "args": [
+        "e1503g_component_array_store_before_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "e1503g_component_array_store_before_create.circom",
+            "bytes": "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output b; b <== a; }\ntemplate M() { signal input a; signal output b; component c[2]; c.a <== a; c[0] = T(); c[1] = T(); b <== c[0].b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2043]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"e1503g_component_array_store_before_create.circom\":3:65\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; component c[2]; \u001b[0m\u001b[31mc.a <== a\u001b[0m; c[0] = T(); c[1] = T(); b <== c[0].b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                 \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mOnly variable arrays can be accessed partially\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "e1503g_component_array_store_before_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "s0496c_anon_for_step_witness.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "s0496c_anon_for_step_witness.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate A() { signal input x; signal output o; o <== x * x; }\ntemplate T() { signal input a; signal output o; signal s[3]; s[0] <== a; var i; for (i = 0; i < 2; s[i] <== A()(s[i - 1])) { i++; } o <== s[2]; }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 2\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m ./s0496c_anon_for_step_witness.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./s0496c_anon_for_step_witness.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "s0496c_anon_for_step_witness.circom",
+        "s0496c_anon_for_step_witness.r1cs",
+        "s0496c_anon_for_step_witness.sym"
+      ]
+    },
+    {
+      "args": [
+        "s0496d_anon_for_step_template_param.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "s0496d_anon_for_step_template_param.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate A(n) { signal input x; signal output o; o <== x * n; }\ntemplate T() { signal input a; signal output o; signal s[4]; s[0] <== a; var i; for (i = 0; i < 3; s[i] <== A(i)(s[i - 1])) { i++; } for (var j = 0; j < 1; j++) { } o <== s[3]; }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./s0496d_anon_for_step_template_param.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./s0496d_anon_for_step_template_param.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "s0496d_anon_for_step_template_param.circom",
+        "s0496d_anon_for_step_template_param.r1cs",
+        "s0496d_anon_for_step_template_param.sym"
+      ]
+    },
+    {
+      "args": [
+        "s0496e_anon_for_step_empty_body.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "s0496e_anon_for_step_empty_body.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate A() { signal input x; signal output o; o <== x; }\ntemplate T() { signal input a; signal output o; var i = 0; for (i = 0; i < 1; i = A()(a)) { } o <== a; }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2005]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"s0496e_anon_for_step_empty_body.circom\":3:72\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; var i = 0; for (i = 0; \u001b[0m\u001b[31mi < 1\u001b[0m; i = A()(a)) { } o <== a; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                        \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mThere are constraints depending on the value of the condition and it can be unknown during the constraint generation phase\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "s0496e_anon_for_step_empty_body.circom"
+      ]
+    },
+    {
+      "args": [
+        "s0496f_anon_for_step_unknown_condition.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "s0496f_anon_for_step_unknown_condition.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate A() { signal input x; signal output o; o <== x; }\ntemplate T() { signal input a; signal output o; signal s[3]; s[0] <== a; for (var i = 0; i < 2; s[i + 1] <== A()(s[i])) i++; o <== s[2]; }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal that is not initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"s0496f_anon_for_step_unknown_condition.circom\":3:114\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template T() { signal input a; signal output o; signal s[3]; s[0] <== a; for (var i = 0; i < 2; s[i + 1] <== A()(\u001b[0m\u001b[31ms[i]\u001b[0m)) i++; o <== s[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                  \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "s0496f_anon_for_step_unknown_condition.circom"
+      ]
+    },
+    {
+      "args": [
+        "t1586c_input_dims_replayed.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "t1586c_input_dims_replayed.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input {binary} a; signal input x[2]; signal output b; b <== a * x[0]; }\ntemplate M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x <== [a, a, a]; c.a <== q; b <== c.b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Typing error found: mismatched dimensions.\n Expected length: 2, given 3\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1586c_input_dims_replayed.circom\":3:115\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x <== [a, a, a]; \u001b[0m\u001b[31mc.a <== q\u001b[0m; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                   \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "t1586c_input_dims_replayed.circom"
+      ]
+    },
+    {
+      "args": [
+        "t1586d_input_twice_after_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "t1586d_input_twice_after_create.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input {binary} a; signal input x; signal output b; b <== a * x; }\ntemplate M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.a <== q; c.x <== a; c.x <== a; b <== c.b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1586d_input_twice_after_create.circom\":3:107\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.a <== q; c.x <== a; \u001b[0m\u001b[31mc.x <== a\u001b[0m; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                           \u001b[0m\u001b[34m---------\u001b[0m  \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                           \u001b[0m\u001b[34m│\u001b[0m           \n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                           \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "t1586d_input_twice_after_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "t1586e_output_before_create.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "t1586e_output_before_create.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate T() { signal input {binary} a; signal input x; signal output b; b <== a * x; }\ntemplate M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x <== a; c.b <== a; c.a <== q; b <== c.b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1586e_output_before_create.circom\":3:107\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x <== a; \u001b[0m\u001b[31mc.b <== a\u001b[0m; c.a <== q; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                           \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "t1586e_output_before_create.circom"
       ]
     }
   ]

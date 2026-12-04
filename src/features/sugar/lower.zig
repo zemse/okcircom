@@ -492,9 +492,11 @@ const Lowering = struct {
             },
             .for_statement => |loop| {
                 // `for_into_while`: the loop is a `while` at the `for` statement's position.
+                // An anonymous component in the step: the reference's form, the step after the body under a `while`.
                 if (try self.contains(loop.step, .anonymous)) {
-                    self.diagnostic.* = .{ .kind = .unsupported, .span = node.span, .message = "anonymous components in a for step are not supported" };
-                    return error.UnsupportedFeature;
+                    const body = try self.append((try self.get(loop.body)).span, .{ .block = try self.arena.dupe(api.NodeId, &.{ loop.body, loop.step }) });
+                    const looped = try self.append(node.span, .{ .while_statement = .{ .condition = loop.condition, .body = body } });
+                    return self.anonymousStatement(try self.append(node.span, .{ .block = try self.arena.dupe(api.NodeId, &.{ loop.initializer, looped }) }));
                 }
                 var rewritten = loop;
                 rewritten.initializer = try self.anonymousStatement(loop.initializer);

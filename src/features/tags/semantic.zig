@@ -227,7 +227,17 @@ fn assignmentNode(analyzer: *Analyzer, visit: Visit, item: api.Node, assignment:
             try chainSymbols(analyzer, scope, chain);
             return .none;
         },
-        .infer, .execution => if (try untypedTagChain(analyzer, chain)) return .none,
+        .infer => if (try untypedTagChain(analyzer, chain)) return .none,
+        .execution => |state| {
+            if (try untypedTagChain(analyzer, chain)) return .none;
+            // A store into a component with tagged inputs may wait for its creation and fail only when replayed,
+            // at the statement assigning the last tagged input: elaboration reports it.
+            const symbol = state.scope.find(chain.name) orelse return null;
+            if (symbol.kind != .component) return null;
+            var tagged = false;
+            for (analyzer.templates.items[symbol.template orelse return null].body) |inner| try taggedInput(analyzer, inner, &tagged);
+            if (tagged) return .none;
+        },
         .types => |scope| {
             const symbol = try typedTagChain(analyzer, scope, chain) orelse return null;
             try typeTagAssignment(analyzer, scope, item, assignment, symbol, chain);

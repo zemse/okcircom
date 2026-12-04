@@ -593,6 +593,8 @@ pub const Analyzer = struct {
     uses: std.AutoHashMapUnmanaged(api.NodeId, api.NodeId) = .empty,
     use_knownness: std.AutoHashMapUnmanaged(api.NodeId, api.Knownness) = .empty,
     declared_knownness: std.AutoHashMapUnmanaged(api.NodeId, api.Knownness) = .empty,
+    /// Stores into a member of a component `type_reduction.rs` still reduces to `Component(None)`.
+    unreduced: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     bindings: std.ArrayList(api.Binding) = .empty,
     /// During `executed`: the template whose body is checked, and each visited template's instantiator.
     executing: ?u32 = null,
@@ -1036,7 +1038,8 @@ pub const Analyzer = struct {
             .underscore => {},
             // Sugar removal drops `parallel` around a template call; type checking rejects any other operand.
             .parallel => |operand| try self.expressionShape(operand),
-            .anonymous_component => return self.unsupported(node.span, "anonymous components are not supported"),
+            // Only main's arguments get here: sugar removal takes them in templates, TAC01 in functions.
+            .anonymous_component => return self.unsupported(node.span, "an anonymous component in main's arguments crashes the reference"),
             else => return self.unhandled(node, "expected an expression"),
         }
     }
@@ -1307,6 +1310,7 @@ pub const Analyzer = struct {
                     return;
                 }
                 const access = try self.reduceAccess(scope, assignment.target, node.span);
+                if (access.member and access.reduction == .component) try self.unreduced.put(self.scratch, id, {});
                 try self.reduceStore(scope, access.name, access.member, assignment.value);
             },
             .constraint => |constraint| {
@@ -1730,6 +1734,9 @@ pub const Analyzer = struct {
         const symbol = (scope.find(access.name) orelse return self.reject(.non_existent_symbol, span, "T2021: undeclared symbol")).*;
         if (symbol.declaration != access.root) try self.uses.put(self.scratch, access.root, symbol.declaration);
         const access_values: Detail = .{ .values = .{ symbol.dimensions, access.before.len } };
+        // `check_if_it_is_a_tag` comes first: a component member needs every index (more wrap around).
+        if (access.member != null and symbol.kind == .component and access.before.len != symbol.dimensions)
+            return self.reject(.invalid_partial_array, span, "T2043: only variable arrays can be accessed partially");
         if (access.before.len > symbol.dimensions)
             return self.rejectDetail(.invalid_array_access, span, "T2032: array access does not match the dimensions of the expression", access_values);
         const remaining: u32 = symbol.dimensions - @as(u32, @intCast(access.before.len));
@@ -1865,6 +1872,31 @@ pub const Analyzer = struct {
         }
     }
 
+    /// `Substitution` of unknown_known_analysis.rs into a member of a `Component(None)`: an unknown value or
+    /// index is an unknown template.
+    fn tagUnreduced(self: *Analyzer, scope: *Scope(Tagged), node: api.Node) api.Failure!Exit {
+        const assignment = node.data.assignment;
+        try self.recordUses(scope, assignment.target);
+        try self.recordUses(scope, assignment.value);
+        const expression = try self.tag(scope, assignment.value);
+        var access: api.Knownness = .known;
+        var current = assignment.target;
+        while (true) {
+            const item = try self.get(current);
+            switch (item.data) {
+                .index => |index| {
+                    access = join(access, try self.tag(scope, index.index));
+                    current = index.base;
+                },
+                .member => |member| current = member.base,
+                else => break,
+            }
+        }
+        if (expression == .unknown) try self.note(.unknown_template, (try self.get(assignment.value)).span, "T20461: every component instantiation must be resolved during the constraint generation phase", .{});
+        if (access == .unknown) try self.note(.unknown_template, node.span, "T20461: every component instantiation must be resolved during the constraint generation phase", .{});
+        return .{ .constraints = true };
+    }
+
     pub fn setTag(self: *Analyzer, entry: *Tagged, value: api.Knownness) api.Failure!void {
         entry.tag = value;
         if (value == .unknown and entry.kind == .variable) try self.declared_knownness.put(self.scratch, entry.declaration, .unknown);
@@ -1874,6 +1906,7 @@ pub const Analyzer = struct {
         const node = try self.get(id);
         try self.enter(node.span);
         defer self.leave();
+        if (self.unreduced.contains(id)) return self.tagUnreduced(scope, node);
         if (try self.offer(.{ .knownness = .{ .scope = scope, .modified = modified } }, id)) |result| return self.outcome(.exit, result);
         var exit: Exit = .{};
         switch (node.data) {
