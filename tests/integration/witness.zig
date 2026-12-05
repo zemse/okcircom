@@ -815,13 +815,16 @@ test "a successful --wtns run replaces a stale witness and publishes only what w
     try testing.expectEqualStrings("prior r1cs", try read(arena, tmp.dir, "out/main.r1cs"));
     try testing.expectEqualSlices(u8, case.wtns.?, try read(arena, tmp.dir, "out/main.wtns"));
 
-    // A directory where the witness belongs: the staged set is refused whole and nothing else changes.
+    // A directory where the witness belongs: `.r1cs`, published before it, replaces the prior one and keeps its lines.
     try tmp.dir.deleteFile(testing.io, "out/main.wtns");
     try tmp.dir.createDirPath(testing.io, "out/main.wtns");
     const refused = try invoke(arena, exe, tmp.dir, case, &.{"--r1cs"});
     try testing.expectEqual(std.process.Child.Term{ .exited = core.exit_failure }, refused.term);
+    var line: Io.Writer.Allocating = .init(arena);
+    try core.driver.console.written(&line.writer, "out/main.r1cs");
+    try testing.expect(std.mem.endsWith(u8, refused.stdout, line.written()));
     try testing.expectEqualStrings("main.r1cs main.wtns", try listing(arena, tmp.dir, "out"));
-    try testing.expectEqualStrings("prior r1cs", try read(arena, tmp.dir, "out/main.r1cs"));
+    try testing.expect(std.mem.startsWith(u8, try read(arena, tmp.dir, "out/main.r1cs"), "r1cs"));
     try testing.expectEqualStrings("", try listing(arena, tmp.dir, "out/main.wtns"));
 }
 

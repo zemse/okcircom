@@ -3612,7 +3612,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [],
@@ -3620,7 +3620,6 @@
           "o/c.sym"
         ]
       },
-      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
       "exit": 1,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
       "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -3657,7 +3656,7 @@
         "--sym",
         "--json"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [],
@@ -3665,7 +3664,6 @@
           "o/c_constraints.json"
         ]
       },
-      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
       "exit": 1,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
       "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -3684,7 +3682,7 @@
         "--json",
         "--simplification_substitution"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [],
@@ -3692,7 +3690,6 @@
           "o/c_constraints.json"
         ]
       },
-      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
       "exit": 1,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
       "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -3720,7 +3717,7 @@
           "o/c_substitutions.json"
         ]
       },
-      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "reason": "a directory where the substitution log goes: Circom panics (constraint_list/src/constraint_simplification.rs:450, SubstitutionJSON::new(..).unwrap() at the start of simplification) after template instances, exit 101 with its thread id in the message; okcircom writes nothing and says the reference panics there, exit 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
       "stderr": "\nthread 'main' (16493894) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -3742,7 +3739,7 @@
           "o/c_substitutions.json"
         ]
       },
-      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "reason": "a directory where the substitution log goes: Circom panics (constraint_generation/src/lib.rs:66, SubstitutionJSON::new(..).unwrap() when --O0 skips simplification) after template instances, exit 101 with its thread id in the message; okcircom writes nothing and says the reference panics there, exit 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
       "stderr": "\nthread 'main' (16493895) panicked at constraint_generation/src/lib.rs:66:86:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -3757,7 +3754,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [],
@@ -3765,7 +3762,6 @@
           "o/c.sym"
         ]
       },
-      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
       "exit": 1,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
       "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -3911,7 +3907,7 @@
         "--c",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [],
@@ -3919,7 +3915,6 @@
           "o/c.r1cs"
         ]
       },
-      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
       "exit": 1,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n",
       "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -3939,7 +3934,7 @@
         "--c",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [],
@@ -3947,7 +3942,6 @@
           "o/c.sym"
         ]
       },
-      "reason": "Circom writes its outputs one by one and keeps those before the blocked one; okcircom publishes them as one staged set and writes none",
       "exit": 1,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
       "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
@@ -3976,7 +3970,7 @@
           "o/c_substitutions.json"
         ]
       },
-      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "reason": "a directory where the substitution log goes: Circom panics (constraint_list/src/constraint_simplification.rs:450, SubstitutionJSON::new(..).unwrap() at the start of simplification) after template instances, exit 101 with its thread id in the message; okcircom writes nothing and says the reference panics there, exit 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
       "stderr": "\nthread 'main' (16494071) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
@@ -4151,6 +4145,198 @@
         "o/c_js/c.wasm",
         "o/c_js/generate_witness.js",
         "o/c_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c.r1cs",
+            "bytes": "prior r1cs\n"
+          }
+        ],
+        "directories": [
+          "o/c.sym"
+        ]
+      },
+      "replaces": [
+        "o/c.r1cs"
+      ],
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs"
+      ],
+      "after": [
+        {
+          "path": "o/c.r1cs",
+          "sha256": "16ab9e569919f7d25f32321974db3b1803b469d4ab0c25769cc94cc3f0d324f7"
+        }
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c.sym",
+            "bytes": "prior sym\n"
+          }
+        ],
+        "directories": [
+          "o/c.r1cs"
+        ]
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.sym"
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--r1cs",
+        "--sym",
+        "--json"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c.r1cs",
+            "bytes": "prior r1cs\n"
+          },
+          {
+            "path": "o/c.sym",
+            "bytes": "prior sym\n"
+          }
+        ],
+        "directories": [
+          "o/c_constraints.json"
+        ]
+      },
+      "replaces": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ],
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c.sym"
+      ],
+      "after": [
+        {
+          "path": "o/c.r1cs",
+          "sha256": "16ab9e569919f7d25f32321974db3b1803b469d4ab0c25769cc94cc3f0d324f7"
+        },
+        {
+          "path": "o/c.sym",
+          "sha256": "052e3ee4ca66c92265d846e2668ad64261d19e24f08abd6afc7507928441547d"
+        }
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O0",
+        "--simplification_substitution",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c_substitutions.json",
+            "bytes": "prior substitutions\n"
+          }
+        ],
+        "directories": [
+          "o/c.sym"
+        ]
+      },
+      "replaces": [
+        "o/c_substitutions.json"
+      ],
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.r1cs",
+        "o/c_substitutions.json"
+      ],
+      "after": [
+        {
+          "path": "o/c_substitutions.json",
+          "sha256": "8eb95bcbc154530931e15fc418c8b1fe991095671409552099ea1aa596999ede"
+        }
+      ]
+    },
+    {
+      "args": [
+        "c.circom",
+        "-o",
+        "o",
+        "--O2",
+        "--simplification_substitution",
+        "--r1cs",
+        "--sym",
+        "--json",
+        "--wasm",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "o/c.sym",
+            "bytes": "prior sym\n"
+          },
+          {
+            "path": "o/c_constraints.json",
+            "bytes": "prior constraints\n"
+          }
+        ],
+        "directories": [
+          "o/c.r1cs"
+        ]
+      },
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\n",
+      "stderr": "\u001b[31mCould not write the output in the given path\u001b[0m\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "o/c.sym",
+        "o/c_constraints.json",
+        "o/c_substitutions.json"
       ]
     },
     {

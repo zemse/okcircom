@@ -4,7 +4,8 @@
 //! adversarial corpora holds its own. Exact cases must match byte for byte; `help` is the reference help
 //! followed by the okcircom extensions; `unsupported` fails naming the owning bucket and writes nothing. A case's
 //! `setup` (directories, then files) is staged after the fixture, and a setup file left in place must keep its
-//! bytes. A `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and
+//! bytes, except one the case `replaces`, whose bytes must have the SHA-256 the reference left (`after`). A
+//! `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and
 //! still differ, so it fails once it matches.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
 //! `report_gaps`, which must still differ.
@@ -26,10 +27,12 @@ const Captured = struct {
     bucket: []const u8,
     setup: ?Fixture = null,
     reason: ?[]const u8 = null,
+    replaces: ?[]const []const u8 = null,
     exit: u8,
     stdout: []const u8,
     stderr: []const u8,
     files: []const []const u8,
+    after: ?[]const struct { path: []const u8, sha256: []const u8 } = null,
 };
 const Goldens = struct { binary_sha256: []const u8, version: []const u8, fixture: Fixture, cases: []const Captured };
 
@@ -57,9 +60,17 @@ fn created(arena: std.mem.Allocator, dir: Dir, fixture: Fixture) ![]const []cons
     return list.items;
 }
 
-/// Whether every setup file still in `dir` holds the bytes the setup wrote.
-fn setupKept(arena: std.mem.Allocator, dir: Dir, setup: Fixture) !bool {
-    for (setup.files) |file| {
+/// Whether every setup file still in `dir` holds the bytes the setup wrote, and each the case replaces the
+/// bytes the reference left.
+fn setupKept(arena: std.mem.Allocator, dir: Dir, setup: Fixture, case: Captured) !bool {
+    for (case.after orelse &.{}) |after| {
+        const bytes = dir.readFileAlloc(testing.io, after.path, arena, .limited(1 << 30)) catch return false;
+        var digest: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(bytes, &digest, .{});
+        if (!std.mem.eql(u8, &std.fmt.bytesToHex(digest, .lower), after.sha256)) return false;
+    }
+    files: for (setup.files) |file| {
+        for (case.replaces orelse &.{}) |path| if (std.mem.eql(u8, path, file.path)) continue :files;
         const stat = dir.statFile(testing.io, file.path, .{ .follow_symlinks = false }) catch |err| switch (err) {
             error.FileNotFound, error.NotDir => continue,
             else => return err,
@@ -104,7 +115,7 @@ test "the command line matches the reference's goldens through the executable" {
             else => 255,
         };
         const files = try created(arena, tmp.dir, goldens.fixture);
-        const kept = if (case.setup) |setup| try setupKept(arena, tmp.dir, setup) else true;
+        const kept = if (case.setup) |setup| try setupKept(arena, tmp.dir, setup, case) else true;
         const same = kept and exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and equalLists(files, case.files);
         const matched = kept and switch (case.expect) {
             .exact => same,

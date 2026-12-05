@@ -815,10 +815,12 @@ pub fn run(allocator: std.mem.Allocator, io: std.Io, args: []const []const u8, o
 /// Runs `okcircom` with `args` (without the program name) against the working directory as `circom` runs:
 /// the same argument parsing, input checks, stdout and stderr lines and exit status for what okcircom
 /// implements, and an explicit failure naming the owning backlog bucket for any requested Circom feature it
-/// does not. Artifacts are published only after the whole compilation succeeded, and then as one staged set.
+/// does not. Artifacts are published only after the whole compilation succeeded, then one file at a time in
+/// Circom's order; when one cannot be written, those before it stay with their lines, as in Circom.
 /// With `--wtns`, the witness runs on the same compilation (its `log` output goes to `out` after the
-/// `template instances` line) and joins that set; a prior `<stem>.wtns` is removed before anything runs, so no failure leaves a stale witness, while
-/// prior `.r1cs` and `.sym` stay as they were.
+/// `template instances` line) and is published after Circom's files; a prior `<stem>.wtns` is removed before
+/// anything runs, so no failure leaves a stale witness, while a failed compilation or witness leaves prior
+/// `.r1cs` and `.sym` as they were.
 pub fn runConsole(allocator: std.mem.Allocator, io: std.Io, invocation: Console, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) u8 {
     defer out.flush() catch {};
     defer err.flush() catch {};
@@ -999,17 +1001,22 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     };
     if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution or cmd.json_bin) emission.finish(compiled, witness_bytes, debug) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
+        // As Circom, which writes its outputs one after another: those before the failed one stay, with their lines.
+        const published = emission.published();
+        for (published) |artifact| try writtenLine(arena, out, cmd, compiled, artifact.metadata.kind);
+        if (emission.count > published.len and emission.artifacts[published.len].metadata.kind == .json_substitutions) {
+            // Circom unwraps `File::create` of the substitution log and panics.
+            complain(err, @errorName(e), "cannot write the substitution log, where the reference panics", try cli.outputPath(arena, cmd.output_dir, emission.artifacts[published.len].metadata.path));
+            return failedRun(err);
+        }
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
     };
     // Circom writes the substitution log during simplification, before every other output.
-    if (cmd.simplification_substitution) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, substitutions_suffix))) catch {};
-    if (cmd.r1cs) {
-        console.Summary.of(compiled.circuit).write(out) catch {};
-        console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".r1cs"))) catch {};
-    }
-    if (cmd.sym) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".sym"))) catch {};
-    if (cmd.json) console.constraintsWritten(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, constraints_suffix))) catch {};
+    for (emission.published()) |artifact| switch (artifact.metadata.kind) {
+        .wtns, .constraints_bin => {},
+        else => |kind| try writtenLine(arena, out, cmd, compiled, kind),
+    };
     // `build_circuit` writes the `--inputs` logs into the working directory before the C and wasm folders.
     if (inputs_log) |logs| {
         for ([_][]const u8{ "log_input_signals.txt", "log_input_signals_new.txt" }, logs) |name, bytes| driver.files.writeFile(io, std.Io.Dir.cwd(), name, bytes) catch |e| {
@@ -1038,14 +1045,29 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         if (files.wasm != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wasm"))) catch {};
     }
     // Extensions, after Circom's own lines.
-    if (witness_bytes != null) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, ".wtns"))) catch {};
-    if (cmd.json_bin) console.written(out, try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, constraints_bin_suffix))) catch {};
+    if (witness_bytes != null) try writtenLine(arena, out, cmd, compiled, .wtns);
+    if (cmd.json_bin) try writtenLine(arena, out, cmd, compiled, .constraints_bin);
     for (projects) |project| {
         const directory = project orelse continue;
         console.written(out, try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ directory, "/" }))) catch {};
     }
     console.okay(out) catch {};
     return 0;
+}
+
+/// The console line for a published artifact, with the `--r1cs` summary before the `.r1cs` line.
+fn writtenLine(arena: std.mem.Allocator, out: *std.Io.Writer, cmd: cli.Command, compiled: Compiled, kind: api.ArtifactKind) error{OutOfMemory}!void {
+    const suffix = switch (kind) {
+        .json_substitutions => substitutions_suffix,
+        .r1cs => ".r1cs",
+        .sym => ".sym",
+        .json_constraints => constraints_suffix,
+        .wtns => ".wtns",
+        .constraints_bin => constraints_bin_suffix,
+    };
+    const path = try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, suffix));
+    if (kind == .r1cs) console.Summary.of(compiled.circuit).write(out) catch {};
+    (if (kind == .json_constraints) console.constraintsWritten(out, path) else console.written(out, path)) catch {};
 }
 
 fn reportFailure(out: *std.Io.Writer, err: *std.Io.Writer, cmd: cli.Command, report: *const Report, e: api.Failure) u8 {
@@ -1161,11 +1183,12 @@ fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled
     return debug;
 }
 
-/// The requested artifacts, and the witness when `--wtns` ran, published into the existing output directory as
-/// one staged set. `start` stages on a thread while the wasm and C producers run: the lanes write each chunk of
-/// the substitutions file at its offset as they render it, while `.r1cs` and `.sym` are written on a thread of
-/// their own, rendered chunk by chunk at their offsets when the compilation laid them out (`Compiled.streamed`).
-/// `finish` writes the rest and commits, and reports a failure of either step.
+/// The requested artifacts, and the witness when `--wtns` ran, staged in the existing output directory and
+/// published one by one in Circom's order. `start` stages on a thread while the wasm and C producers run: the
+/// lanes write each chunk of the substitutions file at its offset as they render it, while `.r1cs` and `.sym`
+/// are written on a thread of their own, rendered chunk by chunk at their offsets when the compilation laid
+/// them out (`Compiled.streamed`). `finish` writes the rest and commits, and reports a failure of either step;
+/// `published` says which files are in place.
 const Emission = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -1386,7 +1409,13 @@ const Emission = struct {
         self.committed = true;
     }
 
-    /// Withdraws whatever was staged unless `finish` committed it.
+    /// The artifacts in place, in publication order: all of them after `finish`, or those before a failed one.
+    fn published(self: *const Emission) []const driver.Artifact {
+        if (self.dir == null) return &.{};
+        return self.artifacts[0..self.directory.published];
+    }
+
+    /// Removes what is still staged unless `finish` committed it.
     fn deinit(self: *Emission) void {
         self.join();
         self.release();

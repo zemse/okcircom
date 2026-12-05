@@ -1,8 +1,8 @@
 //! Filesystem `Publication` for compiled artifacts in one output directory. Artifacts are written and synced
-//! into a fresh staging directory inside it, then promoted by rename. A prior regular file at a target name is
-//! first moved aside into staging and restored if any promotion fails, so a failed publication leaves the
-//! previous set in place. Separate renames are not one atomic multi-file operation: a crash mid-commit can
-//! leave a mixed set, and no directory sync makes the promotion durable.
+//! into a fresh staging directory inside it, then promoted one by one by rename in publication order, as
+//! Circom writes its outputs one after another: a prior regular file at a target name is replaced, and when a
+//! promotion fails the artifacts promoted before it stay published (`Directory.published`). Each file appears
+//! whole; no directory sync makes the promotion durable.
 const std = @import("std");
 const api = @import("api");
 const Publication = @import("root.zig").Publication;
@@ -63,9 +63,8 @@ pub const Directory = struct {
     staging: ?Dir = null,
     names: [max_artifacts][]const u8 = undefined,
     count: usize = 0,
-    /// Per artifact: a prior file moved aside into staging, and whether the new file is in place.
-    moved: [max_artifacts]bool = @splat(false),
-    promoted: [max_artifacts]bool = @splat(false),
+    /// The first `published` artifacts are in place, including after a failed commit.
+    published: usize = 0,
     committed: bool = false,
 
     pub fn init(io: Io, dir: Dir) Directory {
@@ -101,12 +100,9 @@ pub const Directory = struct {
         return staging.createFile(self.io, metadata.path, .{ .exclusive = true }) catch error.Io;
     }
 
-    /// One path component, as `driver.artifactName` allows, that is neither the staging directory nor a prior
-    /// file's name inside it.
+    /// One path component, as `driver.artifactName` allows, that is not the staging directory.
     fn plainName(self: *const Directory, name: []const u8) bool {
-        if (!@import("root.zig").artifactName(name) or std.mem.eql(u8, name, &self.stage_name)) return false;
-        for (0..max_artifacts) |index| if (std.mem.eql(u8, name, priorName(index))) return false;
-        return true;
+        return @import("root.zig").artifactName(name) and !std.mem.eql(u8, name, &self.stage_name);
     }
 
     fn write(raw: *anyopaque, metadata: api.ArtifactMetadata, bytes: []const u8) api.Failure!void {
@@ -117,54 +113,31 @@ pub const Directory = struct {
         file.sync(self.io) catch return error.Io;
     }
 
+    /// Promotes the staged files in order; the first that cannot take its name fails the commit, and those
+    /// before it stay published.
     fn commit(raw: *anyopaque) api.Failure!void {
         const self: *Directory = @ptrCast(@alignCast(raw));
         const staging = self.staging orelse return error.InvalidCircuit;
-        const names = self.names[0..self.count];
-        var exists: [max_artifacts]bool = @splat(false);
-        for (names, exists[0..names.len]) |name, *found| {
-            const stat = self.dir.statFile(self.io, name, .{ .follow_symlinks = false }) catch |err| switch (err) {
-                error.FileNotFound => continue,
+        for (self.names[self.published..self.count]) |name| {
+            if (self.dir.statFile(self.io, name, .{ .follow_symlinks = false })) |stat| {
+                // Never replace a directory, symlink or device.
+                if (stat.kind != .file) return error.Io;
+            } else |err| switch (err) {
+                error.FileNotFound => {},
                 else => return error.Io,
-            };
-            // Never replace a directory, symlink or device.
-            if (stat.kind != .file) return error.Io;
-            found.* = true;
-        }
-        errdefer self.rollback();
-        for (names, exists[0..names.len], 0..) |name, found, index| {
-            if (!found) continue;
-            self.dir.rename(name, staging, priorName(index), self.io) catch return error.Io;
-            self.moved[index] = true;
-        }
-        for (names, 0..) |name, index| {
+            }
             staging.rename(name, self.dir, name, self.io) catch return error.Io;
-            self.promoted[index] = true;
+            self.published += 1;
         }
         self.committed = true;
         self.discard();
     }
 
-    /// Idempotent: undoes any partial promotion, then removes staging. Never fails; leftovers stay unreferenced.
+    /// Idempotent: removes staging and what is still in it. Never fails; leftovers stay unreferenced.
     fn abort(raw: *anyopaque) void {
         const self: *Directory = @ptrCast(@alignCast(raw));
         if (self.committed) return;
-        self.rollback();
         self.discard();
-    }
-
-    fn rollback(self: *Directory) void {
-        const staging = self.staging orelse return;
-        for (self.names[0..self.count], 0..) |name, index| {
-            if (self.promoted[index]) {
-                self.dir.rename(name, staging, name, self.io) catch |err| warn("cannot withdraw", name, err);
-                self.promoted[index] = false;
-            }
-            if (self.moved[index]) {
-                staging.rename(priorName(index), self.dir, name, self.io) catch |err| warn("cannot restore", name, err);
-                self.moved[index] = false;
-            }
-        }
     }
 
     fn discard(self: *Directory) void {
@@ -174,15 +147,6 @@ pub const Directory = struct {
         self.dir.deleteTree(self.io, &self.stage_name) catch |err| warn("orphan staging directory", &self.stage_name, err);
     }
 };
-
-fn priorName(index: usize) []const u8 {
-    const names = comptime names: {
-        var list: [max_artifacts][]const u8 = undefined;
-        for (&list, 0..) |*name, slot| name.* = std.fmt.comptimePrint(".prior-{d}", .{slot});
-        break :names list;
-    };
-    return names[index];
-}
 
 fn warn(what: []const u8, name: []const u8, err: anyerror) void {
     std.log.warn("okcircom: {s} {s}: {t}", .{ what, name, err });
@@ -235,22 +199,26 @@ test "a published set replaces prior files and leaves no staging" {
     try testing.expectEqualStrings("main.r1cs main.sym", try listing(tmp.dir, &buffer));
 }
 
-test "a target that is not a regular file aborts before replacing anything" {
+test "a target that is not a regular file fails there and keeps the files promoted before it" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.r1cs", .data = "old" });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.json", .data = "old json" });
     try tmp.dir.createDir(testing.io, "main.sym", .default_dir);
     var directory: Directory = .init(testing.io, tmp.dir);
-    try testing.expectError(error.Io, publish(directory.publication(), &.{ artifact(.r1cs, "main.r1cs", "new"), artifact(.sym, "main.sym", "new") }));
-    try expectContents(tmp.dir, "main.r1cs", "old");
+    try testing.expectError(error.Io, publish(directory.publication(), &.{ artifact(.r1cs, "main.r1cs", "new"), artifact(.sym, "main.sym", "new"), artifact(.json_constraints, "main.json", "new json") }));
+    try testing.expectEqual(@as(usize, 1), directory.published);
+    try expectContents(tmp.dir, "main.r1cs", "new");
+    try expectContents(tmp.dir, "main.json", "old json");
     var buffer: [256]u8 = undefined;
-    try testing.expectEqualStrings("main.r1cs main.sym", try listing(tmp.dir, &buffer));
+    try testing.expectEqualStrings("main.json main.r1cs main.sym", try listing(tmp.dir, &buffer));
 }
 
-test "a failed promotion restores the prior set" {
+test "a failed promotion keeps the files before it and removes staging" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.r1cs", .data = "old r1cs" });
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.sym", .data = "old sym" });
     var directory: Directory = .init(testing.io, tmp.dir);
     const publication = directory.publication();
     try publication.stageFn(publication.context);
@@ -263,9 +231,10 @@ test "a failed promotion restores the prior set" {
     try testing.expectError(error.Io, publication.commitFn(publication.context));
     publication.abortFn(publication.context);
     publication.abortFn(publication.context);
-    try expectContents(tmp.dir, "main.r1cs", "old r1cs");
+    try expectContents(tmp.dir, "main.r1cs", "new r1cs");
+    try expectContents(tmp.dir, "main.sym", "old sym");
     var buffer: [256]u8 = undefined;
-    try testing.expectEqualStrings("main.r1cs", try listing(tmp.dir, &buffer));
+    try testing.expectEqualStrings("main.r1cs main.sym", try listing(tmp.dir, &buffer));
 }
 
 test "abort after staging writes nothing and invalid names are refused" {
@@ -276,7 +245,7 @@ test "abort after staging writes nothing and invalid names are refused" {
     try publication.stageFn(publication.context);
     const staged = artifact(.r1cs, "main.r1cs", "data");
     try publication.writeFn(publication.context, staged.metadata, staged.bytes);
-    for ([_][]const u8{ "a/b", "", ".", "..", "main.r1cs", ".prior-0", &directory.stage_name }) |path| {
+    for ([_][]const u8{ "a/b", "", ".", "..", "main.r1cs", &directory.stage_name }) |path| {
         try testing.expectError(error.InvalidCircuit, publication.writeFn(publication.context, artifact(.sym, path, "x").metadata, "x"));
     }
     publication.abortFn(publication.context);

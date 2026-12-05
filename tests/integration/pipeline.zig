@@ -274,7 +274,7 @@ test "a rejected compilation leaves prior output untouched" {
     try testing.expectEqualStrings("prior sym", try tmp.dir.readFileAlloc(testing.io, "out/main.sym", arena, .limited(64)));
 }
 
-test "a failed publication restores the prior output set" {
+test "a failed publication keeps the files published before it, as circom does" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -285,12 +285,12 @@ test "a failed publication restores the prior output set" {
     try testing.expectEqual(Expect.exact, accepted.expect);
     try stage(tmp.dir, accepted);
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "out/main.r1cs", .data = "prior r1cs" });
-    // A directory where the symbols file belongs makes the commit refuse the whole set.
+    // A directory where the symbols file belongs fails the run after `.r1cs` replaced the prior one.
     try tmp.dir.createDirPath(testing.io, "out/main.sym");
     const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, try arguments(arena, accepted) });
     const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
     try testing.expectEqual(std.process.Child.Term{ .exited = core.exit_failure }, result.term);
-    try testing.expectEqualStrings("prior r1cs", try tmp.dir.readFileAlloc(testing.io, "out/main.r1cs", arena, .limited(64)));
+    try testing.expect(std.mem.startsWith(u8, try tmp.dir.readFileAlloc(testing.io, "out/main.r1cs", arena, .limited(1 << 20)), "r1cs"));
     var out = try tmp.dir.openDir(testing.io, "out", .{ .iterate = true });
     defer out.close(testing.io);
     var entries: usize = 0;

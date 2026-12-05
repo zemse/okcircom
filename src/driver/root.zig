@@ -9,6 +9,7 @@ pub const Publication = struct {
     context: *anyopaque,
     stageFn: *const fn (*anyopaque) api.Failure!void,
     writeFn: *const fn (*anyopaque, api.ArtifactMetadata, []const u8) api.Failure!void,
+    /// Publishes the written artifacts in order; on failure those published before it may stay.
     commitFn: *const fn (*anyopaque) api.Failure!void,
     abortFn: *const fn (*anyopaque) void,
 };
