@@ -23,13 +23,13 @@ const minimum_exact = 857;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{
-    .{ "bls12377", 139 },
-    .{ "bls12381", 139 },
-    .{ "goldilocks", 139 },
-    .{ "grumpkin", 139 },
-    .{ "pallas", 139 },
-    .{ "secq256r1", 139 },
-    .{ "vesta", 139 },
+    .{ "bls12377", 150 },
+    .{ "bls12381", 150 },
+    .{ "goldilocks", 150 },
+    .{ "grumpkin", 150 },
+    .{ "pallas", 150 },
+    .{ "secq256r1", 150 },
+    .{ "vesta", 150 },
 };
 
 const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", o2_corpus, "tests/features/arrays/witness", "tests/features/functions/witness", "tests/features/functions/moved", "tests/witness/io/no_init" };
