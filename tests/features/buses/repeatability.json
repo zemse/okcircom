@@ -27,6 +27,12 @@
       "runs_per_case": 6,
       "timeout_ms": 60000,
       "note": "B26c unknown index cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 3 -- <the L2 inline bus array fixtures>",
+      "runs_per_case": 3,
+      "timeout_ms": 60000,
+      "note": "L2 inline arrays of buses, recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of the session",
@@ -161,6 +167,50 @@
       "r1cs_sha256": "45e3f39daa3b8d1cd1db9874c988984ab81ff34f6be3322abcf0e03ed48043f2",
       "sym_sha256": "0ca5f45336a339ed81ba05095aafe130fb4b6695fe3254ff1febed6cffb750d7",
       "stdout_sha256": "7b0676e2793b9a3a6e0abf6df994cd1a1c0a0c7cea01a77353887b816e1ef254",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "bus_inline_arrays_o0",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "e2837a37162733949f7e33f5425a56abc17bb9f304ba5d7e078bdd1ef8592d1c",
+      "sym_sha256": "b8c1c5f581402823fa0518fd539a05cfbe7ed0747d0fce61abb28c5849a3f72e",
+      "stdout_sha256": "decf6da4b87f60ec1105b31c9979b8c0a5671f6af4e5b5bb52da62e0c5df63a6",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "bus_inline_arrays_o1",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "82e9b5f78fc833e983845d8038f40319c1fb33189961f88d25721a6726970f31",
+      "sym_sha256": "e59d2043db1fd91c03874da220ae4d178215979f81baf4e4b39b43c1fe5ffe69",
+      "stdout_sha256": "213f77618f52d76469915924517abb8441eb80acc487ed3c851096c7dbacfda9",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "bus_inline_arrays_tags_o0",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "2717cc07b01bc5e6919a496bab4eb4c36b5b31ebf3cd7db34d0602b4702e2d52",
+      "sym_sha256": "22e4638b0122c9a562c641efded5ce58939cbd2114ee716ced0683feb3e7bd46",
+      "stdout_sha256": "53d18df8444c94beb9975260d47de50c555b98732b7b1367d4f7f9e37c885366",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "bus_inline_arrays_tags_o1",
+      "runs": 3,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "5f26abe638bff99d3359b2710d61e3f6857a1fb9bdcc5b71a77de9baba16951a",
+      "sym_sha256": "82c1927d5175afaca85e41a550b6a1a95f9706a1f53c4a7956dd204df57ba9ed",
+      "stdout_sha256": "0191fd0ad0b5150badf7eda595ae63b15e264ac170b4db72e234d67c1a3c24cb",
       "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     },
     {
@@ -448,6 +498,94 @@
       "sym_sha256": null,
       "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr_sha256": "85bde36fad84038537ff5950c2bf1b75e75b4d5924e86efe1c8caab2e1ba14da"
+    },
+    {
+      "case_id": "reject_bus_inline_bus_signal_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "4563e6ab26899ca8635822b03f598302e09e578c3fd683de6a3557d0a3f8afd0"
+    },
+    {
+      "case_id": "reject_bus_inline_bus_signal_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "4563e6ab26899ca8635822b03f598302e09e578c3fd683de6a3557d0a3f8afd0"
+    },
+    {
+      "case_id": "reject_bus_inline_different_buses_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "31de34dbcd47b2d842fc903ec8a5e805bba565dc3dfa4d9c19a8af792ab7577d"
+    },
+    {
+      "case_id": "reject_bus_inline_different_buses_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "31de34dbcd47b2d842fc903ec8a5e805bba565dc3dfa4d9c19a8af792ab7577d"
+    },
+    {
+      "case_id": "reject_bus_inline_instances_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "919627487f109edb3898f6e322d73572125dba51114de12be2da895c283e0746"
+    },
+    {
+      "case_id": "reject_bus_inline_instances_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "919627487f109edb3898f6e322d73572125dba51114de12be2da895c283e0746"
+    },
+    {
+      "case_id": "reject_bus_inline_sizes_o0",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "f51f85202c68ce587dc309de4fe5bbd444be9c85a4f4105f07b71a3f6ed6432c"
+    },
+    {
+      "case_id": "reject_bus_inline_sizes_o1",
+      "runs": 3,
+      "classification": "rejected",
+      "distinct_outcomes": 1,
+      "exit_code": 1,
+      "r1cs_sha256": null,
+      "sym_sha256": null,
+      "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "stderr_sha256": "f51f85202c68ce587dc309de4fe5bbd444be9c85a4f4105f07b71a3f6ed6432c"
     },
     {
       "case_id": "reject_bus_input_field_o0",

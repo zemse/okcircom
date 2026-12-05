@@ -1372,8 +1372,15 @@ pub const Translator = struct {
     fn autoDims(self: *Translator, id: api.NodeId) Error![]const usize {
         const dims = try self.typeOf(id);
         if (self.knownValue(id) != null) return dims;
+        // The first arm of an inline switch, or the first element of an inline array, gives the bus.
         var arm = id;
-        while ((try self.node(arm)).data == .conditional) arm = (try self.node(arm)).data.conditional.yes;
+        while (true) switch ((try self.node(arm)).data) {
+            .conditional => |choice| arm = choice.yes,
+            .array_literal => |elements| if (elements.len > 0) {
+                arm = elements[0];
+            } else break,
+            else => break,
+        };
         switch ((try self.node(arm)).data) {
             .name, .index, .member => {
                 const shape = try self.accessShape(arm);

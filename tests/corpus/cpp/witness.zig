@@ -32,17 +32,17 @@ const Record = struct { prime: []const u8, cases: []const Outcome };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 857;
+const minimum_exact = 859;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{
-    .{ "bls12377", 139 },
-    .{ "bls12381", 139 },
-    .{ "goldilocks", 139 },
-    .{ "grumpkin", 139 },
-    .{ "pallas", 139 },
-    .{ "secq256r1", 139 },
-    .{ "vesta", 139 },
+    .{ "bls12377", 140 },
+    .{ "bls12381", 140 },
+    .{ "goldilocks", 140 },
+    .{ "grumpkin", 140 },
+    .{ "pallas", 140 },
+    .{ "secq256r1", 140 },
+    .{ "vesta", 140 },
 };
 
 /// The fewest real-world corpus cases whose program and witness match the reference's.

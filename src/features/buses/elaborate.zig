@@ -855,8 +855,18 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
     return try read(ex, frame, state, try resolve(ex, frame, state, segments, items, item.span), item.span);
 }
 
-/// Whether `id` is a chain designating whole bus elements, decided without evaluating it.
+/// Whether `id` is a chain designating whole bus elements, or an inline array whose first element is one,
+/// decided without evaluating it.
 fn busValued(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Failure!bool {
+    const item = try ex.get(id);
+    if (item.data == .array_literal) {
+        const elements = item.data.array_literal;
+        if (elements.len == 0) return false;
+        // An inline switch element is a bus value when its first arm is.
+        var first = elements[0];
+        while ((try ex.get(first)).data == .conditional) first = (try ex.get(first)).data.conditional.yes;
+        return busValued(ex, frame, state, first);
+    }
     const segments = try claimed(ex, frame, state, id) orelse return false;
     const wire = rootWire(ex, frame, state, (try rootOf(ex, id)).?) orelse return false;
     const symbol = frame.find(segments[0].name).?;
@@ -893,6 +903,10 @@ fn switched(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!api.NodeId
 fn movingBus(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId) api.Failure!Value {
     const id = try switched(ex, frame, value_node);
     const item = try ex.get(id);
+    if (item.data == .array_literal) return switch (try inlineBuses(ex, frame, state, item)) {
+        .value => |value| value.value,
+        .moving => |span| ex.unsupported(span, "a whole bus read through an unknown index crashes the reference"),
+    };
     const segments = try claimed(ex, frame, state, id) orelse return ex.unsupported(item.span, "bus values other than bus accesses are not supported");
     const items = try evaluated(ex, frame, segments, item.span);
     if (moves(items)) return readMoving(ex, frame, state, segments, items.?, true, item.span);
@@ -913,15 +927,43 @@ fn busValue(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId,
 
 /// A bus value, or the span of a bus access read through unknown indexes, which the reference reads as one
 /// signal value.
-fn busRead(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId) api.Failure!union(enum) { value: BusValue, moving: api.Span } {
+fn busRead(ex: *Executor, frame: *Frame, state: *State, value_node: api.NodeId) api.Failure!BusRead {
     const id = try switched(ex, frame, value_node);
     const item = try ex.get(id);
+    if (item.data == .array_literal) return inlineBuses(ex, frame, state, item);
     const segments = try claimed(ex, frame, state, id) orelse return ex.unsupported(item.span, "bus values other than bus accesses are not supported");
     const items = try evaluated(ex, frame, segments, item.span);
     if (moves(items)) return .{ .moving = item.span };
     const place = try resolve(ex, frame, state, segments, items, item.span);
     if (place.instance == null) return ex.malformed(item.span);
     return .{ .value = .{ .place = place, .value = try read(ex, frame, state, place, item.span) } };
+}
+
+const BusRead = union(enum) { value: BusValue, moving: api.Span };
+
+/// `ArrayInLine` of buses: every element read in order, then the elements' lengths (`MultipleSizesInlineBuses`)
+/// and buses (`DifferentBusesInline`) checked against the first's. The value's place keeps the first
+/// element's owner; only its lengths and bus are read.
+fn inlineBuses(ex: *Executor, frame: *Frame, state: *State, item: api.Node) api.Failure!BusRead {
+    const elements = item.data.array_literal;
+    const values = try ex.scratch.alloc(BusValue, elements.len);
+    for (elements, values) |element, *slot| slot.* = switch (try busRead(ex, frame, state, element)) {
+        .value => |value| value,
+        .moving => |span| return .{ .moving = span },
+    };
+    const first = values[0].place;
+    for (values[1..]) |value| if (!std.mem.eql(usize, value.place.dims, first.dims)) return ex.fail(.multiple_sizes_inline_buses, item.span);
+    // The reference reads each element's first bus to compare instances, panicking on none (memory_slice.rs:378).
+    if (try count(ex, first.dims, item.span) == 0) return ex.unsupported(item.span, "an inline array of bus arrays of no elements crashes the reference");
+    for (values) |value| if (value.place.instance.? != first.instance.?) return ex.fail(.different_buses_inline, item.span);
+    const dims = try ex.scratch.alloc(usize, first.dims.len + 1);
+    dims[0] = elements.len;
+    @memcpy(dims[1..], first.dims);
+    var cells: std.ArrayList(Cell) = .empty;
+    for (values) |value| try cells.appendSlice(ex.scratch, value.value.cells);
+    var place = first;
+    place.dims = dims;
+    return .{ .value = .{ .place = place, .value = .{ .dims = try place.valueDims(ex, state), .cells = cells.items } } };
 }
 
 /// One store into the target cell `cell` (own cell index or child local) of `value`.

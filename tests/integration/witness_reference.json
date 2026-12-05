@@ -42,6 +42,11 @@
       "r1cs_bytes": 484
     },
     {
+      "case_id": "bus_inline_arrays_o1",
+      "r1cs_sha256": "82e9b5f78fc833e983845d8038f40319c1fb33189961f88d25721a6726970f31",
+      "r1cs_bytes": 5412
+    },
+    {
       "case_id": "bus_nested_o1",
       "r1cs_sha256": "0bea65313f13268389a19c82b2f466a01904e1ead2ab74e287e92b2eadd69262",
       "r1cs_bytes": 484

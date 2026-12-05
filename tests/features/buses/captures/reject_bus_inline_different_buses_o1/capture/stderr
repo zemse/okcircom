@@ -1,0 +1,13 @@
+[0m[1m[38;5;9merror[T2034][0m[1m: Typing error found[0m
+  [0m[34m┌─[0m "sources/main.circom":6:105
+  [0m[34m│[0m
+[0m[34m6[0m [0m[34m│[0m template Main() { input P() p; input Q() q; input P() r[2]; output P() o[2]; output P() n[2]; o <== [p, [0m[31mq[0m]; n <== [p, r]; }
+  [0m[34m│[0m                                                                                                         [0m[31m^[0m [0m[31mAll buses in an inline array must be the same type[0m
+
+[0m[1m[38;5;9merror[T2034][0m[1m: Typing error found[0m
+  [0m[34m┌─[0m "sources/main.circom":6:119
+  [0m[34m│[0m
+[0m[34m6[0m [0m[34m│[0m template Main() { input P() p; input Q() q; input P() r[2]; output P() o[2]; output P() n[2]; o <== [p, q]; n <== [p, [0m[31mr[0m]; }
+  [0m[34m│[0m                                                                                                                       [0m[31m^[0m [0m[31mAll buses in an inline array must be the same type[0m
+
+[31mprevious errors were found[0m

@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Arrays inlines of buses must have the same bus instance.[0m
+  [0m[34m┌─[0m "sources/main.circom":5:71
+  [0m[34m│[0m
+[0m[34m5[0m [0m[34m│[0m template Main() { input P(1) p; input P(2) q; output P(1) o[2]; o <== [0m[31m[p, q][0m; }
+  [0m[34m│[0m                                                                       [0m[31m^^^^^^[0m [0m[31mfound here[0m
+  [0m[34m│[0m
+  [0m[34m=[0m call trace:
+    ->Main
+
+[31mprevious errors were found[0m

@@ -707,13 +707,13 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
     }
     errdefer std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
     try testing.expectEqual(0, problems);
-    // As tests/witness/io/golden.zig: 111 identical, 28 input rejections, 10 run-time failures, 1 divergence.
-    try testing.expectEqual(111, tally.kinds.get(.identical));
+    // As tests/witness/io/golden.zig: 112 identical, 28 input rejections, 10 run-time failures, 1 divergence.
+    try testing.expectEqual(112, tally.kinds.get(.identical));
     try testing.expectEqual(28, tally.kinds.get(.input_rejection));
     try testing.expectEqual(10, tally.kinds.get(.runtime_rejection));
     try testing.expectEqual(divergent.len, tally.kinds.get(.divergent));
-    // Every accepted golden has a captured reference digest, so all 111 are cross-checked.
-    try testing.expectEqual(111, tally.cross);
+    // Every accepted golden has a captured reference digest, so all 112 are cross-checked.
+    try testing.expectEqual(112, tally.cross);
 }
 
 test "okcircom --wtns reproduces sampled circomlib witness goldens and both witnesses satisfy both systems" {

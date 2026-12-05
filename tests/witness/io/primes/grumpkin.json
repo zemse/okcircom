@@ -92,6 +92,17 @@
    "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
   },
   {
+   "case_id": "bus_inline_arrays_o1",
+   "mode": "O1",
+   "repetitions": 2,
+   "exit_code": 0,
+   "error": null,
+   "wasm_sha256": "5bd549d74ee71478e2ed463a733c8326fe17c149aa545c7dbf6c68e0f2fb5b9c",
+   "wtns_sha256": "ed2855e4281156956cff375d1f56e500399ee0b638575497a2bec1a142948500",
+   "wtns_bytes": 2508,
+   "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  {
    "case_id": "bus_nested_o1",
    "mode": "O1",
    "repetitions": 2,

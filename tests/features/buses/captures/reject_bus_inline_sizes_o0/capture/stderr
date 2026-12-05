@@ -1,0 +1,10 @@
+[0m[1m[38;5;9merror[T3001][0m[1m: Arrays inlines of buses must have the same dimensions. Unexpected mistmached dimensions.[0m
+  [0m[34m┌─[0m "sources/main.circom":6:77
+  [0m[34m│[0m
+[0m[34m6[0m [0m[34m│[0m template Main() { input P() p[2]; input P() q[3]; output P() o[2][2]; o <== [0m[31m[p, q][0m; }
+  [0m[34m│[0m                                                                             [0m[31m^^^^^^[0m [0m[31mfound here[0m
+  [0m[34m│[0m
+  [0m[34m=[0m call trace:
+    ->Main
+
+[31mprevious errors were found[0m

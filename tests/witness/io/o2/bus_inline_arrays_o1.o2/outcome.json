@@ -1,0 +1,10 @@
+{
+  "case_id": "bus_inline_arrays_o1.o2",
+  "mode": "O2",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "a2978ade66e49475e1c84c15aa5b0bafb225a2436a891f7c2630361ba4328140",
+  "wtns_sha256": "a9f24069bb5462d37d750d050805c39e9b28bee25c204c6008c7cc1629986597",
+  "wtns_bytes": 2508
+}

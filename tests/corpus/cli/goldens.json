@@ -4633,7 +4633,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4644,7 +4644,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom accepts an inline array of buses; okcircom refuses it at arrays/semantic.zig:88",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./as088_inline_array_of_buses.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./as088_inline_array_of_buses.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -4661,7 +4660,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -4672,7 +4671,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom accepts an inline array of buses as a component input; okcircom refuses it at arrays/semantic.zig:88",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./as088b_inline_array_of_bus_vars.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./as088b_inline_array_of_bus_vars.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -8180,6 +8178,742 @@
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to an output signal of a component\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"t1586e_output_before_create.circom\":3:107\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal {binary} q; q <== a; component c = T(); c.x <== a; \u001b[0m\u001b[31mc.b <== a\u001b[0m; c.a <== q; b <== c.b; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                           \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
       "files": [
         "t1586e_output_before_create.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p01_own.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p01_own.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q; output P() o[2]; o <== [p, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./l2_p01_own.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p01_own.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p01_own.circom",
+        "l2_p01_own.r1cs",
+        "l2_p01_own.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p02_component_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p02_component_input.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p[2]; output P() o; o.x <== p[0].x * p[1].x; o.y <== p[1].y; }\ntemplate M() { input P() p; input P() q; output P() o; component c = T(); c.p <== [p, q]; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (2 belong to witness)\npublic outputs: 2\nwires: 5\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./l2_p02_component_input.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p02_component_input.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p02_component_input.circom",
+        "l2_p02_component_input.r1cs",
+        "l2_p02_component_input.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p03_nested_field.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p03_nested_field.circom",
+            "bytes": "pragma circom 2.2.0;\nbus Q() { signal z[2]; }\nbus P() { Q() q; signal y; }\ntemplate M() { input P() p; input P() r; input Q() a; input Q() b; output P() o[2]; output Q() f[2]; o <== [p, r]; f <== [a, b]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 10 (none belong to witness)\npublic outputs: 10\nwires: 11\nlabels: 21\n\u001b[32mWritten successfully:\u001b[0m ./l2_p03_nested_field.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p03_nested_field.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p03_nested_field.circom",
+        "l2_p03_nested_field.r1cs",
+        "l2_p03_nested_field.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p04a_rows.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p04a_rows.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p[2]; input P() q[2]; output P() o[2][2]; o <== [p, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 8 (none belong to witness)\npublic outputs: 8\nwires: 9\nlabels: 17\n\u001b[32mWritten successfully:\u001b[0m ./l2_p04a_rows.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p04a_rows.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p04a_rows.circom",
+        "l2_p04a_rows.r1cs",
+        "l2_p04a_rows.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p04b_nested.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p04b_nested.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() a; input P() b; output P() n[2][2]; n <== [[a, b], [b, a]]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 8\nwires: 9\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./l2_p04b_nested.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p04b_nested.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p04b_nested.circom",
+        "l2_p04b_nested.r1cs",
+        "l2_p04b_nested.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p05_tagged.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p05_tagged.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q; output P() {binary} o[2]; P() {binary} a; P() {binary} b; a <== p; b <== q; o <== [a, b]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./l2_p05_tagged.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p05_tagged.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p05_tagged.circom",
+        "l2_p05_tagged.r1cs",
+        "l2_p05_tagged.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p05b_tagged_mixed.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p05b_tagged_mixed.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q; output P() {binary} o[2]; P() {binary} a; a <== p; o <== [a, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m ./l2_p05b_tagged_mixed.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p05b_tagged_mixed.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p05b_tagged_mixed.circom",
+        "l2_p05b_tagged_mixed.r1cs",
+        "l2_p05b_tagged_mixed.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p06_component_outputs.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p06_component_outputs.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p; output P() o; o <== p; }\ntemplate M() { input P() p; input P() q; output P() o[2]; component c = T(); component d = T(); c.p <== p; d.p <== q; o <== [c.o, d.o]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 17\n\u001b[32mWritten successfully:\u001b[0m ./l2_p06_component_outputs.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p06_component_outputs.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p06_component_outputs.circom",
+        "l2_p06_component_outputs.r1cs",
+        "l2_p06_component_outputs.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p07_anonymous.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p07_anonymous.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p[2]; output P() o; o.x <== p[0].x + p[1].x; o.y <== p[0].y; }\ntemplate M() { input P() p; input P() q; output P() o; o <== T()([p, q]); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 4 (2 belong to witness)\npublic outputs: 2\nwires: 5\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./l2_p07_anonymous.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p07_anonymous.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p07_anonymous.circom",
+        "l2_p07_anonymous.r1cs",
+        "l2_p07_anonymous.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p08_t2034_different.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p08_t2034_different.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\nbus Q() { signal x; signal y; }\ntemplate M() { input P() p; input Q() q; output P() o[2]; o <== [p, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2034]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p08_t2034_different.circom\":4:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; input Q() q; output P() o[2]; o <== [p, \u001b[0m\u001b[31mq\u001b[0m]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mAll buses in an inline array must be the same type\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p08_t2034_different.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p08b_t2034_bus_signal.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p08b_t2034_bus_signal.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; signal input x; output P() o[2]; o <== [p, x]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2034]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p08b_t2034_bus_signal.circom\":3:72\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; signal input x; output P() o[2]; o <== [p, \u001b[0m\u001b[31mx\u001b[0m]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                        \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mSignals and Buses cannot be used together inside inline arrays\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p08b_t2034_bus_signal.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p08c_t2034_signal_bus.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p08c_t2034_signal_bus.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; signal input x; signal output o[2]; o <== [x, p]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2034]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p08c_t2034_signal_bus.circom\":3:75\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; signal input x; signal output o[2]; o <== [x, \u001b[0m\u001b[31mp\u001b[0m]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mSignals and Buses cannot be used together inside inline arrays\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p08c_t2034_signal_bus.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p08d_t2034_dims.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p08d_t2034_dims.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q[2]; output P() o[2]; o <== [p, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2034]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p08d_t2034_dims.circom\":3:72\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; input P() q[2]; output P() o[2]; o <== [p, \u001b[0m\u001b[31mq\u001b[0m]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                        \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mAll buses in an inline array must be the same type\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p08d_t2034_dims.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p08e_t2034_component.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p08e_t2034_component.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { signal input a; }\ntemplate M() { input P() p; output P() o[2]; component c = T(); o <== [p, c]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2034]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p08e_t2034_component.circom\":4:75\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; output P() o[2]; component c = T(); o <== [p, \u001b[0m\u001b[31mc\u001b[0m]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mComponents can not be declared inside inline arrays\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p08e_t2034_component.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p09_different_instances.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p09_different_instances.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P(n) { signal x[n]; }\ntemplate M() { input P(1) p; input P(2) q; output P(1) o[2]; o <== [p, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Arrays inlines of buses must have the same bus instance.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p09_different_instances.circom\":3:68\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P(1) p; input P(2) q; output P(1) o[2]; o <== \u001b[0m\u001b[31m[p, q]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                    \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p09_different_instances.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p10_multiple_sizes.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p10_multiple_sizes.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p[2]; input P() q[3]; output P() o[2][2]; o <== [p, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Arrays inlines of buses must have the same dimensions. Unexpected mistmached dimensions.\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p10_multiple_sizes.circom\":3:74\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p[2]; input P() q[3]; output P() o[2][2]; o <== \u001b[0m\u001b[31m[p, q]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                          \u001b[0m\u001b[31m^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p10_multiple_sizes.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p11_constraint_eq.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p11_constraint_eq.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q; output P() o[2]; o <== [p, q]; o === [p, q]; [q, p] === [o[1], o[0]]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./l2_p11_constraint_eq.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p11_constraint_eq.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p11_constraint_eq.circom",
+        "l2_p11_constraint_eq.r1cs",
+        "l2_p11_constraint_eq.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p12_witness_store.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p12_witness_store.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q; output P() o[2]; o <-- [p, q]; o[0].x === p.x; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./l2_p12_witness_store.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p12_witness_store.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p12_witness_store.circom",
+        "l2_p12_witness_store.r1cs",
+        "l2_p12_witness_store.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p13_unknown_index_element.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p13_unknown_index_element.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { signal input i; input P() p[2]; input P() q; output P() o[2]; o <== [p[i], q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20462]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p13_unknown_index_element.circom\":3:84\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input i; input P() p[2]; input P() q; output P() o[2]; o <== \u001b[0m\u001b[31m[p[i], q]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                    \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mNon-quadratic constraint was detected statically, using unknown index will cause the constraint to be non-quadratic\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p13_unknown_index_element.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p13b_unknown_index_witness.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p13b_unknown_index_witness.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { signal input i; input P() p[2]; input P() q; output P() o[2]; o <-- [p[i], q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- an inline array of buses holding a whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
+      "exit": 101,
+      "stdout": "",
+      "stderr": "\nthread 'main' (40771403) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "l2_p13b_unknown_index_witness.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p14_partial_target.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p14_partial_target.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q; output P() o[2][2]; o[0] <== [p, q]; o[1] <== [q, p]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 8\nwires: 9\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./l2_p14_partial_target.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p14_partial_target.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p14_partial_target.circom",
+        "l2_p14_partial_target.r1cs",
+        "l2_p14_partial_target.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p15_field_target.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p15_field_target.circom",
+            "bytes": "pragma circom 2.2.0;\nbus Q() { signal z; }\nbus P() { Q() q[2]; signal y; }\ntemplate M() { input Q() a; input Q() b; signal input y; output P() o; o.q <== [a, b]; o.y <== y; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 3 (none belong to witness)\npublic outputs: 3\nwires: 4\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./l2_p15_field_target.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p15_field_target.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p15_field_target.circom",
+        "l2_p15_field_target.r1cs",
+        "l2_p15_field_target.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p16_switch_element.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p16_switch_element.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M(k) { input P() p; input P() q; output P() o[2]; o <== [k == 0 ? p : q, p]; }\ncomponent main = M(1);\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./l2_p16_switch_element.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p16_switch_element.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p16_switch_element.circom",
+        "l2_p16_switch_element.r1cs",
+        "l2_p16_switch_element.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p17_tagged_component_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p17_tagged_component_input.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() {binary} p[2]; output P() o; o <== p[1]; }\ntemplate M() { input P() p; input P() q; output P() o; P() {binary} a; P() {binary} b; a <== p; b <== q; component c = T(); c.p <== [a, b]; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 17\n\u001b[32mWritten successfully:\u001b[0m ./l2_p17_tagged_component_input.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p17_tagged_component_input.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p17_tagged_component_input.circom",
+        "l2_p17_tagged_component_input.r1cs",
+        "l2_p17_tagged_component_input.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p18_var_assign.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p18_var_assign.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p; input P() q; var v[2] = [p, q]; output P() o; o <== p; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2059]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l2_p18_var_assign.circom\":3:42\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { input P() p; input P() q; \u001b[0m\u001b[31mvar v[2] = [p, q]\u001b[0m; output P() o; o <== p; }\n  \u001b[0m\u001b[34m│\u001b[0m                                          \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match.\n Expected bus but found a different expression.\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l2_p18_var_assign.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p19_empty_bus_array.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p19_empty_bus_array.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p[0]; input P() q[0]; output P() o[2][0]; o <== [p, q]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "class C: Circom panics (memory_slice.rs:378, index out of bounds) comparing the first buses of an inline array of bus arrays of no elements; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
+      "exit": 101,
+      "stdout": "",
+      "stderr": "\nthread 'main' (40771457) panicked at program_structure/src/utils/memory_slice.rs:378:46:\nindex out of bounds: the len is 0 but the index is 0\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "l2_p19_empty_bus_array.circom"
+      ]
+    },
+    {
+      "args": [
+        "l2_p20_parallel_bus_arrays.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p20_parallel_bus_arrays.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate T() { input P() p[2]; output P() o[2]; o <== p; }\ntemplate M() { input P() p; input P() q; output P() o[2]; component c = T(); c.p <== [p, q]; o <== [c.o[1], c.o[0]]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 17\n\u001b[32mWritten successfully:\u001b[0m ./l2_p20_parallel_bus_arrays.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p20_parallel_bus_arrays.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p20_parallel_bus_arrays.circom",
+        "l2_p20_parallel_bus_arrays.r1cs",
+        "l2_p20_parallel_bus_arrays.sym"
+      ]
+    },
+    {
+      "args": [
+        "l2_p21_main_field.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l2_p21_main_field.circom",
+            "bytes": "pragma circom 2.2.0;\nbus P() { signal x; signal y; }\ntemplate M() { input P() p[2]; input P() q; output P() o[3]; o <== [p[1], q, p[0]]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 6 (none belong to witness)\npublic outputs: 6\nwires: 7\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./l2_p21_main_field.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./l2_p21_main_field.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "l2_p21_main_field.circom",
+        "l2_p21_main_field.r1cs",
+        "l2_p21_main_field.sym"
       ]
     }
   ]

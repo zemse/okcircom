@@ -864,8 +864,31 @@ pub fn valueWire(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?TagW
     const item = try ex.get(id);
     switch (item.data) {
         .name, .index, .member => return chainWire(lane, ex, tags, id),
+        // `ArrayInLine`: the elements' wires joined, none when an element carries none.
+        .array_literal => |elements| {
+            var result: ?TagWire = null;
+            for (elements) |element| {
+                const next = try valueWire(ex, frame, element) orelse return null;
+                result = if (result) |joined| try joinWire(ex, joined, next, item.span) else next;
+            }
+            return result;
+        },
         else => return if (try tagsOf(lane, ex, tags, id)) |set| .{ .tags = @constCast(set) } else null,
     }
+}
+
+/// `join_tags_propagation`: the tags both wires carry with the same value, field by field.
+fn joinWire(ex: *Executor, first: TagWire, next: TagWire, span: api.Span) api.Failure!TagWire {
+    var joined: std.ArrayList(TagValue) = .empty;
+    for (first.tags) |tag| if (lookup(next.tags, tag.name)) |other| if (sameValue(other.value, tag.value)) try joined.append(ex.scratch, tag);
+    const fields = first.fields orelse return .{ .tags = joined.items };
+    if (fields.len == 0) return .{ .tags = joined.items };
+    const result = try ex.scratch.alloc(WireField, fields.len);
+    for (fields, result) |item, *slot| {
+        const other = wireField(next, item.name) orelse return ex.malformed(span);
+        slot.* = .{ .name = item.name, .wire = try joinWire(ex, item.wire, other.*, span) };
+    }
+    return .{ .tags = joined.items, .fields = result };
 }
 
 /// Whether `member` is a bus wire of the template of `component`, whose cells may wait for tagged inputs.

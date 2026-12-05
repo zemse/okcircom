@@ -79,7 +79,7 @@ Status: B19 frozen. B20 (tags) and B21 (buses) run in parallel against this sect
 ### Types
 
 - `api.Type.bus` names a bus by ordinal among bus definitions in root order; arrays of buses use `Type.array` over it.
-- `semantic.Folded.bus` (`bus`, `dimensions`) is the folded type of a bus expression; only the buses lane produces it. Core and other lanes treat it as the reference does where they meet it (a bus as a template or function argument is T2029, assigned to a plain signal or variable T2059 (B21b; the reference's `WrongTypesInAssignOperationBus`), to a component T2057); inline arrays of buses are left to the buses lane.
+- `semantic.Folded.bus` (`bus`, `dimensions`) is the folded type of a bus expression; only the buses lane produces it. Core and other lanes treat it as the reference does where they meet it (a bus as a template or function argument is T2029, assigned to a plain signal or variable T2059 (B21b; the reference's `WrongTypesInAssignOperationBus`), to a component T2057); the arrays lane types an inline array whose first element is a bus as a bus array (T2034 for other buses or signals among its elements) and the buses lane elaborates it.
 - `semantic.Typed.bus` marks a bus symbol in the typing scope.
 
 ### Specialization

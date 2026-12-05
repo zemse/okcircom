@@ -63,8 +63,9 @@ fn arrayLiteral(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []c
     }
 }
 
-/// `ArrayInLine` of type_check.rs: every element arithmetic of the first element's dimensions.
-/// Every element is typed first; a failed one fails the array, and each mismatched one is reported.
+/// `ArrayInLine` of type_check.rs: every element of the first element's kind and dimensions, a bus array when
+/// the first element is a bus. Every element is typed first; a failed one fails the array, and each
+/// mismatched one is reported.
 fn typeArray(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []const api.NodeId) api.Failure!Folded {
     const folded = try analyzer.scratch.alloc(Folded, elements.len);
     var typed = true;
@@ -80,16 +81,21 @@ fn typeArray(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []cons
     if (!typed) return analyzer.failed();
     if (elements.len == 0) return analyzer.reject(.empty_array_inline_declaration, item.span, "T2026: empty inline array");
     const first = folded[0].dim();
+    // A bus is its bus and dimensions: one of the same bus with other dimensions is a different bus.
+    const bus: ?@FieldType(Folded, "bus") = if (folded[0] == .bus) folded[0].bus else null;
     for (elements, folded) |element, kind| {
         const span = (try analyzer.get(element)).span;
-        switch (kind) {
-            .template => try analyzer.note(.invalid_array_type, span, "T2034: components can not be elements of an array", .{}),
-            // Inline arrays of buses belong to the buses lane, which answers for them first.
-            .bus => return analyzer.unsupported(span, "inline arrays of buses are not supported"),
-            .arithmetic => |dimensions| if (dimensions != first)
-                try analyzer.note(.non_homogeneous_array, span, "T2017: all the elements of an inline array must have the same dimensions", .{ .values = .{ first, dimensions } }),
+        if (kind == .template) {
+            try analyzer.note(.invalid_array_type, span, "T2034: components can not be elements of an array", .{});
+        } else if ((bus == null) != (kind != .bus)) {
+            try analyzer.note(.invalid_array_type_b_and_signal, span, "T2034: signals and buses can not be elements of one inline array", .{});
+        } else if (bus != null and (kind.bus.bus != bus.?.bus or kind.bus.dimensions != bus.?.dimensions)) {
+            try analyzer.note(.invalid_array_type_different_buses, span, "T2034: buses of an inline array must be of one type", .{});
+        } else if (kind.dim() != first) {
+            try analyzer.note(.non_homogeneous_array, span, "T2017: all the elements of an inline array must have the same dimensions", .{ .values = .{ first, kind.dim() } });
         }
     }
+    if (bus) |found| return .{ .bus = .{ .bus = found.bus, .dimensions = first + 1 } };
     return .{ .arithmetic = first + 1 };
 }
 

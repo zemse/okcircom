@@ -213,5 +213,5 @@ test "every committed O2 witness of an O1 golden is consistent" {
         if (!((flags == null and outcome.flags == null) or (flags != null and outcome.flags != null and std.mem.eql(u8, flags.?, outcome.flags.?)))) return error.InvalidManifest;
         count += 1;
     }
-    try testing.expectEqual(112, count);
+    try testing.expectEqual(113, count);
 }

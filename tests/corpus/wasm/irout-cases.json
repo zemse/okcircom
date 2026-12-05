@@ -4736,6 +4736,50 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "irout/buses/inline_arrays_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Inline arrays of buses: own buses, bus fields, bus arrays of arrays, nested literals, partial and field\n// targets, inline switch elements, component inputs and outputs, anonymous components and equalities.\nbus Q() { signal z[2]; }\nbus P() { signal x; Q() q; }\nbus R() { Q() q[2]; signal y; }\n\ntemplate Pair() {\n    input P() p[2];\n    output P() o[2];\n    o <== [p[1], p[0]];\n}\n\ntemplate Sum() {\n    input P() p[2];\n    output P() o;\n    o.x <== p[0].x * p[1].x;\n    o.q <== p[1].q;\n}\n\ntemplate Main(k) {\n    input P() a;\n    input P() b;\n    input P() c[2];\n    input Q() d;\n    signal input w;\n    output P() own[2];\n    output P() rows[2][2];\n    output P() nested[2][2];\n    output P() part[2][2];\n    output Q() fields[2];\n    output R() r;\n    output P() switched[2];\n    output P() swapped[2];\n    output P() summed;\n    output P() anonymous;\n    output P() witness[2];\n\n    own <== [a, b];\n    rows <== [c, [b, a]];\n    nested <== [[a, b], [c[0], c[1]]];\n    part[0] <== [b, b];\n    part[1] <== [c[1], a];\n    fields <== [a.q, d];\n    r.q <== [d, b.q];\n    r.y <== w;\n    switched <== [k == 0 ? a : b, k == 1 ? a : b];\n\n    component pair = Pair();\n    pair.p <== [a, c[0]];\n    swapped <== [pair.o[1], pair.o[0]];\n    own === [a, b];\n    [b, a] === [own[1], own[0]];\n\n    component sum = Sum();\n    sum.p <== [a, b];\n    summed <== sum.o;\n    anonymous <== Sum()([c[1], b]);\n\n    witness <-- [b, a];\n    witness[0].x === b.x;\n}\n\ncomponent main = Main(1);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/buses/inline_arrays_tags_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Tags through inline arrays of buses: the elements' tags and field tags joined, into own buses and into\n// tagged component inputs.\nbus P() { signal {maxbit} x; signal y; }\n\ntemplate T() {\n    input P() {binary} p[2];\n    output P() o;\n    signal output m;\n    o <== p[1];\n    m <-- p.binary * 10;\n}\n\ntemplate Main() {\n    signal input s[4];\n    output P() {binary} both[2];\n    output P() o;\n    signal output m;\n    signal output n;\n    P() {binary} a;\n    P() {binary} b;\n    P() c;\n    P() u[2];\n    a.binary = 1;\n    b.binary = 1;\n    a.x.maxbit = 4;\n    b.x.maxbit = 4;\n    a.x <== s[0];\n    a.y <== s[1];\n    b.x <== s[2];\n    b.y <== s[3];\n    c.x <== s[0] * s[1];\n    c.y <== s[2];\n    both <== [a, b];\n    u <== [a, c];\n    component t = T();\n    t.p <== [b, a];\n    o <== t.o;\n    m <== t.m;\n    n <-- both.binary + u[1].x;\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }

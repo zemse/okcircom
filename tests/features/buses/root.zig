@@ -21,6 +21,8 @@ const bases = [_]Base{
     .{ .name = "bus_equality" },
     .{ .name = "bus_field_order" },
     .{ .name = "bus_flatten" },
+    .{ .name = "bus_inline_arrays" },
+    .{ .name = "bus_inline_arrays_tags" },
     .{ .name = "bus_main_arrays" },
     .{ .name = "bus_nested" },
     .{ .name = "bus_params" },
@@ -35,6 +37,10 @@ const bases = [_]Base{
     .{ .name = "reject_bus_dimensions", .code = "assign_different_dimensions", .reference = "T2061" },
     .{ .name = "reject_bus_equality_signal", .code = "must_be_bus", .reference = "BU06" },
     .{ .name = "reject_bus_equality_types", .code = "must_be_same_bus", .reference = "BU05" },
+    .{ .name = "reject_bus_inline_bus_signal", .code = "invalid_array_type_b_and_signal", .reference = "T2034" },
+    .{ .name = "reject_bus_inline_different_buses", .code = "invalid_array_type_different_buses", .reference = "T2034" },
+    .{ .name = "reject_bus_inline_instances", .code = "different_buses_inline", .reference = "T3001" },
+    .{ .name = "reject_bus_inline_sizes", .code = "multiple_sizes_inline_buses", .reference = "T3001" },
     .{ .name = "reject_bus_input_field", .code = "assignment_input", .reference = "T3001" },
     .{ .name = "reject_bus_invalid_statement", .code = "undefined_bus", .reference = "T2052" },
     .{ .name = "reject_bus_main_tagged_field", .code = "main_component_with_tags", .reference = "T2051" },
@@ -231,6 +237,8 @@ test "bus forms left unsupported fail closed" {
     const sources = [_][]const u8{
         // A whole bus of a component array read through an unknown index, as the value of a store through one.
         "bus B() { signal x; } template C() { B output out; out.x <== 1; } template T() { signal input i; component c[2]; c[0] = C(); c[1] = C(); B output o[2]; o[i] <-- c[i].out; } component main = T();",
+        // An inline array of bus arrays of no elements: the reference panics comparing their first buses.
+        "bus B() { signal x; } template T() { input B() p[0]; input B() q[0]; output B() o[2][0]; o <== [p, q]; } component main = T();",
     };
     for (sources) |bytes| {
         errdefer std.debug.print("source {s}\n", .{bytes});

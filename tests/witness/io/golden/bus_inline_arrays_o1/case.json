@@ -1,0 +1,5 @@
+{
+  "case_id": "bus_inline_arrays_o1",
+  "mode": "O1",
+  "provenance": "Original circom-zig L2 inline bus array witness fixture source"
+}
