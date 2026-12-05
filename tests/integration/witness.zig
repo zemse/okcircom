@@ -66,6 +66,8 @@ const free_wires = [_]struct { case: []const u8, free: []const u8 }{
     .{ .case = "custom_witness_o1", .free = "main.g.in<==" },
     // B19/B26b/B26c/B26e/B26f fixtures that test computed values: outputs set by `<--` with no or partial constraints,
     // underconstrained by construction. `mixed_mux_witness` also has the IsZero hint below.
+    // `bus_inline_arrays`: `witness <-- [b, a]` checks one field; `r.y <== w` merges main's input `w` under O1.
+    .{ .case = "bus_inline_arrays_o1", .free = "main.r.y<== main.witness[0].q.z[0..1]<-- main.witness[1].x<-- main.witness[1].q.z[0..1]<--" },
     .{ .case = "folded_call_logs_o0", .free = "main.o[0..19]<--" },
     .{ .case = "folded_call_logs_o1", .free = "main.o[0..19]<--" },
     .{ .case = "mixed_array_forms_o1", .free = "main.first[0..1]<-- main.row[0..2]<-- main.rotated[0..2]<-- main.placed[0..2]<--" },

@@ -271,7 +271,7 @@ test "an indexed bus element stores through the buses lane" {
 
 test "repeated compilations give identical bytes" {
     // Lane state lives in the analyzer and executor: a second run of the same program must not see the first's.
-    const case = cases[16];
+    const case = cases[20];
     try testing.expectEqualStrings("bus_params_o0", case.id);
     const src: api.Source = .{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source };
     for (0..3) |_| {
