@@ -211,10 +211,6 @@ pub fn main(init: std.process.Init) !u8 {
     };
     request.observed = &observed;
     var compiled = try circom.compileFiles(gpa, io, request, &report);
-    var plain = request;
-    plain.options.observer = null;
-    plain.clock = null;
-    plain.observed = null;
     var reason: []const u8 = "";
 
     rec.start("wasm");
@@ -286,13 +282,6 @@ pub fn main(init: std.process.Init) !u8 {
     compiled.deinit();
     rec.stop();
     const t_main = Rec.now(&rec);
-
-    // Calibration: the sources, parse and observed elaboration that `generateWasm` repeats, without the module.
-    rec.start("calib_wasm_reelaborate");
-    var calib_state = std.heap.ArenaAllocator.init(gpa);
-    _ = try circom.generateWasm(calib_state.allocator(), gpa, io, plain, &.{}, .{ .wat = false, .wasm = false }, &reason);
-    calib_state.deinit();
-    rec.stop();
 
     try w.interface.print("{{\"totals\":{{\"main_ns\":{d},\"requested\":{d},\"peak_live\":{d}}},\"artifacts\":{{\"r1cs\":{d},\"sym\":{d},\"substitutions_json\":{d},\"wasm\":{d},\"cpp\":{d},\"dat\":{d}}},", .{
         t_main - t_start, counting.requested.load(.monotonic), counting.peak_live.load(.monotonic),

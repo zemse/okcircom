@@ -64,7 +64,7 @@ pub const Request = struct {
 
 /// The wasm and C producers' generator; with `parallel` it also takes the program's `parallel` marks, which
 /// only the C producer reads. A successful compilation leaves it the sources and the parsed program, alive
-/// until `deinit` as they are while `generateWasm` and `generateCpp` produce.
+/// until `deinit` as they are while `wasmFiles` and `cppFiles` produce.
 pub const Observed = struct {
     generator: *wasm.Generator,
     parallel: bool = false,
@@ -482,23 +482,10 @@ pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calc
 /// A file of `ir_log/`, which `--irout` writes in the working directory.
 pub const IrLogFile = wasm.Generator.LogFile;
 
-/// What `generateWasm` and `wasmFiles` produce.
+/// What `wasmFiles` produces.
 pub const WasmWant = struct { wat: bool, wasm: bool, inputs: bool = false, irout: bool = false };
 
-pub fn generateWasm(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
-    var sources = try resolveSources(allocator, io, request, null);
-    defer sources.deinit();
-    var tracker: Tracker = try .init(.{ .no_init = request.options.no_init }, null, null);
-    tracker.sources = sources.value;
-    var program = try parse(allocator, &tracker, sources.value);
-    defer program.deinit();
-    var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false, .names = false });
-    elaborated.deinit();
-    return wasmFiles(arena, allocator, io, &generator, wire_signals, want, reason);
-}
-
-/// `generateWasm` from a generator that observed the compilation's elaboration (`Request.observed`). The
+/// `<stem>_js/`'s files from a generator that observed the compilation's elaboration (`Request.observed`). The
 /// files are copied into `arena`; the text the module is encoded from stays in the generator's arena.
 pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
     const files = wasm.loadFiles(arena, io, generator.prime) catch |err| switch (err) {
@@ -538,26 +525,10 @@ pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std
     return out;
 }
 
-/// B40: `<stem>_cpp/` as `circom --c` writes it, for an already compiled request, from the same observed
-/// elaboration as `generateWasm`; `error.UnsupportedFeature` with `reason` set outside the C subset. With
-/// `inputs_log`, also the `--inputs` logs, and with `ir_log` the `--irout` files.
-pub fn generateCpp(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, request: Request, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
-    var sources = try resolveSources(allocator, io, request, null);
-    defer sources.deinit();
-    var tracker: Tracker = try .init(.{ .no_init = request.options.no_init }, null, null);
-    tracker.sources = sources.value;
-    var program = try parse(allocator, &tracker, sources.value);
-    defer program.deinit();
-    var generator: wasm.Generator = .{ .arena = arena, .no_init = request.options.no_init, .prime = request.options.field };
-    // The lowering erases `parallel`, which only the C producer reads.
-    generator.parallel = try wasm.generate.Parallel.of(arena, program.value);
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, &registered_features, null, null, generator.observer(), .{ .plan = false, .names = false });
-    elaborated.deinit();
-    return cppFiles(arena, allocator, io, &generator, wire_signals, options, inputs_log, ir_log, reason);
-}
-
-/// `generateCpp` from a generator that observed the compilation's elaboration with the `parallel` marks
-/// (`Request.observed`). The files are produced in a scratch arena over `allocator` and copied into `arena`.
+/// B40: `<stem>_cpp/` as `circom --c` writes it, from a generator that observed the compilation's elaboration
+/// with the `parallel` marks (`Request.observed`); `error.UnsupportedFeature` with `reason` set outside the C
+/// subset. With `inputs_log`, also the `--inputs` logs, and with `ir_log` the `--irout` files. The files are
+/// produced in a scratch arena over `allocator` and copied into `arena`.
 pub fn cppFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
     const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
