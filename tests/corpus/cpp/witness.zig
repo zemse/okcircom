@@ -26,7 +26,7 @@ const Record = struct { prime: []const u8, cases: []const Outcome };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 835;
+const minimum_exact = 857;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{
@@ -60,6 +60,7 @@ const reference_cpp = [_]Listed{
     .{ "bus_alias_o1", .aborts },
     .{ "custom_extern_c_o1", .no_build },
     .{ "io_bad_string_o1", .{ .witness = "4074a0d6d5c141d5832d2149ea1193830b42859d8401eb1448d3cb60d971509b" } },
+    .{ "io_bom_o1", .{ .witness = "17211e4cf365f6913fd600b8c71045415b49fee44caa43021200f3e930d2e7a9" } },
     .{ "io_fraction_o1", .{ .witness = "f9bd0ba92b9298f68cf44b1675006d8b04c6ad6c69dc54a2a8b64988e982854e" } },
     .{ "io_half_boundary_o1", .aborts },
     .{ "io_half_boundary_above_o1", .aborts },
