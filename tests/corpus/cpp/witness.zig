@@ -16,8 +16,14 @@
 //! `main.o`, `calcwit.o` and `fr.o` are kept in WORK_DIR/objects by the digest of their sources and
 //! headers, so a case compiles only its own circuit.
 //!
+//! At BN128 the real-world corpora's cases with an input (`tests/corpus/real/projects.json`) run last when the
+//! circomlib clone exists, each through its `cpp` run (`projects.zig`): the `--c --no_asm` output by digest, then
+//! this build of it and the program, whose exit code and `.wtns` must be those of the pinned circom's own
+//! program. Their GPL-3.0 sources come from the clones under REAL_SRC (default `real-src` beside the clone).
+//!
 //!   cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N]
 const std = @import("std");
+const projects = @import("projects");
 
 const Dir = std.Io.Dir;
 
@@ -38,6 +44,9 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
     .{ "secq256r1", 139 },
     .{ "vesta", 139 },
 };
+
+/// The fewest real-world corpus cases whose program and witness match the reference's.
+const minimum_real_exact = 27;
 
 /// What Circom's own `--c --no_asm` program did where it parts from its wasm witness generator.
 const Differs = union(enum) {
@@ -182,6 +191,52 @@ fn objectKey(arena: std.mem.Allocator, io: std.Io, cpp: Dir, cc: []const u8, nam
     return std.fmt.bytesToHex(sum, .lower);
 }
 
+/// Runs a `_cpp` folder's Makefile, with `main.o`, `calcwit.o` and `fr.o` taken from and kept in `objects`.
+const Builder = struct {
+    objects: Dir,
+    make: []const u8,
+    cc: []const u8,
+    environ: *const std.process.Environ.Map,
+    stage_name: []const u8,
+
+    fn build(context: *anyopaque, scratch: std.mem.Allocator, io: std.Io, sources: Dir) anyerror!bool {
+        const self: *Builder = @ptrCast(@alignCast(context));
+        return (try self.run(scratch, io, sources)).term.success();
+    }
+
+    fn run(self: *Builder, scratch: std.mem.Allocator, io: std.Io, sources: Dir) !std.process.RunResult {
+        var keys: [shared.len]?[64]u8 = undefined;
+        var cached: [shared.len]bool = @splat(false);
+        for (shared, &keys, &cached) |object, *key, *hit| {
+            key.* = try objectKey(scratch, io, sources, self.cc, object);
+            const digest = key.* orelse continue;
+            const bytes = self.objects.readFileAlloc(io, try std.fmt.allocPrint(scratch, "{s}.o", .{&digest}), scratch, .limited(1 << 28)) catch |e| switch (e) {
+                error.FileNotFound => continue,
+                else => return e,
+            };
+            try sources.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(scratch, "{s}.o", .{object}), .data = bytes });
+            hit.* = true;
+        }
+        const built = try std.process.run(scratch, io, .{
+            .argv = &.{ self.make, self.cc },
+            .cwd = .{ .dir = sources },
+            .environ_map = self.environ,
+            .stdout_limit = .limited(1 << 26),
+            .stderr_limit = .limited(1 << 26),
+        });
+        if (!built.term.success()) return built;
+        for (shared, keys, cached) |object, key, hit| {
+            const digest = key orelse continue;
+            if (hit) continue;
+            const bytes = try sources.readFileAlloc(io, try std.fmt.allocPrint(scratch, "{s}.o", .{object}), scratch, .limited(1 << 28));
+            const staged = try std.fmt.allocPrint(scratch, "{s}.o.{s}", .{ &digest, self.stage_name });
+            try self.objects.writeFile(io, .{ .sub_path = staged, .data = bytes });
+            try self.objects.rename(staged, self.objects, try std.fmt.allocPrint(scratch, "{s}.o", .{&digest}), io);
+        }
+        return built;
+    }
+};
+
 fn usage() noreturn {
     std.log.err("usage: cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N]", .{});
     std.process.exit(2);
@@ -230,6 +285,7 @@ pub fn main(init: std.process.Init) !void {
     var environ = try init.environ_map.clone(arena);
     try environ.put("CPATH", try std.fs.path.join(arena, &.{ prefix, "include" }));
     try environ.put("LIBRARY_PATH", try std.fs.path.join(arena, &.{ prefix, "lib" }));
+    var builder: Builder = .{ .objects = objects, .make = make, .cc = cc, .environ = &environ, .stage_name = stage_name };
     const bn128 = std.mem.eql(u8, prime, "bn128");
     var record: ?Record = null;
     if (!bn128) {
@@ -314,25 +370,7 @@ pub fn main(init: std.process.Init) !void {
                 std.debug.print("FAIL {s}: no {s}\n", .{ name, folder });
                 continue;
             };
-            var keys: [shared.len]?[64]u8 = undefined;
-            var cached: [shared.len]bool = @splat(false);
-            for (shared, &keys, &cached) |object, *key, *hit| {
-                key.* = try objectKey(scratch, io, sources, cc, object);
-                const digest = key.* orelse continue;
-                const bytes = objects.readFileAlloc(io, try std.fmt.allocPrint(scratch, "{s}.o", .{&digest}), scratch, .limited(1 << 28)) catch |e| switch (e) {
-                    error.FileNotFound => continue,
-                    else => return e,
-                };
-                try sources.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(scratch, "{s}.o", .{object}), .data = bytes });
-                hit.* = true;
-            }
-            const built = try std.process.run(scratch, io, .{
-                .argv = &.{ make, cc },
-                .cwd = .{ .dir = sources },
-                .environ_map = &environ,
-                .stdout_limit = .limited(1 << 26),
-                .stderr_limit = .limited(1 << 26),
-            });
+            const built = try builder.run(scratch, io, sources);
             const reference = differs(name, prime);
             if (reference) |d| if (d == .no_build) {
                 if (!built.term.success()) {
@@ -350,14 +388,6 @@ pub fn main(init: std.process.Init) !void {
                 continue;
             }
             totals.built += 1;
-            for (shared, keys, cached) |object, key, hit| {
-                const digest = key orelse continue;
-                if (hit) continue;
-                const bytes = try sources.readFileAlloc(io, try std.fmt.allocPrint(scratch, "{s}.o", .{object}), scratch, .limited(1 << 28));
-                const staged = try std.fmt.allocPrint(scratch, "{s}.o.{s}", .{ &digest, stage_name });
-                try objects.writeFile(io, .{ .sub_path = staged, .data = bytes });
-                try objects.rename(staged, objects, try std.fmt.allocPrint(scratch, "{s}.o", .{&digest}), io);
-            }
             const run = std.process.run(scratch, io, .{
                 .argv = &.{ folder ++ "/" ++ program, "input.json", "witness.wtns" },
                 .cwd = .{ .dir = dir },
@@ -408,8 +438,31 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     work.deleteTree(io, stage_name) catch {};
+    const real: projects.Totals = if (!bn128 or library == null) .{} else real: {
+        var corpus = try repo.openDir(io, "tests/corpus/real", .{});
+        defer corpus.close(io);
+        const real_name = try std.fmt.allocPrint(arena, "real-{d}", .{shard});
+        try work.createDirPath(io, try std.fs.path.join(arena, &.{ real_name, "work" }));
+        var real_work = try work.openDir(io, try std.fs.path.join(arena, &.{ real_name, "work" }), .{});
+        defer real_work.close(io);
+        break :real try projects.run(gpa, io, corpus, real_work, try std.fs.path.join(arena, &.{ args[7], real_name }), .{
+            .okcircom = exe,
+            .circomlib = args[3],
+            .real_src = init.environ_map.get("REAL_SRC") orelse try std.fs.path.join(arena, &.{ std.fs.path.dirname(args[3]) orelse ".", "real-src" }),
+            .only = filter orelse "",
+            .timeout_ms = run_seconds * 1000,
+            .pass = .cpp,
+            .build = .{ .context = &builder, .build = Builder.build },
+            .shard = shard,
+            .shards = shards,
+        });
+    };
     std.debug.print("cpp-witness {s}: cases={d} built={d} witness_exact={d} rejected={d} listed={d} gaps={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.built, totals.exact, totals.rejected, totals.listed, totals.gaps, totals.failures, totals.skipped });
-    if (totals.failures != 0) std.process.exit(1);
+    if (totals.failures != 0 or real.failures != 0) std.process.exit(1);
+    if (filter == null and shards == 1 and bn128 and library != null and real.exact < minimum_real_exact) {
+        std.debug.print("cpp-witness: real corpora exact={d} is below the floor {d}\n", .{ real.exact, minimum_real_exact });
+        std.process.exit(1);
+    }
     const floor: u32 = if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
         if (std.mem.eql(u8, entry[0], prime)) break entry[1];
     } else 0;

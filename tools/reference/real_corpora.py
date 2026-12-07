@@ -3,6 +3,9 @@
 
     tools/reference/real_corpora.py plan
     tools/reference/real_corpora.py capture SCRATCH [CASE...]
+    tools/reference/real_corpora.py wat SCRATCH [CASE...]
+    tools/reference/real_corpora.py cpp SCRATCH [CASE...]
+    tools/reference/real_corpora.py primes SCRATCH PRIME [CASE...]
 
 Each corpus is a shallow clone under REAL_SRC (default tools/local/real-src), taken with hooks disabled
 (`git -c core.hooksPath=/dev/null clone --depth 1 [--branch REF] URL`); no repository script, package install
@@ -27,6 +30,15 @@ byte_length}; when the two runs disagree, the case's `ceremony` names what diffe
 keeps no digest for it, except a substitutions log whose entry lines still agree (circom writes them in thread
 and hash order, COMPATIBILITY.md §9): `logs` keeps tools/reference/json_log.zig's digests of it. `zig build
 circomlib` runs every case with okcircom (`tests/corpus/real/projects.zig`).
+
+`wat` runs each case twice more with its argv plus `--wat` and records its `wat` as `ceremony` records its run
+(`zig build wasm` compares it). `cpp` compiles each case with an input with `--c --no_asm`, its mode and -l,
+records every file of out/ by digest, builds `<stem>_cpp/` with its Makefile (`CC=CXX -D_LONG_LONG_LIMB`, CPATH
+and LIBRARY_PATH under PREFIX, default c++ and /opt/homebrew, as `zig build cpp-witness` builds it) and runs the
+program twice on the input, which must agree: the case's `cpp` keeps the build's success, the program's exit code
+and the .wtns digest. `primes` runs every case twice at PRIME (its argv plus `--prime PRIME`) as `capture` runs it
+at BN128, witness included, into tests/corpus/real/projects-primes/PRIME.json (`zig build circomlib -- --prime
+PRIME`). Whatever the reference does is recorded, a rejection (a constant that does not fit, say) included.
 """
 import hashlib, json, os, re, shutil, subprocess, sys
 
@@ -38,6 +50,9 @@ REAL_SRC = os.environ.get("REAL_SRC", f"{REPO}/tools/local/real-src")
 CIRCOMLIB = os.environ.get("CIRCOMLIB", f"{REPO}/tools/local/circomlib")
 CIRCOM = os.environ.get("CIRCOM", f"{REPO}/tools/local/circom-v2.2.3/target/release/circom")
 NODE = os.environ.get("NODE", shutil.which("node") or "node")
+CXX = os.environ.get("CXX", "c++")
+PREFIX = os.environ.get("PREFIX", "/opt/homebrew")
+PRIMES = ["bls12377", "bls12381", "goldilocks", "grumpkin", "pallas", "secq256r1", "vesta"]
 ORACLE_SHA256 = "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574"
 NODE_SHA256 = "4b3fe8b384e30ee917e28a9f5b79a3ca64b72b13b70d9ab2273e6e9a823f4cbf"
 
@@ -207,6 +222,25 @@ def ceremony_argv(case):
     return args[:at] + ["--c", "--simplification_substitution"] + args[at:]
 
 
+def wat_argv(case):
+    args = list(case["argv"])
+    at = args.index("--wasm") + 1
+    return args[:at] + ["--wat"] + args[at:]
+
+
+def cpp_argv(case):
+    args = [case["entry"], "--c", "--no_asm", "--" + case["mode"]]
+    for lib in case["libs"]:
+        args += ["-l", lib]
+    return args + ["-o", "out"]
+
+
+def prime_argv(case, prime):
+    args = list(case["argv"])
+    at = args.index("-o")
+    return args[:at] + ["--prime", prime] + args[at:]
+
+
 def plan():
     for name, repo in REPOS.items():
         head = subprocess.run(["git", "-C", clone_root(name), "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
@@ -216,6 +250,8 @@ def plan():
     captured = {case["id"]: case.get("reference") for case in old["cases"]}
     recorded = {case["id"]: case.get("recorded") for case in old["cases"]}
     ceremonies = {case["id"]: case.get("ceremony") for case in old["cases"]}
+    wats = {case["id"]: case.get("wat") for case in old["cases"]}
+    cpps = {case["id"]: case.get("cpp") for case in old["cases"]}
     files, cases = {}, []
     for case_id, entry, libs, input_path in CASES:
         paths = closure(entry, libs)
@@ -231,6 +267,11 @@ def plan():
             case["reference"] = captured.get(id)
             ceremony = ceremonies.get(id)
             case["ceremony"] = ceremony if ceremony and ceremony["argv"] == ceremony_argv(case) else {"argv": ceremony_argv(case)}
+            wat = wats.get(id)
+            case["wat"] = wat if wat and wat["argv"] == wat_argv(case) else {"argv": wat_argv(case)}
+            if case["input"]:
+                cpp = cpps.get(id)
+                case["cpp"] = cpp if cpp and cpp["argv"] == cpp_argv(case) else {"argv": cpp_argv(case)}
             cases.append(case)
     if os.path.isdir(SOURCES):
         shutil.rmtree(SOURCES)
@@ -249,7 +290,7 @@ def plan():
                 handle.write(files[path])
         records.append({"path": path, "sha256": sha(files[path]), "byte_length": len(files[path]), "committed": committed})
     record = {
-        "record_version": 1,
+        "record_version": 2,
         "oracle_binary_sha256": ORACLE_SHA256,
         "node_binary_sha256": NODE_SHA256,
         "real_src": "tools/local/real-src, one shallow clone per repository with hooks disabled; circomlib is the B24 clone (tools/local/circomlib)",
@@ -283,9 +324,9 @@ def staged(case, stage):
     return os.path.realpath(stage)
 
 
-def run_once(case, stage):
+def run_once(case, stage, args=None):
     root = staged(case, stage)
-    compiled = subprocess.run([CIRCOM] + case["argv"], cwd=stage, capture_output=True, timeout=1800)
+    compiled = subprocess.run([CIRCOM] + (args or case["argv"]), cwd=stage, capture_output=True, timeout=1800)
     stem = os.path.splitext(os.path.basename(case["entry"]))[0]
     result = {
         "exit_code": compiled.returncode,
@@ -307,10 +348,10 @@ def run_once(case, stage):
     return result
 
 
-def run_ceremony(case, stage):
-    """The ceremony argv in a fresh staging; every file under out/ by digest, then out/ removed."""
+def run_ceremony(case, stage, args=None):
+    """The ceremony argv (or `args`) in a fresh staging; every file under out/ by digest, then out/ removed."""
     root = staged(case, stage)
-    compiled = subprocess.run([CIRCOM] + case["ceremony"]["argv"], cwd=stage, capture_output=True, timeout=1800)
+    compiled = subprocess.run([CIRCOM] + (args or case["ceremony"]["argv"]), cwd=stage, capture_output=True, timeout=1800)
     outputs, logs = [], {}
     for directory, _, names in os.walk(f"{stage}/out"):
         for name in names:
@@ -377,10 +418,7 @@ def agreed(runs, o2):
 
 
 def capture(scratch, only):
-    if sha(open(CIRCOM, "rb").read()) != ORACLE_SHA256:
-        sys.exit(f"{CIRCOM} is not the pinned circom")
-    if sha(open(os.path.realpath(NODE), "rb").read()) != NODE_SHA256:
-        sys.exit(f"{NODE} is not the pinned node")
+    pinned()
     record = json.load(open(RECORD))
     for case in record["cases"]:
         if only and not any(name in case["id"] for name in only):
@@ -395,9 +433,106 @@ def capture(scratch, only):
         shutil.rmtree(f"{scratch}/{case['id']}")
         case["ceremony"]["reference"] = ceremony
         print(case["id"], runs[0]["exit_code"], runs[0].get("witness", {}).get("exit_code"), ceremony["exit_code"] if "exit_code" in ceremony else "?", len(ceremony["outputs"]), " ".join(ceremony.get("nondeterministic", [])), flush=True)
-        with open(RECORD, "w") as handle:
-            json.dump(record, handle, indent=1)
-            handle.write("\n")
+        save(record)
+
+
+def pinned():
+    if sha(open(CIRCOM, "rb").read()) != ORACLE_SHA256:
+        sys.exit(f"{CIRCOM} is not the pinned circom")
+    if sha(open(os.path.realpath(NODE), "rb").read()) != NODE_SHA256:
+        sys.exit(f"{NODE} is not the pinned node")
+
+
+def save(record, path=RECORD):
+    with open(path, "w") as handle:
+        json.dump(record, handle, indent=1)
+        handle.write("\n")
+
+
+def capture_wat(scratch, only):
+    pinned()
+    record = json.load(open(RECORD))
+    for case in record["cases"]:
+        if only and not any(name in case["id"] for name in only):
+            continue
+        case["wat"] = {"argv": wat_argv(case)}
+        wat = agreed([run_ceremony(case, f"{scratch}/{case['id']}/w{n}", case["wat"]["argv"]) for n in range(2)], case["mode"] == "O2")
+        shutil.rmtree(f"{scratch}/{case['id']}")
+        case["wat"]["reference"] = wat
+        print(case["id"], wat.get("exit_code", "?"), len(wat["outputs"]), " ".join(wat.get("nondeterministic", [])), flush=True)
+        save(record)
+
+
+def run_cpp(case, stage):
+    """The pinned circom's `--c --no_asm` program, built and run twice on the case's input."""
+    root = staged(case, stage)
+    compiled = subprocess.run([CIRCOM] + case["cpp"]["argv"], cwd=stage, capture_output=True, timeout=1800)
+    stem = os.path.splitext(os.path.basename(case["entry"]))[0]
+    outputs = []
+    for directory, _, names in os.walk(f"{stage}/out"):
+        for name in names:
+            path = os.path.relpath(os.path.join(directory, name), stage)
+            outputs.append(dict(path=path, **digest_of(f"{stage}/{path}")))
+    result = {
+        "exit_code": compiled.returncode,
+        "stdout": compiled.stdout.decode().replace(root, "{root}"),
+        "stderr": compiled.stderr.decode().replace(root, "{root}"),
+        "outputs": sorted(outputs, key=lambda output: output["path"]),
+    }
+    if compiled.returncode != 0:
+        return result
+    environ = dict(os.environ, CPATH=f"{PREFIX}/include", LIBRARY_PATH=f"{PREFIX}/lib")
+    built = subprocess.run(["make", f"CC={CXX} -D_LONG_LONG_LIMB"], cwd=f"{stage}/out/{stem}_cpp", env=environ, capture_output=True, timeout=3600)
+    result["built"] = built.returncode == 0
+    if not result["built"]:
+        return result
+    runs = []
+    for n in range(2):
+        wtns = f"{stage}/witness{n}.wtns"
+        program = subprocess.run([f"out/{stem}_cpp/{stem}", case["input"], wtns], cwd=stage, capture_output=True, timeout=1800)
+        runs.append({"exit_code": program.returncode, "wtns": digest_of(wtns)})
+    if runs[0] != runs[1]:
+        sys.exit(f"{case['id']}: the reference's C++ program runs differ: {runs}")
+    result["run"] = runs[0]
+    return result
+
+
+def capture_cpp(scratch, only):
+    pinned()
+    record = json.load(open(RECORD))
+    for case in record["cases"]:
+        if "cpp" not in case or (only and not any(name in case["id"] for name in only)):
+            continue
+        result = run_cpp(case, f"{scratch}/{case['id']}")
+        shutil.rmtree(f"{scratch}/{case['id']}")
+        case["cpp"]["reference"] = result
+        print(case["id"], result["exit_code"], result.get("built"), result.get("run"), flush=True)
+        save(record)
+
+
+def capture_prime(scratch, prime, only):
+    pinned()
+    if prime not in PRIMES:
+        sys.exit(f"{prime}: not one of {' '.join(PRIMES)}")
+    record = json.load(open(RECORD))
+    path = f"{CORPUS}/projects-primes/{prime}.json"
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    old = json.load(open(path)) if os.path.exists(path) else {"cases": []}
+    kept = {case["id"]: case for case in old["cases"]}
+    out = {"record_version": 1, "prime": prime, "oracle_binary_sha256": ORACLE_SHA256, "node_binary_sha256": NODE_SHA256, "cases": []}
+    for case in record["cases"]:
+        args = prime_argv(case, prime)
+        entry = kept.get(case["id"])
+        if not (only and not any(name in case["id"] for name in only)):
+            runs = [run_once(case, f"{scratch}/{case['id']}/{n}", args) for n in range(2)]
+            if runs[0] != runs[1]:
+                sys.exit(f"{case['id']}: the reference runs at {prime} differ")
+            shutil.rmtree(f"{scratch}/{case['id']}")
+            entry = {"id": case["id"], "argv": args, "reference": runs[0]}
+            print(case["id"], prime, runs[0]["exit_code"], runs[0].get("witness", {}).get("exit_code"), flush=True)
+        if entry is not None and entry["argv"] == args:
+            out["cases"].append(entry)
+        save(out, path)
 
 
 def main():
@@ -405,6 +540,12 @@ def main():
         plan()
     elif len(sys.argv) >= 3 and sys.argv[1] == "capture":
         capture(sys.argv[2], sys.argv[3:])
+    elif len(sys.argv) >= 3 and sys.argv[1] == "wat":
+        capture_wat(sys.argv[2], sys.argv[3:])
+    elif len(sys.argv) >= 3 and sys.argv[1] == "cpp":
+        capture_cpp(sys.argv[2], sys.argv[3:])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "primes":
+        capture_prime(sys.argv[2], sys.argv[3], sys.argv[4:])
     else:
         sys.exit(__doc__)
 

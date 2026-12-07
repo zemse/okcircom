@@ -11,8 +11,13 @@
 //! instead (`irout-cases.json`, the wasm corpora with `--irout`), whose `ir_log/` files are compared as well,
 //! or with `--prime NAME` its record at that prime, `tests/corpus/wasm/primes/NAME-irout.json`.
 //!
+//! At BN128 without `--irout` the real-world corpora of `tests/corpus/real/projects.json` run last, each case's
+//! `wat` run (its argv plus `--wat`, `projects.zig`), when the circomlib clone exists; their GPL-3.0 sources
+//! come from the clones under REAL_SRC (default `real-src` beside the circomlib clone).
+//!
 //!   wasm-gate OKCIRCOM REPO_ROOT CIRCOMLIB WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--irout]
 const std = @import("std");
+const projects = @import("projects");
 
 const Dir = std.Io.Dir;
 
@@ -52,6 +57,9 @@ const minimum_exact_at = [_]Floor{
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
 const minimum_exact = 635;
+
+/// The fewest exact real-world corpus `wat` runs.
+const minimum_real_exact = 106;
 
 /// The fewest exact `--irout` cases.
 const minimum_exact_irout = 609;
@@ -306,9 +314,30 @@ pub fn main(init: std.process.Init) !void {
             }
         }
     }
+    const real: projects.Totals = if (!bn128 or irout or library == null) .{} else real: {
+        var corpus = try repo.openDir(io, "tests/corpus/real", .{});
+        defer corpus.close(io);
+        try work.createDirPath(io, "work");
+        var real_work = try work.openDir(io, "work", .{});
+        defer real_work.close(io);
+        break :real try projects.run(gpa, io, corpus, real_work, args[4], .{
+            .okcircom = exe,
+            .circomlib = args[3],
+            .real_src = init.environ_map.get("REAL_SRC") orelse try std.fs.path.join(arena, &.{ std.fs.path.dirname(args[3]) orelse ".", "real-src" }),
+            .only = filter orelse "",
+            .timeout_ms = 600_000,
+            .pass = .wat,
+            .shard = shard,
+            .shards = shards,
+        });
+    };
     for (reasons.keys(), reasons.values()) |reason, count| std.debug.print("gap {d}: {s}\n", .{ count, reason });
     std.debug.print("wasm {s}{s}: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ prime, if (irout) " irout" else "", totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
-    if (totals.failures != 0) std.process.exit(1);
+    if (totals.failures != 0 or real.failures != 0) std.process.exit(1);
+    if (filter == null and shards == 1 and bn128 and !irout and library != null and real.exact < minimum_real_exact) {
+        std.debug.print("wasm: real corpora exact={d} is below the floor {d}\n", .{ real.exact, minimum_real_exact });
+        std.process.exit(1);
+    }
     const floors: []const Floor = if (irout) &minimum_exact_irout_at else &minimum_exact_at;
     const floor: u32 = if (bn128) (if (irout) minimum_exact_irout else minimum_exact) else for (floors) |entry| {
         if (std.mem.eql(u8, entry[0], prime)) break entry[1];

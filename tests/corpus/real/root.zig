@@ -300,11 +300,27 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
 /// C1 real-world corpora (`projects.json`, `tools/reference/real_corpora.py`), run by `zig build circomlib`.
 const projects_json = @embedFile("projects.json");
 
+/// `argv` with `extra` inserted before its first `before`, or after it when `after` is set.
+fn spliced(arena: std.mem.Allocator, argv: []const []const u8, at: []const u8, after: bool, extra: []const []const u8) ![]const []const u8 {
+    const index = for (argv, 0..) |arg, index| {
+        if (std.mem.eql(u8, arg, at)) break index + @intFromBool(after);
+    } else return error.TestUnexpectedResult;
+    return std.mem.concat(arena, []const u8, &.{ argv[0..index], extra, argv[index..] });
+}
+
+fn expectArgv(expected: []const []const u8, actual: []const []const u8) !void {
+    try testing.expectEqual(expected.len, actual.len);
+    for (expected, actual) |want, got| try testing.expectEqualStrings(want, got);
+}
+
 test "every real-world corpus case names recorded files, a reference capture and an argv for its entry" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const Digest = struct { sha256: []const u8, byte_length: u64 };
+    const Outputs = struct { exit_code: ?i32 = null, outputs: []const struct { path: []const u8, sha256: []const u8, byte_length: u64 } };
+    const Run = struct { argv: []const []const u8, reference: ?Outputs = null };
+    const Reference = struct { exit_code: i32, r1cs: ?Digest, sym: ?Digest, wasm: ?Digest, witness: ?struct { exit_code: i32, wtns: ?Digest } = null };
     const Record = struct {
         record_version: u32,
         oracle_binary_sha256: []const u8,
@@ -317,12 +333,16 @@ test "every real-world corpus case names recorded files, a reference capture and
             files: []const []const u8,
             input: ?[]const u8,
             argv: []const []const u8,
+            libs: []const []const u8,
             recorded: ?struct { problem: []const u8, follow_up: []const u8 },
-            reference: ?struct { exit_code: i32, r1cs: ?Digest, sym: ?Digest, wasm: ?Digest, witness: ?struct { exit_code: i32, wtns: ?Digest } = null },
+            reference: ?Reference,
+            ceremony: Run,
+            wat: Run,
+            cpp: ?struct { argv: []const []const u8, reference: ?struct { exit_code: i32, outputs: []const struct { path: []const u8 }, built: ?bool = null, run: ?struct { exit_code: i32, wtns: ?Digest } = null } = null } = null,
         },
     };
     const record = try std.json.parseFromSliceLeaky(Record, arena, projects_json, .{ .ignore_unknown_fields = true });
-    try testing.expectEqual(@as(u32, 1), record.record_version);
+    try testing.expectEqual(@as(u32, 2), record.record_version);
     try testing.expect(std.mem.startsWith(u8, record.oracle_binary_sha256, "96b5c221"));
     // Only MIT sources are committed; GPL-3.0 ones are read from the clones by digest.
     for (record.repos.map.values()) |repo| try testing.expectEqual(std.mem.eql(u8, repo.license, "MIT"), repo.committed);
@@ -353,6 +373,23 @@ test "every real-world corpus case names recorded files, a reference capture and
             if (reference.exit_code == 0) witnesses += @intFromBool(reference.witness != null);
         }
         if (case.recorded) |entry| try testing.expect(entry.problem.len > 0 and entry.follow_up.len > 0);
+        // The ceremony runs the argv with the user's ceremony flags, `wat` with `--wat`, both captured.
+        try expectArgv(try spliced(arena, case.argv, "--wasm", true, &.{ "--c", "--simplification_substitution" }), case.ceremony.argv);
+        try testing.expect(case.ceremony.reference != null);
+        try expectArgv(try spliced(arena, case.argv, "--wasm", true, &.{"--wat"}), case.wat.argv);
+        try testing.expect(case.wat.reference != null);
+        // A case with an input runs its C++ program: `--c --no_asm`, its mode and -l.
+        try testing.expectEqual(case.input != null, case.cpp != null);
+        if (case.cpp) |cpp| {
+            var argv: std.ArrayList([]const u8) = .empty;
+            try argv.appendSlice(arena, &.{ case.entry, "--c", "--no_asm", try std.fmt.allocPrint(arena, "--{s}", .{case.mode}) });
+            for (case.libs) |lib| try argv.appendSlice(arena, &.{ "-l", lib });
+            try argv.appendSlice(arena, &.{ "-o", "out" });
+            try expectArgv(argv.items, cpp.argv);
+            const captured = cpp.reference orelse return error.TestUnexpectedResult;
+            if (captured.exit_code == 0) try testing.expect(captured.built != null and captured.outputs.len > 0);
+            if (captured.built orelse false) try testing.expect(captured.run != null);
+        }
     }
     try testing.expect(witnesses > 0);
 }

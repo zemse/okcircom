@@ -14,6 +14,13 @@
 //! in `logs`, which must hold the same entry lines (`json_log.matchesDigests`). A case whose `recorded` names a
 //! problem must still show exactly that problem; one that changes or matches fails until `projects.json` is
 //! updated.
+//!
+//! At another prime (`zig build circomlib -- --prime NAME`) every case runs its argv plus `--prime NAME`, witness
+//! included, against `projects-primes/NAME.json` (`real_corpora.py primes`), with no ceremony run. `zig build
+//! wasm` runs each case's `wat` (its argv plus `--wat`) as the ceremony runs. `zig build cpp-witness` runs each
+//! case with an input through its `cpp` argv (`--c --no_asm`, its mode and -l): exit code, stdout, stderr and
+//! every file under `out`, then the gate's build of `<stem>_cpp/` and the program on the input, whose exit code
+//! and `.wtns` must be those of the pinned circom's own program (`real_corpora.py cpp`).
 const std = @import("std");
 const reference = @import("reference");
 
@@ -42,6 +49,16 @@ const CeremonyReference = struct {
     logs: []const Log = &.{},
 };
 const Ceremony = struct { argv: []const []const u8, reference: ?CeremonyReference = null };
+const Program = struct { exit_code: i32, wtns: ?Digest };
+const CppReference = struct {
+    exit_code: i32,
+    stdout: []const u8,
+    stderr: []const u8,
+    outputs: []const Output,
+    built: ?bool = null,
+    run: ?Program = null,
+};
+const Cpp = struct { argv: []const []const u8, reference: ?CppReference = null };
 const Recorded = struct { problem: []const u8, follow_up: []const u8 };
 const Case = struct {
     id: []const u8,
@@ -54,7 +71,11 @@ const Case = struct {
     recorded: ?Recorded,
     reference: ?Reference,
     ceremony: Ceremony,
+    wat: Ceremony,
+    cpp: ?Cpp = null,
 };
+const PrimeCase = struct { id: []const u8, argv: []const []const u8, reference: Reference };
+const PrimeRecord = struct { record_version: u32, prime: []const u8, oracle_binary_sha256: []const u8, cases: []const PrimeCase };
 const File = struct { path: []const u8, sha256: []const u8, byte_length: u64, committed: bool };
 const Mount = struct { prefix: []const u8, repo: ?[]const u8, directory: []const u8 };
 const Record = struct {
@@ -65,15 +86,31 @@ const Record = struct {
     cases: []const Case,
 };
 
+/// Which run of each case: its argv (with the ceremony at BN128), its `wat` or its `cpp`.
+pub const Pass = enum { run, wat, cpp };
+
+/// Builds a `<stem>_cpp/` folder okcircom wrote; true when its Makefile succeeds.
+pub const Build = struct {
+    context: *anyopaque,
+    build: *const fn (context: *anyopaque, scratch: std.mem.Allocator, io: Io, sources: Dir) anyerror!bool,
+};
+
 pub const Config = struct {
     okcircom: []const u8,
     circomlib: []const u8,
     real_src: []const u8,
     only: []const u8,
     timeout_ms: u64,
+    prime: []const u8 = "bn128",
+    pass: Pass = .run,
+    /// Required by `.cpp`.
+    build: ?Build = null,
+    /// Runs the selected cases whose position is `shard` modulo `shards`.
+    shard: usize = 0,
+    shards: usize = 1,
 };
 
-pub const Totals = struct { cases: u32 = 0, exact: u32 = 0, recorded: u32 = 0, failures: u32 = 0, witnesses: u32 = 0, ceremony: u32 = 0, okcircom_ms: i64 = 0, ceremony_ms: i64 = 0 };
+pub const Totals = struct { cases: u32 = 0, exact: u32 = 0, recorded: u32 = 0, failures: u32 = 0, witnesses: u32 = 0, ceremony: u32 = 0, built: u32 = 0, okcircom_ms: i64 = 0, ceremony_ms: i64 = 0 };
 
 fn hexDigest(bytes: []const u8) [64]u8 {
     var sum: [32]u8 = undefined;
@@ -124,10 +161,52 @@ fn readOptional(io: Io, stage: Dir, path: []const u8, scratch: std.mem.Allocator
 }
 
 /// What differs from the reference first, or null.
-fn compare(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, case: Case, expected: Reference, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
-    if (try compareRun(io, stage, config, case, expected, scratch, totals)) |problem| return problem;
-    const ceremony = case.ceremony.reference orelse return error.InvalidManifest;
-    return compareCeremony(gpa, io, stage, config, case.ceremony.argv, ceremony, scratch, totals);
+fn compare(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, case: Case, prime: ?PrimeCase, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
+    switch (config.pass) {
+        .run => {
+            if (prime) |entry| return compareRun(io, stage, config, case, entry.argv, entry.reference, scratch, totals);
+            const expected = case.reference orelse return error.InvalidManifest;
+            if (try compareRun(io, stage, config, case, case.argv, expected, scratch, totals)) |problem| return problem;
+            const ceremony = case.ceremony.reference orelse return error.InvalidManifest;
+            if (try compareOutputs(gpa, io, stage, config, "ceremony", case.ceremony.argv, ceremony, scratch, totals)) |problem| return problem;
+            totals.ceremony += 1;
+            return null;
+        },
+        .wat => return compareOutputs(gpa, io, stage, config, "wat", case.wat.argv, case.wat.reference orelse return error.InvalidManifest, scratch, totals),
+        .cpp => {
+            const cpp = case.cpp orelse return error.InvalidManifest;
+            return compareCpp(gpa, io, stage, config, case, cpp.argv, cpp.reference orelse return error.InvalidManifest, scratch, totals);
+        },
+    }
+}
+
+/// The `cpp` argv, then (when the reference built its program) the gate's build of `<stem>_cpp/` and the
+/// program on the case's input; what differs from the pinned circom's program first, or null.
+fn compareCpp(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, case: Case, argv: []const []const u8, expected: CppReference, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
+    const generated: CeremonyReference = .{ .exit_code = expected.exit_code, .stdout = expected.stdout, .stderr = expected.stderr, .outputs = expected.outputs };
+    if (try compareOutputs(gpa, io, stage, config, "cpp", argv, generated, scratch, totals)) |problem| return problem;
+    const reference_built = expected.built orelse return null;
+    const stem = std.fs.path.stem(case.entry);
+    var sources = try stage.openDir(io, try std.fmt.allocPrint(scratch, "out/{s}_cpp", .{stem}), .{});
+    defer sources.close(io);
+    const build = config.build orelse return error.InvalidManifest;
+    const built = try build.build(build.context, scratch, io, sources);
+    if (built != reference_built) return if (built) "cpp built, the reference's program does not" else "cpp make failed";
+    if (!built) return null;
+    totals.built += 1;
+    const program = expected.run orelse return error.InvalidManifest;
+    const input = case.input orelse return error.InvalidManifest;
+    const waited = try spawn(io, stage, &.{ try std.fmt.allocPrint(scratch, "out/{s}_cpp/{s}", .{ stem, stem }), input, "witness.wtns" }, "program", config.timeout_ms, scratch);
+    if (waited.timed_out) return "cpp program timeout";
+    const code: i32 = switch (waited.term) {
+        .exited => |exited| exited,
+        .signal => |signal| -@as(i32, @intCast(@backingInt(signal))),
+        else => return "cpp program stopped",
+    };
+    if (code != program.exit_code) return try std.fmt.allocPrint(scratch, "cpp program exit code {d}, reference {d}", .{ code, program.exit_code });
+    if (!same(program.wtns, try readOptional(io, stage, "witness.wtns", scratch))) return "cpp wtns";
+    totals.witnesses += 1;
+    return null;
 }
 
 fn listed(paths: []const []const u8, path: []const u8) bool {
@@ -137,24 +216,25 @@ fn listed(paths: []const []const u8, path: []const u8) bool {
     return false;
 }
 
-/// The ceremony argv into a fresh `out`; what differs from the reference's ceremony run first, or null.
-fn compareCeremony(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, case_argv: []const []const u8, expected: CeremonyReference, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
+/// `case_argv` (the ceremony's, `wat`'s or `cpp`'s) into a fresh `out`; what differs from the reference's run
+/// first, or null.
+fn compareOutputs(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, label: []const u8, case_argv: []const []const u8, expected: CeremonyReference, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
     try stage.deleteTree(io, "out");
     try stage.createDirPath(io, "out");
     const argv = try std.mem.concat(scratch, []const u8, &.{ &.{config.okcircom}, case_argv });
     const start = Io.Timestamp.now(io, .awake);
-    const waited = try spawn(io, stage, argv, "ceremony", config.timeout_ms, scratch);
+    const waited = try spawn(io, stage, argv, label, config.timeout_ms, scratch);
     totals.ceremony_ms += start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
-    if (waited.timed_out) return "ceremony timeout";
+    if (waited.timed_out) return try std.fmt.allocPrint(scratch, "{s} timeout", .{label});
     switch (waited.term) {
-        .exited => |code| if (expected.exit_code) |exit_code| if (code != exit_code) return try std.fmt.allocPrint(scratch, "ceremony exit code {d}, reference {d}", .{ code, exit_code }),
-        else => return "ceremony crashed",
+        .exited => |code| if (expected.exit_code) |exit_code| if (code != exit_code) return try std.fmt.allocPrint(scratch, "{s} exit code {d}, reference {d}", .{ label, code, exit_code }),
+        else => return try std.fmt.allocPrint(scratch, "{s} crashed", .{label}),
     }
     const root = try stage.realPathFileAlloc(io, ".", scratch);
-    for ([_]struct { []const u8, ?[]const u8 }{ .{ "ceremony-stdout", expected.stdout }, .{ "ceremony-stderr", expected.stderr } }) |stream| {
+    for ([_]struct { []const u8, ?[]const u8 }{ .{ "stdout", expected.stdout }, .{ "stderr", expected.stderr } }) |stream| {
         const want = stream[1] orelse continue;
-        const bytes = try stage.readFileAlloc(io, stream[0], scratch, .limited(1 << 24));
-        if (!std.mem.eql(u8, try std.mem.replaceOwned(u8, scratch, bytes, root, "{root}"), want)) return try std.fmt.allocPrint(scratch, "ceremony {s}", .{stream[0]["ceremony-".len..]});
+        const bytes = try stage.readFileAlloc(io, try std.fmt.allocPrint(scratch, "{s}-{s}", .{ label, stream[0] }), scratch, .limited(1 << 24));
+        if (!std.mem.eql(u8, try std.mem.replaceOwned(u8, scratch, bytes, root, "{root}"), want)) return try std.fmt.allocPrint(scratch, "{s} {s}", .{ label, stream[0] });
     }
     // Every file okcircom wrote under `out` against the reference's.
     var written: std.ArrayList([]const u8) = .empty;
@@ -169,30 +249,29 @@ fn compareCeremony(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, c
         const known = for (expected.outputs) |output| {
             if (std.mem.eql(u8, output.path, path)) break true;
         } else listed(expected.nondeterministic, path);
-        if (!known) return try std.fmt.allocPrint(scratch, "ceremony {s} written, the reference wrote none", .{path});
+        if (!known) return try std.fmt.allocPrint(scratch, "{s} {s} written, the reference wrote none", .{ label, path });
     }
     for (expected.outputs) |output| {
-        if (!listed(written.items, output.path)) return try std.fmt.allocPrint(scratch, "ceremony {s} missing", .{output.path});
+        if (!listed(written.items, output.path)) return try std.fmt.allocPrint(scratch, "{s} {s} missing", .{ label, output.path });
         const bytes = try stage.readFileAlloc(io, output.path, gpa, .limited(1 << 32));
         defer gpa.free(bytes);
-        if (bytes.len != output.byte_length or !std.mem.eql(u8, &hexDigest(bytes), output.sha256)) return try std.fmt.allocPrint(scratch, "ceremony {s}", .{output.path});
+        if (bytes.len != output.byte_length or !std.mem.eql(u8, &hexDigest(bytes), output.sha256)) return try std.fmt.allocPrint(scratch, "{s} {s}", .{ label, output.path });
     }
     for (expected.nondeterministic) |path| {
         if (!std.mem.startsWith(u8, path, "out/")) continue;
-        if (!listed(written.items, path)) return try std.fmt.allocPrint(scratch, "ceremony {s} missing", .{path});
+        if (!listed(written.items, path)) return try std.fmt.allocPrint(scratch, "{s} {s} missing", .{ label, path });
     }
     for (expected.logs) |log| {
         const bytes = try stage.readFileAlloc(io, log.path, gpa, .limited(1 << 32));
         defer gpa.free(bytes);
-        if (!try reference.json_log.matchesDigests(gpa, bytes, log.entries_sha256, log.constants_sha256)) return try std.fmt.allocPrint(scratch, "ceremony {s} entries", .{log.path});
+        if (!try reference.json_log.matchesDigests(gpa, bytes, log.entries_sha256, log.constants_sha256)) return try std.fmt.allocPrint(scratch, "{s} {s} entries", .{ label, log.path });
     }
-    totals.ceremony += 1;
     return null;
 }
 
 /// What differs from the reference's `--r1cs --sym --wasm` run (and witness) first, or null.
-fn compareRun(io: Io, stage: Dir, config: Config, case: Case, expected: Reference, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
-    const argv = try std.mem.concat(scratch, []const u8, &.{ &.{config.okcircom}, case.argv });
+fn compareRun(io: Io, stage: Dir, config: Config, case: Case, case_argv: []const []const u8, expected: Reference, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
+    const argv = try std.mem.concat(scratch, []const u8, &.{ &.{config.okcircom}, case_argv });
     const start = Io.Timestamp.now(io, .awake);
     const waited = try spawn(io, stage, argv, "run", config.timeout_ms, scratch);
     totals.okcircom_ms += start.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
@@ -245,14 +324,34 @@ pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []c
     defer record_arena.deinit();
     const arena = record_arena.allocator();
     const record = try std.json.parseFromSliceLeaky(Record, arena, try corpus.readFileAlloc(io, "projects.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
-    if (record.record_version != 1) return error.InvalidManifest;
+    if (record.record_version != 2) return error.InvalidManifest;
+    const bn128 = std.mem.eql(u8, config.prime, "bn128");
+    if (!bn128 and config.pass != .run) return error.InvalidManifest;
+    // At another prime each case's argv and reference come from its record.
+    var primes: std.StringHashMapUnmanaged(PrimeCase) = .empty;
+    if (!bn128) {
+        const path = try std.fmt.allocPrint(arena, "projects-primes/{s}.json", .{config.prime});
+        const bytes = corpus.readFileAlloc(io, path, arena, .limited(1 << 26)) catch |err| {
+            std.debug.print("real corpora: no {s} ({t}); capture it with tools/reference/real_corpora.py primes SCRATCH {s}\n", .{ path, err, config.prime });
+            std.process.exit(2);
+        };
+        const prime_record = try std.json.parseFromSliceLeaky(PrimeRecord, arena, bytes, .{ .ignore_unknown_fields = true });
+        if (!std.mem.eql(u8, prime_record.prime, config.prime) or !std.mem.eql(u8, prime_record.oracle_binary_sha256, record.oracle_binary_sha256)) return error.InvalidManifest;
+        for (prime_record.cases) |entry| try primes.put(arena, entry.id, entry);
+    }
 
     var files: std.StringHashMapUnmanaged(File) = .empty;
     for (record.files) |file| try files.put(arena, file.path, file);
     // Checks every file the selected cases stage before running anything.
     var checked: std.StringHashMapUnmanaged([]const u8) = .empty;
+    var selected: std.ArrayList(Case) = .empty;
     for (record.cases) |case| {
         if (std.mem.indexOf(u8, case.id, config.only) == null) continue;
+        if (config.pass == .cpp and case.cpp == null) continue;
+        try selected.append(arena, case);
+    }
+    for (selected.items, 0..) |case, position| {
+        if (position % config.shards != config.shard) continue;
         for (case.files) |path| {
             if (checked.contains(path)) continue;
             const file = files.get(path) orelse return error.InvalidManifest;
@@ -269,12 +368,15 @@ pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []c
     var real = try work.openDir(io, "real", .{});
     defer real.close(io);
     var totals: Totals = .{};
-    for (record.cases) |case| {
-        if (std.mem.indexOf(u8, case.id, config.only) == null) continue;
+    for (selected.items, 0..) |case, position| {
+        if (position % config.shards != config.shard) continue;
         var case_arena: std.heap.ArenaAllocator = .init(gpa);
         defer case_arena.deinit();
         const scratch = case_arena.allocator();
-        const expected = case.reference orelse return error.InvalidManifest;
+        const prime: ?PrimeCase = if (bn128) null else primes.get(case.id) orelse {
+            std.debug.print("real corpora: {s} is not in projects-primes/{s}.json\n", .{ case.id, config.prime });
+            return error.InvalidManifest;
+        };
 
         real.deleteTree(io, case.id) catch {};
         try real.createDirPath(io, case.id);
@@ -286,20 +388,29 @@ pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []c
         }
         try stage.createDirPath(io, "out");
 
-        const problem = try compare(gpa, io, stage, config, case, expected, scratch, &totals);
+        const problem = try compare(gpa, io, stage, config, case, prime, scratch, &totals);
         totals.cases += 1;
-        const failed = if (case.recorded) |entry| problem == null or !std.mem.eql(u8, problem.?, entry.problem) else problem != null;
+        // `recorded` names a problem of the BN128 run.
+        const recorded = if (bn128 and config.pass == .run) case.recorded else null;
+        const failed = if (recorded) |entry| problem == null or !std.mem.eql(u8, problem.?, entry.problem) else problem != null;
         if (failed) {
             totals.failures += 1;
-        } else if (case.recorded != null) {
+        } else if (recorded != null) {
             totals.recorded += 1;
         } else totals.exact += 1;
-        const note = if (case.recorded) |entry| (if (problem == null) "; recorded problem now matches, update projects.json" else entry.follow_up) else "";
-        std.debug.print("real/{s} {s}{s}{s}{s}\n", .{ case.id, if (problem) |what| what else "exact", if (failed) " FAIL" else "", if (note.len > 0) "; " else "", note });
+        const note = if (recorded) |entry| (if (problem == null) "; recorded problem now matches, update projects.json" else entry.follow_up) else "";
+        std.debug.print("real/{s}{s}{s} {s}{s}{s}{s}\n", .{ case.id, if (bn128 and config.pass == .run) "" else " ", if (!bn128) config.prime else if (config.pass == .run) "" else @tagName(config.pass), if (problem) |what| what else "exact", if (failed) " FAIL" else "", if (note.len > 0) "; " else "", note });
         if (failed) {
             std.debug.print("  {s}/work/real/{s}\n", .{ out_path, case.id });
         } else real.deleteTree(io, case.id) catch {};
     }
-    std.debug.print("real corpora: cases={d} exact={d} recorded={d} failures={d} witnesses={d} ceremony={d} okcircom_ms={d} ceremony_ms={d}\n", .{ totals.cases, totals.exact, totals.recorded, totals.failures, totals.witnesses, totals.ceremony, totals.okcircom_ms, totals.ceremony_ms });
+    switch (config.pass) {
+        .run => if (bn128)
+            std.debug.print("real corpora: cases={d} exact={d} recorded={d} failures={d} witnesses={d} ceremony={d} okcircom_ms={d} ceremony_ms={d}\n", .{ totals.cases, totals.exact, totals.recorded, totals.failures, totals.witnesses, totals.ceremony, totals.okcircom_ms, totals.ceremony_ms })
+        else
+            std.debug.print("real corpora {s}: cases={d} exact={d} failures={d} witnesses={d} okcircom_ms={d}\n", .{ config.prime, totals.cases, totals.exact, totals.failures, totals.witnesses, totals.okcircom_ms }),
+        .wat => std.debug.print("real corpora wat: cases={d} exact={d} failures={d} okcircom_ms={d}\n", .{ totals.cases, totals.exact, totals.failures, totals.ceremony_ms }),
+        .cpp => std.debug.print("real corpora cpp: cases={d} exact={d} failures={d} built={d} witness_exact={d} okcircom_ms={d}\n", .{ totals.cases, totals.exact, totals.failures, totals.built, totals.witnesses, totals.ceremony_ms }),
+    }
     return totals;
 }
