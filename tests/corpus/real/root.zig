@@ -300,7 +300,7 @@ test "every circomlib witness golden names a fixture and agrees with its outcome
 /// C1 real-world corpora (`projects.json`, `tools/reference/real_corpora.py`), run by `zig build circomlib`.
 const projects_json = @embedFile("projects.json");
 
-/// `argv` with `extra` inserted before its first `before`, or after it when `after` is set.
+/// `argv` with `extra` inserted before its first `at`, or after it when `after` is set.
 fn spliced(arena: std.mem.Allocator, argv: []const []const u8, at: []const u8, after: bool, extra: []const []const u8) ![]const []const u8 {
     const index = for (argv, 0..) |arg, index| {
         if (std.mem.eql(u8, arg, at)) break index + @intFromBool(after);
