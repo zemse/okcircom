@@ -650,6 +650,8 @@ pub const Executor = struct {
     inherited: std.ArrayList(Condition) = .empty,
     /// The main component's file has `pragma custom_templates`, so `.r1cs` gets the custom gates sections (B42).
     custom_gates: bool = false,
+    /// The code of the last `fail`, for a lane that turns the failure into run-time code.
+    failed: Code = .malformed_program,
 
     // ------------------------------------------------------------------ support
 
@@ -660,6 +662,7 @@ pub const Executor = struct {
     /// `fail` with circom's T3001 report (`add_report_to_runtime`): the message with `detail`, `found here`
     /// at `span`, the previous assignment and the call trace.
     pub fn failDetail(self: *Executor, code: Code, span: ?api.Span, detail: Detail) api.Failure {
+        self.failed = code;
         const kind: DiagnosticKind, const err: api.Failure = switch (code) {
             .unsupported_feature => .{ .unsupported, error.UnsupportedFeature },
             .capacity => .{ .capacity, error.CapacityExceeded },
@@ -1580,7 +1583,7 @@ pub const Executor = struct {
                 for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *slot| {
                     slot.* = try frame.emitter.block(self.scratch);
                     frame.emitter.current = slot.index();
-                    const value = try self.single(try self.eval(frame, arm), node.span);
+                    const value = try self.single(try self.speculate(frame, arm, slot.*), node.span);
                     try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = value.register } });
                 }
                 frame.emitter.current = parent;
@@ -1592,6 +1595,31 @@ pub const Executor = struct {
             .call => return self.unsupported(node.span, "calls outside component initialization are not supported"),
             else => return self.unhandled(node),
         }
+    }
+
+    /// An arm of an inline switch with an unknown condition, whose code starts block `arm`. The reference never
+    /// evaluates it at compile time, so an index out of bounds there becomes a failing `assert` when the witness
+    /// reaches it, where the reference's witness reads adjacent memory.
+    fn speculate(self: *Executor, frame: *Frame, id: api.NodeId, arm: ir.BlockId) api.Failure!Value {
+        const saved = if (self.report) |out| .{ out.code, out.diagnostic } else null;
+        const virtuals = frame.emitter.virtuals;
+        return self.eval(frame, id) catch |err| {
+            if (err != error.InvalidSource or self.failed != .out_of_bounds) return err;
+            const span = if (self.report) |out| out.diagnostic.span orelse (try self.get(id)).span else (try self.get(id)).span;
+            if (self.report) |out| if (saved) |restored| {
+                out.code, out.diagnostic = restored;
+            };
+            const emitter = &frame.emitter;
+            const first = arm.index() + 1;
+            emitter.blocks.shrinkRetainingCapacity(first);
+            emitter.current = arm.index();
+            emitter.discard(arm.index());
+            emitter.blocks.items[arm.index()].clearRetainingCapacity();
+            emitter.forget(virtuals);
+            const zero = try self.constant(frame, 0);
+            try emitter.emit(self.scratch, .{ .assert = .{ .condition = zero, .span = span } });
+            return self.scalar(.non_quadratic, zero);
+        };
     }
 
     /// Arithmetic results; under a speculative arm a failing known operation is left to run time.

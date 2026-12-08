@@ -12,9 +12,14 @@
 //! The reference runs the body `handle_function_constants` expanded (constants.zig): a read of a constant
 //! variable evaluates its initializer where the read is.
 //!
-//! The reference stops a function at its first `return`, even one under an unknown condition. Witness
-//! code still needs the rest of the body, so execution continues past such a return without changing
-//! the result; a rejection raised only by that continuation reports `UnsupportedFeature` instead.
+//! The reference stops a function at its first `return`, even one under an unknown condition, and never
+//! evaluates a call in an arm of an inline switch with an unknown condition. Witness code still needs that
+//! code, so it runs speculatively (`unreached`): its warnings are dropped, a known division by zero is left
+//! to run time, and a false `assert` or an index out of bounds fails when the witness reaches it.
+//!
+//! Returns may differ in length (type checking compares dimension counts only): constraint generation takes
+//! the one the reference stops at, and the witness function returns as many values as the longest, a shorter
+//! `return` ending with the cells its caller's destination held (`Call.uneven`, `Sink`).
 const std = @import("std");
 const api = @import("api");
 const elaborate = @import("elaborate");
@@ -48,15 +53,19 @@ const Call = struct {
     generalized: bool = false,
     /// The witness function's index once a recursive call refers to it before it is finished.
     reserved: ?ir.FunctionId = null,
-    /// The reference's result, once a `return` under an unknown condition ended the function there.
+    /// The reference's result while a `return` under an unknown condition ends its execution: set when the
+    /// statement holding it ends, until an enclosing unknown `if` runs its other branch.
     settled: ?Value = null,
-    /// Set while a statement after `settled` runs, so its rejections can be converted.
-    guarding: bool = false,
     /// A statement handed back to the core once.
     bypass: ?api.NodeId = null,
-    /// Values every `return` of the witness function yields, and their dimensions.
+    /// Values the first `return` of the witness function yields, and their dimensions.
     results: ?usize = null,
     dims: []const usize = &.{},
+    /// Values the longest `return` yields, which every `return` of the witness function yields: a shorter one
+    /// (`uneven`) ends with the cells its caller's destination held, passed as extra arguments, as the
+    /// reference's code copies only the returned cells into the destination.
+    widest: usize = 0,
+    uneven: bool = false,
     /// The reference ran a `log`, or an `assert` over an unknown value, in this body: it then keeps the call
     /// whatever it computed (`can_be_simplified`).
     direct: bool = false,
@@ -85,7 +94,62 @@ fn callOf(frame: *Frame) ?*Call {
 
 /// Per-elaboration lane state: the expansions of every function and the calls each statement moves before
 /// it, found before any body runs so the state never grows inside a call frame.
-const State = struct { expansions: constants.Expansions = .empty, plans: hoist.Plans = .empty };
+const State = struct { expansions: constants.Expansions = .empty, plans: hoist.Plans = .empty, sink: ?Sink = null };
+
+/// The call a statement stores or returns whole, the one place a call of a function whose returns differ in
+/// length (`Call.uneven`, or yielding more values at run time than constraint generation's result) may stand:
+/// the reference's code copies the returned cells into the destination, whose other cells keep their values.
+const Sink = struct {
+    frame: *const Frame,
+    call: api.NodeId,
+    target: Target,
+    /// The call's run-time values, when there are more than its result's cells.
+    widened: ?[]const ir.Register = null,
+
+    const Target = union(enum) {
+        /// A `return`, or a signal: a fresh destination of zeros.
+        fresh,
+        /// A variable being declared, by name: zeros until the call.
+        declared: api.NameId,
+        /// The access a variable assignment stores into.
+        assigned: api.NodeId,
+    };
+};
+
+/// Cells of a variable a sink's call stores into, from `offset` on.
+const Destination = struct { variable: *execute.Variable, offset: usize, rest: []const usize, length: usize, fresh: bool };
+
+/// Where the sink's call stores, when a variable at indexes known at compile time.
+fn destinationOf(executor: *Executor, frame: *Frame, sink: Sink) api.Failure!?Destination {
+    switch (sink.target) {
+        .fresh => return null,
+        .declared => |name| {
+            const symbol = frame.find(name) orelse return null;
+            if (symbol.data != .variable) return null;
+            const variable = symbol.data.variable;
+            return .{ .variable = variable, .offset = 0, .rest = variable.dims, .length = variable.cells.len, .fresh = true };
+        },
+        .assigned => |target| {
+            const access = try executor.path(target);
+            const symbol = frame.find(access.name) orelse return null;
+            if (symbol.data != .variable or access.member != null) return null;
+            const variable = symbol.data.variable;
+            const at = try executor.scratch.alloc(usize, access.before.len);
+            for (access.before, at) |index, *slot| {
+                if (try callsIn(executor, index)) return null;
+                const number = probeNumber(executor, frame, index) catch |err| switch (err) {
+                    error.InvalidSource => return null,
+                    else => return err,
+                } orelse return null;
+                slot.* = std.math.cast(usize, number) orelse return null;
+            }
+            const offset, const rest = execute.locate(variable.dims, at) orelse return null;
+            var length: usize = 1;
+            for (rest) |dimension| length *= dimension;
+            return .{ .variable = variable, .offset = offset, .rest = rest, .length = length, .fresh = false };
+        },
+    }
+}
 
 fn stateOf(executor: *Executor) ?*State {
     return @ptrCast(@alignCast(executor.lanes.get(.functions) orelse return null));
@@ -123,26 +187,151 @@ fn functionNamed(executor: *Executor, name: api.NameId) api.Failure!?api.NodeId 
 fn statement(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
     const item = try executor.get(id);
     const call = callOf(frame);
-    if (call == null or call.?.bypass != id) {
-        const moved = hoisted(executor, frame, id) catch |err| {
-            if (call) |current| if (current.settled != null) return continued(executor, err, item.span);
-            return err;
-        };
-        if (moved) return true;
-    }
     if (call) |current| {
         if (current.bypass == id) {
             current.bypass = null;
             return false;
         }
-        if (current.settled != null and !current.guarding) {
-            current.guarding = true;
-            defer current.guarding = false;
-            _ = dispatch(executor, frame, call, id, item, true) catch |err| return continued(executor, err, item.span);
-            return true;
-        }
     }
+    // A statement storing a call whole runs again with its sink set, for the call to find.
+    if (stateOf(executor)) |state| if (try sinkOf(executor, frame, item)) |sink| if (!sinking(state, frame, sink.call)) {
+        const previous = state.sink;
+        state.sink = sink;
+        defer state.sink = previous;
+        try executor.statement(frame, id);
+        if (state.sink.?.widened) |results| try spread(executor, frame, state.sink.?, results, item.span);
+        return true;
+    };
+    if (call) |current| if (current.settled != null or frame.speculative != 0) return unreached(executor, frame, current, id, item);
+    if (try hoisted(executor, frame, id)) return true;
     return dispatch(executor, frame, call, id, item, false);
+}
+
+/// The call statement `item` stores whole, if it calls a function.
+fn sinkOf(executor: *Executor, frame: *Frame, item: api.Node) api.Failure!?Sink {
+    switch (item.data) {
+        .declaration => |declaration| {
+            const value = declaration.initializer orelse return null;
+            if (declaration.kind != .variable or !try callsFunction(executor, value)) return null;
+            return .{ .frame = frame, .call = value, .target = .{ .declared = try executor.canon(declaration.name, item.span) } };
+        },
+        .assignment => |assignment| {
+            if (!try callsFunction(executor, assignment.value)) return null;
+            if (assignment.kind != .variable) return .{ .frame = frame, .call = assignment.value, .target = .fresh };
+            return switch ((try executor.get(assignment.target)).data) {
+                .name, .index => .{ .frame = frame, .call = assignment.value, .target = .{ .assigned = assignment.target } },
+                else => null,
+            };
+        },
+        else => return null,
+    }
+}
+
+/// Whether `frame`'s statement storing call `id` runs with its sink set.
+fn sinking(state: *const State, frame: *const Frame, id: api.NodeId) bool {
+    const sink = state.sink orelse return false;
+    return sink.frame == frame and sink.call == id;
+}
+
+/// Whether expression `id` is a call of a function.
+fn callsFunction(executor: *Executor, id: api.NodeId) api.Failure!bool {
+    const node = try executor.get(id);
+    if (node.data != .call) return false;
+    const callee = try executor.get(node.data.call.callee);
+    if (callee.data != .name) return false;
+    return try functionNamed(executor, try executor.canon(callee.data.name, callee.span)) != null;
+}
+
+/// A statement of a function body the reference never runs at constraint generation: after a `return` under
+/// an unknown condition, or in a call it never evaluates. It only feeds the witness, so it runs speculatively
+/// without warnings, and a statement failing with an index out of bounds becomes a failing `assert`: the
+/// reference's witness reads adjacent memory there, okcircom's fails as for an index out of range at run time.
+fn unreached(executor: *Executor, frame: *Frame, call: *Call, id: api.NodeId, item: api.Node) api.Failure!bool {
+    frame.speculative += 1;
+    defer frame.speculative -= 1;
+    const warnings = if (executor.report) |out| out.warnings.items.len else 0;
+    defer if (executor.report) |out| out.warnings.shrinkRetainingCapacity(warnings);
+    const mark = try Mark.take(executor, frame);
+    const moved = hoisted(executor, frame, id) catch |err| return trap(executor, frame, call, mark, err, item);
+    if (!moved) _ = dispatch(executor, frame, call, id, item, true) catch |err| return trap(executor, frame, call, mark, err, item);
+    return true;
+}
+
+/// Where a statement started, to drop the code of one that failed.
+const Mark = struct {
+    blocks: usize,
+    block: usize,
+    emitted: usize,
+    virtuals: u32,
+    stores: @FieldType(execute.Emitter, "stores"),
+    last: usize,
+    unknown: bool,
+    conditions: usize,
+    symbols: usize,
+    marks: usize,
+    report: ?execute.Report,
+
+    fn take(executor: *Executor, frame: *Frame) api.Failure!Mark {
+        const emitter = &frame.emitter;
+        return .{
+            .blocks = emitter.blocks.items.len,
+            .block = emitter.current,
+            .emitted = emitter.blocks.items[emitter.current].items.len,
+            .virtuals = emitter.virtuals,
+            .stores = try emitter.stores.clone(executor.scratch),
+            .last = emitter.last,
+            .unknown = frame.unknown,
+            .conditions = frame.conditions.items.len,
+            .symbols = frame.symbols.items.len,
+            .marks = frame.marks.items.len,
+            .report = if (executor.report) |out| out.* else null,
+        };
+    }
+
+    fn restore(self: Mark, executor: *Executor, frame: *Frame) void {
+        const emitter = &frame.emitter;
+        emitter.blocks.shrinkRetainingCapacity(self.blocks);
+        emitter.discard(self.blocks);
+        emitter.current = self.block;
+        emitter.blocks.items[self.block].shrinkRetainingCapacity(self.emitted);
+        emitter.forget(self.virtuals);
+        emitter.stores = self.stores;
+        emitter.last = self.last;
+        frame.unknown = self.unknown;
+        frame.conditions.shrinkRetainingCapacity(self.conditions);
+        frame.symbols.shrinkRetainingCapacity(self.symbols);
+        frame.marks.shrinkRetainingCapacity(self.marks);
+        frame.returned = null;
+        if (executor.report) |out| if (self.report) |saved| {
+            out.code = saved.code;
+            out.diagnostic = saved.diagnostic;
+        };
+    }
+};
+
+/// An unreached statement failed: an index out of bounds becomes a failing `assert` at the failure, which
+/// keeps the call; a `return` then returns unknown values. Other failures are refused.
+fn trap(executor: *Executor, frame: *Frame, call: *Call, mark: Mark, err: api.Failure, item: api.Node) api.Failure!bool {
+    if (err != error.InvalidSource or executor.failed != .out_of_bounds) return continued(executor, call, err, item.span);
+    const at = if (executor.report) |out| out.diagnostic.span orelse item.span else item.span;
+    mark.restore(executor, frame);
+    const scratch = executor.scratch;
+    const zero = try executor.constant(frame, 0);
+    try frame.emitter.emit(scratch, .{ .assert = .{ .condition = zero, .span = at } });
+    call.effect(frame);
+    if (item.data == .return_statement) {
+        const count = if (call.widest != 0) call.widest else 1;
+        yields(call, count, call.dims);
+        const cells = try scratch.alloc(execute.Cell, count);
+        const registers = try scratch.alloc(ir.Register, count);
+        for (cells, registers) |*cell, *register| {
+            register.* = try executor.constant(frame, 0);
+            cell.* = .{ .value = .non_quadratic, .register = register.* };
+        }
+        try frame.emitter.emit(scratch, .{ .@"return" = registers });
+        frame.returned = .{ .dims = call.dims, .cells = cells };
+    }
+    return true;
 }
 
 // ------------------------------------------------------------------ moved calls
@@ -411,7 +600,7 @@ fn rerunLoop(executor: *Executor, frame: *Frame, moved: *Moved, id: api.NodeId, 
         defer frame.speculative -= 1;
         moved.witness = true;
         defer moved.witness = false;
-        try unknownLoop(executor, frame, null, .{ .condition = loop.condition, .body = loop.body, .step = null }, item.span);
+        try unknownLoop(executor, frame, null, .{ .condition = loop.condition, .body = loop.body, .step = null });
     }
     for (after) |saved| for (saved.cells, saved.variable.cells, 0..) |known, witness, index| {
         if (known == .number and witness != .number) try stale.mark(stale.context, executor, saved.variable.first_local + @as(u32, @intCast(index)));
@@ -458,6 +647,12 @@ fn plain(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
 /// The truth of call-free `condition` when it is known; its code is dropped. Speculative, so the lanes do not
 /// count it as an execution.
 fn probe(executor: *Executor, frame: *Frame, condition: api.NodeId) api.Failure!?bool {
+    const number = try probeNumber(executor, frame, condition) orelse return null;
+    return field.language.truth(number);
+}
+
+/// The value of call-free scalar expression `id` when it is known; its code is dropped.
+fn probeNumber(executor: *Executor, frame: *Frame, condition: api.NodeId) api.Failure!?u256 {
     frame.speculative += 1;
     defer frame.speculative -= 1;
     const emitter = &frame.emitter;
@@ -474,7 +669,7 @@ fn probe(executor: *Executor, frame: *Frame, condition: api.NodeId) api.Failure!
     emitter.forget(virtuals);
     executor.freeTransient(mark);
     if (cell.value != .number) return null;
-    return field.language.truth(cell.value.number);
+    return cell.value.number;
 }
 
 /// Whether expression `id` holds a call.
@@ -563,14 +758,15 @@ fn quiet(executor: *Executor, frame: *Frame, function: api.NodeId, arguments: []
     const block = emitter.current;
     const emitted = emitter.blocks.items[block].items.len;
     const stores = emitter.stores.count();
-    const called = try invoke(executor, frame, function, arguments, span, .values, false);
+    const called = try invoke(executor, frame, null, function, arguments, span, .values, false);
     if (emitter.blocks.items.len == blocks and emitter.current == block and emitter.stores.count() == stores)
         emitter.blocks.items[block].shrinkRetainingCapacity(emitted);
     return called;
 }
 
-fn continued(executor: *Executor, err: api.Failure, span: api.Span) api.Failure {
+fn continued(executor: *Executor, call: *const Call, err: api.Failure, span: api.Span) api.Failure {
     if (err != error.InvalidSource) return err;
+    if (call.settled == null) return executor.unsupported(span, "a function call the reference never evaluates fails");
     return executor.unsupported(span, "a function fails after returning under a condition unknown at compile time, where the reference stops");
 }
 
@@ -613,33 +809,57 @@ fn dispatch(executor: *Executor, frame: *Frame, call: ?*Call, id: api.NodeId, it
 /// The core's `assert`, noting a condition unknown at compile time.
 fn assertion(executor: *Executor, frame: *Frame, call: *Call, argument: api.NodeId, span: api.Span) api.Failure!void {
     const cell = try executor.single(try executor.eval(frame, argument), span);
-    if (cell.value == .number and !field.language.truth(cell.value.number)) return executor.fail(.false_assert, span);
+    // An unreached false `assert` fails when the witness reaches it.
+    const false_known = cell.value == .number and !field.language.truth(cell.value.number);
+    if (false_known and frame.speculative == 0) return executor.fail(.false_assert, span);
     try frame.emitter.emit(executor.scratch, .{ .assert = .{ .condition = cell.register, .span = span } });
-    if (cell.value != .number) call.effect(frame);
+    if (cell.value != .number or false_known) call.effect(frame);
 }
 
-fn settle(executor: *Executor, call: ?*Call, value: Value, span: api.Span) api.Failure!void {
-    const current = call orelse return executor.malformed(span);
-    if (current.settled == null) current.settled = value;
+/// What a branch of an unknown `if` returned to the reference, `reached` when the reference runs it: its own
+/// `return`, or a nested one that ended its execution. The witness runs on past both.
+fn branchResult(frame: *Frame, call: *Call, reached: bool) ?Value {
+    const direct = frame.returned;
+    frame.returned = null;
+    if (!reached) return null;
+    const nested = call.settled;
+    call.settled = null;
+    return nested orelse direct;
 }
 
 /// `Return`: under an unknown condition every returned cell is non-quadratic.
 fn returnStatement(executor: *Executor, frame: *Frame, call: *Call, value_node: ?api.NodeId, span: api.Span) api.Failure!void {
-    const value = try executor.eval(frame, value_node orelse return executor.malformed(span));
+    const node = value_node orelse return executor.malformed(span);
+    // `map_returns` stores a returned call into a fresh variable first, which takes all its run-time values.
+    const state = stateOf(executor);
+    const previous = if (state) |lane| lane.sink else null;
+    if (state) |lane| lane.sink = if (try callsFunction(executor, node)) .{ .frame = frame, .call = node, .target = .fresh } else null;
+    defer if (state) |lane| {
+        lane.sink = previous;
+    };
+    const value = try executor.eval(frame, node);
     const cells = try executor.scratch.alloc(execute.Cell, value.cells.len);
-    const registers = try executor.scratch.alloc(ir.Register, value.cells.len);
+    var registers = try executor.scratch.alloc(ir.Register, value.cells.len);
     for (cells, registers, value.cells) |*cell, *register, source| {
         cell.* = .{ .value = if (frame.unknown) .non_quadratic else source.value, .register = source.register };
         register.* = source.register;
     }
-    if (call.results) |count| {
-        if (count != cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
-    } else {
-        call.results = cells.len;
-        call.dims = value.dims;
-    }
+    if (state) |lane| if (lane.sink) |sink| if (sink.widened) |widened| {
+        registers = try executor.scratch.dupe(ir.Register, widened);
+    };
+    yields(call, registers.len, value.dims);
     try frame.emitter.emit(executor.scratch, .{ .@"return" = registers });
     frame.returned = .{ .dims = value.dims, .cells = cells };
+}
+
+/// A `return` of `count` values.
+fn yields(call: *Call, count: usize, dims: []const usize) void {
+    if (call.results == null) {
+        call.results = count;
+        call.dims = dims;
+    }
+    if (call.widest != 0 and count != call.widest) call.uneven = true;
+    call.widest = @max(call.widest, count);
 }
 
 /// `execute_conditional_statement` inside a function: an unknown condition runs both branches, and a
@@ -653,6 +873,7 @@ fn conditional(executor: *Executor, frame: *Frame, call: *Call, branch: @FieldTy
         return;
     }
     const scratch = executor.scratch;
+    const reached = call.settled == null;
     const previous_unknown = frame.unknown;
     frame.unknown = true;
     defer frame.unknown = previous_unknown;
@@ -663,8 +884,7 @@ fn conditional(executor: *Executor, frame: *Frame, call: *Call, branch: @FieldTy
     const then_block = try emitter.block(scratch);
     emitter.current = then_block.index();
     try executor.statement(frame, branch.yes);
-    var returned = frame.returned;
-    frame.returned = null;
+    var returned = branchResult(frame, call, reached);
     var else_block: ?ir.BlockId = null;
     if (branch.no) |no| {
         // A loop in the first branch can pop this condition and more; the reference then indexes an
@@ -674,15 +894,14 @@ fn conditional(executor: *Executor, frame: *Frame, call: *Call, branch: @FieldTy
         else_block = try emitter.block(scratch);
         emitter.current = else_block.?.index();
         try executor.statement(frame, no);
-        if (frame.returned) |other| {
+        if (branchResult(frame, call, reached)) |other| {
             if (returned == null or other.cells.len > returned.?.cells.len) returned = other;
         }
-        frame.returned = null;
     }
     emitter.current = parent;
     _ = frame.conditions.pop();
     try emitter.emit(scratch, .{ .branch = .{ .condition = condition.register, .then = then_block, .otherwise = else_block } });
-    if (returned) |value| try settle(executor, call, value, span);
+    if (reached) call.settled = returned;
 }
 
 // ------------------------------------------------------------------ loops
@@ -706,8 +925,13 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
         const virtuals = emitter.virtuals;
         const stores = emitter.stores.count();
         const mark = executor.transientMark();
-        const condition = try executor.single(try executor.eval(frame, loop.condition), condition_span);
-        if (condition.value != .number) return unknownLoop(executor, frame, call, loop, span);
+        // An iteration after a `return` under an unknown condition only feeds the witness.
+        const unreached_condition = if (call) |current| current.settled != null else false;
+        if (unreached_condition) frame.speculative += 1;
+        const evaluated = executor.eval(frame, loop.condition);
+        if (unreached_condition) frame.speculative -= 1;
+        const condition = try executor.single(try evaluated, condition_span);
+        if (condition.value != .number) return unknownLoop(executor, frame, call, loop);
         // A known condition's witness code computes a value nothing reads; dropping it keeps an unrolled
         // loop's code linear in its body alone. Code that opened blocks or placed a pending store stays, and
         // so do the first evaluation's calls, which may log: the reference evaluates a call in a loop
@@ -745,38 +969,39 @@ fn body(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!void {
 /// runs it once more, unless the first pass returned. The first pass's witness code reads values from
 /// before the loop, so it is discarded; the second becomes the `loop` body, with the condition in its
 /// header.
-fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span: api.Span) api.Failure!void {
+fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop) api.Failure!void {
     const scratch = executor.scratch;
     const emitter = &frame.emitter;
     const parent = emitter.current;
     const mark = emitter.blocks.items.len;
     emitter.current = (try emitter.block(scratch)).index();
-    const first = try unknownPass(executor, frame, loop);
+    // The reference stops at a `return` of the first pass; the second pass then only feeds the witness.
+    const reached = if (call) |current| current.settled == null else true;
+    try unknownPass(executor, frame, call, loop, reached);
     emitter.blocks.shrinkRetainingCapacity(mark);
     emitter.current = parent;
     emitter.discard(mark);
-    if (first) |value| try settle(executor, call, value, span);
 
     const header = try emitter.block(scratch);
     emitter.current = header.index();
     const condition_span = (try executor.get(loop.condition)).span;
-    const evaluated = executor.eval(frame, loop.condition) catch |err| {
-        if (first != null) return continued(executor, err, condition_span);
-        return err;
-    };
-    const condition = try executor.single(evaluated, condition_span);
+    const stopped = if (call) |current| current.settled != null else false;
+    if (stopped) frame.speculative += 1;
+    const evaluated = executor.eval(frame, loop.condition);
+    if (stopped) frame.speculative -= 1;
+    const condition = try executor.single(try evaluated, condition_span);
     // Every variable the condition reads that the body writes is unknown after the first pass.
     if (condition.value == .number) return executor.malformed(condition_span);
     const body_block = try emitter.block(scratch);
     emitter.current = body_block.index();
-    const second = try unknownPass(executor, frame, loop);
+    try unknownPass(executor, frame, call, loop, reached and !stopped);
     emitter.current = parent;
     try emitter.emit(scratch, .{ .loop = .{ .header = header, .condition = condition.register, .body = body_block } });
-    if (first == null) if (second) |value| try settle(executor, call, value, span);
 }
 
-/// `execute_conditional_statement` with an unknown condition and no else branch.
-fn unknownPass(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!?Value {
+/// `execute_conditional_statement` with an unknown condition and no else branch; a `return` the reference
+/// reaches ends its execution there (`Call.settled`).
+fn unknownPass(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, reached: bool) api.Failure!void {
     const previous_unknown = frame.unknown;
     frame.unknown = true;
     defer frame.unknown = previous_unknown;
@@ -784,9 +1009,11 @@ fn unknownPass(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!?Valu
     executor.unknown_counter += 1;
     defer _ = frame.conditions.pop();
     try body(executor, frame, loop);
-    const returned = frame.returned;
-    frame.returned = null;
-    return returned;
+    const current = call orelse {
+        if (frame.returned != null) return executor.malformed(null);
+        return;
+    };
+    if (branchResult(frame, current, reached)) |value| current.settled = value;
 }
 
 // ------------------------------------------------------------------ calls
@@ -834,7 +1061,7 @@ fn callOver(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.No
         var current = active;
         while (current) |other| : (current = other.previous) {
             if (other.function != function) continue;
-            if (!other.generalized) return (try invoke(executor, frame, function, arguments, span, .generalized, true)).value;
+            if (!other.generalized) return (try invoke(executor, frame, id, function, arguments, span, .generalized, true)).value;
             return try recursive(executor, frame, other, arguments, span);
         }
     }
@@ -843,7 +1070,7 @@ fn callOver(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.No
         reads = reads or (cell.value == .number and stale.holds(stale.context, cell.register));
     };
     if (!reads) {
-        const result = try invoke(executor, frame, function, arguments, span, .values, true);
+        const result = try invoke(executor, frame, id, function, arguments, span, .values, true);
         if (result.rerun) return try witnessed(executor, frame, id, function, arguments, span, result);
         if (frame.stale) |stale| {
             if (result.kept) {
@@ -854,7 +1081,7 @@ fn callOver(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.No
     }
     // An argument read from stale cells: the reference runs the call at run time unless every execution
     // computed the same scalar.
-    return try witnessed(executor, frame, id, function, arguments, span, try invoke(executor, frame, function, arguments, span, .values, false));
+    return try witnessed(executor, frame, id, function, arguments, span, try invoke(executor, frame, id, function, arguments, span, .values, false));
 }
 
 /// `expand_variable` gives the expanded initializer the read's location (`change_location`, its outermost
@@ -877,7 +1104,7 @@ fn relocate(executor: *Executor, from: api.Span, to: api.Span) error{OutOfMemory
 /// A call whose witness value may differ from its `known` one, from stale arguments or stale cells of its
 /// body: constraint generation takes the known result, the witness a call of code with those cells unknown.
 fn witnessed(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.NodeId, arguments: []const Value, span: api.Span, known: Called) api.Failure!Value {
-    const runtime = try invoke(executor, frame, function, arguments, span, .runtime, true);
+    const runtime = try invoke(executor, frame, id, function, arguments, span, .runtime, true);
     if (runtime.value.cells.len != known.value.cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
     const cells = try executor.scratch.alloc(execute.Cell, known.value.cells.len);
     for (cells, known.value.cells, runtime.value.cells) |*cell, value, witness| cell.* = .{ .value = value.value, .register = witness.register };
@@ -922,7 +1149,8 @@ fn witnessOnly(frame: *Frame) bool {
     return false;
 }
 
-fn argumentRegisters(executor: *Executor, arguments: []const Value, count: usize) api.Failure![]const ir.Register {
+/// The registers of `arguments`' cells, then `count` less those for the caller to fill.
+fn argumentRegisters(executor: *Executor, arguments: []const Value, count: usize) api.Failure![]ir.Register {
     const registers = try executor.scratch.alloc(ir.Register, count);
     var position: usize = 0;
     for (arguments) |argument| for (argument.cells) |cell| {
@@ -940,6 +1168,7 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, arguments: []co
     // another size then fails as unsupported.
     const count = target.results orelse 1;
     target.results = count;
+    if (target.widest == 0) target.widest = count;
     if (parameters != target.parameters) return executor.unsupported(span, "recursive calls with arguments of another size are not supported");
     const index = target.reserved orelse blk: {
         const reserved = try ir.FunctionId.fromIndex(executor.functions.items.len);
@@ -983,7 +1212,7 @@ const Called = struct {
 
 /// `execute_function_call`: a fresh known frame without condition states over the argument values in
 /// `mode`. Without `emit` only the result's values are wanted, and no `call` is emitted.
-fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, arguments: []const Value, span: api.Span, mode: Mode, emit: bool) api.Failure!Called {
+fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: api.NodeId, arguments: []const Value, span: api.Span, mode: Mode, emit: bool) api.Failure!Called {
     const scratch = executor.scratch;
     const root = try executor.get(function_id);
     const function = root.data.function;
@@ -1054,13 +1283,17 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
         return .{ .value = .{ .dims = dims, .cells = cells }, .direct = call.direct };
     }
     const cells = try scratch.alloc(execute.Cell, result.cells.len);
-    if (call.results != result.cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
+    // Run-time values beyond the result's cells: a sink's destination takes them (`widen`).
+    const wide = call.uneven or call.widest != result.cells.len;
+    if (wide and call.reserved != null) return executor.unsupported(span, "recursive calls of a function whose returns differ in length are not supported");
+    const tail: usize = if (call.uneven) call.widest else 0;
+    if (call.uneven) try padReturns(&frame, local, parameters, call.widest);
     const blocks = try scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
     for (frame.emitter.blocks.items, blocks) |list, *out| out.* = list.items;
     const code: ir.Function = .{
         .name = executor.nameText(function.name),
-        .parameters = std.math.cast(u32, parameters) orelse return error.CapacityExceeded,
-        .results = std.math.cast(u32, cells.len) orelse return error.CapacityExceeded,
+        .parameters = std.math.cast(u32, parameters + tail) orelse return error.CapacityExceeded,
+        .results = std.math.cast(u32, call.widest) orelse return error.CapacityExceeded,
         .registers = frame.emitter.registers,
         .locals = frame.emitter.locals,
         .blocks = blocks,
@@ -1073,18 +1306,99 @@ fn invoke(executor: *Executor, caller: *Frame, function_id: api.NodeId, argument
     }
     const index = call.reserved orelse try ir.FunctionId.fromIndex(executor.functions.items.len);
     if (call.reserved == null) try executor.functions.append(scratch, code) else executor.functions.items[index.index()] = code;
-    const results = try scratch.alloc(ir.Register, cells.len);
-    for (results, cells, result.cells) |*register, *cell, source| {
-        register.* = try caller.emitter.register();
-        cell.* = .{ .value = source.value, .register = register.* };
-    }
-    try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = try argumentRegisters(executor, arguments, parameters), .results = results, .span = span } });
+    const results = try scratch.alloc(ir.Register, call.widest);
+    for (results) |*register| register.* = try caller.emitter.register();
+    for (cells, result.cells, results[0..cells.len]) |*cell, source, register| cell.* = .{ .value = source.value, .register = register };
+    const sink = if (wide) try sinkFor(executor, caller, site, span) else null;
+    const passed = try argumentRegisters(executor, arguments, parameters + tail);
+    if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
+    try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
+    if (sink) |found| widen(found, results);
     if (call.effects) if (callOf(caller)) |outer| {
         outer.effects = true;
     };
     const kept = known and keep and !runtimeSite(caller);
-    const writes = try scratch.alloc(execute.Stale.Write, if (stale or kept) results.len else 0);
+    const writes = try scratch.alloc(execute.Stale.Write, if (stale or kept) cells.len else 0);
     const position = caller.emitter.blocks.items[caller.emitter.current].items.len - 1;
     for (writes, results[0..writes.len]) |*write, register| write.* = .{ .index = position, .register = register };
     return .{ .value = .{ .dims = result.dims, .cells = cells }, .writes = writes, .direct = call.direct, .kept = kept };
+}
+
+/// The statement's sink when it is call `site`: a call of a function whose returns differ in length stands
+/// nowhere else.
+fn sinkFor(executor: *Executor, caller: *const Frame, site: ?api.NodeId, span: api.Span) api.Failure!*Sink {
+    const state = stateOf(executor) orelse return executor.malformed(span);
+    if (state.sink) |*sink| if (site != null and sink.call == site.? and sink.frame == caller) return sink;
+    return executor.unsupported(span, "a function whose returns differ in length is supported only called as the whole value of a variable or signal store or of a return");
+}
+
+/// The cells of the sink's destination before the call, which a shorter `return` leaves there: those of a
+/// variable assigned at known indexes, otherwise zeros.
+fn tailArguments(executor: *Executor, caller: *Frame, sink: ?*Sink, out: []ir.Register) api.Failure!void {
+    const found = sink orelse return executor.malformed(null);
+    const destination = try destinationOf(executor, caller, found.*);
+    for (out, 0..) |*register, position| {
+        if (destination) |into| if (!into.fresh and position < into.length) {
+            register.* = try caller.emitter.register();
+            const local = into.variable.first_local + @as(u32, @intCast(into.offset + position));
+            try caller.emitter.emit(executor.scratch, .{ .load_local = .{ .result = register.*, .local = @fromBackingInt(local) } });
+            continue;
+        };
+        register.* = try executor.constant(caller, 0);
+    }
+}
+
+/// A sink's call whose run-time values outnumber its result's cells, or whose shorter returns end with its
+/// destination's cells: a `return` returns them all, a variable takes them once the store ran (`spread`), a
+/// signal as many as the result has.
+fn widen(sink: *Sink, results: []const ir.Register) void {
+    sink.widened = results;
+}
+
+/// After a variable store of a sink's call: the reference copies the run-time values flat into the
+/// destination, where the store filled the result's cells row by row. Cells known at compile time that the
+/// witness writes keep their values there but are stale (`Stale.mark`).
+fn spread(executor: *Executor, frame: *Frame, sink: Sink, results: []const ir.Register, span: api.Span) api.Failure!void {
+    switch (sink.target) {
+        .fresh => return,
+        .declared, .assigned => {},
+    }
+    const into = try destinationOf(executor, frame, sink) orelse return executor.unsupported(span, "a function whose returns differ in length is supported only stored at indexes known at compile time");
+    const stale = frame.stale orelse return executor.unsupported(span, "a function whose returns differ in length is not supported here");
+    for (0..@min(results.len, into.length)) |position| {
+        const target = into.offset + position;
+        const local = into.variable.first_local + @as(u32, @intCast(target));
+        try frame.emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = results[position] } });
+        if (into.variable.cells[target] == .number) try stale.mark(stale.context, executor, local);
+    }
+}
+
+/// Gives a function whose returns differ in length `widest` parameters after its own, the cells of its
+/// caller's destination, and makes every shorter `return` end with those it does not return.
+fn padReturns(frame: *Frame, allocator: std.mem.Allocator, parameters: usize, widest: usize) api.Failure!void {
+    const shift: u32 = std.math.cast(u32, widest) orelse return error.CapacityExceeded;
+    const first: u32 = std.math.cast(u32, parameters) orelse return error.CapacityExceeded;
+    for (frame.emitter.blocks.items) |*list| {
+        var position: usize = 0;
+        while (position < list.items.len) : (position += 1) switch (list.items[position]) {
+            .load_local => |*op| if (@backingInt(op.local) >= first) {
+                op.local = @fromBackingInt(@backingInt(op.local) + shift);
+            },
+            .store_local => |*op| if (@backingInt(op.local) >= first) {
+                op.local = @fromBackingInt(@backingInt(op.local) + shift);
+            },
+            .@"return" => |values| if (values.len < widest) {
+                const registers = try allocator.alloc(ir.Register, widest);
+                @memcpy(registers[0..values.len], values);
+                for (values.len..widest) |slot| {
+                    registers[slot] = try frame.emitter.register();
+                    try list.insert(allocator, position, .{ .load_local = .{ .result = registers[slot], .local = @fromBackingInt(first + @as(u32, @intCast(slot))) } });
+                    position += 1;
+                }
+                list.items[position] = .{ .@"return" = registers };
+            },
+            else => {},
+        };
+    }
+    frame.emitter.locals = std.math.add(u32, frame.emitter.locals, shift) catch return error.CapacityExceeded;
 }

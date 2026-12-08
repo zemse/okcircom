@@ -6369,7 +6369,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -6380,7 +6380,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom stops a function at a return under a condition unknown at compile time and accepts; okcircom runs on into a compile-time failure (an index out of bounds) and refuses at functions/elaboration.zig:574",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574_fail_after_unknown_return.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574_fail_after_unknown_return.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -6397,7 +6396,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -6408,7 +6407,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom stops a function at a return under a condition unknown at compile time and accepts; okcircom runs on into a false assert and refuses at functions/elaboration.zig:574",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574b_fail_after_unknown_return_assert.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574b_fail_after_unknown_return_assert.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -6425,7 +6423,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -6436,7 +6434,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom stops a function at a return under a condition unknown at compile time and accepts; okcircom runs on into a division by zero and refuses at functions/elaboration.zig:574",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574c_fail_after_unknown_return_div.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574c_fail_after_unknown_return_div.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -6478,7 +6475,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -6489,7 +6486,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom accepts a function whose returns under an unknown condition differ in length; okcircom refuses at functions/elaboration.zig:636",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636b_return_sizes_unknown.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636b_return_sizes_unknown.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636b_return_sizes_unknown.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[3] = f(a)\u001b[0m; b <-- v[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
@@ -6907,7 +6903,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -6918,7 +6914,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom never evaluates a call in an inline switch arm under an unknown condition and accepts; okcircom refuses the call's compile-time failure (an index out of bounds) at functions/elaboration.zig:1029",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029_call_never_evaluated.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029_call_never_evaluated.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -6935,7 +6930,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -6946,7 +6941,6 @@
         ],
         "directories": []
       },
-      "reason": "class A: Circom never evaluates a call in an inline switch arm under an unknown condition and accepts; okcircom refuses the call's false assert at functions/elaboration.zig:1029",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029b_call_never_evaluated_assert.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029b_call_never_evaluated_assert.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -8914,6 +8908,2090 @@
         "l2_p21_main_field.circom",
         "l2_p21_main_field.r1cs",
         "l2_p21_main_field.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574A_else_after_nested_return.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574A_else_after_nested_return.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { if (x == 1) { return 1; } } else { assert(0); } return 2; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0574A_else_after_nested_return.circom\":2:66\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { if (x == 0) { if (x == 1) { return 1; } } else { \u001b[0m\u001b[31massert(0);\u001b[0m } return 2; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                  \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0574A_else_after_nested_return.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0574B_same_branch_after_nested.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574B_same_branch_after_nested.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { if (x == 1) { return 1; } assert(0); } return 2; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574B_same_branch_after_nested.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574B_same_branch_after_nested.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574B_same_branch_after_nested.circom",
+        "f0574B_same_branch_after_nested.r1cs",
+        "f0574B_same_branch_after_nested.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574C_known_loop_return.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574C_known_loop_return.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { for (var i = 0; i < 3; i++) { if (x == i) { return i; } assert(i < 0); } return 5; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574C_known_loop_return.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574C_known_loop_return.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574C_known_loop_return.circom",
+        "f0574C_known_loop_return.r1cs",
+        "f0574C_known_loop_return.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574D_known_loop_fail_first.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574D_known_loop_fail_first.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { for (var i = 0; i < 3; i++) { assert(i < 0); if (x == i) { return i; } } return 5; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0574D_known_loop_fail_first.circom\":2:47\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { for (var i = 0; i < 3; i++) { \u001b[0m\u001b[31massert(i < 0);\u001b[0m if (x == i) { return i; } } return 5; }\n  \u001b[0m\u001b[34m│\u001b[0m                                               \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0574D_known_loop_fail_first.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0574E_loop_condition_div.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574E_loop_condition_div.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var z = 0; if (x == 0) { return 1; } var s = 0; for (var i = 0; i < 2 / z; i++) { s += i; } return s; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574E_loop_condition_div.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574E_loop_condition_div.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574E_loop_condition_div.circom",
+        "f0574E_loop_condition_div.r1cs",
+        "f0574E_loop_condition_div.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574F_log_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574F_log_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } log(7); return 2; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574F_log_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574F_log_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574F_log_after.circom",
+        "f0574F_log_after.r1cs",
+        "f0574F_log_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574G_unknown_loop_second_pass.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574G_unknown_loop_second_pass.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var i = 0; while (i < x) { i += 1; if (i == 5) { return 9; } } assert(1 == 0); return i; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574G_unknown_loop_second_pass.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574G_unknown_loop_second_pass.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574G_unknown_loop_second_pass.circom",
+        "f0574G_unknown_loop_second_pass.r1cs",
+        "f0574G_unknown_loop_second_pass.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574H_else_return_then_known_fail.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574H_else_return_then_known_fail.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } else { return 2; } return 3 / 0; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574H_else_return_then_known_fail.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574H_else_return_then_known_fail.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574H_else_return_then_known_fail.circom",
+        "f0574H_else_return_then_known_fail.r1cs",
+        "f0574H_else_return_then_known_fail.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574I_oob_in_template_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574I_oob_in_template_arm.circom",
+            "bytes": "pragma circom 2.0.0;\n\ntemplate M() { signal input a; signal output b; var c[2]; b <-- a == 0 ? c[5] : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574I_oob_in_template_arm.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574I_oob_in_template_arm.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574I_oob_in_template_arm.circom",
+        "f0574I_oob_in_template_arm.r1cs",
+        "f0574I_oob_in_template_arm.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574J_both_branches_settle_nested.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574J_both_branches_settle_nested.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { if (x == 1) { return 1; } } else { if (x == 2) { return 2; } } assert(0); return 3; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574J_both_branches_settle_nested.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574J_both_branches_settle_nested.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574J_both_branches_settle_nested.circom",
+        "f0574J_both_branches_settle_nested.r1cs",
+        "f0574J_both_branches_settle_nested.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574K_mismatch_store_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574K_mismatch_store_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var c[2]; if (x == 0) { return 1; } c = [1, 2, 3]; return c[0]; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574K_mismatch_store_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574K_mismatch_store_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574K_mismatch_store_after.circom",
+        "f0574K_mismatch_store_after.r1cs",
+        "f0574K_mismatch_store_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574L_oob_2d_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574L_oob_2d_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var c[2][2]; if (x == 0) { return 1; } return c[1][5]; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574L_oob_2d_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574L_oob_2d_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574L_oob_2d_after.circom",
+        "f0574L_oob_2d_after.r1cs",
+        "f0574L_oob_2d_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574M_oob_then_return_array.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574M_oob_then_return_array.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var c[2]; if (x == 0) { return [1, 2]; } return [c[5], 3]; }\ntemplate M() { signal input a; signal output b; var v[2] = f(a); b <-- v[1]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574M_oob_then_return_array.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574M_oob_then_return_array.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574M_oob_then_return_array.circom",
+        "f0574M_oob_then_return_array.r1cs",
+        "f0574M_oob_then_return_array.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574N_known_call_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574N_known_call_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { return y * 2; }\nfunction f(x) { if (x == 0) { return 1; } return g(3); }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574N_known_call_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574N_known_call_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574N_known_call_after.circom",
+        "f0574N_known_call_after.r1cs",
+        "f0574N_known_call_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574O_while_true_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574O_while_true_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } var i = 0; while (i < 10) { i += 1; } return i; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574O_while_true_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574O_while_true_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574O_while_true_after.circom",
+        "f0574O_while_true_after.r1cs",
+        "f0574O_while_true_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574d_log_then_assert.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574d_log_then_assert.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } log(x); assert(0); return 2; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574d_log_then_assert.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574d_log_then_assert.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574d_log_then_assert.circom",
+        "f0574d_log_then_assert.r1cs",
+        "f0574d_log_then_assert.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574e_oob_write.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574e_oob_write.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[2]; if (x == 0) { return 1; } a[5] = 3; return a[0]; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574e_oob_write.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574e_oob_write.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574e_oob_write.circom",
+        "f0574e_oob_write.r1cs",
+        "f0574e_oob_write.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574f_intdiv_zero.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574f_intdiv_zero.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } return 1 \\ 0; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574f_intdiv_zero.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574f_intdiv_zero.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574f_intdiv_zero.circom",
+        "f0574f_intdiv_zero.r1cs",
+        "f0574f_intdiv_zero.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574g_mod_zero.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574g_mod_zero.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } return 7 % 0; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574g_mod_zero.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574g_mod_zero.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574g_mod_zero.circom",
+        "f0574g_mod_zero.r1cs",
+        "f0574g_mod_zero.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574h_known_condition.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574h_known_condition.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[2]; if (x == 0) { return 1; } return a[5]; }\ntemplate M() { signal input a; signal output b; var c = f(0); b <-- c * a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574h_known_condition.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574h_known_condition.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574h_known_condition.circom",
+        "f0574h_known_condition.r1cs",
+        "f0574h_known_condition.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574i_known_condition_fails.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574i_known_condition_fails.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[2]; if (x == 0) { return 1; } return a[5]; }\ntemplate M() { signal input a; signal output b; var c = f(1); b <-- c * a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0574i_known_condition_fails.circom\":2:60\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { var a[2]; if (x == 0) { return 1; } return \u001b[0m\u001b[31ma[5]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                            \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0574i_known_condition_fails.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0574j_nested_call_fails.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574j_nested_call_fails.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { assert(y < 3); return y; }\nfunction f(x) { if (x == 0) { return 1; } return g(5); }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574j_nested_call_fails.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574j_nested_call_fails.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574j_nested_call_fails.circom",
+        "f0574j_nested_call_fails.r1cs",
+        "f0574j_nested_call_fails.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574k_loop_unknown_return.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574k_loop_unknown_return.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var i = 0; while (i < x) { return 1; } return 1 / 0; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574k_loop_unknown_return.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574k_loop_unknown_return.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574k_loop_unknown_return.circom",
+        "f0574k_loop_unknown_return.r1cs",
+        "f0574k_loop_unknown_return.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574l_fail_inside_later_unknown_if.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574l_fail_inside_later_unknown_if.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } if (x == 1) { assert(0); } return 2; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574l_fail_inside_later_unknown_if.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574l_fail_inside_later_unknown_if.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574l_fail_inside_later_unknown_if.circom",
+        "f0574l_fail_inside_later_unknown_if.r1cs",
+        "f0574l_fail_inside_later_unknown_if.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574m_unknown_return_in_else.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574m_unknown_return_in_else.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { var q = 1; } else { return 3; } assert(0); return 2; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574m_unknown_return_in_else.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574m_unknown_return_in_else.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574m_unknown_return_in_else.circom",
+        "f0574m_unknown_return_in_else.r1cs",
+        "f0574m_unknown_return_in_else.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574n_both_returns_then_fail.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574n_both_returns_then_fail.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } else { return 2; } assert(0); return 3; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574n_both_returns_then_fail.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574n_both_returns_then_fail.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574n_both_returns_then_fail.circom",
+        "f0574n_both_returns_then_fail.r1cs",
+        "f0574n_both_returns_then_fail.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574o_field_div_zero_var.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574o_field_div_zero_var.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var z = 0; if (x == 0) { return 1; } var y = 5 / z; return y + 1; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574o_field_div_zero_var.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574o_field_div_zero_var.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574o_field_div_zero_var.circom",
+        "f0574o_field_div_zero_var.r1cs",
+        "f0574o_field_div_zero_var.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574p_dims_warning_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574p_dims_warning_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[3]; if (x == 0) { return 1; } a = [1, 2]; return a[1]; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574p_dims_warning_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574p_dims_warning_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574p_dims_warning_after.circom",
+        "f0574p_dims_warning_after.r1cs",
+        "f0574p_dims_warning_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574q_fail_in_first_branch_too.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574q_fail_in_first_branch_too.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[2]; if (x == 0) { return a[5]; } return 1; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0574q_fail_in_first_branch_too.circom\":2:48\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { var a[2]; if (x == 0) { return \u001b[0m\u001b[31ma[5]\u001b[0m; } return 1; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0574q_fail_in_first_branch_too.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0574r_fail_before_unknown_return.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574r_fail_before_unknown_return.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[2]; var y = a[5]; if (x == 0) { return 1; } return y; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0574r_fail_before_unknown_return.circom\":2:35\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { var a[2]; var y = \u001b[0m\u001b[31ma[5]\u001b[0m; if (x == 0) { return 1; } return y; }\n  \u001b[0m\u001b[34m│\u001b[0m                                   \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0574r_fail_before_unknown_return.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0574s_call_twice.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574s_call_twice.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } assert(0); return 2; }\ntemplate M() { signal input a; signal output b; b <-- f(a) + f(a + 1); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574s_call_twice.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574s_call_twice.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574s_call_twice.circom",
+        "f0574s_call_twice.r1cs",
+        "f0574s_call_twice.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574t_constraint_call.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574t_constraint_call.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } assert(0); return 2; }\ntemplate M() { signal input a; signal output b; signal c; c <-- f(a); b <== c * a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./f0574t_constraint_call.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574t_constraint_call.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574t_constraint_call.circom",
+        "f0574t_constraint_call.r1cs",
+        "f0574t_constraint_call.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574u_recursive.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574u_recursive.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x, n) { if (x == 0) { return 1; } if (n == 0) { assert(0); } return f(x, n - 1); }\ntemplate M() { signal input a; signal output b; b <-- f(a, 2); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574u_recursive.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574u_recursive.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574u_recursive.circom",
+        "f0574u_recursive.r1cs",
+        "f0574u_recursive.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574v_return_value_known_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574v_return_value_known_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } var a[2]; var y = a[5]; return 4; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574v_return_value_known_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574v_return_value_known_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574v_return_value_known_after.circom",
+        "f0574v_return_value_known_after.r1cs",
+        "f0574v_return_value_known_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574w_shift_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574w_shift_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } return 1 << 300; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574w_shift_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574w_shift_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574w_shift_after.circom",
+        "f0574w_shift_after.r1cs",
+        "f0574w_shift_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574x_var_unknown_size.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574x_var_unknown_size.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var n = 2; if (x == 0) { n = 3; return 1; } var c[n]; return c[0]; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T20463]\u001b[0m\u001b[1m: Variable array length\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0574x_var_unknown_size.circom\":2:67\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { var n = 2; if (x == 0) { n = 3; return 1; } var c[\u001b[0m\u001b[31mn\u001b[0m]; return c[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                   \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mNon constant expression\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0574x_var_unknown_size.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0574y_loop_known_after.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574y_loop_known_after.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var s = 0; if (x == 0) { return 1; } for (var i = 0; i < 3; i++) { s += i; assert(i < 2); } return s; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574y_loop_known_after.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574y_loop_known_after.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574y_loop_known_after.circom",
+        "f0574y_loop_known_after.r1cs",
+        "f0574y_loop_known_after.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574z_inv_zero_known.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574z_inv_zero_known.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 1; } return 0 / 0; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574z_inv_zero_known.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574z_inv_zero_known.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574z_inv_zero_known.circom",
+        "f0574z_inv_zero_known.r1cs",
+        "f0574z_inv_zero_known.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636A_scalar_var_init.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636A_scalar_var_init.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[3]; v[2] = a; v = f(a); b <-- v[2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636A_scalar_var_init.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636A_scalar_var_init.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636A_scalar_var_init.circom\":3:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var v[3]; v[2] = a; \u001b[0m\u001b[33mv = f(a)\u001b[0m; b <-- v[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636A_scalar_var_init.circom",
+        "f0636A_scalar_var_init.r1cs",
+        "f0636A_scalar_var_init.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636B_log_in_function.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636B_log_in_function.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\nfunction g(x) { var v[3] = f(x); log(v[2]); return v[0]; }\ntemplate M() { signal input a; signal output b; b <-- g(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636B_log_in_function.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636B_log_in_function.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636B_log_in_function.circom\":3:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(x) { \u001b[0m\u001b[33mvar v[3] = f(x)\u001b[0m; log(v[2]); return v[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->g\n\n",
+      "files": [
+        "f0636B_log_in_function.circom",
+        "f0636B_log_in_function.r1cs",
+        "f0636B_log_in_function.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636d_read_tail.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636d_read_tail.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[3] = f(a); b <-- v[2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636d_read_tail.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636d_read_tail.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636d_read_tail.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[3] = f(a)\u001b[0m; b <-- v[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636d_read_tail.circom",
+        "f0636d_read_tail.r1cs",
+        "f0636d_read_tail.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636e_unknown_index_read.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636e_unknown_index_read.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[3] = f(a); b <-- v[a]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636e_unknown_index_read.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636e_unknown_index_read.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636e_unknown_index_read.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[3] = f(a)\u001b[0m; b <-- v[a]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636e_unknown_index_read.circom",
+        "f0636e_unknown_index_read.r1cs",
+        "f0636e_unknown_index_read.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636f_smaller_dest.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636f_smaller_dest.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[2] = f(a); b <-- v[1]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636f_smaller_dest.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636f_smaller_dest.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0636f_smaller_dest.circom",
+        "f0636f_smaller_dest.r1cs",
+        "f0636f_smaller_dest.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636g_if_else_sizes.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636g_if_else_sizes.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } else { return [1, 2, 5]; } }\ntemplate M() { signal input a; signal output b; var v[3] = f(a); b <-- v[0] + v[2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636g_if_else_sizes.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636g_if_else_sizes.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0636g_if_else_sizes.circom",
+        "f0636g_if_else_sizes.r1cs",
+        "f0636g_if_else_sizes.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636h_intermediate_index.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636h_intermediate_index.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; b <-- f(a)[1]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636h_intermediate_index.circom\":3:59\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; b <-- f(a)\u001b[0m\u001b[31m[\u001b[0m1]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636h_intermediate_index.circom\":3:59\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; b <-- f(a)\u001b[0m\u001b[31m[1];\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m                                                           \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0636h_intermediate_index.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0636i_longer_first.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636i_longer_first.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [1, 2, 5]; } return [3, 4]; }\ntemplate M() { signal input a; signal output b; var v[3] = f(a); b <-- v[0] + v[1] + v[2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636i_longer_first.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636i_longer_first.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0636i_longer_first.circom",
+        "f0636i_longer_first.r1cs",
+        "f0636i_longer_first.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636j_assign_later.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636j_assign_later.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[3]; v[2] = 7; v = f(a); b <-- v[0] + v[2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636j_assign_later.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636j_assign_later.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636j_assign_later.circom\":3:69\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var v[3]; v[2] = 7; \u001b[0m\u001b[33mv = f(a)\u001b[0m; b <-- v[0] + v[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                     \u001b[0m\u001b[33m^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636j_assign_later.circom",
+        "f0636j_assign_later.r1cs",
+        "f0636j_assign_later.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636k_nested.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636k_nested.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\nfunction g(x) { return f(x); }\ntemplate M() { signal input a; signal output b; var v[3] = g(a); b <-- v[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636k_nested.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636k_nested.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636k_nested.circom\":4:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[3] = g(a)\u001b[0m; b <-- v[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636k_nested.circom",
+        "f0636k_nested.r1cs",
+        "f0636k_nested.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636l_loop_sizes.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636l_loop_sizes.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var i = 0; while (i < x) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[3] = f(a); b <-- v[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636l_loop_sizes.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636l_loop_sizes.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636l_loop_sizes.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[3] = f(a)\u001b[0m; b <-- v[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636l_loop_sizes.circom",
+        "f0636l_loop_sizes.r1cs",
+        "f0636l_loop_sizes.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636m_scalar_vs_array.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636m_scalar_vs_array.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return 7; } return [1, 2]; }\ntemplate M() { signal input a; signal output b; var v[2] = f(a); b <-- v[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2045]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636m_scalar_vs_array.circom\":2:43\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { if (x == 0) { return 7; } \u001b[0m\u001b[31mreturn [1, 2];\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m                                           \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAll branches of a function should return an element of the same dimensions.\n Found 0 and 1 dimensions\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2061]\u001b[0m\u001b[1m: Typing error found\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636m_scalar_vs_array.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[31mvar v[2] = f(a)\u001b[0m; b <-- v[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mAssignee and assigned types do not match. \n Expected dimensions: 1, found 0\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0636m_scalar_vs_array.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0636n_2d.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636n_2d.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [[1, 2], [3, 4]]; } return [[5, 6, 7], [8, 9, 1]]; }\ntemplate M() { signal input a; signal output b; var v[2][3] = f(a); b <-- v[1][0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636n_2d.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636n_2d.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636n_2d.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[2][3] = f(a)\u001b[0m; b <-- v[1][0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636n_2d.circom",
+        "f0636n_2d.r1cs",
+        "f0636n_2d.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636o_signal_dest.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636o_signal_dest.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; signal c[3]; c <-- f(a); b <-- c[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Typing error found: mismatched dimensions.\n Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636o_signal_dest.circom\":3:62\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; signal c[3]; \u001b[0m\u001b[31mc <-- f(a)\u001b[0m; b <-- c[0]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                              \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0636o_signal_dest.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0636p_in_function_var.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636p_in_function_var.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\nfunction g(x) { var v[3] = f(x); return v[0] + v[2]; }\ntemplate M() { signal input a; signal output b; b <-- g(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636p_in_function_var.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636p_in_function_var.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636p_in_function_var.circom\":3:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(x) { \u001b[0m\u001b[33mvar v[3] = f(x)\u001b[0m; return v[0] + v[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->g\n\n",
+      "files": [
+        "f0636p_in_function_var.circom",
+        "f0636p_in_function_var.r1cs",
+        "f0636p_in_function_var.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636q_in_function_known.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636q_in_function_known.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\nfunction g(x) { var v[3] = f(x); return v[2]; }\ntemplate M() { signal input a; signal output b; b <-- g(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636q_in_function_known.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636q_in_function_known.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636q_in_function_known.circom\":3:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(x) { \u001b[0m\u001b[33mvar v[3] = f(x)\u001b[0m; return v[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->g\n\n",
+      "files": [
+        "f0636q_in_function_known.circom",
+        "f0636q_in_function_known.r1cs",
+        "f0636q_in_function_known.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636r_row_store.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636r_row_store.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[2][3]; v[1] = f(a); b <-- v[1][2] + v[1][0] + v[a][2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636r_row_store.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636r_row_store.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636r_row_store.circom\":3:62\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var v[2][3]; \u001b[0m\u001b[33mv[1] = f(a)\u001b[0m; b <-- v[1][2] + v[1][0] + v[a][2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                              \u001b[0m\u001b[33m^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636r_row_store.circom",
+        "f0636r_row_store.r1cs",
+        "f0636r_row_store.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636s_unknown_row.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636s_unknown_row.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[2][3]; v[a] = f(a); b <-- v[1][0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom accepts storing a call of a function whose returns differ in length into a row chosen by an unknown index; okcircom refuses it (functions/elaboration.zig spread)",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636s_unknown_row.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636s_unknown_row.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0636s_unknown_row.circom",
+        "f0636s_unknown_row.r1cs",
+        "f0636s_unknown_row.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636t_argument.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636t_argument.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\nfunction g(y[3]) { return y[0] + y[2]; }\ntemplate M() { signal input a; signal output b; b <-- g(f(a)); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: UnrecognizedToken { token: (100, Token(45, \"[\"), 101), expected: [\"\\\")\\\"\", \"\\\",\\\"\", \"\\\"]\\\"\", \"\\\"}\\\"\"] }\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636t_argument.circom\":3:13\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(y\u001b[0m\u001b[31m[\u001b[0m3]) { return y[0] + y[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m             \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f0636t_argument.circom"
+      ]
+    },
+    {
+      "args": [
+        "f0636u_signal_longer_first.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636u_signal_longer_first.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [1, 2, 5]; } return [3, 4]; }\ntemplate M() { signal input a; signal output b; signal c[3]; c <-- f(a); b <-- c[0] + c[2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./f0636u_signal_longer_first.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636u_signal_longer_first.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0636u_signal_longer_first.circom",
+        "f0636u_signal_longer_first.r1cs",
+        "f0636u_signal_longer_first.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636v_loop_store.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636v_loop_store.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[3]; var s = 0; for (var i = 0; i < 2; i++) { v = f(a + i); s += v[0] + v[a]; } b <-- s; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636v_loop_store.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636v_loop_store.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636v_loop_store.circom\":3:100\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var v[3]; var s = 0; for (var i = 0; i < 2; i++) { \u001b[0m\u001b[33mv = f(a + i)\u001b[0m; s += v[0] + v[a]; } b <-- s; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                    \u001b[0m\u001b[33m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636v_loop_store.circom\":3:100\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var v[3]; var s = 0; for (var i = 0; i < 2; i++) { \u001b[0m\u001b[33mv = f(a + i)\u001b[0m; s += v[0] + v[a]; } b <-- s; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                    \u001b[0m\u001b[33m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636v_loop_store.circom",
+        "f0636v_loop_store.r1cs",
+        "f0636v_loop_store.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636w_recursive.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636w_recursive.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x, n) { if (x == 0) { return [3, 4]; } if (n == 0) { return [1, 2, 5]; } return f(x, n - 1); }\ntemplate M() { signal input a; signal output b; var v[3] = f(a, 2); b <-- v[0] + v[a]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom accepts a recursive function whose returns differ in length; okcircom refuses it (functions/elaboration.zig invoke)",
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636w_recursive.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636w_recursive.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636w_recursive.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[3] = f(a, 2)\u001b[0m; b <-- v[0] + v[a]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636w_recursive.circom",
+        "f0636w_recursive.r1cs",
+        "f0636w_recursive.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636x_known_call.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636x_known_call.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; var v[3] = f(0); b <-- v[0] * a + v[2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636x_known_call.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636x_known_call.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;11mwarning[T3001]\u001b[0m\u001b[1m: Typing warning: Mismatched dimensions, assigning to an array an expression of smaller length, the remaining positions are not modified. Initially all variables are initialized to 0.\n  Expected length: 3, given 2\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f0636x_known_call.circom\":3:49\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; \u001b[0m\u001b[33mvar v[3] = f(0)\u001b[0m; b <-- v[0] * a + v[2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                 \u001b[0m\u001b[33m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[33mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n",
+      "files": [
+        "f0636x_known_call.circom",
+        "f0636x_known_call.r1cs",
+        "f0636x_known_call.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636y_return_wide_call.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636y_return_wide_call.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\nfunction g(x) { if (x == 1) { return [7, 7, 7]; } return f(x); }\ntemplate M() { signal input a; signal output b; var v[3] = g(a); b <-- v[0] + v[a]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0636y_return_wide_call.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636y_return_wide_call.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0636y_return_wide_call.circom",
+        "f0636y_return_wide_call.r1cs",
+        "f0636y_return_wide_call.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0636z_constraint_known_len.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0636z_constraint_known_len.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }\ntemplate M() { signal input a; signal output b; signal c[2]; c <-- f(a); b <== c[0] * c[1]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./f0636z_constraint_known_len.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0636z_constraint_known_len.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0636z_constraint_known_len.circom",
+        "f0636z_constraint_known_len.r1cs",
+        "f0636z_constraint_known_len.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029c_known_condition.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029c_known_condition.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[2]; return a[x]; }\ntemplate M() { signal input a; signal output b; b <-- 1 == 1 ? f(5) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f1029c_known_condition.circom\":2:34\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { var a[2]; return \u001b[0m\u001b[31ma[x]\u001b[0m; }\n  \u001b[0m\u001b[34m│\u001b[0m                                  \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f1029c_known_condition.circom"
+      ]
+    },
+    {
+      "args": [
+        "f1029d_both_arms.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029d_both_arms.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { assert(x < 3); return x; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? f(5) : f(6); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029d_both_arms.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029d_both_arms.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029d_both_arms.circom",
+        "f1029d_both_arms.r1cs",
+        "f1029d_both_arms.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029e_if_unknown.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029e_if_unknown.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { assert(x < 3); return x; }\ntemplate M() { signal input a; signal output b; var c = 0; if (a == 0) { c = f(5); } b <-- c; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"f1029e_if_unknown.circom\":2:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function f(x) { \u001b[0m\u001b[31massert(x < 3);\u001b[0m return x; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->f\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "f1029e_if_unknown.circom"
+      ]
+    },
+    {
+      "args": [
+        "f1029f_var_init.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029f_var_init.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { assert(x < 3); return x; }\ntemplate M() { signal input a; signal output b; var c = a == 0 ? f(5) : 2; b <-- c; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029f_var_init.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029f_var_init.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029f_var_init.circom",
+        "f1029f_var_init.r1cs",
+        "f1029f_var_init.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029g_in_function.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029g_in_function.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { assert(x < 3); return x; }\nfunction g(y) { return y == 0 ? f(5) : 2; }\ntemplate M() { signal input a; signal output b; b <-- g(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029g_in_function.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029g_in_function.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029g_in_function.circom",
+        "f1029g_in_function.r1cs",
+        "f1029g_in_function.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029h_div_zero.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029h_div_zero.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { return 1 / x; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? f(0) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029h_div_zero.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029h_div_zero.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029h_div_zero.circom",
+        "f1029h_div_zero.r1cs",
+        "f1029h_div_zero.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029i_nested_switch.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029i_nested_switch.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { assert(x < 3); return x; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? (a == 1 ? f(5) : 3) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029i_nested_switch.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029i_nested_switch.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029i_nested_switch.circom",
+        "f1029i_nested_switch.r1cs",
+        "f1029i_nested_switch.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029j_log_then_fail.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029j_log_then_fail.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { log(x); assert(x < 3); return x; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? f(5) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029j_log_then_fail.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029j_log_then_fail.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029j_log_then_fail.circom",
+        "f1029j_log_then_fail.r1cs",
+        "f1029j_log_then_fail.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029k_oob_write.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029k_oob_write.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var a[2]; a[x] = 1; return a[0]; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? f(5) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029k_oob_write.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029k_oob_write.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029k_oob_write.circom",
+        "f1029k_oob_write.r1cs",
+        "f1029k_oob_write.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029l_constraint.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029l_constraint.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { assert(x < 3); return x; }\ntemplate M() { signal input a; signal output b; signal c; c <-- a == 0 ? f(5) : 2; b <== c * a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./f1029l_constraint.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029l_constraint.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029l_constraint.circom",
+        "f1029l_constraint.r1cs",
+        "f1029l_constraint.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029m_fdiv_runtime.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029m_fdiv_runtime.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { return 1 / x; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? f(0) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029m_fdiv_runtime.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029m_fdiv_runtime.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029m_fdiv_runtime.circom",
+        "f1029m_fdiv_runtime.r1cs",
+        "f1029m_fdiv_runtime.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029n_intdiv.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029n_intdiv.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { return 1 \\ x; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? f(0) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029n_intdiv.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029n_intdiv.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029n_intdiv.circom",
+        "f1029n_intdiv.r1cs",
+        "f1029n_intdiv.sym"
+      ]
+    },
+    {
+      "args": [
+        "f1029o_false_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f1029o_false_arm.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { assert(x < 3); return x; }\ntemplate M() { signal input a; signal output b; b <-- a == 0 ? 2 : f(5); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f1029o_false_arm.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f1029o_false_arm.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f1029o_false_arm.circom",
+        "f1029o_false_arm.r1cs",
+        "f1029o_false_arm.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574P_oob_in_template_arm_else.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574P_oob_in_template_arm_else.circom",
+            "bytes": "pragma circom 2.0.0;\n\ntemplate M() { signal input a; signal output b; var c[2]; c[1] = 4; b <-- a == 0 ? 3 : c[5] + c[1]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574P_oob_in_template_arm_else.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574P_oob_in_template_arm_else.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574P_oob_in_template_arm_else.circom",
+        "f0574P_oob_in_template_arm_else.r1cs",
+        "f0574P_oob_in_template_arm_else.sym"
+      ]
+    },
+    {
+      "args": [
+        "f0574Q_oob_nested_template_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "f0574Q_oob_nested_template_arm.circom",
+            "bytes": "pragma circom 2.0.0;\n\ntemplate M() { signal input a; signal output b; var c[2]; b <-- a == 0 ? (a == 1 ? c[7] : 1) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./f0574Q_oob_nested_template_arm.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./f0574Q_oob_nested_template_arm.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "f0574Q_oob_nested_template_arm.circom",
+        "f0574Q_oob_nested_template_arm.r1cs",
+        "f0574Q_oob_nested_template_arm.sym"
       ]
     }
   ]
