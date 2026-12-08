@@ -21,9 +21,10 @@
 //! `json.json` and `o2.json` runs take `circomlib/primes/NAME-json.json` and `NAME-o2.json` instead, the same
 //! plans captured at that prime (`PRIME=NAME tools/reference/json_capture.sh`) with stdout by digest.
 //!
-//! C1: at BN128 the real-world corpora of `projects.json` run next (`projects.zig`), their GPL-3.0 sources read
-//! from the shallow clones under `--real-src` or REAL_SRC (default `real-src` beside the circomlib clone).
-//! `--only` selects among both sets; the gate fails when either set fails or no case ran.
+//! C1: the real-world corpora of `projects.json` run next (`projects.zig`), at another prime against
+//! `projects-primes/NAME.json`, their GPL-3.0 sources read from the shallow clones under `--real-src` or REAL_SRC
+//! (default `real-src` beside the circomlib clone; `tools/README.md` has the clone commands). `--only` selects
+//! among both sets; the gate fails when either set fails or no case ran.
 const std = @import("std");
 const manifest = @import("manifest");
 const reference = @import("reference");
@@ -411,12 +412,13 @@ pub fn main(init: std.process.Init) !void {
             work.deleteTree(io, name) catch {};
         }
     }
-    const real: projects.Totals = if (other_prime) .{} else try projects.run(gpa, io, corpus, work, config.out, .{
+    const real = try projects.run(gpa, io, corpus, work, config.out, .{
         .okcircom = config.okcircom,
         .circomlib = config.circomlib,
         .real_src = config.real_src orelse try std.fs.path.join(arena, &.{ std.fs.path.dirname(config.circomlib) orelse ".", "real-src" }),
         .only = config.only,
         .timeout_ms = config.timeout_ms,
+        .prime = config.prime,
     });
     std.debug.print("circomlib {s} ({s}) {s}: cases={d} exact={d} recorded={d} failures={d} console={d} console_gaps={d} json={d} json_reordered_logs={d} o2={d} o2_exact={d} okcircom_ms={d} o2_ms={d}\n", .{ pin.tag, pin.commit[0..12], config.prime, totals.cases, totals.exact, totals.recorded, totals.failures, totals.console, totals.console_gaps, totals.json, totals.json_reordered, totals.o2, totals.o2_exact, wall_ms, totals.o2_ms });
     if (totals.failures > 0 or real.failures > 0 or totals.cases + real.cases == 0) std.process.exit(1);

@@ -1,0 +1,3571 @@
+{
+ "record_version": 1,
+ "prime": "bls12381",
+ "oracle_binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+ "node_binary_sha256": "4b3fe8b384e30ee917e28a9f5b79a3ca64b72b13b70d9ab2273e6e9a823f4cbf",
+ "cases": [
+  {
+   "id": "ml_dense_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Dense_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 200\nlinear constraints: 200\npublic inputs: 0\nprivate inputs: 250\npublic outputs: 0\nwires: 641\nlabels: 1671\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test_js/Dense_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "2982ece6b9948980e9e05b9257436293ceabc9304e666348b11f44c8cab913ab",
+     "byte_length": 53600
+    },
+    "sym": {
+     "sha256": "8f628bacb1817bdf90285983e511e8ec3882ffaf113aaabfe5c35bc737f87a17",
+     "byte_length": 71175
+    },
+    "wasm": {
+     "sha256": "82253af4eac5bd2391c3259b7e206e4103974eeba096fb22ef962fbc7bd19714",
+     "byte_length": 40617
+    }
+   }
+  },
+  {
+   "id": "ml_dense_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Dense_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 200\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 250\npublic outputs: 0\nwires: 441\nlabels: 1671\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test_js/Dense_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "92493b563e28805dfdd2cbaa6603ca5f585a2b7a28f7eef4040ba8417b64651b",
+     "byte_length": 35200
+    },
+    "sym": {
+     "sha256": "70550a26698ba1447599b5595cb08285f8ae5c4a379c0e3e834e8ed54b6866a4",
+     "byte_length": 70975
+    },
+    "wasm": {
+     "sha256": "8376a09f700055a456ae717a9f7619b2150934d4bf0949558c5408838a49800b",
+     "byte_length": 39817
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Error: Assert Failed."
+    }
+   }
+  },
+  {
+   "id": "ml_conv1d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv1D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 144\nlinear constraints: 144\npublic inputs: 0\nprivate inputs: 110 (107 belong to witness)\npublic outputs: 0\nwires: 384\nlabels: 951\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test_js/Conv1D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "bd1dc09b459809781aa5de8a9bcf89d200b7abe2e3a90de09def433215a141d9",
+     "byte_length": 38176
+    },
+    "sym": {
+     "sha256": "d76e7d5c6427b672ca4a0762e96905414d3200e4c7994f811bd303c167b13a54",
+     "byte_length": 33553
+    },
+    "wasm": {
+     "sha256": "d7bc1052f83d7cc36ace08c6f2b9f4c39aa99e68c89df74d03f7b41f27781869",
+     "byte_length": 40270
+    }
+   }
+  },
+  {
+   "id": "ml_conv1d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv1D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 144\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 110 (107 belong to witness)\npublic outputs: 0\nwires: 240\nlabels: 951\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test_js/Conv1D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "a8519eaefcc69f67e454d26867d700fce04ebcdaf9e9fb3507fdee03fe078b4d",
+     "byte_length": 24928
+    },
+    "sym": {
+     "sha256": "e56310ac98f06dd6804b077389ed1c4427ca0e0f53eb60160adf7c5e4e63290f",
+     "byte_length": 33409
+    },
+    "wasm": {
+     "sha256": "db67067670e140c1ed634dbc58284f26bf1bc7940da7da07589501fb6521e8af",
+     "byte_length": 39694
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Error: Assert Failed."
+    }
+   }
+  },
+  {
+   "id": "ml_conv2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 486\nlinear constraints: 486\npublic inputs: 0\nprivate inputs: 167\npublic outputs: 0\nwires: 1122\nlabels: 2778\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test_js/Conv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "a07aaa03f1a3448871379f9cc46d2a06c203947db12713fca715bf7d181a84ee",
+     "byte_length": 126376
+    },
+    "sym": {
+     "sha256": "f023121c84000bfc87fc9ff616ed47f1bddf45b642f03a6632bd71f5caf32702",
+     "byte_length": 111035
+    },
+    "wasm": {
+     "sha256": "fe20ee41f419c480d497162e19418544140b7d2a944e2ee34930780af9cb3aad",
+     "byte_length": 43766
+    }
+   }
+  },
+  {
+   "id": "ml_conv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 486\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 167\npublic outputs: 0\nwires: 636\nlabels: 2778\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test_js/Conv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "f94cac39ea76595610f76cb265b04f84de70183c35036d74c7ed36e9cb591fb4",
+     "byte_length": 81664
+    },
+    "sym": {
+     "sha256": "e50fe4220fa98de791bee1461cc78879978d05a0ebfa6d03420ad135bba129ce",
+     "byte_length": 110427
+    },
+    "wasm": {
+     "sha256": "aa8c43c4b6cee6c47039cdf14b3cb41b91420f48e5e25c4427df8319a9328bd6",
+     "byte_length": 41822
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Error: Assert Failed."
+    }
+   }
+  },
+  {
+   "id": "ml_conv2d_stride_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2D_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 864\nlinear constraints: 864\npublic inputs: 0\nprivate inputs: 434\npublic outputs: 0\nwires: 2145\nlabels: 4935\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test_js/Conv2D_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "81a69812005d21bdd1ee0ee18fd4883a2e9e58d76eb33bbb59b190b24e56a3aa",
+     "byte_length": 225280
+    },
+    "sym": {
+     "sha256": "cd695938b691bcfac6d734e7f47d6edac8696dace86cd6fcad27366731a14c71",
+     "byte_length": 198062
+    },
+    "wasm": {
+     "sha256": "a1e175e10ea5240ecc24fec8a2f217bff20035c7434baf82ad427a519dc72932",
+     "byte_length": 47899
+    }
+   }
+  },
+  {
+   "id": "ml_conv2d_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2D_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 864\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 434 (396 belong to witness)\npublic outputs: 0\nwires: 1261\nlabels: 4935\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test_js/Conv2D_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "743f0d3491b5ad84a11c3a7bd100b1cb345ff4b1cb2e9e53d954046b806fcf1f",
+     "byte_length": 144336
+    },
+    "sym": {
+     "sha256": "8c5ee4aa810b5e1624f2ae25a75ff8b6466e6d69735975cdeba890046c21b87e",
+     "byte_length": 196294
+    },
+    "wasm": {
+     "sha256": "48fbb02eaee697e542fcf894369c1db7065fe012e765c3ed4ac43ab7ce4cc67b",
+     "byte_length": 44363
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Error: Assert Failed."
+    }
+   }
+  },
+  {
+   "id": "ml_conv2dsame_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2Dsame_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 1014\nlinear constraints: 1686\npublic inputs: 0\nprivate inputs: 231\npublic outputs: 0\nwires: 2882\nlabels: 7785\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test_js/Conv2Dsame_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "46fd70dc55effa1d426553c71fbb224205df773d98b274ead018aa7ccd83afa1",
+     "byte_length": 324776
+    },
+    "sym": {
+     "sha256": "5b9259186a939669e9a30ae1ffac5a598cca8f744811fbb1c07382e9404c6bbf",
+     "byte_length": 366735
+    },
+    "wasm": {
+     "sha256": "475241d5ef43492a80d3720c641ef3f1ab5f577e935185f90902fd03869a02a9",
+     "byte_length": 54650
+    }
+   }
+  },
+  {
+   "id": "ml_conv2dsame_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2Dsame_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 1014\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 231 (129 belong to witness)\npublic outputs: 0\nwires: 1144\nlabels: 7785\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test_js/Conv2Dsame_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "6aa2701e787400d5772ecdb6983f5ba94d5f09b7efd2642d7a6b792094aa7aa2",
+     "byte_length": 164352
+    },
+    "sym": {
+     "sha256": "7f003e08d19b6a17bf69daa3066370e3801a80861ea9cfb1ec222b9e830dea1b",
+     "byte_length": 363259
+    },
+    "wasm": {
+     "sha256": "84f4963e53625345def64c525d2b25b605098ba3596ca6784755f7924400c850",
+     "byte_length": 47697
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "b045058ea1a48cd6ad774e09b3b0487a8e79730b79c70863b6418e985332c8de",
+      "byte_length": 36684
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_conv2dsame_stride_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2Dsame_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 1014\nlinear constraints: 2058\npublic inputs: 0\nprivate inputs: 462\npublic outputs: 0\nwires: 3503\nlabels: 9132\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test_js/Conv2Dsame_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "56501c95ce3178e61b90a8d5ff0bb09f1b89813018daf8e9cf3222e78de6dbc3",
+     "byte_length": 360344
+    },
+    "sym": {
+     "sha256": "9abc7e566743618ebda0b61aed9a933a9e54e1a47b702a2a45f13975333138b3",
+     "byte_length": 424260
+    },
+    "wasm": {
+     "sha256": "5158adda227bdae0a1d17dc80872fc7f3c5bdb762bbe1e6a01ef1b59d3df0047",
+     "byte_length": 57235
+    }
+   }
+  },
+  {
+   "id": "ml_conv2dsame_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2Dsame_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 1014\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 462 (396 belong to witness)\npublic outputs: 0\nwires: 1411\nlabels: 9132\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test_js/Conv2Dsame_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "fcb8c417d480b553962671e030ce7a6c2d0d0733e7706533e1ae2289f07bca8d",
+     "byte_length": 167424
+    },
+    "sym": {
+     "sha256": "a3cc11bdfb1a88fbf0b8bca113c20bec0b1f77a7cbe5bfe7677ada4340d27f66",
+     "byte_length": 420076
+    },
+    "wasm": {
+     "sha256": "3949685a6e17d80f4c1e42a188637df745855c1c1962fe30aa88859d1ecc37ff",
+     "byte_length": 48866
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "187c9ed30211c1e1a0e66c15ce44421e35bdf6db88f4cd44fd90da4548064e3a",
+      "byte_length": 45228
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_depthwiseconv2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/DepthwiseConv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 675\nlinear constraints: 675\npublic inputs: 0\nprivate inputs: 327\npublic outputs: 0\nwires: 1603\nlabels: 3782\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test_js/DepthwiseConv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "4cb984ef01a59e7836ac8cfdc6c704499d5254bfcedae8abe8dd591a81d8b9cc",
+     "byte_length": 177636
+    },
+    "sym": {
+     "sha256": "8ab1ed0e69e16ee131742bbf7403cf641294949ab5be90a7240252501ff2e4f4",
+     "byte_length": 140919
+    },
+    "wasm": {
+     "sha256": "42814c644f300d7e4faa1531c3c24c1b58d0287fc32dea6e7f4b1cdd24f29d9a",
+     "byte_length": 45391
+    }
+   }
+  },
+  {
+   "id": "ml_depthwiseconv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/DepthwiseConv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 675\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 327\npublic outputs: 0\nwires: 928\nlabels: 3782\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test_js/DepthwiseConv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "90598c0c88ad25a7cd68e9fd9a5475ca5e3f1855b886e01e87852e62c1c5e122",
+     "byte_length": 115536
+    },
+    "sym": {
+     "sha256": "cc3e715b2983249aadc045feeb98bb70f5507675a865b6cec259a608f85f46ed",
+     "byte_length": 139641
+    },
+    "wasm": {
+     "sha256": "8aadec0e4a173473ea4ee6087035f7cedfec6731710ed72ca6aed423f454d19f",
+     "byte_length": 42691
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "075ec1bcc1c81d515eb56eb71504e31c7d6a743373d869d6cc2e1d5052fd3d08",
+      "byte_length": 29772
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_pointwiseconv2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/PointwiseConv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 450\nlinear constraints: 450\npublic inputs: 0\nprivate inputs: 399\npublic outputs: 0\nwires: 1150\nlabels: 1450\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test_js/PointwiseConv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "d810f629fcc0eb974dd1e883d85418aac1bd907a98d0dbfb2bf9b01764ee94e1",
+     "byte_length": 122712
+    },
+    "sym": {
+     "sha256": "438d2774a88498326244e1c35a6cbf2b0bc52f8226d61910eb4b55f47d2972ca",
+     "byte_length": 51069
+    },
+    "wasm": {
+     "sha256": "3bbc8f934b619158eabfa426e7e7fd057f8d7c4702dd99e7ef6284c6ea6f27fd",
+     "byte_length": 40849
+    }
+   }
+  },
+  {
+   "id": "ml_pointwiseconv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/PointwiseConv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 450\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 399\npublic outputs: 0\nwires: 700\nlabels: 1450\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test_js/PointwiseConv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "e48be9ed452ae0bfda9b2f6e797aa9f5b8af6ee76771b584ee372db4e6b2ef29",
+     "byte_length": 81312
+    },
+    "sym": {
+     "sha256": "0e290985d4855025371ebf2ca10f9c90a5b2a74e164896acdc753a9700bdf0ae",
+     "byte_length": 50469
+    },
+    "wasm": {
+     "sha256": "ca5b998a5f15b888ad557821e8294f798d0bfa0dffd6d3cafba63bf5659d281a",
+     "byte_length": 39049
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Error: Assert Failed."
+    }
+   }
+  },
+  {
+   "id": "ml_separableconv2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/SeparableConv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 1125\nlinear constraints: 1125\npublic inputs: 0\nprivate inputs: 651\npublic outputs: 0\nwires: 2677\nlabels: 5882\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test_js/SeparableConv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "4880078f7c23c4fd8c56d61283a96f03b02ddd0cc421da218e743498bc7bb8d0",
+     "byte_length": 299628
+    },
+    "sym": {
+     "sha256": "18dc729a6d53fd9d61c72b4065f73262159ba89dd9bfa1347cfdd3b9866de2b0",
+     "byte_length": 268384
+    },
+    "wasm": {
+     "sha256": "1d706658d80348bdfbecfd823fb8e73dfdd275fe7cd7f78b87b8bfe94cda949e",
+     "byte_length": 55182
+    }
+   }
+  },
+  {
+   "id": "ml_separableconv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/SeparableConv2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 1125\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 651\npublic outputs: 0\nwires: 1552\nlabels: 5882\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test_js/SeparableConv2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "44ce21b07ea90ce33cccd1bfd8e444049b46b8beb49eb6dac1cfc4473b3888ee",
+     "byte_length": 196128
+    },
+    "sym": {
+     "sha256": "2a268289b7426a996aae61420658daaf55929f43d1d13334d8eeda73b300ba89",
+     "byte_length": 266134
+    },
+    "wasm": {
+     "sha256": "b14c2474f9ed143043a7d3a54e4096c0a5e1d9a5cebcc05357459d05c22c139b",
+     "byte_length": 50682
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Error: Assert Failed."
+    }
+   }
+  },
+  {
+   "id": "ml_batchnorm_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/BatchNormalization_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 75\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 231\npublic outputs: 0\nwires: 232\nlabels: 232\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test_js/BatchNormalization_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b1b1ea589bc8bbba248cea61ede53f1cd85d4248417646ee21e7bbff783323e8",
+     "byte_length": 16368
+    },
+    "sym": {
+     "sha256": "020ebf1275fd99af8bcc5e922398085fd58d48fa8ac490e91da7c354f77f7830",
+     "byte_length": 6579
+    },
+    "wasm": {
+     "sha256": "e5266ddfdf0e3e8ae4ee14379744aaf1b4ac4d60fed92bf2eb15419661db3395",
+     "byte_length": 36137
+    }
+   }
+  },
+  {
+   "id": "ml_batchnorm_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/BatchNormalization_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 75\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 231\npublic outputs: 0\nwires: 232\nlabels: 232\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test_js/BatchNormalization_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b1b1ea589bc8bbba248cea61ede53f1cd85d4248417646ee21e7bbff783323e8",
+     "byte_length": 16368
+    },
+    "sym": {
+     "sha256": "020ebf1275fd99af8bcc5e922398085fd58d48fa8ac490e91da7c354f77f7830",
+     "byte_length": 6579
+    },
+    "wasm": {
+     "sha256": "e5266ddfdf0e3e8ae4ee14379744aaf1b4ac4d60fed92bf2eb15419661db3395",
+     "byte_length": 36137
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Error: Assert Failed."
+    }
+   }
+  },
+  {
+   "id": "ml_averagepooling2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/AveragePooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 48\npublic inputs: 0\nprivate inputs: 99 (72 belong to witness)\npublic outputs: 0\nwires: 109\nlabels: 295\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test_js/AveragePooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "de4cf598981c544b4f4835ec72f397790bea11a875d4a9899a02d5f2d60a8ec3",
+     "byte_length": 6744
+    },
+    "sym": {
+     "sha256": "eaa3bed0ed501c8c5adcc0986438232d16525d017df49ff3fab3ce793585b6db",
+     "byte_length": 11487
+    },
+    "wasm": {
+     "sha256": "094846c3bfbdd9a55c89cc558e568dc8df21ebedd976bcc8943de5ee2d769394",
+     "byte_length": 38298
+    }
+   }
+  },
+  {
+   "id": "ml_averagepooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/AveragePooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 99 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 295\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test_js/AveragePooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "3b8e97d7ead8ffea36226b2c8e5b5a3527222abfbaf6d1bbd4dcb26cf864aae1",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "3eca64d2d44fa35c72f7dcae1a4602d036023a19a167b7d9b271703ca8d04633",
+     "byte_length": 11487
+    },
+    "wasm": {
+     "sha256": "913354a0bb8da85125746e914953239b368d6d21486d1ab74ffec1d2762a8f38",
+     "byte_length": 37864
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "456d1432b55d37af379bf3bd385dd3b8ddfbe316cfac3559b9c6ffbc1b757544",
+      "byte_length": 108
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_averagepooling2d_stride_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/AveragePooling2D_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 432\npublic inputs: 0\nprivate inputs: 396 (339 belong to witness)\npublic outputs: 0\nwires: 724\nlabels: 1657\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test_js/AveragePooling2D_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "a68f76a729811e32ff6c5287293ded9d93841380592168736143a8227afae6b0",
+     "byte_length": 57744
+    },
+    "sym": {
+     "sha256": "f4e50aebb70173820a8bc63585984ad65a2656f10234e71905bbc2ea607a2c67",
+     "byte_length": 72264
+    },
+    "wasm": {
+     "sha256": "37d89041453ba108302b87ad6fbe2956f8d8c8956ac965d7cb9843094bec0e70",
+     "byte_length": 40845
+    }
+   }
+  },
+  {
+   "id": "ml_averagepooling2d_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/AveragePooling2D_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 396 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 1657\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test_js/AveragePooling2D_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "c1d786611737864c61944a11ac94e6941ccc28ffb6967fe04f7920a130d35c30",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "cb4ce7259ed35bdac85e7dfdb63b9242fd12109d7f5dc8f15f7d6d1077500577",
+     "byte_length": 71649
+    },
+    "wasm": {
+     "sha256": "e5cc9b787aa7a992143d53472223b09c232431eb4775d0332ce51744a018ca29",
+     "byte_length": 37947
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "456d1432b55d37af379bf3bd385dd3b8ddfbe316cfac3559b9c6ffbc1b757544",
+      "byte_length": 108
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\nnon-linear constraints: 12180\nlinear constraints: 252\npublic inputs: 0\nprivate inputs: 87 (60 belong to witness)\npublic outputs: 0\nwires: 12433\nlabels: 12976\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test_js/MaxPooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "4aa98c38ab6d051de07e4df66ee27b69439046b9f12c279d88ce3df5fc546006",
+     "byte_length": 2026440
+    },
+    "sym": {
+     "sha256": "51e165a6cc2513f513af4af17bb6adaf0f6d147a00ca4ef074431731c08a60f5",
+     "byte_length": 675732
+    },
+    "wasm": {
+     "sha256": "3eb814631a4d42c72f0eac7e2675ccf590cd70e3304d5645da6118fcb3d3c663",
+     "byte_length": 89513
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\nnon-linear constraints: 12180\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 87 (60 belong to witness)\npublic outputs: 0\nwires: 12181\nlabels: 12976\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test_js/MaxPooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "d3f20100447be7bc49c633eac804ceeb37a6b45d9cf0be0ae7f3c5e298fedae7",
+     "byte_length": 2434392
+    },
+    "sym": {
+     "sha256": "83bef55f344948ae70a1d7660dfa5f2ede8175b143358acec7977aa0d83961ab",
+     "byte_length": 674976
+    },
+    "wasm": {
+     "sha256": "acfc1f5a3bf112002cfd6c37fcaab99d8d2ed2f43008b982679a40de0579283a",
+     "byte_length": 88505
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "cf2347f25af01428462e931f4ef5f2ce70f1afa973f9b1575fbd1a31eac1a90a",
+      "byte_length": 389868
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2d_stride_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2D_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\nnon-linear constraints: 27405\nlinear constraints: 567\npublic inputs: 0\nprivate inputs: 327 (135 belong to witness)\npublic outputs: 0\nwires: 27973\nlabels: 29326\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test_js/MaxPooling2D_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "7ed11ac735a36b252653635037284abfe0f0ca15756b527061726811dc8ce8d4",
+     "byte_length": 4559340
+    },
+    "sym": {
+     "sha256": "9c4636b262db6d071e413d00a1c0c6c02f230acec7a747e6ebfd31cbc5ed3c31",
+     "byte_length": 1551837
+    },
+    "wasm": {
+     "sha256": "d7f03e74d0f4e7f0beebb5dc537d60d5f29b839cf5d538da3a6936be82188b33",
+     "byte_length": 151754
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2d_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2D_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\nnon-linear constraints: 27405\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 327 (135 belong to witness)\npublic outputs: 0\nwires: 27406\nlabels: 29326\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test_js/MaxPooling2D_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "063578e20450fb99bfb27d55caaa62d109a2d81a3f65784004f4e8bc3ebd5a09",
+     "byte_length": 5477232
+    },
+    "sym": {
+     "sha256": "b158aa5f81d83a9c3ad34e4491f6a2c13f91e36c099a79c4ec0614804a972539",
+     "byte_length": 1550136
+    },
+    "wasm": {
+     "sha256": "61ee62dd50a497a4d369a93e0d5ad84a97f0aa9ccaec5c871c72acc4c13b3561",
+     "byte_length": 149486
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "0ed16dcb12b16c2de74bea9d3e5aec57f6c0d1c27add4696a586173f639e5cb0",
+      "byte_length": 877068
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2dsame_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2Dsame_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 27405\nlinear constraints: 567\npublic inputs: 0\nprivate inputs: 102\npublic outputs: 0\nwires: 27940\nlabels: 29236\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test_js/MaxPooling2Dsame_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "37f2a72d1c331ddd79edcc13e3a220e3fa49da148bb2be69a07886a5b04bf059",
+     "byte_length": 4555512
+    },
+    "sym": {
+     "sha256": "10c657f3e109bb5d273ef940164e9b671d9ec5c939c22ac638d9c460a59bb3db",
+     "byte_length": 1724043
+    },
+    "wasm": {
+     "sha256": "13fc76bd33b8df168c80c4a9fdc1325c06dfae6e72ae6a3cbba1a8012a1664a0",
+     "byte_length": 153994
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2dsame_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2Dsame_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 27405\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 102\npublic outputs: 0\nwires: 27373\nlabels: 29236\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test_js/MaxPooling2Dsame_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "06d6b83728a4547fdc667fbfc90f63204c5a010ea460f88278ac991b3e09dce1",
+     "byte_length": 5473404
+    },
+    "sym": {
+     "sha256": "38c5181201eb5b76fd6f7450ebbd15634d72d897899ed39726637e7db6dc99c7",
+     "byte_length": 1722342
+    },
+    "wasm": {
+     "sha256": "8d07764391fed49e6a2035ee9fa5ffa61f53ae193a8cb4cf760d94ba0587bdc6",
+     "byte_length": 151726
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "cf5eeda7ecbb10152b99f5c0915e09c25239208786c712562dbcf8180ad468a0",
+      "byte_length": 876012
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2dsame_stride_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2Dsame_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 48720\nlinear constraints: 1008\npublic inputs: 0\nprivate inputs: 348 (195 belong to witness)\npublic outputs: 0\nwires: 49684\nlabels: 52312\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test_js/MaxPooling2Dsame_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "e9b0a699f5aec93d5910b56be1da74a957c8e49656237489aa6c54f9bc769549",
+     "byte_length": 8100180
+    },
+    "sym": {
+     "sha256": "fc5d9d6fc1e8b7c6ea09be91d4108e56ef0d798e060bb4c1bdd8ceb3e0e01916",
+     "byte_length": 3092829
+    },
+    "wasm": {
+     "sha256": "eeb7ab37767109bd4929c230c9997fa5be81ca59f646b7598a9ffc18f0fb1e83",
+     "byte_length": 240972
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2dsame_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2Dsame_stride_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 48720\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 348 (195 belong to witness)\npublic outputs: 0\nwires: 48676\nlabels: 52312\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test_js/MaxPooling2Dsame_stride_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "402dde19e952b634ac3a91491ec64a084ab784754a35ca80d9018abe0cce46a8",
+     "byte_length": 9731988
+    },
+    "sym": {
+     "sha256": "889ce42bad0d26cb5707ddd33d71cb42b277767377f1413c0c3c06e9b90b82e8",
+     "byte_length": 3089805
+    },
+    "wasm": {
+     "sha256": "75d83d037c540d134d2e68f927df05889c41318ec71a88015ace2ad6a14627c2",
+     "byte_length": 236940
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "d07cfd1ace08fa2891177c3377c066335c2132d8ab5348442d8c291b4b6adae9",
+      "byte_length": 1557708
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_sumpooling2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/SumPooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 36\npublic inputs: 0\nprivate inputs: 75 (48 belong to witness)\npublic outputs: 12\nwires: 85\nlabels: 196\n\u001b[32mWritten successfully:\u001b[0m out/SumPooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/SumPooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/SumPooling2D_test_js/SumPooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "041d0dbf720024fe1e73de87bfa10434a8e5b2246dfaf1c7b803721b5ea9644c",
+     "byte_length": 5112
+    },
+    "sym": {
+     "sha256": "bb082b57245f42f43d099ee760e9bfa2266eae330083e79f15f8e5ad4803b906",
+     "byte_length": 6273
+    },
+    "wasm": {
+     "sha256": "4eb702a386f29a32f850f1eb69ce48d6a743d68598eaf84412b87779b8dadd4d",
+     "byte_length": 36608
+    }
+   }
+  },
+  {
+   "id": "ml_sumpooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/SumPooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 75 (none belong to witness)\npublic outputs: 12\nwires: 13\nlabels: 196\n\u001b[32mWritten successfully:\u001b[0m out/SumPooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/SumPooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/SumPooling2D_test_js/SumPooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "e45c7afb1bc7e073f4b5ace52a7f3b92fc461f571e367041d064f1bf1f2bb5b5",
+     "byte_length": 216
+    },
+    "sym": {
+     "sha256": "fc2ce9daf74c643bb1d9946957f514ae437faca2d8f60ac2d609fa5171b4d97f",
+     "byte_length": 6273
+    },
+    "wasm": {
+     "sha256": "76b7a1417542d4fea9d8a2c8f21fc9e7be6cb0f668e7f29db4a7bd515da75092",
+     "byte_length": 36318
+    }
+   }
+  },
+  {
+   "id": "ml_globalaveragepooling2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/GlobalAveragePooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 75\npublic inputs: 0\nprivate inputs: 81\npublic outputs: 0\nwires: 154\nlabels: 313\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test_js/GlobalAveragePooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "cc4fcccb982cf79b2d3544567919c6d10c2c5cadc236df34d5c2cc9c317a4a26",
+     "byte_length": 10344
+    },
+    "sym": {
+     "sha256": "6f074334b8fb14b5ecc9eaf9e1f235aa102d8ce3162d6b9676ed9442ed2ac5a6",
+     "byte_length": 13440
+    },
+    "wasm": {
+     "sha256": "517baeabd42b56f6d4fb2326b53be5851444113784c79d219233e395864351a5",
+     "byte_length": 37894
+    }
+   }
+  },
+  {
+   "id": "ml_globalaveragepooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/GlobalAveragePooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 81 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 313\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test_js/GlobalAveragePooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "fd8366de2f25b629dc42969553d906323f2d942ff3c2ef15e432558adb90c18d",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "02f30e0b30b766d84afa58b206ffd33afb94903a3f89324eeaf7be6b6ad947c1",
+     "byte_length": 13395
+    },
+    "wasm": {
+     "sha256": "bbd86b7a804941a8ded0219974ced310f75d680a9e2fc2b5f6f0ad812d5341db",
+     "byte_length": 37280
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "456d1432b55d37af379bf3bd385dd3b8ddfbe316cfac3559b9c6ffbc1b757544",
+      "byte_length": 108
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_globalmaxpooling2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/GlobalMaxPooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\nnon-linear constraints: 19047\nlinear constraints: 378\npublic inputs: 0\nprivate inputs: 78\npublic outputs: 0\nwires: 19426\nlabels: 20185\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test_js/GlobalMaxPooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "46793e878cdef06e462541241403995ddfd1af62278fcc00b1c0d04cc8de165e",
+     "byte_length": 3169080
+    },
+    "sym": {
+     "sha256": "9dcd0d8cde46b17af38532cc4fc95404d7c5fc6d8d1f6d4a4e2eb6ddaf94a4d8",
+     "byte_length": 957012
+    },
+    "wasm": {
+     "sha256": "c20cf40153c0da7764bb37c49971d52f4e2bf685fa70a3788e658a35a4e303d9",
+     "byte_length": 117658
+    }
+   }
+  },
+  {
+   "id": "ml_globalmaxpooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/GlobalMaxPooling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\nnon-linear constraints: 19047\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 78\npublic outputs: 0\nwires: 19048\nlabels: 20185\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test_js/GlobalMaxPooling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "da71ee0bf5436edebcd4c624f1f2d78f20e3099931ae55971d38d91d3a1cce78",
+     "byte_length": 3809088
+    },
+    "sym": {
+     "sha256": "97a44544160db0feb82efdcc7b6c4cd0331c98c41d55576703e5fbb64008b6bb",
+     "byte_length": 955878
+    },
+    "wasm": {
+     "sha256": "520d7158a0943ea03afbc7dcd4e28c9538648ab1dfb801859a816a9b9922fb67",
+     "byte_length": 116146
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "ee0dd576dab4fe9288606242b0c3a7b0073f95fe42319615d351762c59865015",
+      "byte_length": 609612
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_flatten2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Flatten2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 150 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 151\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test_js/Flatten2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b646936fb73e2bdbc20e99f3c6c68922ae8273dae925f9888ebc9197286a1b5c",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "ee83444f178d4046f9f6412ba3498cd4c3dc077739451bc632e8b30054f65cf4",
+     "byte_length": 3482
+    },
+    "wasm": {
+     "sha256": "d51ba7f5866a7561e51645f79fb66131864a52b60e38154b9c6b188ae631258b",
+     "byte_length": 34905
+    }
+   }
+  },
+  {
+   "id": "ml_flatten2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Flatten2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 150 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 151\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test_js/Flatten2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b646936fb73e2bdbc20e99f3c6c68922ae8273dae925f9888ebc9197286a1b5c",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "ee83444f178d4046f9f6412ba3498cd4c3dc077739451bc632e8b30054f65cf4",
+     "byte_length": 3482
+    },
+    "wasm": {
+     "sha256": "d51ba7f5866a7561e51645f79fb66131864a52b60e38154b9c6b188ae631258b",
+     "byte_length": 34905
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "456d1432b55d37af379bf3bd385dd3b8ddfbe316cfac3559b9c6ffbc1b757544",
+      "byte_length": 108
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_reshape2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Reshape2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 150 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 151\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test_js/Reshape2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b646936fb73e2bdbc20e99f3c6c68922ae8273dae925f9888ebc9197286a1b5c",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "452ce65e0386052a1d5abc3d5135958667d444062805569761b24b9badee0c6d",
+     "byte_length": 3482
+    },
+    "wasm": {
+     "sha256": "68f2916618f6969d8f7f9b80189f507092f46faecd893b5581b23cd8a13cb08a",
+     "byte_length": 34888
+    }
+   }
+  },
+  {
+   "id": "ml_reshape2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Reshape2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 150 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 151\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test_js/Reshape2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b646936fb73e2bdbc20e99f3c6c68922ae8273dae925f9888ebc9197286a1b5c",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "452ce65e0386052a1d5abc3d5135958667d444062805569761b24b9badee0c6d",
+     "byte_length": 3482
+    },
+    "wasm": {
+     "sha256": "68f2916618f6969d8f7f9b80189f507092f46faecd893b5581b23cd8a13cb08a",
+     "byte_length": 34888
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "456d1432b55d37af379bf3bd385dd3b8ddfbe316cfac3559b9c6ffbc1b757544",
+      "byte_length": 108
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_upsampling2d_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/UpSampling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 30 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 31\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test_js/UpSampling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "d83011a3de3ed4f2e68669b85db1d8edcd709779a51f701834fb80af5ca2b51c",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "dd9ca8b45a40c99519d2f347c0569d7534f46c157a0959ef03c02e198963fcc6",
+     "byte_length": 765
+    },
+    "wasm": {
+     "sha256": "2a33d755801622a3a5970ef14dc93b7ab7c786080ea3f933a6717d93fda22ddf",
+     "byte_length": 35015
+    }
+   }
+  },
+  {
+   "id": "ml_upsampling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/UpSampling2D_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 30 (none belong to witness)\npublic outputs: 0\nwires: 1\nlabels: 31\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test_js/UpSampling2D_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "d83011a3de3ed4f2e68669b85db1d8edcd709779a51f701834fb80af5ca2b51c",
+     "byte_length": 120
+    },
+    "sym": {
+     "sha256": "dd9ca8b45a40c99519d2f347c0569d7534f46c157a0959ef03c02e198963fcc6",
+     "byte_length": 765
+    },
+    "wasm": {
+     "sha256": "2a33d755801622a3a5970ef14dc93b7ab7c786080ea3f933a6717d93fda22ddf",
+     "byte_length": 35015
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "456d1432b55d37af379bf3bd385dd3b8ddfbe316cfac3559b9c6ffbc1b757544",
+      "byte_length": 108
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ml_relu_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/ReLU_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 1551\nlinear constraints: 12\npublic inputs: 0\nprivate inputs: 6\npublic outputs: 0\nwires: 1561\nlabels: 3106\n\u001b[32mWritten successfully:\u001b[0m out/ReLU_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/ReLU_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/ReLU_test_js/ReLU_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "1f227e092a3a123f1d4a3746f6d0865a817ef2385de54a6c5b3c8a1c5256d753",
+     "byte_length": 282132
+    },
+    "sym": {
+     "sha256": "7ad25e2749dae98553bfbaa4ca40551fff4b680d639a4906f906380d754efe65",
+     "byte_length": 161625
+    },
+    "wasm": {
+     "sha256": "def5af5651a24c3a99c41fd44749b2eed761369eaadabc0a4571973c6bc07660",
+     "byte_length": 47225
+    }
+   }
+  },
+  {
+   "id": "ml_relu_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/ReLU_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 1551\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 6\npublic outputs: 0\nwires: 1549\nlabels: 3106\n\u001b[32mWritten successfully:\u001b[0m out/ReLU_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/ReLU_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/ReLU_test_js/ReLU_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "ca9e0b42d4fd695854ad2fc3eb7c6efd4a1e2542ec038c689f23c910328008ea",
+     "byte_length": 390972
+    },
+    "sym": {
+     "sha256": "5c21a502f86c8f88ff67e2b895f54c327934cdc521274ae26ca5fb1718c5433f",
+     "byte_length": 161601
+    },
+    "wasm": {
+     "sha256": "d6fc06ac5a11d17fa8bedc06260aa326732ce3d6c67805bb706ab8c2c831e575",
+     "byte_length": 47177
+    }
+   }
+  },
+  {
+   "id": "ml_leakyrelu_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/LeakyReLU_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 1554\nlinear constraints: 9\npublic inputs: 0\nprivate inputs: 9\npublic outputs: 0\nwires: 1564\nlabels: 3115\n\u001b[32mWritten successfully:\u001b[0m out/LeakyReLU_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/LeakyReLU_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/LeakyReLU_test_js/LeakyReLU_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "310324fa851a732f203ece8d54ff2e7cf5a67aec5c274fffefe5600b61c068bb",
+     "byte_length": 282480
+    },
+    "sym": {
+     "sha256": "caa30b2fca2df01a6bb1f0d2a91c770a369ef6af1b8035df9b804f27e50b9352",
+     "byte_length": 180525
+    },
+    "wasm": {
+     "sha256": "26ca522828c739f02c71ecedba9dbb07d179145e34560a3f5f63a26c9b579f29",
+     "byte_length": 47586
+    }
+   }
+  },
+  {
+   "id": "ml_leakyrelu_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/LeakyReLU_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\nnon-linear constraints: 1554\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 9\npublic outputs: 0\nwires: 1555\nlabels: 3115\n\u001b[32mWritten successfully:\u001b[0m out/LeakyReLU_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/LeakyReLU_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/LeakyReLU_test_js/LeakyReLU_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "e863f37f1f3b66db994b8f081579d84591ee7cab29a888fd68b71c7e2c71b3fb",
+     "byte_length": 391596
+    },
+    "sym": {
+     "sha256": "4d3572c727aa9e5350d86c063f76b4ca53fd8a86f445d00f2f167a9d3c22aa8c",
+     "byte_length": 180507
+    },
+    "wasm": {
+     "sha256": "879c07860a40a667f1a2c3874faec30a44666cb532def3ad5277c702835d55f9",
+     "byte_length": 47550
+    }
+   }
+  },
+  {
+   "id": "ml_max_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/Max_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 1015\nlinear constraints: 21\npublic inputs: 0\nprivate inputs: 4\npublic outputs: 1\nwires: 1037\nlabels: 1075\n\u001b[32mWritten successfully:\u001b[0m out/Max_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Max_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Max_test_js/Max_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "513645ee66a0368064b73a98d555e1cfc008eb09f152553a155ced2fa992973a",
+     "byte_length": 168980
+    },
+    "sym": {
+     "sha256": "0767bed9f81713a2620c11bbd0422e9e76acac31abbb16763e456f1a04ad9178",
+     "byte_length": 39672
+    },
+    "wasm": {
+     "sha256": "027fb86f8c7d048519b74ace6a8e332ec1d24c1c13a646be88197e1f2acced56",
+     "byte_length": 42426
+    }
+   }
+  },
+  {
+   "id": "ml_max_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Max_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 1015\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4\npublic outputs: 1\nwires: 1016\nlabels: 1075\n\u001b[32mWritten successfully:\u001b[0m out/Max_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/Max_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/Max_test_js/Max_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "c8517c0aa9b9256bc6c6d9bf8c123e2dc3083d4a02af31ee0759c09bd02aa912",
+     "byte_length": 202976
+    },
+    "sym": {
+     "sha256": "18721b1f65a9520b54331b8f572907adfc5305f5f3e94733de08791714fa7385",
+     "byte_length": 39630
+    },
+    "wasm": {
+     "sha256": "21c441e7f34b6e252f476c28829cd70bccb230812c17fe73f174ce722152808c",
+     "byte_length": 42342
+    }
+   }
+  },
+  {
+   "id": "ml_ispositive_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/IsPositive_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 516\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 520\nlabels: 1032\n\u001b[32mWritten successfully:\u001b[0m out/IsPositive_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/IsPositive_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/IsPositive_test_js/IsPositive_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "0caccba420e7421277a5630adc7e30fbcc0bd7f3dfafdd67e908ca38df314021",
+     "byte_length": 93996
+    },
+    "sym": {
+     "sha256": "e89e6fc45bb52365f54330fecd2b43a56ebef1e15711aef2efba40c84786b9ff",
+     "byte_length": 33192
+    },
+    "wasm": {
+     "sha256": "585349473fa8b486243dccfa1a3b78bd02d98b0ff63fb9076d9ec65d6f3a84f1",
+     "byte_length": 41612
+    }
+   }
+  },
+  {
+   "id": "ml_ispositive_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/IsPositive_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 516\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 516\nlabels: 1032\n\u001b[32mWritten successfully:\u001b[0m out/IsPositive_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/IsPositive_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/IsPositive_test_js/IsPositive_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "dcf22c957b4d484645a0a670071efae2f0a4022d6f2592598e5c9a941d00de42",
+     "byte_length": 130276
+    },
+    "sym": {
+     "sha256": "90eb3b5da507aae7dde0d1b9515abdb8070fac60d17ae20735ff7f6379e2b666",
+     "byte_length": 33188
+    },
+    "wasm": {
+     "sha256": "6ab736700df10bf848d1d04840a4c8badddc6a6b2ef5bd33195a9b21b8016862",
+     "byte_length": 41596
+    }
+   }
+  },
+  {
+   "id": "ml_isnegative_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/IsNegative_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 516\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 519\nlabels: 1032\n\u001b[32mWritten successfully:\u001b[0m out/IsNegative_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/IsNegative_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/IsNegative_test_js/IsNegative_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "5d719bfd669e86e7e8375a396d56d836025411fb1178ef616994ff5e3b1c9b3b",
+     "byte_length": 93868
+    },
+    "sym": {
+     "sha256": "5cd2da570e1eedbda0e41b7e040b0f4b0bbabd25373064e8826e794c61fe67dc",
+     "byte_length": 33191
+    },
+    "wasm": {
+     "sha256": "bc3e95e6c55758c7429f8ed2db1627c0abea98e848b137917e43192af1b4ae3e",
+     "byte_length": 41592
+    }
+   }
+  },
+  {
+   "id": "ml_isnegative_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/IsNegative_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 516\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 516\nlabels: 1032\n\u001b[32mWritten successfully:\u001b[0m out/IsNegative_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/IsNegative_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/IsNegative_test_js/IsNegative_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "2e69a125f5c231cb69abd66ba92eccf5e2a31ca7f4595b5dac84729d508fdc30",
+     "byte_length": 130240
+    },
+    "sym": {
+     "sha256": "90eb3b5da507aae7dde0d1b9515abdb8070fac60d17ae20735ff7f6379e2b666",
+     "byte_length": 33188
+    },
+    "wasm": {
+     "sha256": "76b4bf8c210a8e6fe0a166d1561902f737c1af78ca529c6edae7d88d4223f096",
+     "byte_length": 41580
+    }
+   }
+  },
+  {
+   "id": "ml_publickey_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/publicKey_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 12\nnon-linear constraints: 3939\nlinear constraints: 182\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4122\nlabels: 10115\n\u001b[32mWritten successfully:\u001b[0m out/publicKey_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/publicKey_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/publicKey_test_js/publicKey_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "7fd835f22295ab66b6f1b7c6620b508623a792c53ce5869de8f5cf49a8fbdf30",
+     "byte_length": 879832
+    },
+    "sym": {
+     "sha256": "0e0e0e59391414165f215e32bd27324ba84bc496e3837b4c605011f869e4a881",
+     "byte_length": 557248
+    },
+    "wasm": {
+     "sha256": "37f6f1f77122964bd15f4c5fe46beeba6fcb8d5d4761723d8285096e73361de8",
+     "byte_length": 76582
+    }
+   }
+  },
+  {
+   "id": "ml_publickey_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/publicKey_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 12\nnon-linear constraints: 776\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 777\nlabels: 10115\n\u001b[32mWritten successfully:\u001b[0m out/publicKey_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/publicKey_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/publicKey_test_js/publicKey_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "e8a9976a1dc14e3456a99101c02622d46b7b6297122e9bc4f158afba622d0cf2",
+     "byte_length": 209248
+    },
+    "sym": {
+     "sha256": "631c5f8aac9e98b09a7615ed4a1fdc7bfc441ca426d63d1b9b6135e016bef26c",
+     "byte_length": 550781
+    },
+    "wasm": {
+     "sha256": "63452143d2533ebfc122db0d818dab577dbbdfe11a23cd20a2a4663bf39bcd9d",
+     "byte_length": 63200
+    }
+   }
+  },
+  {
+   "id": "ml_ecdh_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/ecdh_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 13\nnon-linear constraints: 2554\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 1\nwires: 2560\nlabels: 8133\n\u001b[32mWritten successfully:\u001b[0m out/ecdh_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/ecdh_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/ecdh_test_js/ecdh_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "961e37a9737519b70a7b32eeac717ea7a7770b0fa9bde32f574d44d6ee877a0f",
+     "byte_length": 491880
+    },
+    "sym": {
+     "sha256": "b668130bde081823128b469e8b3357807b1c23f9250ee6cfb760b8036786e386",
+     "byte_length": 440064
+    },
+    "wasm": {
+     "sha256": "3d4238f6d5890de7bc268611c9a3c7bd2fb324dac3d0f827f518681b8c928e65",
+     "byte_length": 63805
+    }
+   }
+  },
+  {
+   "id": "ml_ecdh_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/ecdh_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 13\nnon-linear constraints: 2554\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 1\nwires: 2557\nlabels: 8133\n\u001b[32mWritten successfully:\u001b[0m out/ecdh_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/ecdh_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/ecdh_test_js/ecdh_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "7c5d442c954175a661c24f3ac8384973d282788ea0648f7c9ee2fedaa4ed4d0b",
+     "byte_length": 518820
+    },
+    "sym": {
+     "sha256": "522591b273cfdadde39df9aa8e42fcb56f5d959441add05f7047159f6c499983",
+     "byte_length": 440058
+    },
+    "wasm": {
+     "sha256": "b12793d936bff2619a611ace3338ea73d7d992360d67c1993c231a5bb4c800a9",
+     "byte_length": 63793
+    }
+   }
+  },
+  {
+   "id": "ml_encrypt_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/encrypt_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 728\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 2\nwires: 733\nlabels: 742\n\u001b[32mWritten successfully:\u001b[0m out/encrypt_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/encrypt_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/encrypt_test_js/encrypt_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "1942b0d1d906786dfc0bcf097cfcb19836d9edbf40b263f38d9512cbd84f4c1d",
+     "byte_length": 122880
+    },
+    "sym": {
+     "sha256": "93044ac1a71a1c4b54872239c96f27d008f89923d16c91a27e47863606ebf40f",
+     "byte_length": 23316
+    },
+    "wasm": {
+     "sha256": "0ea0604fa99ec2f2074c8b66e3877327da9a230ad8087f61a3478fa424d71d41",
+     "byte_length": 49490
+    }
+   }
+  },
+  {
+   "id": "ml_encrypt_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/encrypt_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 728\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 2\nwires: 731\nlabels: 742\n\u001b[32mWritten successfully:\u001b[0m out/encrypt_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/encrypt_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/encrypt_test_js/encrypt_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "41032f54f6e28a63356ccbc4393f950f262fb6c35caa99e03f0e6c939de55e23",
+     "byte_length": 122696
+    },
+    "sym": {
+     "sha256": "3c9ed44300b2db1e5d0fb956ba65ced58c554445955b450807d79dc1f9b8445c",
+     "byte_length": 23314
+    },
+    "wasm": {
+     "sha256": "8e04d5329b5f024fc0f1d6314023ff21bb9a2a535264d8a2b6a74d98aa18f8d6",
+     "byte_length": 49482
+    }
+   }
+  },
+  {
+   "id": "ml_encryptdecrypt_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/encryptDecrypt_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 18\nnon-linear constraints: 3646\nlinear constraints: 7\npublic inputs: 0\nprivate inputs: 5\npublic outputs: 1\nwires: 3656\nlabels: 9250\n\u001b[32mWritten successfully:\u001b[0m out/encryptDecrypt_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/encryptDecrypt_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/encryptDecrypt_test_js/encryptDecrypt_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "36ec8e5f5643e9c253f98d82ee3ad589c4d78edd390c2e5c0e547979d348d0e1",
+     "byte_length": 681020
+    },
+    "sym": {
+     "sha256": "9deb14fe18a0cc65a0e17a8bb9b976e11031d50387a1483dd574f17d3fee3470",
+     "byte_length": 522832
+    },
+    "wasm": {
+     "sha256": "a4dada809f22ac6371a222ce2bf2c3dd41f1d384649f354c5092bbb8e60ea104",
+     "byte_length": 82986
+    }
+   }
+  },
+  {
+   "id": "ml_encryptdecrypt_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/encryptDecrypt_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 18\nnon-linear constraints: 3646\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 5\npublic outputs: 1\nwires: 3650\nlabels: 9250\n\u001b[32mWritten successfully:\u001b[0m out/encryptDecrypt_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/encryptDecrypt_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/encryptDecrypt_test_js/encryptDecrypt_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "8fbde13a5b3777becc70261347a96844cd4d5b6830d85abc6ff29487784051da",
+     "byte_length": 707684
+    },
+    "sym": {
+     "sha256": "4ee3031a7013203ed7aac6eff11bb3389fcbe31e8a513cfdc88c1f243304234f",
+     "byte_length": 522820
+    },
+    "wasm": {
+     "sha256": "4198487d9e68ae765db021843a32c11c78a3544d0c7803e51414f6ef7364b269",
+     "byte_length": 82962
+    }
+   }
+  },
+  {
+   "id": "ml_model1_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/model1_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 15\nnon-linear constraints: 1042\nlinear constraints: 16\npublic inputs: 0\nprivate inputs: 22 (18 belong to witness)\npublic outputs: 1\nwires: 1069\nlabels: 2174\n\u001b[32mWritten successfully:\u001b[0m out/model1_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/model1_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/model1_test_js/model1_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "a2a61b6826e425d664ed622752c1e0389a14aceabec8364ae436734112d139e4",
+     "byte_length": 190272
+    },
+    "sym": {
+     "sha256": "c31c6855a6eb82f501586204ad4786a56b332118bbf53fa2e50d4aac9ad80854",
+     "byte_length": 112986
+    },
+    "wasm": {
+     "sha256": "c695f659c13faf2615dbac22aae6bae8c1f8e94eff115e88b55de8688ce1099c",
+     "byte_length": 54457
+    }
+   }
+  },
+  {
+   "id": "ml_model1_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/model1_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 15\nnon-linear constraints: 1042\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 22 (18 belong to witness)\npublic outputs: 1\nwires: 1053\nlabels: 2174\n\u001b[32mWritten successfully:\u001b[0m out/model1_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/model1_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/model1_test_js/model1_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "7673a4f694647f4ae514d59145d7d48bf9bf2cf41486edcbc4c54b85ae59bc48",
+     "byte_length": 262096
+    },
+    "sym": {
+     "sha256": "c129649a81ef6fff0071b8b6f600f6a602dd62eb2f114e98428d2131ea2e3102",
+     "byte_length": 112954
+    },
+    "wasm": {
+     "sha256": "cb6f86ea1009d126be3b2e5b139a95ef2da67c1ab7ac31b5015ab1002c97e232",
+     "byte_length": 54393
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Types are not the same in the key ReLUout"
+    }
+   }
+  },
+  {
+   "id": "ml_mnist_o1",
+   "argv": [
+    "circomlib-ml/test/circuits/mnist_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 30\nnon-linear constraints: 1965828\nlinear constraints: 79448\npublic inputs: 0\nprivate inputs: 23487 (23286 belong to witness)\npublic outputs: 1\nwires: 2049307\nlabels: 4193424\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test_js/mnist_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "05a6cd6b64d67670b40a173986029af98b21db2be6bc1cccfda80ca6c24cf932",
+     "byte_length": 362649432
+    },
+    "sym": {
+     "sha256": "2ae668068b6966b1f0778417c1f8684c86596b9ecc67ca9d0d74eb510236871f",
+     "byte_length": 274496176
+    },
+    "wasm": {
+     "sha256": "feb3ea85995cfa6ad0291a4ab4b372bbf8b053aa947abe24b202b543f356e9c7",
+     "byte_length": 8276146
+    }
+   }
+  },
+  {
+   "id": "ml_mnist_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/mnist_test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 30\nnon-linear constraints: 1965827\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 23487 (18718 belong to witness)\npublic outputs: 1\nwires: 1969848\nlabels: 4193424\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test.sym\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test_js/mnist_test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "7c4ca549633b37856d17389fa2cc0dedfce2c2b3a525be211992ece5e94d1214",
+     "byte_length": 489874996
+    },
+    "sym": {
+     "sha256": "87b3517528bd7b835a119a1ac4800dff3b4a648b060d5e90977188b8e81bd212",
+     "byte_length": 274098881
+    },
+    "wasm": {
+     "sha256": "a14549e3f9e9a2fbd2e6e14f95fd0891cb87a91de1612caa9991cf38402cb001",
+     "byte_length": 7958310
+    },
+    "witness": {
+     "exit_code": 1,
+     "wtns": null,
+     "error": "Error: Types are not the same in the key relu_1_out"
+    }
+   }
+  },
+  {
+   "id": "ze_base64_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/base64-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 68\nlinear constraints: 22\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 85\nlabels: 107\n\u001b[32mWritten successfully:\u001b[0m out/base64-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/base64-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/base64-test_js/base64-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "f33e3eb55155ef8cb978d1c816ff073249ae2715a810c3120031d9812bee7af3",
+     "byte_length": 13572
+    },
+    "sym": {
+     "sha256": "c8ee467885e4231fabc76b2083c3604bb1a7393b373adcdfc22d54ac8b73c8d1",
+     "byte_length": 2914
+    },
+    "wasm": {
+     "sha256": "84c0274cde41e3d2fbb03c8948db77767e6aa93f550151b73b15f06ebdc686ec",
+     "byte_length": 40491
+    }
+   }
+  },
+  {
+   "id": "ze_base64_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/base64-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 68\nlinear constraints: 0\npublic inputs: 1\nprivate inputs: 0\npublic outputs: 1\nwires: 63\nlabels: 107\n\u001b[32mWritten successfully:\u001b[0m out/base64-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/base64-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/base64-test_js/base64-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "46822b873f335b1c38eca1648e944b08b8e3420e7e97b21075d4ba3c70b8b551",
+     "byte_length": 13456
+    },
+    "sym": {
+     "sha256": "5642f5110779dcaadf2edea39168c7bb8ea72cb4e967dceeabd6a29b495bdf32",
+     "byte_length": 2914
+    },
+    "wasm": {
+     "sha256": "6a7ef8d0077a9c622abea95c10b58d08c0a2d0f80ef25870f83eb22952d06653",
+     "byte_length": 40402
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "f86dc73a1b25ddd7ba8d512b93d1f0894c28ff271b829f83f809f5b74d8020aa",
+      "byte_length": 2092
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ze_byte_mask_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/byte-mask-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 20\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 20\npublic outputs: 10\nwires: 31\nlabels: 41\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test_js/byte-mask-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "033887fb1245fe0b5426f36532650d1d5ce973b79f74039ddeeec034d62c4455",
+     "byte_length": 2760
+    },
+    "sym": {
+     "sha256": "4b3e106f87871e0c897a2bb7232cde2b2ec736366ca7ba40b6ea77329eac2907",
+     "byte_length": 872
+    },
+    "wasm": {
+     "sha256": "5341e1e22311ae3f1063e58a982ec524d03aa9b1c383fa7cd198254b64b841d1",
+     "byte_length": 35379
+    }
+   }
+  },
+  {
+   "id": "ze_byte_mask_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/byte-mask-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 20\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 20\npublic outputs: 10\nwires: 31\nlabels: 41\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test_js/byte-mask-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "033887fb1245fe0b5426f36532650d1d5ce973b79f74039ddeeec034d62c4455",
+     "byte_length": 2760
+    },
+    "sym": {
+     "sha256": "4b3e106f87871e0c897a2bb7232cde2b2ec736366ca7ba40b6ea77329eac2907",
+     "byte_length": 872
+    },
+    "wasm": {
+     "sha256": "5341e1e22311ae3f1063e58a982ec524d03aa9b1c383fa7cd198254b64b841d1",
+     "byte_length": 35379
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "3a220a5cce33409e4bf51a348d2320686c86621151acc9b3c229e9edd9733e36",
+      "byte_length": 1068
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ze_check_substring_match_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/check-substring-match-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 128\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 64\npublic outputs: 1\nwires: 194\nlabels: 263\n\u001b[32mWritten successfully:\u001b[0m out/check-substring-match-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/check-substring-match-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/check-substring-match-test_js/check-substring-match-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "c0be56c7e30eb6f83421817a690f45942da358ea1bd4fdbe3208538f25c96926",
+     "byte_length": 18260
+    },
+    "sym": {
+     "sha256": "968b79223527b708112f5818ac09039b6a480fbfcd112c4b4dadacdb983f1bc6",
+     "byte_length": 8441
+    },
+    "wasm": {
+     "sha256": "2971523ec9a4668d456e40d691c3434b41bacc43908df9adca4f1030a532d2fd",
+     "byte_length": 36663
+    }
+   }
+  },
+  {
+   "id": "ze_check_substring_match_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/check-substring-match-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 128\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 64\npublic outputs: 1\nwires: 193\nlabels: 263\n\u001b[32mWritten successfully:\u001b[0m out/check-substring-match-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/check-substring-match-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/check-substring-match-test_js/check-substring-match-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "fcf10428df26bb78b0ff7390c79c6e3e7b391770fe3c651d2801c4ec75c66f8d",
+     "byte_length": 18168
+    },
+    "sym": {
+     "sha256": "09cebff63dd728defcf9393e2161e3b832f30067a3ac1aa97ab0a9f32426c8b2",
+     "byte_length": 8440
+    },
+    "wasm": {
+     "sha256": "e37f318d7aec43d28c40277fab27762a10662fc2708caaa0ae70cf978b4b4844",
+     "byte_length": 36659
+    }
+   }
+  },
+  {
+   "id": "ze_clean_email_address_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/clean-email-address-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 162\nnon-linear constraints: 3750\nlinear constraints: 6937\npublic inputs: 0\nprivate inputs: 64\npublic outputs: 1\nwires: 10752\nlabels: 18900\n\u001b[32mWritten successfully:\u001b[0m out/clean-email-address-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/clean-email-address-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/clean-email-address-test_js/clean-email-address-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "d4d66a1abac37219d80ea6cdc8354a6365d59b0cedf98df460a1453de6251e68",
+     "byte_length": 1793152
+    },
+    "sym": {
+     "sha256": "f193ac52841b41d075b2e6e9166861857b7765857ec7f5a48f6de274488275cb",
+     "byte_length": 1177144
+    },
+    "wasm": {
+     "sha256": "1722fdd5bcb0b10712d0860037ba1a914102d8192436a87eb097e54fce5272d9",
+     "byte_length": 4280322
+    }
+   }
+  },
+  {
+   "id": "ze_clean_email_address_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/clean-email-address-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 162\nnon-linear constraints: 3729\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 64\npublic outputs: 1\nwires: 3794\nlabels: 18900\n\u001b[32mWritten successfully:\u001b[0m out/clean-email-address-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/clean-email-address-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/clean-email-address-test_js/clean-email-address-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "a8ed3aa29bc922d9b52cbe68a221dfb2afef8e5656311420ae1a57a65a5be6f9",
+     "byte_length": 3141296
+    },
+    "sym": {
+     "sha256": "7cb66c6d2e77c00afade44e48138bc17006b28e67d909c759fa7d2f9c9d2b459",
+     "byte_length": 1162476
+    },
+    "wasm": {
+     "sha256": "566ec522ee4beabef02deaf19a698105c7e2ce59cfeada72612cbdae7d9fd408",
+     "byte_length": 4252488
+    }
+   }
+  },
+  {
+   "id": "ze_count_substring_occurrences_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/count-substring-occurrences-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 524288\nlinear constraints: 2047\npublic inputs: 0\nprivate inputs: 1152\npublic outputs: 1\nwires: 527488\nlabels: 1057923\n\u001b[32mWritten successfully:\u001b[0m out/count-substring-occurrences-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/count-substring-occurrences-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/count-substring-occurrences-test_js/count-substring-occurrences-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "8bc860dea59a5580e24f4f204ddfc995f414423f3268dd752476944f8b863a08",
+     "byte_length": 71769336
+    },
+    "sym": {
+     "sha256": "dc71f1dc520d5d1f10900baa9b67965659cb5675675ebc8e41e697f1306fa497",
+     "byte_length": 53386492
+    },
+    "wasm": {
+     "sha256": "c77ec9f2fe6f976eefd555d73140ee701974f2da2c68fed10232983e44629b31",
+     "byte_length": 2148182
+    }
+   }
+  },
+  {
+   "id": "ze_count_substring_occurrences_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/count-substring-occurrences-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\nnon-linear constraints: 524288\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1152\npublic outputs: 1\nwires: 525441\nlabels: 1057923\n\u001b[32mWritten successfully:\u001b[0m out/count-substring-occurrences-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/count-substring-occurrences-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/count-substring-occurrences-test_js/count-substring-occurrences-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "4b47285e2ff766d016972ae2238c3f5eeb701d393d9e1c60b631c8e2e6cd3376",
+     "byte_length": 71581012
+    },
+    "sym": {
+     "sha256": "f0f41930003e1139d0c8c02eef455a2f8aa6fb0a0dd06fd92df4723b0ec1f6ca",
+     "byte_length": 53378304
+    },
+    "wasm": {
+     "sha256": "8b3074cdd238e24c482bdbc91abd0aa7c9db1250ebca178cdd93ab26b9d5d8eb",
+     "byte_length": 2139994
+    }
+   }
+  },
+  {
+   "id": "ze_fp_mul_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/fp-mul-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 11\nnon-linear constraints: 119\nlinear constraints: 56\npublic inputs: 0\nprivate inputs: 12\npublic outputs: 4\nwires: 176\nlabels: 238\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test_js/fp-mul-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "56d2cf60b05bae9b66111f5cbe828ec7ffd8325c0215ebf00d57cdbfbfa03b32",
+     "byte_length": 29252
+    },
+    "sym": {
+     "sha256": "6beda45df0ab756ad81a058c8dab0fa1952e0d0f6c6e0f376cbf1f78d5d6f8eb",
+     "byte_length": 8778
+    },
+    "wasm": {
+     "sha256": "5f2a81e084c306ea7a61b81383782380881e91ad0d3fc1db79cab61e19c4718e",
+     "byte_length": 114984
+    }
+   }
+  },
+  {
+   "id": "ze_fp_mul_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/fp-mul-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 11\nnon-linear constraints: 119\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 12\npublic outputs: 4\nwires: 120\nlabels: 238\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test_js/fp-mul-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "70a3984ee29b7f0bd9e454ed7594ad2e310b2627ea9de68f794ac94868d99197",
+     "byte_length": 28708
+    },
+    "sym": {
+     "sha256": "f75739c45ebf794b789fbbe5107a7789b97aa15158e2bba136d80029de506558",
+     "byte_length": 8722
+    },
+    "wasm": {
+     "sha256": "2ab3b51c3dd3047e66882d368e1bc5d967caa1adb8e296c0d76d856358534414",
+     "byte_length": 114760
+    }
+   }
+  },
+  {
+   "id": "ze_fp_mul_range_check_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/fp-mul-test-range-check.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 11\nnon-linear constraints: 61\nlinear constraints: 24\npublic inputs: 0\nprivate inputs: 10 (8 belong to witness)\npublic outputs: 2\nwires: 86\nlabels: 116\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test-range-check.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test-range-check.sym\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test-range-check_js/fp-mul-test-range-check.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "6bd5cdeaa089e632bd1764979e8e89fd6e66cc8c4a7a0955121c744c5563783d",
+     "byte_length": 12764
+    },
+    "sym": {
+     "sha256": "5388d636a82ac20d4d086f01295ae3e69037c1026758baf8a22b7ced5972323c",
+     "byte_length": 4126
+    },
+    "wasm": {
+     "sha256": "a741d8e5061800b6d32e75738b2ef2d8ae0be13de232b9c1726d7fe53893f6f2",
+     "byte_length": 64545
+    }
+   }
+  },
+  {
+   "id": "ze_fp_mul_range_check_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/fp-mul-test-range-check.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 11\nnon-linear constraints: 61\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 10 (8 belong to witness)\npublic outputs: 2\nwires: 62\nlabels: 116\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test-range-check.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test-range-check.sym\n\u001b[32mWritten successfully:\u001b[0m out/fp-mul-test-range-check_js/fp-mul-test-range-check.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "4cf0fc84f515afecf2b09574d29880451f2a5c602bacff469ca4a8331593d10c",
+     "byte_length": 12068
+    },
+    "sym": {
+     "sha256": "ace86ecbe28f7a848347f49c11abfd5beccc93398208c9b92d3c9239ac1dec3a",
+     "byte_length": 4126
+    },
+    "wasm": {
+     "sha256": "3acbbdbeb411b7988ebe50ee6546f8fd6c41bd227240b60a8ae4827f0ea3d324",
+     "byte_length": 64448
+    }
+   }
+  },
+  {
+   "id": "ze_pack_bits_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/pack-bits-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 256\npublic outputs: 2\nwires: 259\nlabels: 259\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-test_js/pack-bits-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "4c38474fcc611e502bf04b77610f314532c4f56796c6c92711f4a4710519c94b",
+     "byte_length": 11496
+    },
+    "sym": {
+     "sha256": "8570ac738e381b8f781224edb0c7294ec3d699256025af418d0b976ef77a08fa",
+     "byte_length": 5606
+    },
+    "wasm": {
+     "sha256": "01cd83465ec50c90b4ca20895e55a95a7523d63217d23bb0cf23db09d0407e05",
+     "byte_length": 35993
+    }
+   }
+  },
+  {
+   "id": "ze_pack_bits_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/pack-bits-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 256 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 259\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-test_js/pack-bits-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "1ecfc8f4a656cb9927e4e1146b06bc64d5ea76d9e38ee5895629a15a078324f7",
+     "byte_length": 136
+    },
+    "sym": {
+     "sha256": "a65e5b47c01320d1ff24979cfa5c1f4617dc117e2966aa641afda0ef09271f30",
+     "byte_length": 5454
+    },
+    "wasm": {
+     "sha256": "3ea36443309f9e14d3ce3371942b2138113374278d64e69d92d44bed78e9410d",
+     "byte_length": 34963
+    }
+   }
+  },
+  {
+   "id": "ze_pack_bits_10_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/pack-bits-10.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 10\npublic outputs: 4\nwires: 15\nlabels: 15\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10.sym\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10_js/pack-bits-10.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "61f824465763d7d956193ea67625928f16a80855505cda510c557873fe14b76a",
+     "byte_length": 784
+    },
+    "sym": {
+     "sha256": "d822703d601f317c754f5c34e52c24ea33cab015f58f83a3ddb0efffedbfb999",
+     "byte_length": 252
+    },
+    "wasm": {
+     "sha256": "05bfc958fee24ce22339a0cf03d3ece82b7296bd0e13279c48ac3d2dc78629e7",
+     "byte_length": 34997
+    }
+   }
+  },
+  {
+   "id": "ze_pack_bits_10_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/pack-bits-10.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 10 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 15\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10.sym\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10_js/pack-bits-10.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "0537721e08567bc9a511682f17e8d664b93c360125fd2e2d885176278adc3dad",
+     "byte_length": 152
+    },
+    "sym": {
+     "sha256": "9809f8cc6b3380e4c5440079de2142509508aff8748e7acbc0012f398d8f800c",
+     "byte_length": 257
+    },
+    "wasm": {
+     "sha256": "629e1502ebe94301684fc5f848cc03bb74f25f97706ada0234f3e1dcbf572f3b",
+     "byte_length": 34957
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "38fb8d8449215dde64de90787f2d3fd19a5b385a623428ddf154e9fe016788c3",
+      "byte_length": 236
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "ze_poseidon_modular_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/poseidon-modular-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 229\nnon-linear constraints: 2034\nlinear constraints: 4019\npublic inputs: 0\nprivate inputs: 37\npublic outputs: 1\nwires: 6091\nlabels: 10455\n\u001b[32mWritten successfully:\u001b[0m out/poseidon-modular-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/poseidon-modular-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/poseidon-modular-test_js/poseidon-modular-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b2229a37d8a213a0789ceca455a8d2549ee8f70302249ce16d24a6b5a90e7942",
+     "byte_length": 998580
+    },
+    "sym": {
+     "sha256": "42278abcba4a6a4df7f1dd28955599f29a7092a50089c2f29963d9e43c4bf49e",
+     "byte_length": 584202
+    },
+    "wasm": {
+     "sha256": "049310d13a6ac91198a96c7b2a3d2c63d98a746f1616e79df19cc22721910e29",
+     "byte_length": 4916587
+    }
+   }
+  },
+  {
+   "id": "ze_poseidon_modular_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/poseidon-modular-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 229\nnon-linear constraints: 2019\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 37\npublic outputs: 1\nwires: 2057\nlabels: 10455\n\u001b[32mWritten successfully:\u001b[0m out/poseidon-modular-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/poseidon-modular-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/poseidon-modular-test_js/poseidon-modular-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "f6e09aee5ef6615788747e6d82c2371f6846583995c0fb42d30d4e6691df5c64",
+     "byte_length": 1878380
+    },
+    "sym": {
+     "sha256": "872245e31c9e2e5912127f3e116f4309479869022e461e951875387f4ab0c951",
+     "byte_length": 576134
+    },
+    "wasm": {
+     "sha256": "8b7d0a8b3d43643faba43d7c77b9998c6ed691d571da562d0381d332eb0f578e",
+     "byte_length": 4900047
+    }
+   }
+  },
+  {
+   "id": "ze_remove_soft_line_breaks_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/remove-soft-line-breaks-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 162\nnon-linear constraints: 3615\nlinear constraints: 6867\npublic inputs: 0\nprivate inputs: 64\npublic outputs: 1\nwires: 10547\nlabels: 18687\n\u001b[32mWritten successfully:\u001b[0m out/remove-soft-line-breaks-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/remove-soft-line-breaks-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/remove-soft-line-breaks-test_js/remove-soft-line-breaks-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "bbdd52bb8dd41f4253351c8122ea3b7380692d96913f31fa6a395634abdd98e8",
+     "byte_length": 1763348
+    },
+    "sym": {
+     "sha256": "3ad1016d5fe53a3c3cbe4baf9d23292dce0368d8b5381e326435817e5d8fc300",
+     "byte_length": 1169205
+    },
+    "wasm": {
+     "sha256": "084b91f81d16e541b890b9219c8538598cbc32d8a247b6e16e4ca9089f45d2cc",
+     "byte_length": 4278533
+    }
+   }
+  },
+  {
+   "id": "ze_remove_soft_line_breaks_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/remove-soft-line-breaks-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 162\nnon-linear constraints: 3594\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 64\npublic outputs: 1\nwires: 3659\nlabels: 18687\n\u001b[32mWritten successfully:\u001b[0m out/remove-soft-line-breaks-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/remove-soft-line-breaks-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/remove-soft-line-breaks-test_js/remove-soft-line-breaks-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "5a90ffbf091e77b48c384ed41a55a6b696fc083d213b7e325d2df867dbd079c5",
+     "byte_length": 3119840
+    },
+    "sym": {
+     "sha256": "687e8bf5f440c37dbcf29941376d31c7797e6f4f5951eec6eda10d242f785885",
+     "byte_length": 1154882
+    },
+    "wasm": {
+     "sha256": "3ef1a2700b4d621c81daaee28f33df89dec0126a168554fc5d91c276e0e0ad7c",
+     "byte_length": 4250979
+    }
+   }
+  },
+  {
+   "id": "ze_reveal_substring_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/reveal-substring-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 17\nnon-linear constraints: 18561\nlinear constraints: 570\npublic inputs: 0\nprivate inputs: 258\npublic outputs: 16\nwires: 19366\nlabels: 38202\n\u001b[32mWritten successfully:\u001b[0m out/reveal-substring-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/reveal-substring-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/reveal-substring-test_js/reveal-substring-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "41e0d8589f4c11d7e67c8b95fb73fd6a32a8ea2e56845ce4525570f90c13cce9",
+     "byte_length": 2734512
+    },
+    "sym": {
+     "sha256": "0467bb1392c8b6a4a0d168d4118feb47bbef8d7221f73fcdf307e6cad49999a5",
+     "byte_length": 2749551
+    },
+    "wasm": {
+     "sha256": "a648c52d5f5b78173644f3b4734584805ca489b078457d3d3cf1f75b4d42e949",
+     "byte_length": 128829
+    }
+   }
+  },
+  {
+   "id": "ze_reveal_substring_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/reveal-substring-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 17\nnon-linear constraints: 18558\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 258\npublic outputs: 16\nwires: 18796\nlabels: 38202\n\u001b[32mWritten successfully:\u001b[0m out/reveal-substring-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/reveal-substring-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/reveal-substring-test_js/reveal-substring-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "64af838962edc8fdf8376e94d9082936fac93e875a8389b8dba085b7ea295919",
+     "byte_length": 2748852
+    },
+    "sym": {
+     "sha256": "1f79d565f89e229245b9256aa58fdc3f6ca451be6d6171e8bcd59612ac8002eb",
+     "byte_length": 2747841
+    },
+    "wasm": {
+     "sha256": "f93c92013fbd741df8d878f522a10e2911e60f0ebf6e6de360acd3fd101779dd",
+     "byte_length": 126549
+    }
+   }
+  },
+  {
+   "id": "ze_rsa_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/rsa-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 15\nnon-linear constraints: 185912\nlinear constraints: 5033\npublic inputs: 17\nprivate inputs: 34\npublic outputs: 0\nwires: 190035\nlabels: 205713\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test_js/rsa-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "491625f2ab9432380a66300f4850e92e7cc2e60bd6c59d30db76fe8825da89c7",
+     "byte_length": 39166036
+    },
+    "sym": {
+     "sha256": "fbd1b9f1a1879c472e28c3ce860ac995bfc535c0dd7cf66e73cb585f922755f3",
+     "byte_length": 13862614
+    },
+    "wasm": {
+     "sha256": "813538803d781b0bec11fb3a97ecd6d0795129dee68edfa2d2515f1cf7fb3a83",
+     "byte_length": 891935
+    }
+   }
+  },
+  {
+   "id": "ze_rsa_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/rsa-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 15\nnon-linear constraints: 185903\nlinear constraints: 0\npublic inputs: 17\nprivate inputs: 34 (20 belong to witness)\npublic outputs: 0\nwires: 185002\nlabels: 205713\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test_js/rsa-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "440d2260359087a29c1cdac159d3a68bc8753a63479ae10ca0d1ebdff19f7843",
+     "byte_length": 53339016
+    },
+    "sym": {
+     "sha256": "d2be6bd874ca2d9f1993c3cb13351cd7718aa3266d5aebf968bec3cd30b6f561",
+     "byte_length": 13842482
+    },
+    "wasm": {
+     "sha256": "172cc50b9fa7276552694f4694a2b858d4487303c3c703538c703ec2e634b58c",
+     "byte_length": 871803
+    }
+   }
+  },
+  {
+   "id": "ze_select_regex_reveal_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/select-regex-reveal-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 8\nnon-linear constraints: 751\nlinear constraints: 171\npublic inputs: 0\nprivate inputs: 35\npublic outputs: 8\nwires: 822\nlabels: 1315\n\u001b[32mWritten successfully:\u001b[0m out/select-regex-reveal-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/select-regex-reveal-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/select-regex-reveal-test_js/select-regex-reveal-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "b8340d4fda589e04d9af391eb44e1dc2a21f7e71ff8ec9e6d022f0bc5e527733",
+     "byte_length": 137020
+    },
+    "sym": {
+     "sha256": "49b9c3edbe3bf9d3f200e96ad0027f3f1bc354a74f2e42b09d492c9afce43b56",
+     "byte_length": 56061
+    },
+    "wasm": {
+     "sha256": "6d5fda2a9157ae80a625361b567bdd09dff54e4ccae9ff3d0ef43df63bf747b1",
+     "byte_length": 46468
+    }
+   }
+  },
+  {
+   "id": "ze_select_regex_reveal_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/select-regex-reveal-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 8\nnon-linear constraints: 751\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 35\npublic outputs: 8\nwires: 651\nlabels: 1315\n\u001b[32mWritten successfully:\u001b[0m out/select-regex-reveal-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/select-regex-reveal-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/select-regex-reveal-test_js/select-regex-reveal-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "ede8c46720bbc23e83eef9651c21af210abd5318038b73aa546d784e58e54d5d",
+     "byte_length": 133636
+    },
+    "sym": {
+     "sha256": "3388494f7b81c14256f5cd08f6a0d722d0ed4a7d8e43a283184ffd1424919c33",
+     "byte_length": 55890
+    },
+    "wasm": {
+     "sha256": "f3c7ee4bc73c762f395653b05653b477eac63d50ddbbf614a924592ec7bdad00",
+     "byte_length": 45784
+    }
+   }
+  },
+  {
+   "id": "ze_sha_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/sha-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 108\nnon-linear constraints: 315774\nlinear constraints: 17750\npublic inputs: 641\nprivate inputs: 0\npublic outputs: 256\nwires: 330148\nlabels: 2073897\n\u001b[32mWritten successfully:\u001b[0m out/sha-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/sha-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/sha-test_js/sha-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "7aa7649ce13021fa74f8edf5c73d023b1a9d5ab4f9e361c00b4e4928cf07ec29",
+     "byte_length": 74232108
+    },
+    "sym": {
+     "sha256": "99566900d5a7b447ef86213d6fa95140effd37b3f70c201ab50be8ca2f4b1342",
+     "byte_length": 137671823
+    },
+    "wasm": {
+     "sha256": "f08c2670e255137da0a4debdb7ed86a5b9e892763fcd00284e132e8e79998935",
+     "byte_length": 1605426
+    }
+   }
+  },
+  {
+   "id": "ze_sha_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/sha-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 108\nnon-linear constraints: 315741\nlinear constraints: 0\npublic inputs: 641\nprivate inputs: 0\npublic outputs: 256\nwires: 312366\nlabels: 2073897\n\u001b[32mWritten successfully:\u001b[0m out/sha-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/sha-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/sha-test_js/sha-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "31969f0df7f0ce0a82f9d21d8667aa721ab07646cc09274457fd808630d583c6",
+     "byte_length": 78180112
+    },
+    "sym": {
+     "sha256": "5b7e59a590095c4bb5ba0bbffa6871717c3fe31f1e303d1b94b01b2c6d98bb2f",
+     "byte_length": 137600695
+    },
+    "wasm": {
+     "sha256": "5ea0b39ff2017fe2dddd705eb168b7606ba03e7923ce7b87f6bc2c1e4ce863ea",
+     "byte_length": 1534298
+    }
+   }
+  },
+  {
+   "id": "ze_split_bytes_to_words_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/split-bytes-to-words-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 2048\nlinear constraints: 273\npublic inputs: 0\nprivate inputs: 256\npublic outputs: 17\nwires: 2322\nlabels: 4652\n\u001b[32mWritten successfully:\u001b[0m out/split-bytes-to-words-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/split-bytes-to-words-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/split-bytes-to-words-test_js/split-bytes-to-words-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "d6e6bac49d35b7bd43c16ebaa6bf82be51e5abf3cdea9c143d8c092f9fb76b2b",
+     "byte_length": 425008
+    },
+    "sym": {
+     "sha256": "794a305f9d64d83a01ae4462e3a703f48af34aaac5d2091dfabca75bb3540179",
+     "byte_length": 161023
+    },
+    "wasm": {
+     "sha256": "2152dedf936d596fa0a207505aa63493b9b6500e81fa10b90b5a8871cc55127a",
+     "byte_length": 46670
+    }
+   }
+  },
+  {
+   "id": "ze_split_bytes_to_words_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/split-bytes-to-words-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 2048\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 256 (253 belong to witness)\npublic outputs: 17\nwires: 2049\nlabels: 4652\n\u001b[32mWritten successfully:\u001b[0m out/split-bytes-to-words-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/split-bytes-to-words-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/split-bytes-to-words-test_js/split-bytes-to-words-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "8c054d8fd6d0c58f945d2709ceb400d28986c99701714f57374e9de8351710be",
+     "byte_length": 537520
+    },
+    "sym": {
+     "sha256": "4971413c556095f772473638d6e68ae9fbbd20a9bf58a44f85e66ed1d0a52680",
+     "byte_length": 160477
+    },
+    "wasm": {
+     "sha256": "3051137c11212a4e697e3710bbff75aa30d31bab214fcec89504e8b13a4fd356",
+     "byte_length": 45578
+    }
+   }
+  },
+  {
+   "id": "ze_email_verifier_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 236\nnon-linear constraints: 1266468\nlinear constraints: 303909\npublic inputs: 17\nprivate inputs: 1460\npublic outputs: 3\nwires: 1539660\nlabels: 5982035\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test_js/email-verifier-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "8bc8fffa17d1d0e6cf4aa76eb2954680ce49ce48364c8c3134dc61c57d49d175",
+     "byte_length": 290243224
+    },
+    "sym": {
+     "sha256": "8630a8e83182b5ec85b8c0852e6004a21a569f38bc515f56e9d572e1c3fbbb66",
+     "byte_length": 516448439
+    },
+    "wasm": {
+     "sha256": "a51ed8591b1d25675b0643e73dafc5dac2777a247ad1a9627cd41f2140fd9d5d",
+     "byte_length": 9728276
+    }
+   }
+  },
+  {
+   "id": "ze_email_verifier_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 236\nnon-linear constraints: 1263698\nlinear constraints: 0\npublic inputs: 17\nprivate inputs: 1460 (657 belong to witness)\npublic outputs: 3\nwires: 1233977\nlabels: 5982035\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test_js/email-verifier-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "aa3bf80b15d9ed07e11a4b6bd651d87378a78194fca7f84bf1b75e4d02c94b62",
+     "byte_length": 299012432
+    },
+    "sym": {
+     "sha256": "07e2a0f8a62e514fc14908429ed32398de3bbe01728aa02222307e24559e99be",
+     "byte_length": 514920024
+    },
+    "wasm": {
+     "sha256": "2e7fa3fa15c81fdb117978c6d419773eba85a71f5dc7c6572a0b94de3530b147",
+     "byte_length": 8505544
+    }
+   }
+  },
+  {
+   "id": "ze_email_verifier_no_body_o1",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-no-body-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 202\nnon-linear constraints: 509796\nlinear constraints: 26154\npublic inputs: 17\nprivate inputs: 658\npublic outputs: 3\nwires: 530379\nlabels: 2293538\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test_js/email-verifier-no-body-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "81e9240ff593b6c9695b43ffdcaaed0ab11b0878888839b1a62d8809a7451993",
+     "byte_length": 115098700
+    },
+    "sym": {
+     "sha256": "89878e7109e9d8c365814e55834f658d391aed24ef9669cd27c4a5320452b0cb",
+     "byte_length": 197619002
+    },
+    "wasm": {
+     "sha256": "cfee25bc57e70af4325fca2654409ec6b308a8b3b622efc2bec024f75eef3c1c",
+     "byte_length": 5111659
+    }
+   }
+  },
+  {
+   "id": "ze_email_verifier_no_body_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-no-body-test.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 202\nnon-linear constraints: 509751\nlinear constraints: 0\npublic inputs: 17\nprivate inputs: 658 (17 belong to witness)\npublic outputs: 3\nwires: 504190\nlabels: 2293538\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test.sym\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test_js/email-verifier-no-body-test.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "75fe61e9e5f385e6325955a694a71f8e38bdb583a1daee9c6c3e2ac411aa9f14",
+     "byte_length": 132473568
+    },
+    "sym": {
+     "sha256": "8c78a3006e24a8dc593e20a962ca6b283c74590b3a10e4357db4c91b3237f435",
+     "byte_length": 197514246
+    },
+    "wasm": {
+     "sha256": "57a858ef335ec34e41abcb5c05fa9441b1af56c797bed18da45c3cda871eed8d",
+     "byte_length": 5006902
+    }
+   }
+  },
+  {
+   "id": "semaphore_10_o1",
+   "argv": [
+    "local/semaphore_10.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    "circomlib/circuits",
+    "-l",
+    "zk-kit",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 91\nnon-linear constraints: 7171\nlinear constraints: 3485\npublic inputs: 2\nprivate inputs: 13\npublic outputs: 2\nwires: 10668\nlabels: 19785\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10.sym\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10_js/semaphore_10.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "a9267dbd83bbf8e7b5169e4ef63d0329ffc551d52eba1d93ea7308dbd3f4c858",
+     "byte_length": 1761076
+    },
+    "sym": {
+     "sha256": "e7d5c1ded594cbd8d7155d24a9e9c8a666b42094c95a2067cfa46433437e598a",
+     "byte_length": 1458492
+    },
+    "wasm": {
+     "sha256": "05fc3fd3c76e07e476f79b60ca0209c6aa14fb0eb19d4a5fb96340bc9e6a4ff0",
+     "byte_length": 1842884
+    }
+   }
+  },
+  {
+   "id": "semaphore_10_o2",
+   "argv": [
+    "local/semaphore_10.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    "circomlib/circuits",
+    "-l",
+    "zk-kit",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 91\nnon-linear constraints: 3971\nlinear constraints: 0\npublic inputs: 2\nprivate inputs: 13\npublic outputs: 2\nwires: 3984\nlabels: 19785\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10.sym\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10_js/semaphore_10.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "68379d93a4fbdbcbcf84bad048740445678e1d85d99c64e115253ada4f111f78",
+     "byte_length": 1642396
+    },
+    "sym": {
+     "sha256": "254e0db807e39b2f2ed1455e3c5dc93134e5e622b4212e5dc7516d91a545f66a",
+     "byte_length": 1444456
+    },
+    "wasm": {
+     "sha256": "8e4d02c7917c3ab3200ed0bd77e93c8397e527507b365a885339990e6ead53e8",
+     "byte_length": 1815561
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "a806609d5445d1864ca42fc58819a7b7c30ad0adc73c88ab779b183c425bce2a",
+      "byte_length": 127564
+     },
+     "error": null
+    }
+   }
+  },
+  {
+   "id": "semaphore_32_o1",
+   "argv": [
+    "local/semaphore_32.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O1",
+    "-l",
+    "circomlib/circuits",
+    "-l",
+    "zk-kit",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 91\nnon-linear constraints: 12649\nlinear constraints: 9535\npublic inputs: 2\nprivate inputs: 35\npublic outputs: 2\nwires: 22218\nlabels: 37077\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_32.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_32.sym\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_32_js/semaphore_32.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "2076ed2bd9241a7bddb934953bbf7ff524fe6af045801d900bda868810a1feba",
+     "byte_length": 3303364
+    },
+    "sym": {
+     "sha256": "fce4a21e966a636f9741503e7272b0ceac50faf12b0c82159c3057da9d4fb01c",
+     "byte_length": 2903826
+    },
+    "wasm": {
+     "sha256": "c4700758ad8d1ce063ffcad1ffbde22108f2cbad69167702de932e31f49bdeb5",
+     "byte_length": 1911014
+    }
+   }
+  },
+  {
+   "id": "semaphore_32_o2",
+   "argv": [
+    "local/semaphore_32.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--O2",
+    "-l",
+    "circomlib/circuits",
+    "-l",
+    "zk-kit",
+    "--prime",
+    "bls12381",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 91\nnon-linear constraints: 9383\nlinear constraints: 0\npublic inputs: 2\nprivate inputs: 35\npublic outputs: 2\nwires: 9418\nlabels: 37077\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_32.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_32.sym\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_32_js/semaphore_32.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "r1cs": {
+     "sha256": "35c4eb4be9b405476467121766e8acca4529b37444d096c5b7800181f34078a5",
+     "byte_length": 4181460
+    },
+    "sym": {
+     "sha256": "2a3266376fdd1c3985d0d7c8543cc074a1e72d5de33a63e68326436237389cdb",
+     "byte_length": 2866008
+    },
+    "wasm": {
+     "sha256": "83a02613a2385e4acf35e27386fb5359e423e121a23ad5263092bd6caf7307bb",
+     "byte_length": 1859814
+    }
+   }
+  }
+ ]
+}

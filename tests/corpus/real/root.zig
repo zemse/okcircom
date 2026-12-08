@@ -313,6 +313,9 @@ fn expectArgv(expected: []const []const u8, actual: []const []const u8) !void {
     for (expected, actual) |want, got| try testing.expectEqualStrings(want, got);
 }
 
+/// The other primes `real_corpora.py primes` records the real-world corpora at.
+const real_primes = [_][]const u8{ "bls12377", "bls12381", "goldilocks", "grumpkin", "pallas", "secq256r1", "vesta" };
+
 test "every real-world corpus case names recorded files, a reference capture and an argv for its entry" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
@@ -392,4 +395,20 @@ test "every real-world corpus case names recorded files, a reference capture and
         }
     }
     try testing.expect(witnesses > 0);
+
+    // Every case at every other prime: the argv with `--prime NAME`, captured.
+    for (real_primes) |prime| {
+        errdefer std.debug.print("real corpus prime {s}\n", .{prime});
+        const PrimeRecord = struct { record_version: u32, prime: []const u8, oracle_binary_sha256: []const u8, cases: []const struct { id: []const u8, argv: []const []const u8, reference: Reference } };
+        const bytes = try root.readFileAlloc(testing.io, try std.fmt.allocPrint(arena, "tests/corpus/real/projects-primes/{s}.json", .{prime}), arena, .limited(1 << 26));
+        const primed = try std.json.parseFromSliceLeaky(PrimeRecord, arena, bytes, .{ .ignore_unknown_fields = true });
+        try testing.expectEqualStrings(prime, primed.prime);
+        try testing.expectEqualStrings(record.oracle_binary_sha256, primed.oracle_binary_sha256);
+        try testing.expectEqual(record.cases.len, primed.cases.len);
+        for (record.cases, primed.cases) |case, entry| {
+            try testing.expectEqualStrings(case.id, entry.id);
+            try expectArgv(try spliced(arena, case.argv, "-o", false, &.{ "--prime", prime }), entry.argv);
+            if (entry.reference.exit_code == 0) try testing.expect(entry.reference.r1cs != null and entry.reference.sym != null and entry.reference.wasm != null);
+        }
+    }
 }
