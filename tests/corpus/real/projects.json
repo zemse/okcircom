@@ -863,9 +863,33 @@
    "committed": true
   },
   {
+   "path": "local/inputs/ze_email_verifier.json",
+   "sha256": "72ceb93e9fc5c813fa478d9ea1cc54267a1c40889235176c6e18e5bed1e6331e",
+   "byte_length": 9379,
+   "committed": true
+  },
+  {
+   "path": "local/inputs/ze_email_verifier_no_body.json",
+   "sha256": "1f00537a4b7900977537abe9071536e753f65ba2033eb156cc11b2947c9b0a32",
+   "byte_length": 5063,
+   "committed": true
+  },
+  {
    "path": "local/inputs/ze_pack_bits_10.json",
    "sha256": "2b78de677f446b4c612c29f6bfb77047e14b4b3879b31cede33d53a5ef50465b",
    "byte_length": 59,
+   "committed": true
+  },
+  {
+   "path": "local/inputs/ze_rsa.json",
+   "sha256": "894a2736c5cc297bf55d3b8e68b9c6c440cfdce089cc2487dee38c60d0203a70",
+   "byte_length": 1579,
+   "committed": true
+  },
+  {
+   "path": "local/inputs/ze_sha.json",
+   "sha256": "4ea3395510522074d610fe04fe5114b3bd7ab7d8c7a0000c20f3e0d33c299ff3",
+   "byte_length": 3330,
    "committed": true
   },
   {
@@ -21269,6 +21293,7 @@
     "circomlib/circuits/compconstant.circom",
     "circomlib/circuits/gates.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_rsa.json",
     "zk-email-verify/packages/circuits/lib/bigint-func.circom",
     "zk-email-verify/packages/circuits/lib/bigint.circom",
     "zk-email-verify/packages/circuits/lib/fp.circom",
@@ -21479,13 +21504,14 @@
     "circomlib/circuits/compconstant.circom",
     "circomlib/circuits/gates.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_rsa.json",
     "zk-email-verify/packages/circuits/lib/bigint-func.circom",
     "zk-email-verify/packages/circuits/lib/bigint.circom",
     "zk-email-verify/packages/circuits/lib/fp.circom",
     "zk-email-verify/packages/circuits/lib/rsa.circom",
     "zk-email-verify/packages/circuits/tests/test-circuits/rsa-test.circom"
    ],
-   "input": null,
+   "input": "local/inputs/ze_rsa.json",
    "argv": [
     "zk-email-verify/packages/circuits/tests/test-circuits/rsa-test.circom",
     "--r1cs",
@@ -21513,6 +21539,14 @@
     "wasm": {
      "sha256": "29f6d8e00bae8d6aaccdb54e0a9148b6dd94889499f979b403c8a21ff7228a1d",
      "byte_length": 871802
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "938a16453552e8cf2fc8ba2bb153ad6c56ccd9423e4c84135c98f747e5da4c69",
+      "byte_length": 5920140
+     },
+     "error": null
     }
    },
    "ceremony": {
@@ -21670,6 +21704,78 @@
        "byte_length": 10356
       }
      ]
+    }
+   },
+   "cpp": {
+    "argv": [
+     "zk-email-verify/packages/circuits/tests/test-circuits/rsa-test.circom",
+     "--c",
+     "--no_asm",
+     "--O2",
+     "-l",
+     ".",
+     "-o",
+     "out"
+    ],
+    "reference": {
+     "exit_code": 0,
+     "stdout": "\u001b[32mtemplate instances\u001b[0m: 15\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test_cpp/rsa-test.cpp and out/rsa-test_cpp/rsa-test.dat\n\u001b[32mWritten successfully:\u001b[0m out/rsa-test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+     "stderr": "",
+     "outputs": [
+      {
+       "path": "out/rsa-test_cpp/Makefile",
+       "sha256": "5b41ab49716fe87f2b021ba714853251ebfdc3dac2fd7d327eb7e8fef7ee2296",
+       "byte_length": 260
+      },
+      {
+       "path": "out/rsa-test_cpp/calcwit.cpp",
+       "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+       "byte_length": 3468
+      },
+      {
+       "path": "out/rsa-test_cpp/calcwit.hpp",
+       "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+       "byte_length": 1498
+      },
+      {
+       "path": "out/rsa-test_cpp/circom.hpp",
+       "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+       "byte_length": 1873
+      },
+      {
+       "path": "out/rsa-test_cpp/fr.cpp",
+       "sha256": "28f35404ebbfae9fc20847e1ea12835d12f20bd07ddac217d115708293397f1e",
+       "byte_length": 59629
+      },
+      {
+       "path": "out/rsa-test_cpp/fr.hpp",
+       "sha256": "4cbf7a6ee05adc6fc80b613952de448482a8eef05d4d935da8b6c62b56fb3ff9",
+       "byte_length": 2377
+      },
+      {
+       "path": "out/rsa-test_cpp/main.cpp",
+       "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+       "byte_length": 11023
+      },
+      {
+       "path": "out/rsa-test_cpp/rsa-test.cpp",
+       "sha256": "71db617440942fb50703ef8fc888f6821d9fa70b3a2cbde6162bc93f300e4d6c",
+       "byte_length": 461178
+      },
+      {
+       "path": "out/rsa-test_cpp/rsa-test.dat",
+       "sha256": "52fa217dc1715fa13f13c1558c1b775ab97d10b53950b8c7de1d2c2228ede584",
+       "byte_length": 1494640
+      }
+     ],
+     "built": true,
+     "run": {
+      "exit_code": 0,
+      "wtns": {
+       "sha256": "938a16453552e8cf2fc8ba2bb153ad6c56ccd9423e4c84135c98f747e5da4c69",
+       "byte_length": 5920140
+      }
+     }
     }
    }
   },
@@ -22117,6 +22223,7 @@
     "circomlib/circuits/sha256/t2.circom",
     "circomlib/circuits/sha256/xor3.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_sha.json",
     "zk-email-verify/packages/circuits/lib/bigint-func.circom",
     "zk-email-verify/packages/circuits/lib/bigint.circom",
     "zk-email-verify/packages/circuits/lib/fp.circom",
@@ -22341,6 +22448,7 @@
     "circomlib/circuits/sha256/t2.circom",
     "circomlib/circuits/sha256/xor3.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_sha.json",
     "zk-email-verify/packages/circuits/lib/bigint-func.circom",
     "zk-email-verify/packages/circuits/lib/bigint.circom",
     "zk-email-verify/packages/circuits/lib/fp.circom",
@@ -22349,7 +22457,7 @@
     "zk-email-verify/packages/circuits/utils/array.circom",
     "zk-email-verify/packages/circuits/utils/functions.circom"
    ],
-   "input": null,
+   "input": "local/inputs/ze_sha.json",
    "argv": [
     "zk-email-verify/packages/circuits/tests/test-circuits/sha-test.circom",
     "--r1cs",
@@ -22377,6 +22485,14 @@
     "wasm": {
      "sha256": "2c03a9e2a8a8cfbe42b7d6f43959f33f50207d7082301da4eee4151df2d8d094",
      "byte_length": 1534297
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "3fead6b2ec3aa9993721d730b432c396195a40a35b8c902eb5697b03516130eb",
+      "byte_length": 9995788
+     },
+     "error": null
     }
    },
    "ceremony": {
@@ -22534,6 +22650,78 @@
        "byte_length": 10356
       }
      ]
+    }
+   },
+   "cpp": {
+    "argv": [
+     "zk-email-verify/packages/circuits/tests/test-circuits/sha-test.circom",
+     "--c",
+     "--no_asm",
+     "--O2",
+     "-l",
+     ".",
+     "-o",
+     "out"
+    ],
+    "reference": {
+     "exit_code": 0,
+     "stdout": "\u001b[32mtemplate instances\u001b[0m: 108\n\u001b[32mWritten successfully:\u001b[0m out/sha-test_cpp/sha-test.cpp and out/sha-test_cpp/sha-test.dat\n\u001b[32mWritten successfully:\u001b[0m out/sha-test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+     "stderr": "",
+     "outputs": [
+      {
+       "path": "out/sha-test_cpp/Makefile",
+       "sha256": "b209bd96363a185b47db848c4f04684c47852adae04db95a147c4040cd5ced28",
+       "byte_length": 260
+      },
+      {
+       "path": "out/sha-test_cpp/calcwit.cpp",
+       "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+       "byte_length": 3468
+      },
+      {
+       "path": "out/sha-test_cpp/calcwit.hpp",
+       "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+       "byte_length": 1498
+      },
+      {
+       "path": "out/sha-test_cpp/circom.hpp",
+       "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+       "byte_length": 1873
+      },
+      {
+       "path": "out/sha-test_cpp/fr.cpp",
+       "sha256": "28f35404ebbfae9fc20847e1ea12835d12f20bd07ddac217d115708293397f1e",
+       "byte_length": 59629
+      },
+      {
+       "path": "out/sha-test_cpp/fr.hpp",
+       "sha256": "4cbf7a6ee05adc6fc80b613952de448482a8eef05d4d935da8b6c62b56fb3ff9",
+       "byte_length": 2377
+      },
+      {
+       "path": "out/sha-test_cpp/main.cpp",
+       "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+       "byte_length": 11023
+      },
+      {
+       "path": "out/sha-test_cpp/sha-test.cpp",
+       "sha256": "fd952b377c4116c5e4aa49d2cfe29e2daa091b2cde329d0c062ca1e268495575",
+       "byte_length": 1378271
+      },
+      {
+       "path": "out/sha-test_cpp/sha-test.dat",
+       "sha256": "2143c35121e1b908d3dcbe45993c2a81823825c864f415bd5ca08236fad481b4",
+       "byte_length": 2519968
+      }
+     ],
+     "built": true,
+     "run": {
+      "exit_code": 0,
+      "wtns": {
+       "sha256": "3fead6b2ec3aa9993721d730b432c396195a40a35b8c902eb5697b03516130eb",
+       "byte_length": 9995788
+      }
+     }
     }
    }
   },
@@ -22979,6 +23167,7 @@
     "circomlib/circuits/sha256/t2.circom",
     "circomlib/circuits/sha256/xor3.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_email_verifier.json",
     "zk-email-verify/packages/circuits/email-verifier.circom",
     "zk-email-verify/packages/circuits/helpers/remove-soft-line-breaks.circom",
     "zk-email-verify/packages/circuits/lib/base64.circom",
@@ -23216,6 +23405,7 @@
     "circomlib/circuits/sha256/t2.circom",
     "circomlib/circuits/sha256/xor3.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_email_verifier.json",
     "zk-email-verify/packages/circuits/email-verifier.circom",
     "zk-email-verify/packages/circuits/helpers/remove-soft-line-breaks.circom",
     "zk-email-verify/packages/circuits/lib/base64.circom",
@@ -23232,7 +23422,7 @@
     "zk-email-verify/packages/circuits/utils/hash.circom",
     "zk-email-verify/packages/circuits/utils/regex.circom"
    ],
-   "input": null,
+   "input": "local/inputs/ze_email_verifier.json",
    "argv": [
     "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-test.circom",
     "--r1cs",
@@ -23260,6 +23450,14 @@
     "wasm": {
      "sha256": "2ebb7632466adef2fc531f356cca9d53e81185c5417a5142588f73e7a07e4154",
      "byte_length": 8505543
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "f48b57bc125c2912658b4674f77e674b92765c15e21f10edd7f4c4e7e299677b",
+      "byte_length": 39487340
+     },
+     "error": null
     }
    },
    "ceremony": {
@@ -23418,6 +23616,78 @@
       }
      ]
     }
+   },
+   "cpp": {
+    "argv": [
+     "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-test.circom",
+     "--c",
+     "--no_asm",
+     "--O2",
+     "-l",
+     ".",
+     "-o",
+     "out"
+    ],
+    "reference": {
+     "exit_code": 0,
+     "stdout": "\u001b[32mtemplate instances\u001b[0m: 236\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test_cpp/email-verifier-test.cpp and out/email-verifier-test_cpp/email-verifier-test.dat\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+     "stderr": "",
+     "outputs": [
+      {
+       "path": "out/email-verifier-test_cpp/Makefile",
+       "sha256": "1e0f9645c64fa4b4d4e6ae430549b2a0469b7f2b301d0304c01bf920238fad76",
+       "byte_length": 304
+      },
+      {
+       "path": "out/email-verifier-test_cpp/calcwit.cpp",
+       "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+       "byte_length": 3468
+      },
+      {
+       "path": "out/email-verifier-test_cpp/calcwit.hpp",
+       "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+       "byte_length": 1498
+      },
+      {
+       "path": "out/email-verifier-test_cpp/circom.hpp",
+       "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+       "byte_length": 1873
+      },
+      {
+       "path": "out/email-verifier-test_cpp/email-verifier-test.cpp",
+       "sha256": "39495cda1353faaa257e2fd26dd9ff8d380f99e9bfcfbef3e54745abb6b5969c",
+       "byte_length": 15385560
+      },
+      {
+       "path": "out/email-verifier-test_cpp/email-verifier-test.dat",
+       "sha256": "22d01b89ad8ffa210de5a7c7f465ae4ecd1e3e3a463d890a1ba70ce74f2567fa",
+       "byte_length": 10886896
+      },
+      {
+       "path": "out/email-verifier-test_cpp/fr.cpp",
+       "sha256": "28f35404ebbfae9fc20847e1ea12835d12f20bd07ddac217d115708293397f1e",
+       "byte_length": 59629
+      },
+      {
+       "path": "out/email-verifier-test_cpp/fr.hpp",
+       "sha256": "4cbf7a6ee05adc6fc80b613952de448482a8eef05d4d935da8b6c62b56fb3ff9",
+       "byte_length": 2377
+      },
+      {
+       "path": "out/email-verifier-test_cpp/main.cpp",
+       "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+       "byte_length": 11023
+      }
+     ],
+     "built": true,
+     "run": {
+      "exit_code": 0,
+      "wtns": {
+       "sha256": "f48b57bc125c2912658b4674f77e674b92765c15e21f10edd7f4c4e7e299677b",
+       "byte_length": 39487340
+      }
+     }
+    }
    }
   },
   {
@@ -23452,6 +23722,7 @@
     "circomlib/circuits/sha256/t2.circom",
     "circomlib/circuits/sha256/xor3.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_email_verifier_no_body.json",
     "zk-email-verify/packages/circuits/email-verifier.circom",
     "zk-email-verify/packages/circuits/helpers/remove-soft-line-breaks.circom",
     "zk-email-verify/packages/circuits/lib/base64.circom",
@@ -23689,6 +23960,7 @@
     "circomlib/circuits/sha256/t2.circom",
     "circomlib/circuits/sha256/xor3.circom",
     "circomlib/circuits/sign.circom",
+    "local/inputs/ze_email_verifier_no_body.json",
     "zk-email-verify/packages/circuits/email-verifier.circom",
     "zk-email-verify/packages/circuits/helpers/remove-soft-line-breaks.circom",
     "zk-email-verify/packages/circuits/lib/base64.circom",
@@ -23705,7 +23977,7 @@
     "zk-email-verify/packages/circuits/utils/hash.circom",
     "zk-email-verify/packages/circuits/utils/regex.circom"
    ],
-   "input": null,
+   "input": "local/inputs/ze_email_verifier_no_body.json",
    "argv": [
     "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-no-body-test.circom",
     "--r1cs",
@@ -23733,6 +24005,14 @@
     "wasm": {
      "sha256": "91c00ebededd581d7f4ea5077c13b79f4621732bd0009ff72da4e40530127ebd",
      "byte_length": 5006901
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "7eb90427ba52d59bfec06d25c83304b08289e7066920355b59e227d985ff47d7",
+      "byte_length": 16134156
+     },
+     "error": null
     }
    },
    "ceremony": {
@@ -23890,6 +24170,78 @@
        "byte_length": 10356
       }
      ]
+    }
+   },
+   "cpp": {
+    "argv": [
+     "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-no-body-test.circom",
+     "--c",
+     "--no_asm",
+     "--O2",
+     "-l",
+     ".",
+     "-o",
+     "out"
+    ],
+    "reference": {
+     "exit_code": 0,
+     "stdout": "\u001b[32mtemplate instances\u001b[0m: 202\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test_cpp/email-verifier-no-body-test.cpp and out/email-verifier-no-body-test_cpp/email-verifier-no-body-test.dat\n\u001b[32mWritten successfully:\u001b[0m out/email-verifier-no-body-test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+     "stderr": "",
+     "outputs": [
+      {
+       "path": "out/email-verifier-no-body-test_cpp/Makefile",
+       "sha256": "db1afb1ade411c2b189e87327d7741c872ec7a1e083ddf108c7ad678b5d28b19",
+       "byte_length": 336
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/calcwit.cpp",
+       "sha256": "c200aa0d6c736abaec30b8efad0f99efc79d0f27a952fab8667dbe4aa174d41f",
+       "byte_length": 3468
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/calcwit.hpp",
+       "sha256": "b8f0592e05e25c17bb557d31b81a26c7082f0f7541c189e353c00b1ac1eb77f7",
+       "byte_length": 1498
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/circom.hpp",
+       "sha256": "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e",
+       "byte_length": 1873
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/email-verifier-no-body-test.cpp",
+       "sha256": "736ddd1927d32c16538db27d4aa6c26c1ce532c2b1e2cf819706a8e3ca084a67",
+       "byte_length": 12597379
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/email-verifier-no-body-test.dat",
+       "sha256": "923a72bddf1c9e26181cc15ac7f11145a1f2c539ef6c959dad35d661c0fbbf97",
+       "byte_length": 5048080
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/fr.cpp",
+       "sha256": "28f35404ebbfae9fc20847e1ea12835d12f20bd07ddac217d115708293397f1e",
+       "byte_length": 59629
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/fr.hpp",
+       "sha256": "4cbf7a6ee05adc6fc80b613952de448482a8eef05d4d935da8b6c62b56fb3ff9",
+       "byte_length": 2377
+      },
+      {
+       "path": "out/email-verifier-no-body-test_cpp/main.cpp",
+       "sha256": "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb",
+       "byte_length": 11023
+      }
+     ],
+     "built": true,
+     "run": {
+      "exit_code": 0,
+      "wtns": {
+       "sha256": "7eb90427ba52d59bfec06d25c83304b08289e7066920355b59e227d985ff47d7",
+       "byte_length": 16134156
+      }
+     }
     }
    }
   },

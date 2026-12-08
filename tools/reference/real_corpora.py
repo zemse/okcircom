@@ -42,6 +42,8 @@ PRIME`). Whatever the reference does is recorded, a rejection (a constant that d
 """
 import hashlib, json, os, re, shutil, subprocess, sys
 
+import zkemail_inputs
+
 REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 CORPUS = f"{REPO}/tests/corpus/real"
 RECORD = f"{CORPUS}/projects.json"
@@ -130,12 +132,12 @@ CASES = [
     ("ze_poseidon_modular", ZE + "poseidon-modular-test.circom", ["."], None),
     ("ze_remove_soft_line_breaks", ZE + "remove-soft-line-breaks-test.circom", ["."], None),
     ("ze_reveal_substring", ZE + "reveal-substring-test.circom", ["."], None),
-    ("ze_rsa", ZE + "rsa-test.circom", ["."], None),
+    ("ze_rsa", ZE + "rsa-test.circom", ["."], "local/inputs/ze_rsa.json"),
     ("ze_select_regex_reveal", ZE + "select-regex-reveal-test.circom", ["."], None),
-    ("ze_sha", ZE + "sha-test.circom", ["."], None),
+    ("ze_sha", ZE + "sha-test.circom", ["."], "local/inputs/ze_sha.json"),
     ("ze_split_bytes_to_words", ZE + "split-bytes-to-words-test.circom", ["."], None),
-    ("ze_email_verifier", ZE + "email-verifier-test.circom", ["."], None),
-    ("ze_email_verifier_no_body", ZE + "email-verifier-no-body-test.circom", ["."], None),
+    ("ze_email_verifier", ZE + "email-verifier-test.circom", ["."], "local/inputs/ze_email_verifier.json"),
+    ("ze_email_verifier_no_body", ZE + "email-verifier-no-body-test.circom", ["."], "local/inputs/ze_email_verifier_no_body.json"),
     ("semaphore_10", "local/semaphore_10.circom", ["circomlib/circuits", "zk-kit"], "local/inputs/semaphore_10.json"),
     ("semaphore_32", "local/semaphore_32.circom", ["circomlib/circuits", "zk-kit"], None),
 ]
@@ -152,6 +154,9 @@ LOCAL = {
     "local/inputs/ze_byte_mask.json": json.dumps({"in": [str(i * 7) for i in range(10)], "mask": ["1", "0", "1", "1", "0", "0", "1", "0", "1", "1"]}) + "\n",
     "local/inputs/ze_pack_bits_10.json": json.dumps({"in": ["1", "0", "1", "1", "0", "1", "0", "0", "1", "1"]}) + "\n",
 }
+# zk-email's sha, rsa and email-verifier inputs: a synthetic DKIM-signed email and a seeded test key
+# (zkemail_inputs.py).
+LOCAL.update(zkemail_inputs.inputs()[0])
 
 
 def sha(data):

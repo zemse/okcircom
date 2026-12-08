@@ -3086,6 +3086,14 @@
     "wasm": {
      "sha256": "a91a1483458effa3cbf5116471a96fe225e418cea8013723e7331173ada75e7a",
      "byte_length": 871803
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "1da52e313ba09ed50fb87cd354f6f298100f7b6a6f83381dca7c9e210074015d",
+      "byte_length": 5920140
+     },
+     "error": null
     }
    }
   },
@@ -3218,6 +3226,14 @@
     "wasm": {
      "sha256": "2f5a9f6e5881c04d74321d12b8e1f4dafd9fed88b0a3b17445e090d4f9872f7c",
      "byte_length": 1534298
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "4a7176c4a68ed1325bbddde0734e3377a70a553a8cc83889f36df7078c93c016",
+      "byte_length": 9995788
+     },
+     "error": null
     }
    }
   },
@@ -3350,6 +3366,14 @@
     "wasm": {
      "sha256": "5369d463a6efa8117f50da50fd81ba71c1f253ca83b2481909008a33874dacf5",
      "byte_length": 8505544
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "b04efaeb32fc92ecc97c4a2d236550b831bbfaff71431935e2b70c13bcf272ca",
+      "byte_length": 39487340
+     },
+     "error": null
     }
    }
   },
@@ -3416,6 +3440,14 @@
     "wasm": {
      "sha256": "0db2bb002fe3b5a335d0dd49c32c67cd62c16af6a72097500fc7d46b39a65535",
      "byte_length": 5006902
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "34df34e6a40f3b43e71b670a3b16ee83e93a892914841f90a3cf62b52ec8f8fa",
+      "byte_length": 16134156
+     },
+     "error": null
     }
    }
   },

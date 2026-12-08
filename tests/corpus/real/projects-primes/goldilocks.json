@@ -3179,6 +3179,14 @@
     "wasm": {
      "sha256": "8bcc0ad5344cbd78e196287384e6990c24f33239ba8d7c55331261fa35a8224b",
      "byte_length": 1511276
+    },
+    "witness": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "ee0a724fad449348d95a3a48f2d06870d00ad2f505a34c281ef6d2d9314f2325",
+      "byte_length": 2498980
+     },
+     "error": null
     }
    }
   },

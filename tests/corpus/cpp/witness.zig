@@ -46,7 +46,7 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
 };
 
 /// The fewest real-world corpus cases whose program and witness match the reference's.
-const minimum_real_exact = 27;
+const minimum_real_exact = 31;
 
 /// What Circom's own `--c --no_asm` program did where it parts from its wasm witness generator.
 const Differs = union(enum) {
