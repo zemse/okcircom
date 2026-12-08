@@ -41,7 +41,7 @@ fn hexDigest(bytes: []const u8) [64]u8 {
 
 pub fn load(io: Io, arena: std.mem.Allocator, corpus: Dir) !Record {
     const record = try std.json.parseFromSliceLeaky(Record, arena, try corpus.readFileAlloc(io, "projects.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
-    if (record.record_version != 1) return error.InvalidManifest;
+    if (record.record_version != 2) return error.InvalidManifest;
     return record;
 }
 
