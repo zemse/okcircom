@@ -1615,15 +1615,21 @@ pub const Translator = struct {
         }
     }
 
+    /// `extend_infix`'s match: two variables of one name, or two numbers of one value (the parser reduced them).
     fn sameOperands(self: *Translator, left: api.NodeId, right: api.NodeId) Error!bool {
+        const l_data = (try self.node(left)).data;
+        const r_data = (try self.node(right)).data;
+        if ((l_data == .number or l_data == .literal) and (r_data == .number or r_data == .literal)) {
+            const l_value = functions.literal(self.input.program, left) catch return self.unsupported("a malformed number");
+            const r_value = functions.literal(self.input.program, right) catch return self.unsupported("a malformed number");
+            return l_value == r_value;
+        }
         const l_known = self.knownValue(left);
         const r_known = self.knownValue(right);
         if (l_known != null and r_known != null) return l_known.? == r_known.?;
         if (l_known != null or r_known != null) return false;
-        const l = try self.node(left);
-        const r = try self.node(right);
-        if (l.data != .name or r.data != .name) return false;
-        return std.mem.eql(u8, self.nameText(l.data.name), self.nameText(r.data.name));
+        if (l_data != .name or r_data != .name) return false;
+        return std.mem.eql(u8, self.nameText(l_data.name), self.nameText(r_data.name));
     }
 };
 
