@@ -1369,7 +1369,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
 
     const log_out = options.log orelse out;
-    const lane_count = @min(max_lanes, std.Thread.getCpuCount() catch 1);
+    const lane_count = api.laneCount(max_lanes);
     var lanes: std.ArrayList(Lane) = .empty;
     defer for (lanes.items) |*lane| lane.deinit();
     if (lane_count > 1) {

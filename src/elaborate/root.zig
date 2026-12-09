@@ -313,7 +313,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, nodes: []const ex
     if (!names) assembly.of[0] = 0;
     // Subtrees fill disjoint ranges, so they go to lanes when names, the bulk of eager allocations, wait and no
     // custom component appends to the ordered lists.
-    const lanes: usize = @min(max_lanes, std.Thread.getCpuCount() catch 1);
+    const lanes: usize = api.laneCount(max_lanes);
     const parallel = !names and gate_indexes.len == 0 and lanes > 1 and sizes.rows + sizes.terms >= 1 << 16;
     assembly.grain = (sizes.rows + sizes.terms) / (lanes * 16);
     var tasks: std.ArrayList(Task) = .empty;

@@ -858,6 +858,10 @@ fn invoke(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, in
         err.print("okcircom: error[UnsupportedFeature]: {s} is not implemented yet (owner {s})\n", .{ gap.flag, gap.bucket }) catch {};
         return failedRun(err);
     }
+    api.threads = request_command.threadCount() orelse {
+        complain(err, "InvalidArgument", "--threads takes a whole number from 1", request_command.threads.?);
+        return failedRun(err);
+    };
     return compileCommand(allocator, arena, io, request_command, out, err);
 }
 
@@ -1250,6 +1254,8 @@ const Emission = struct {
         };
         if (self.count == 0) return;
         self.staged = self.count;
+        // `--threads 1` writes them here, before the rest of the run.
+        if (api.threads == 1) return self.work();
         self.thread = std.Thread.spawn(.{}, work, .{self}) catch blk: {
             self.work();
             break :blk null;
@@ -1264,7 +1270,7 @@ const Emission = struct {
             self.failure = err;
             break :blk null;
         };
-        const writer: ?std.Thread = if (self.failure == null and self.staged > 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
+        const writer: ?std.Thread = if (self.failure == null and self.staged > 1 and api.threads != 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
         const length = output.json.streamSubstitutions(self.allocator, self.log, self);
         if (self.substitutions) |file| {
             if (!self.substitutions_failed.load(.monotonic)) file.sync(self.io) catch self.substitutions_failed.store(true, .monotonic);
@@ -1317,7 +1323,7 @@ const Emission = struct {
             files[count] = .{ .io = self.io, .kind = artifact.metadata.kind, .file = self.directory.create(artifact.metadata) catch |err| return self.abandon(err) };
             count += 1;
         }
-        const helper: ?std.Thread = if (count == 2) std.Thread.spawn(.{}, writeStreamed, .{ self, &files[0] }) catch null else null;
+        const helper: ?std.Thread = if (count == 2 and api.threads != 1) std.Thread.spawn(.{}, writeStreamed, .{ self, &files[0] }) catch null else null;
         for (files[0..count], 0..) |*file, index| if (index > 0 or helper == null) self.writeStreamed(file);
         if (helper) |thread| thread.join();
         for (files[0..count]) |file| if (file.failure) |err| return self.abandon(err);

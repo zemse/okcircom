@@ -366,6 +366,15 @@ pub const Prime = enum {
 /// macOS in the arithmetic hot path, so concurrent compilations must use one prime.
 pub var prime: Prime = .bn128;
 
+/// okcircom `--threads N`: the most threads one parallel stage runs, the calling thread included, so 1 runs every
+/// stage on it; 0 takes the CPU count. Process-wide like `prime`: the command line sets it before compiling.
+pub var threads: usize = 0;
+
+/// The threads a stage of at most `max` lanes runs on.
+pub fn laneCount(max: usize) usize {
+    return @min(max, if (threads == 0) std.Thread.getCpuCount() catch 1 else threads);
+}
+
 /// The active prime's modulus.
 pub fn modulus() u256 {
     if (prime == .bn128) return field_modulus;

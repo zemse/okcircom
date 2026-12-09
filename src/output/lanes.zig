@@ -30,7 +30,7 @@ pub const Plan = struct {
 };
 
 fn lanes() usize {
-    return @min(max_lanes, std.Thread.getCpuCount() catch 1);
+    return api.laneCount(max_lanes);
 }
 
 /// Runs `body(context, scratch, chunk)` for every chunk of `plan`: on this thread with `gpa` for one chunk, else on

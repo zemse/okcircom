@@ -1,7 +1,7 @@
 //! `okcircom` arguments: the command line of Circom v2.2.3 as clap 2.34 parses it (circom/src/input_user.rs,
 //! clap's app/parser.rs, validator.rs, usage.rs and errors.rs), with the same flags, options, defaults, value
 //! forms, `--` handling, help, version and error texts, plus the okcircom extensions `--wtns`,
-//! `--strict-witness`, `--zig`, `--rust` and `--json-bin`. `settle` then applies circom's own input checks in
+//! `--strict-witness`, `--zig`, `--rust`, `--json-bin` and `--threads`. `settle` then applies circom's own input checks in
 //! its order.
 const std = @import("std");
 const api = @import("api");
@@ -53,10 +53,11 @@ const args = [_]Arg{
     .{ .name = "okcircom_zig", .long = "zig", .extension = true },
     .{ .name = "okcircom_rust", .long = "rust", .extension = true },
     .{ .name = "okcircom_json_bin", .long = "json-bin", .extension = true },
+    .{ .name = "okcircom_threads", .long = "threads", .value = "count", .extension = true },
 };
 
 /// `args` positions, in the same order.
-const Id = enum { O0, O1, O2, json, irout, inspect, simplification_substitution, sym, r1cs, wasm, wat, no_asm, c, parallel, inputs, verbose, no_init, old_heuristics, help, version, O2round, output, sanity_check, link, prime, wtns, strict_witness, zig, rust, json_bin };
+const Id = enum { O0, O1, O2, json, irout, inspect, simplification_substitution, sym, r1cs, wasm, wat, no_asm, c, parallel, inputs, verbose, no_init, old_heuristics, help, version, O2round, output, sanity_check, link, prime, wtns, strict_witness, zig, rust, json_bin, threads };
 
 comptime {
     std.debug.assert(std.enums.values(Id).len == args.len);
@@ -477,6 +478,8 @@ pub const extensions_help =
     \\        --rust                 Writes the Rust (cargo) witness generator project <stem>_rust/
     \\        --json-bin             Writes the --json constraints in compact binary form, <stem>_constraints.bin
     \\                               (docs/design/constraints-bin-v1.md)
+    \\        --threads <count>      Runs each parallel stage on at most <count> threads, 1 keeping the run on one;
+    \\                               by default the CPU count, at most 12. Outputs are the same for every count
     \\
 ;
 
@@ -521,6 +524,16 @@ pub const Command = struct {
     rust: bool,
     /// `--json-bin`: the `--json` rows as `<stem>_constraints.bin`.
     json_bin: bool,
+    /// The `--threads` count as given.
+    threads: ?[]const u8 = null,
+
+    /// The `--threads` count, 0 without the flag, or null when it is not a whole number from 1.
+    pub fn threadCount(self: Command) ?usize {
+        const text = self.threads orelse return 0;
+        if (text.len == 0 or std.mem.indexOfNone(u8, text, "0123456789") != null) return null;
+        const count = std.fmt.parseUnsigned(usize, text, 10) catch return null;
+        return if (count == 0) null else count;
+    }
 
     /// The compile options the simplification flags select.
     pub fn options(self: Command) api.CompileOptions {
@@ -586,6 +599,7 @@ pub fn settle(allocator: std.mem.Allocator, matches: *const Matches, probe: anyt
     const sanity_check: u2 = if (sanity.len == 1 and sanity[0] >= '0' and sanity[0] <= '3') @intCast(sanity[0] - '0') else return .{ .invalid = .sanity_check };
     const prime = primeOf(matches.value(.prime)) orelse return .{ .invalid = .prime };
     const wtns = matches.values[index(.wtns)].items;
+    const threads = matches.values[index(.threads)].items;
     return .{ .command = .{
         .entry = entry,
         .include_dirs = matches.values[index(.link)].items,
@@ -614,6 +628,7 @@ pub fn settle(allocator: std.mem.Allocator, matches: *const Matches, probe: anyt
         .zig = matches.flag(.zig),
         .rust = matches.flag(.rust),
         .json_bin = matches.flag(.json_bin),
+        .threads = if (threads.len > 0) threads[0] else null,
     } };
 }
 
@@ -705,6 +720,15 @@ test "extensions parse beside Circom's flags" {
     try std.testing.expectEqualStrings("okcircom extensions", missing(strict).?.bucket);
     try std.testing.expectEqual(Kind.empty_value, (try parseTest(arena, &.{ "c.circom", "--wtns" })).usage_error.kind);
     try std.testing.expectEqual(Kind.unexpected_multiple_usage, (try parseTest(arena, &.{ "c.circom", "--wtns", "a", "--wtns", "b" })).usage_error.kind);
+    try std.testing.expectEqual(@as(?usize, 0), witness.threadCount());
+    try std.testing.expectEqual(@as(?usize, 1), (try settleTest(arena, &.{ "c.circom", "--threads", "1" })).command.threadCount());
+    try std.testing.expectEqual(@as(?usize, 12), (try settleTest(arena, &.{ "--threads=012", "c.circom" })).command.threadCount());
+    for ([_][]const u8{ "0", "", "-1", "+2", "two", "99999999999999999999999" }) |text| {
+        const given = try std.mem.concat(arena, u8, &.{ "--threads=", text });
+        try std.testing.expectEqual(@as(?usize, null), (try settleTest(arena, &.{ "c.circom", given })).command.threadCount());
+    }
+    try std.testing.expectEqual(Kind.empty_value, (try parseTest(arena, &.{ "c.circom", "--threads" })).usage_error.kind);
+    try std.testing.expectEqual(@as(?usize, null), try suggest(arena, "thread"));
 }
 
 test "clap value forms, defaults for bare options and the -- separator" {
