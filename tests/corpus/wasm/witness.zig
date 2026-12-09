@@ -7,7 +7,7 @@
 //! `.wtns` digest with `outcome.json`. A case okcircom rejects naming a bucket is a gap and must write no
 //! wasm; anything else that differs is a failure. `--prime NAME` compiles the cases of `tests/witness/io/golden`
 //! at that prime and compares with its record, `tests/witness/io/primes/NAME.json`; `--shard K/N` runs the
-//! cases whose position is K modulo N.
+//! cases whose position is K modulo N. A missing clone fails the first circomlib case, naming the path.
 //!
 //!   wasm-witness OKCIRCOM REPO_ROOT CIRCOMLIB NODE WORK_DIR [FILTER] [--prime NAME] [--shard K/N]
 const std = @import("std");
@@ -134,7 +134,7 @@ pub fn main(init: std.process.Init) !void {
     }
     var position: usize = 0;
 
-    var totals = struct { cases: u32 = 0, wasm_exact: u32 = 0, exact: u32 = 0, gaps: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, wasm_exact: u32 = 0, exact: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
     // Only `tests/witness/io/golden` has records at the other primes.
     const listed: []const []const u8 = if (bn128) &corpora else corpora[1..2];
     for (listed) |corpus| {
@@ -151,8 +151,8 @@ pub fn main(init: std.process.Init) !void {
         for (names.items) |name| {
             if (filter) |f| if (std.mem.indexOf(u8, name, f) == null) continue;
             if (std.mem.startsWith(u8, corpus, "tests/corpus/real/") and library == null) {
-                totals.skipped += 1;
-                continue;
+                std.debug.print("wasm-witness: no circomlib clone at {s} for {s}; pass -Dcircomlib=PATH\n", .{ args[3], name });
+                std.process.exit(1);
             }
             position += 1;
             if ((position - 1) % shards != shard) continue;
@@ -247,7 +247,7 @@ pub fn main(init: std.process.Init) !void {
             totals.exact += 1;
         }
     }
-    std.debug.print("wasm-witness {s}: cases={d} wasm_exact={d} witness_exact={d} gaps={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.wasm_exact, totals.exact, totals.gaps, totals.failures, totals.skipped });
+    std.debug.print("wasm-witness {s}: cases={d} wasm_exact={d} witness_exact={d} gaps={d} failures={d}\n", .{ prime, totals.cases, totals.wasm_exact, totals.exact, totals.gaps, totals.failures });
     if (totals.failures != 0) std.process.exit(1);
     const floor: u32 = if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
         if (std.mem.eql(u8, entry[0], prime)) break entry[1];

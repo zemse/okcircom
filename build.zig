@@ -106,8 +106,8 @@ pub fn build(b: *std.Build) void {
     const build_options = b.addOptions();
     build_options.addOptionPath("okcircom", exe.getEmittedBin());
     // B27 samples circomlib witnesses through the CLI when the clone exists; the test skips otherwise.
-    const circomlib_clone = b.option([]const u8, "circomlib", "circomlib clone for the B27 CLI witness sample (default tools/local/circomlib)") orelse
-        b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM");
+    const circomlib_clone = b.option([]const u8, "circomlib", "circomlib clone the circomlib, witness, codegen and B27 gates read (default: the main checkout's tools/local/circomlib)") orelse
+        std.fs.path.join(b.graph.arena, &.{ main_checkout, "tools/local/circomlib" }) catch @panic("OOM");
     build_options.addOption([]const u8, "circomlib", circomlib_clone);
     all.addOptions("build_options", build_options);
     inline for (lanes.entries, 0..) |lane, index| {
@@ -184,9 +184,9 @@ pub fn build(b: *std.Build) void {
     const run_circomlib = b.addRunArtifact(circomlib);
     run_circomlib.addFileArg(exe.getEmittedBin());
     run_circomlib.addDirectoryArg(b.path("tests/corpus/real"));
-    run_circomlib.addArg(b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM"));
+    run_circomlib.addArg(circomlib_clone);
     run_circomlib.addPassthruArgs();
-    b.step("circomlib", "Compare okcircom with the captured reference on circomlib wrappers and the real-world corpora (needs the tools/local/circomlib clone and the tools/local/real-src clones, see tools/README.md)").dependOn(&run_circomlib.step);
+    b.step("circomlib", "Compare okcircom with the captured reference on circomlib wrappers and the real-world corpora (needs the main checkout's tools/local/circomlib and tools/local/real-src clones, see tools/README.md)").dependOn(&run_circomlib.step);
     // C1: the real-world corpora runs the wasm and cpp-witness gates share with the circomlib gate.
     const real_projects = b.createModule(.{ .root_source_file = b.path("tests/corpus/real/projects.zig"), .target = target, .optimize = optimize });
     inline for (lanes.entries, 0..) |lane, index| {
@@ -268,9 +268,9 @@ pub fn build(b: *std.Build) void {
     }
     const run_circomlib_witness = b.addRunArtifact(circomlib_witness);
     run_circomlib_witness.addDirectoryArg(b.path("tests/corpus/real"));
-    run_circomlib_witness.addArg(b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM"));
+    run_circomlib_witness.addArg(circomlib_clone);
     run_circomlib_witness.addPassthruArgs();
-    b.step("circomlib-witness", "Compare okcircom witnesses with the reference's on circomlib wrappers (needs the tools/local/circomlib clone)").dependOn(&run_circomlib_witness.step);
+    b.step("circomlib-witness", "Compare okcircom witnesses with the reference's on circomlib wrappers (needs the main checkout's tools/local/circomlib clone)").dependOn(&run_circomlib_witness.step);
 
     // B33 Zig backend gate: builds every generated project with this zig, so it stays out of `test`.
     const codegen_gate = b.addExecutable(.{ .name = "codegen-zig", .root_module = b.createModule(.{
@@ -313,9 +313,9 @@ pub fn build(b: *std.Build) void {
     run_codegen_circomlib.addArg(b.graph.zig_exe);
     run_codegen_circomlib.addArg(cargo);
     run_codegen_circomlib.addDirectoryArg(b.path("tests/corpus/real"));
-    run_codegen_circomlib.addArg(b.root.joinString(b.graph.arena, "tools/local/circomlib") catch @panic("OOM"));
+    run_codegen_circomlib.addArg(circomlib_clone);
     run_codegen_circomlib.addPassthruArgs();
-    b.step("codegen-circomlib", "Build the generated Zig and Rust witness generators of the circomlib wrappers and compare them with the interpreter and the reference (needs the tools/local/circomlib clone)").dependOn(&run_codegen_circomlib.step);
+    b.step("codegen-circomlib", "Build the generated Zig and Rust witness generators of the circomlib wrappers and compare them with the interpreter and the reference (needs the main checkout's tools/local/circomlib clone)").dependOn(&run_codegen_circomlib.step);
     const codegen_bench = b.addExecutable(.{ .name = "codegen-bench", .root_module = b.createModule(.{
         .root_source_file = b.path("tests/witness/codegen/bench.zig"),
         .target = target,

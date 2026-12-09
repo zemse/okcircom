@@ -6,7 +6,7 @@
 //! not compared). A case okcircom rejects naming a bucket is a gap and must write no `_cpp` folder; anything
 //! else that differs is a failure. `--prime NAME` runs the cases of `tests/witness/io/golden` at that prime
 //! against `tests/witness/io/primes/NAME.json`; `--shard K/N` runs the cases whose position is K modulo N, and
-//! several shards and primes may run at once.
+//! several shards and primes may run at once. A missing clone fails the first circomlib case, naming the path.
 //!
 //! The native build only: `--no_asm`, since `fr.asm` is x86-64 nasm. `PREFIX/include` must hold
 //! `nlohmann/json.hpp` and `gmp.h`, `PREFIX/lib` the GMP library; they reach the compiler through `CPATH` and
@@ -294,7 +294,7 @@ pub fn main(init: std.process.Init) !void {
     }
     var position: usize = 0;
 
-    var totals = struct { cases: u32 = 0, built: u32 = 0, exact: u32 = 0, rejected: u32 = 0, listed: u32 = 0, gaps: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, built: u32 = 0, exact: u32 = 0, rejected: u32 = 0, listed: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
     // Only `tests/witness/io/golden` has records at the other primes.
     const listed: []const []const u8 = if (bn128) &corpora else corpora[1..2];
     for (listed) |corpus| {
@@ -311,8 +311,8 @@ pub fn main(init: std.process.Init) !void {
         for (names.items) |name| {
             if (filter) |f| if (std.mem.indexOf(u8, name, f) == null) continue;
             if (std.mem.startsWith(u8, corpus, "tests/corpus/real/") and library == null) {
-                totals.skipped += 1;
-                continue;
+                std.debug.print("cpp-witness: no circomlib clone at {s} for {s}; pass -Dcircomlib=PATH\n", .{ args[3], name });
+                std.process.exit(1);
             }
             position += 1;
             if ((position - 1) % shards != shard) continue;
@@ -457,7 +457,7 @@ pub fn main(init: std.process.Init) !void {
             .shards = shards,
         });
     };
-    std.debug.print("cpp-witness {s}: cases={d} built={d} witness_exact={d} rejected={d} listed={d} gaps={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.built, totals.exact, totals.rejected, totals.listed, totals.gaps, totals.failures, totals.skipped });
+    std.debug.print("cpp-witness {s}: cases={d} built={d} witness_exact={d} rejected={d} listed={d} gaps={d} failures={d}\n", .{ prime, totals.cases, totals.built, totals.exact, totals.rejected, totals.listed, totals.gaps, totals.failures });
     if (totals.failures != 0 or real.failures != 0) std.process.exit(1);
     if (filter == null and shards == 1 and bn128 and library != null and real.exact < minimum_real_exact) {
         std.debug.print("cpp-witness: real corpora exact={d} is below the floor {d}\n", .{ real.exact, minimum_real_exact });

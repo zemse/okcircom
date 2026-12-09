@@ -3,12 +3,13 @@
 //!
 //!   zig build circomlib-witness -Doptimize=ReleaseSafe [-- --circomlib PATH] [--only TEXT]
 //!
-//! The build passes this directory and `<build root>/tools/local/circomlib`; `--circomlib` or CIRCOMLIB replaces
-//! the clone path. Each fixture is staged in memory as the B24 gate stages it (wrapper, then the circomlib files
-//! its plan names, checked against their digests), compiled and elaborated once, then every input set runs through
-//! `witness_io.generate`. An accepted golden matches when the `.wtns` bytes equal `witness.wtns`, or, where only
-//! the digest is committed (witnesses above 64 KiB), when the SHA-256 and length equal `outcome.json`'s. A
-//! rejected golden matches on the same input error line, or on `Assert Failed` for a run-time check.
+//! The build passes this directory and the clone `-Dcircomlib` names (default the main checkout's
+//! `tools/local/circomlib`); `--circomlib` or CIRCOMLIB replaces the clone path. Each fixture is staged in memory
+//! as the B24 gate stages it (wrapper, then the circomlib files its plan names, checked against their digests),
+//! compiled and elaborated once, then every input set runs through `witness_io.generate`. An accepted golden
+//! matches when the `.wtns` bytes equal `witness.wtns`, or, where only the digest is committed (witnesses above 64
+//! KiB), when the SHA-256 and length equal `outcome.json`'s. A rejected golden matches on the same input error
+//! line, or on `Assert Failed` for a run-time check.
 //! `divergences` pins every known mismatch with its exact problem; one that changes or disappears fails.
 //! B38: a `<fixture>.o2-<set>` golden runs under `--O2`; its fixture compiles again at O2 and its `.r1cs` must be
 //! `o2.json`'s for `circomlib/<fixture>_o2`. `<fixture>.o2r1-<set>`, `.o2r2-<set>` and `.o2old-<set>` run the same
