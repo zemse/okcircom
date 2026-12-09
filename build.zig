@@ -307,7 +307,7 @@ pub fn build(b: *std.Build) void {
     }) });
     for (lanes.entries, modules) |lane, mod| {
         if (std.mem.eql(u8, lane.name, "witness_codegen")) codegen_circomlib.root_module.addImport("lane", mod);
-        if (std.mem.eql(u8, lane.name, "witness_io") or std.mem.eql(u8, lane.name, "witness_runtime")) codegen_circomlib.root_module.addImport(lane.name, mod);
+        if (std.mem.eql(u8, lane.name, "witness_io") or std.mem.eql(u8, lane.name, "witness_runtime") or std.mem.eql(u8, lane.name, "source")) codegen_circomlib.root_module.addImport(lane.name, mod);
     }
     const run_codegen_circomlib = b.addRunArtifact(codegen_circomlib);
     run_codegen_circomlib.addArg(b.graph.zig_exe);

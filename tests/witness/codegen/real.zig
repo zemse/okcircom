@@ -2,10 +2,11 @@
 //! the codegen gate: the manifest's cases with an input and a reference witness, their files staged as
 //! projects.zig stages them (committed ones from `projects/sources/`, the rest through the mounts under REAL_SRC and
 //! the circomlib clone, each checked against its digest) and resolved into sources by the compiler's own include
-//! search from the case's entry and `-l` paths.
+//! search (the `source` lane, without compiling) from the case's entry and `-l` paths.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
+const source = @import("source");
 
 const Io = std.Io;
 const Dir = Io.Dir;
@@ -114,15 +115,14 @@ pub fn sources(io: Io, gpa: std.mem.Allocator, arena: std.mem.Allocator, checked
     }
     const include_dirs = try arena.alloc([]const u8, case.libs.len);
     for (include_dirs, case.libs) |*dir, lib| dir.* = try std.fs.path.join(arena, &.{ stage, lib });
-    // O0 keeps the resolution cheap; the gate compiles again under the case's mode.
-    var resolved = try circom.compileWitnessFiles(gpa, io, .{ .entry = try std.fs.path.join(arena, &.{ stage, case.entry }), .include_dirs = include_dirs, .options = .{ .optimization = .O0 } }, null);
+    var resolved = try source.resolve(gpa, io, .{ .entry = try std.fs.path.join(arena, &.{ stage, case.entry }), .include_dirs = include_dirs, .max_bytes = circom.default_max_bytes, .max_files = circom.default_max_files });
     defer resolved.deinit();
-    const out = try arena.alloc(api.Source, resolved.sources.value.len);
-    for (out, resolved.sources.value) |*copy, source| copy.* = .{
-        .id = source.id,
-        .path = try arena.dupe(u8, source.path),
-        .bytes = try arena.dupe(u8, source.bytes),
-        .includes = if (source.includes) |includes| try arena.dupe(api.SourceId, includes) else null,
+    const out = try arena.alloc(api.Source, resolved.value.len);
+    for (out, resolved.value) |*copy, resolved_source| copy.* = .{
+        .id = resolved_source.id,
+        .path = try arena.dupe(u8, resolved_source.path),
+        .bytes = try arena.dupe(u8, resolved_source.bytes),
+        .includes = if (resolved_source.includes) |includes| try arena.dupe(api.SourceId, includes) else null,
     };
     return out;
 }
