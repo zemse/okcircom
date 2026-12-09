@@ -885,8 +885,9 @@ fn joinWire(ex: *Executor, first: TagWire, next: TagWire, span: api.Span) api.Fa
     if (fields.len == 0) return .{ .tags = joined.items };
     const result = try ex.scratch.alloc(WireField, fields.len);
     for (fields, result) |item, *slot| {
-        const other = wireField(next, item.name) orelse return ex.malformed(span);
-        slot.* = .{ .name = item.name, .wire = try joinWire(ex, item.wire, other.*, span) };
+        // A wire without fields (an untagged component wire) carries no tags in any field.
+        const other: TagWire = if (wireField(next, item.name)) |found| found.* else .{};
+        slot.* = .{ .name = item.name, .wire = try joinWire(ex, item.wire, other, span) };
     }
     return .{ .tags = joined.items, .fields = result };
 }

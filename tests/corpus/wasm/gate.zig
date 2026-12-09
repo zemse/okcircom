@@ -58,13 +58,13 @@ const minimum_exact_at = [_]Floor{
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 703;
+const minimum_exact = 713;
 
 /// The fewest exact real-world corpus `wat` runs.
 const minimum_real_exact = 106;
 
 /// The fewest exact `--irout` cases.
-const minimum_exact_irout = 662;
+const minimum_exact_irout = 672;
 
 /// The fewest exact `--irout` cases at each other prime (`--irout --prime`).
 const minimum_exact_irout_at = [_]Floor{

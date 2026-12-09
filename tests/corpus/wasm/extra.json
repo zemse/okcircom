@@ -25004,6 +25004,896 @@
      "bytes": "{\n\"constraints\": [\n]\n}"
     }
    ]
+  },
+  {
+   "id": "buses/inline_join_component_after_local_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// An inline bus array whose first element carries field tag state (a tagged template elsewhere runs the\n// tags lane) and whose later element is an untagged component output.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\ntemplate PA() {\n    Pt() input a;\n    Pt() output b[2];\n    b[0].x <== a.y;\n    b[0].y <== a.x;\n    b[1].x <== a.x * a.y;\n    b[1].y <== a.x + 1;\n}\n\ntemplate Main() {\n    signal input in0;\n    Pt() input p;\n    signal {mx} t;\n    t.mx = 3;\n    t <== in0 * in0;\n    Pt() pt;\n    pt.x <== in0 * t;\n    pt.y <== p.y;\n    component c = PA();\n    c.a <== p;\n    Pt() output ib[3];\n    ib <== [pt, c.b[1], p];\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 3\nlinear constraints: 12\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 6\nwires: 19\nlabels: 19\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "05df4113a4f1c46c528252d213b20b154f4795c23397d49e3dab1ffeb34e8d0d",
+     "byte_length": 1668,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "c0254aa162fd60382e18e1fc55f0a96a4217331f902e58bf9afd875045fa19f0",
+     "byte_length": 336,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "212cd6b54c3a519c4e7c01a0b97ddea233bd7c8deb3766c8651b51d54ebc99e2",
+     "byte_length": 35431,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "354f1521ecb036804d7bfec9b671030876e758859d354ed67fc93662f22fd778",
+     "byte_length": 193258,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_component_after_local_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// An inline bus array whose first element carries field tag state (a tagged template elsewhere runs the\n// tags lane) and whose later element is an untagged component output.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\ntemplate PA() {\n    Pt() input a;\n    Pt() output b[2];\n    b[0].x <== a.y;\n    b[0].y <== a.x;\n    b[1].x <== a.x * a.y;\n    b[1].y <== a.x + 1;\n}\n\ntemplate Main() {\n    signal input in0;\n    Pt() input p;\n    signal {mx} t;\n    t.mx = 3;\n    t <== in0 * in0;\n    Pt() pt;\n    pt.x <== in0 * t;\n    pt.y <== p.y;\n    component c = PA();\n    c.a <== p;\n    Pt() output ib[3];\n    ib <== [pt, c.b[1], p];\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 3\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 3 (1 belong to witness)\npublic outputs: 6\nwires: 9\nlabels: 19\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "1a87bafe0621bf205de1c60dae35661cb5d73dc5d58fd5e60f32849993ad6d31",
+     "byte_length": 748,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "48c9e7f254231b4d2df8050c73c9afe36f2d90cdedb2c419f4660c6ae7c8a163",
+     "byte_length": 337,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "abcfe2aa5fa051adfb9d82a3333cb9486526ccebf26a0074fee2229bb35770f1",
+     "byte_length": 35391,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "ba4b4b004f92c202aa67061e59bb819b9c8e159afe55d46917354af76d9f42f1",
+     "byte_length": 193137,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_tagged_then_component_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// A tagged local bus first, then an untagged component output: the joined array carries no tag.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\ntemplate PA() {\n    Pt() input a;\n    Pt() output b;\n    b.x <== a.x * a.y;\n    b.y <== a.y;\n}\n\ntemplate Main() {\n    Pt() input p;\n    Pt() {tg} pv;\n    pv.tg = 5;\n    pv.x <== p.x + 1;\n    pv.y <== p.y * p.x;\n    component c = PA();\n    c.a <== pv;\n    Pt() ib[2];\n    ib <== [pv, c.b];\n    signal output out;\n    out <== ib[0].y * ib[1].x;\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 3\nlinear constraints: 8\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 14\nlabels: 14\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "46b0232ffd2c6d000c5368fd8c1bfcd31a4fb491856d6d072a76f8f6a2623208",
+     "byte_length": 1292,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "7bfe3efb540bb40389215be01a7974331e0edc34c567a4004dcb2e7836e4ae5c",
+     "byte_length": 229,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "1f6355c136a4cf521232b9c75d42848e00efa1921c0ed09aff3ed943940ecd06",
+     "byte_length": 35270,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "7c458354a7b7d6b24a3f55b69ce065947c14885122e3dc92f6b4a6cde408e3fb",
+     "byte_length": 191693,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_tagged_then_component_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// A tagged local bus first, then an untagged component output: the joined array carries no tag.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\ntemplate PA() {\n    Pt() input a;\n    Pt() output b;\n    b.x <== a.x * a.y;\n    b.y <== a.y;\n}\n\ntemplate Main() {\n    Pt() input p;\n    Pt() {tg} pv;\n    pv.tg = 5;\n    pv.x <== p.x + 1;\n    pv.y <== p.y * p.x;\n    component c = PA();\n    c.a <== pv;\n    Pt() ib[2];\n    ib <== [pv, c.b];\n    signal output out;\n    out <== ib[0].y * ib[1].x;\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 3\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 2\npublic outputs: 1\nwires: 7\nlabels: 14\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "86754c1540ebda1fe5cf6d8f116cf9c3225a5ed4a833ab50036ede908fe9b4f8",
+     "byte_length": 648,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "f26e8ceea445fcfaa021a992bbe24309f8d88ce14b3b0fdb65496bdafa7558a5",
+     "byte_length": 232,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "04f9a80c0d6dca093480a074b35550e68bec93ad6ac5cb8222e0083fa69ef4e2",
+     "byte_length": 35242,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "ae4a994415b94704f9f550bd3c155752ab76be89948d54e2158b3380cb5bbb60",
+     "byte_length": 191608,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_nested_fields_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Nested bus fields without tags (a tagged signal runs the tags lane): a local bus first, then an untagged\n// component output and another local bus.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\nbus Seg() {\n    Pt() p;\n    signal f;\n}\n\ntemplate S() {\n    Seg() input a;\n    Seg() output b;\n    b.p.x <== a.p.y;\n    b.p.y <== a.f * a.p.x;\n    b.f <== a.f + 2;\n}\n\ntemplate Plain() {\n    signal input in;\n    signal output o[2];\n    o[0] <== in * in;\n    o[1] <== in + 1;\n}\n\ntemplate Main() {\n    signal input sx;\n    signal input sf;\n    signal input w;\n    signal {mx} m;\n    m.mx = 2;\n    m <== w;\n    Seg() loc;\n    loc.p.x <== w * sf;\n    loc.p.y <== sx;\n    loc.f <== m;\n    component k = S();\n    k.a <== loc;\n    component q = Plain();\n    q.in <== w;\n    Seg() other;\n    other.p.x <== sx;\n    other.p.y <== q.o[0];\n    other.f <== q.o[1];\n    Seg() output arr[3];\n    arr <== [loc, k.b, other];\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 3\nlinear constraints: 22\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 9\nwires: 29\nlabels: 29\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "9590c61b3bedd9f1460d5115fcb4fbabcd1ad33b980d21ead1359f8cd6effcdd",
+     "byte_length": 2624,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "434bc0bf22e568a9e0a35fdabe6c340a8b0b56dcf2414c896112eedd061d68b9",
+     "byte_length": 562,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "20bcb15fdcfc1ee01af60e11efe0316b04afd1c8d004b59b7dbcdd36cf9fd034",
+     "byte_length": 36157,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "e99cc8abd48f05ebb1154347ff9bc7a355d58470f294f4262d36b55ba1008d3f",
+     "byte_length": 198112,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_nested_fields_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Nested bus fields without tags (a tagged signal runs the tags lane): a local bus first, then an untagged\n// component output and another local bus.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\nbus Seg() {\n    Pt() p;\n    signal f;\n}\n\ntemplate S() {\n    Seg() input a;\n    Seg() output b;\n    b.p.x <== a.p.y;\n    b.p.y <== a.f * a.p.x;\n    b.f <== a.f + 2;\n}\n\ntemplate Plain() {\n    signal input in;\n    signal output o[2];\n    o[0] <== in * in;\n    o[1] <== in + 1;\n}\n\ntemplate Main() {\n    signal input sx;\n    signal input sf;\n    signal input w;\n    signal {mx} m;\n    m.mx = 2;\n    m <== w;\n    Seg() loc;\n    loc.p.x <== w * sf;\n    loc.p.y <== sx;\n    loc.f <== m;\n    component k = S();\n    k.a <== loc;\n    component q = Plain();\n    q.in <== w;\n    Seg() other;\n    other.p.x <== sx;\n    other.p.y <== q.o[0];\n    other.f <== q.o[1];\n    Seg() output arr[3];\n    arr <== [loc, k.b, other];\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 3\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 3 (1 belong to witness)\npublic outputs: 9\nwires: 11\nlabels: 29\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "9a7b6bb6a7ebd1da78323b3038dcab02902b59421d87c83661c0318fe03a51ba",
+     "byte_length": 968,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "9cd778f3c8595a35f22d569fd9d626fdcec301bca58c529603cb8b236ecb49c6",
+     "byte_length": 562,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "d350bc6f11980a4af6d0f45a95a04b5bc10450ec45237714ddb835180ad27aa5",
+     "byte_length": 36085,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "9ba5248308e3da75510bc53a5af6e3e5cb808905928ef19e9c6d95651a12c7d9",
+     "byte_length": 197896,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_nested_tagged_fields_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Nested bus fields with a tagged field: the component output carries the field's tag state too.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\nbus Seg() {\n    Pt() {tg} p;\n    signal f;\n}\n\ntemplate S() {\n    Seg() input a;\n    Seg() output b;\n    b.p.tg = a.p.tg;\n    b.p.x <== a.p.y;\n    b.p.y <== a.f * a.p.x;\n    b.f <== a.f + 2;\n}\n\ntemplate Plain() {\n    signal input in;\n    signal output o[2];\n    o[0] <== in * in;\n    o[1] <== in + 1;\n}\n\ntemplate Main() {\n    signal input sx;\n    signal input sf;\n    signal input w;\n    Seg() loc;\n    loc.p.tg = 1;\n    loc.p.x <== w * sf;\n    loc.p.y <== sx;\n    loc.f <== w;\n    component k = S();\n    k.a <== loc;\n    component q = Plain();\n    q.in <== w;\n    Seg() other;\n    other.p.tg = 1;\n    other.p.x <== sx;\n    other.p.y <== q.o[0];\n    other.f <== q.o[1];\n    Seg() output arr[3];\n    arr <== [loc, k.b, other];\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 3\nlinear constraints: 21\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 9\nwires: 28\nlabels: 28\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "777cbaeaa5b30e6419ff092aeb33bb253a5a4191cf7c07ccdd51ab2b5bae656e",
+     "byte_length": 2532,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45f65d886e901ae1ce383414ab878038bc8f6935ac9cd9e7c011f6a44f33bc60",
+     "byte_length": 547,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "eefc8a99b0bae00458c246619703ce8d3712b44471715feb5ce5df0d1ba0aa83",
+     "byte_length": 36135,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "30e1d955a54cd23ed44c36e3425a27cd3dfe807a294af40a6c6d0b07f51e83bb",
+     "byte_length": 197761,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_nested_tagged_fields_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Nested bus fields with a tagged field: the component output carries the field's tag state too.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\nbus Seg() {\n    Pt() {tg} p;\n    signal f;\n}\n\ntemplate S() {\n    Seg() input a;\n    Seg() output b;\n    b.p.tg = a.p.tg;\n    b.p.x <== a.p.y;\n    b.p.y <== a.f * a.p.x;\n    b.f <== a.f + 2;\n}\n\ntemplate Plain() {\n    signal input in;\n    signal output o[2];\n    o[0] <== in * in;\n    o[1] <== in + 1;\n}\n\ntemplate Main() {\n    signal input sx;\n    signal input sf;\n    signal input w;\n    Seg() loc;\n    loc.p.tg = 1;\n    loc.p.x <== w * sf;\n    loc.p.y <== sx;\n    loc.f <== w;\n    component k = S();\n    k.a <== loc;\n    component q = Plain();\n    q.in <== w;\n    Seg() other;\n    other.p.tg = 1;\n    other.p.x <== sx;\n    other.p.y <== q.o[0];\n    other.f <== q.o[1];\n    Seg() output arr[3];\n    arr <== [loc, k.b, other];\n}\n\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 3\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 3 (1 belong to witness)\npublic outputs: 9\nwires: 11\nlabels: 28\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "517744237299c31f46dbb0ba75b837a6510af916c0213ebf43e079dc8cb38afe",
+     "byte_length": 968,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "002f75dac1e5f255a032f9a40c35d9642c7ce9b7df7954b35410ea9c3abfbc33",
+     "byte_length": 547,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "5d716a8dd725dd8b1c227ebddac776ef251fda9435dd5142d0f713fa4def265b",
+     "byte_length": 36066,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "9f750c666ee2c6c22109c62f8516b12e0adfffba6aaa94dd1dfb30c05c26b87f",
+     "byte_length": 197557,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_switch_component_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Inline switch elements choosing between a local bus and a component output, with a tagged signal.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\ntemplate PA() {\n    Pt() input a;\n    Pt() output b;\n    b.x <== a.y;\n    b.y <== a.x * a.y;\n}\n\ntemplate Main(k) {\n    signal input flag;\n    signal {binary} bit;\n    bit <== flag * flag;\n    Pt() input p;\n    Pt() loc;\n    loc.x <== p.x * bit;\n    loc.y <== p.y;\n    component c = PA();\n    c.a <== p;\n    Pt() output ib[2];\n    ib <== [k == 0 ? loc : c.b, k == 1 ? loc : c.b];\n}\n\ncomponent main = Main(1);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 3\nlinear constraints: 8\npublic inputs: 0\nprivate inputs: 3\npublic outputs: 4\nwires: 15\nlabels: 15\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "5af8e54a5a90f39006a18fb236681fbed4ddb85d7f307c05be5e5642b00b2898",
+     "byte_length": 1264,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "f6cd385c55f541b8170f3c3e6bec261648f3425985c3d2eb5fed6867702b515c",
+     "byte_length": 249,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "6268eb0d9dad65989cc1491b3150954062d0f24818f410d92381f3d643d33d6f",
+     "byte_length": 35565,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "aa589440824c52081fdc7939fd5adeb8023559aa12f9ee2aa80432ddc889c9e9",
+     "byte_length": 194949,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "buses/inline_join_switch_component_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Inline switch elements choosing between a local bus and a component output, with a tagged signal.\nbus Pt() {\n    signal x;\n    signal y;\n}\n\ntemplate PA() {\n    Pt() input a;\n    Pt() output b;\n    b.x <== a.y;\n    b.y <== a.x * a.y;\n}\n\ntemplate Main(k) {\n    signal input flag;\n    signal {binary} bit;\n    bit <== flag * flag;\n    Pt() input p;\n    Pt() loc;\n    loc.x <== p.x * bit;\n    loc.y <== p.y;\n    component c = PA();\n    c.a <== p;\n    Pt() output ib[2];\n    ib <== [k == 0 ? loc : c.b, k == 1 ? loc : c.b];\n}\n\ncomponent main = Main(1);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 3\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 3 (2 belong to witness)\npublic outputs: 4\nwires: 8\nlabels: 15\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "de4710829dd0a1c449dbbea13386828b36c2f7e273c54874304c58f627564400",
+     "byte_length": 620,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "e7b8a81ec9978a6e47af245f58cb7256af0348e3e78acd0172dd968b53fcc870",
+     "byte_length": 251,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "583ed4c5ba713792de697ed892d802a7629fddfa5c6f718c9ebc5f4b02fd2dfa",
+     "byte_length": 35537,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "b6026f307e4b361cfbfad372bee24bf9fa7deddb1f6fba561d2e285437ab11bb",
+     "byte_length": 194864,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
   }
  ]
 }
