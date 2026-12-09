@@ -1494,6 +1494,12 @@ pub const Executor = struct {
         return value.cells[0];
     }
 
+    /// The first cell of `value`, a zero for an array of no cells.
+    fn firstCell(self: *Executor, frame: *Frame, value: Value) api.Failure!Cell {
+        if (value.cells.len > 0) return value.cells[0];
+        return .{ .value = .{ .number = 0 }, .register = try self.constant(frame, 0) };
+    }
+
     pub fn scalar(self: *Executor, value: Expression, register: ir.Register) api.Failure!Value {
         const cells = try self.transient().alloc(Cell, 1);
         cells[0] = .{ .value = value, .register = register };
@@ -1573,24 +1579,58 @@ pub const Executor = struct {
                         try stale.record(stale.context, self, frame, id, &.{value.cells[0].value}, &.{});
                     return value;
                 }
-                // `InlineSwitchOp` with an unknown condition is `NonQuadratic`; the arms only feed the witness.
+                // `InlineSwitchOp` with an unknown condition is one `NonQuadratic` cell, also over arrays; the arms
+                // only feed the witness, here their first cells. Function code run only for the witness reads
+                // the whole array its witness selects.
                 if (frame.stale) |stale| try stale.record(stale.context, self, frame, id, &.{.non_quadratic}, &.{});
                 const local = try frame.emitter.local(1);
                 const parent = frame.emitter.current;
                 frame.speculative += 1;
                 defer frame.speculative -= 1;
                 var arms: [2]ir.BlockId = undefined;
-                for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *slot| {
+                var folded = false;
+                var whole: ?struct { first: u32, dims: []const usize, cells: usize, stored: usize } = null;
+                for ([_]api.NodeId{ choice.yes, choice.no }, &arms, 0..) |arm, *slot, index| {
                     slot.* = try frame.emitter.block(self.scratch);
                     frame.emitter.current = slot.index();
-                    const value = try self.single(try self.speculate(frame, arm, slot.*), node.span);
-                    try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = value.register } });
+                    const value = try self.speculate(frame, arm, slot.*);
+                    folded = folded or value.dims.len != 0;
+                    if (index == 0 and frame.runtime and value.dims.len != 0)
+                        whole = .{ .first = try frame.emitter.local(value.cells.len), .dims = value.dims, .cells = value.cells.len, .stored = value.cells.len };
+                    if (whole) |*array| {
+                        array.stored = @min(array.stored, value.cells.len);
+                        for (value.cells[0..@min(value.cells.len, array.cells)], 0..) |cell, position| {
+                            try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(array.first + @as(u32, @intCast(position))), .value = cell.register } });
+                        }
+                    } else {
+                        const cell = try self.firstCell(frame, value);
+                        try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = cell.register } });
+                    }
                 }
                 frame.emitter.current = parent;
+                if (whole) |array| if (array.stored < array.cells) {
+                    const zero = try self.constant(frame, 0);
+                    for (array.stored..array.cells) |position| try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(array.first + @as(u32, @intCast(position))), .value = zero } });
+                };
                 try frame.emitter.emit(self.scratch, .{ .branch = .{ .condition = condition.register, .then = arms[0], .otherwise = arms[1] } });
-                const out = try frame.emitter.register();
-                try frame.emitter.emit(self.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(local) } });
-                return self.scalar(.non_quadratic, out);
+                const array = whole orelse {
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(self.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(local) } });
+                    // The cells after the first keep their known values where the witness stores the whole
+                    // array, so a function body runs again at run time.
+                    if (folded) if (frame.stale) |stale| {
+                        const index = frame.emitter.blocks.items[frame.emitter.current].items.len - 1;
+                        try stale.record(stale.context, self, frame, id, &.{.non_quadratic}, &.{.{ .index = index, .register = out }});
+                    };
+                    return self.scalar(.non_quadratic, out);
+                };
+                const cells = try self.transient().alloc(Cell, array.cells);
+                for (cells, 0..) |*cell, position| {
+                    const out = try frame.emitter.register();
+                    try frame.emitter.emit(self.scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(array.first + @as(u32, @intCast(position))) } });
+                    cell.* = .{ .value = .non_quadratic, .register = out };
+                }
+                return .{ .dims = array.dims, .cells = cells };
             },
             .call => return self.unsupported(node.span, "calls outside component initialization are not supported"),
             else => return self.unhandled(node),
@@ -1680,7 +1720,7 @@ pub const Executor = struct {
                 const child = self.nodes.items[child_index];
                 const declared = child.find(member) orelse return self.malformed(span);
                 if (declared.kind == .intermediate) return self.malformed(span);
-                if (declared.kind == .output and cell.remaining != 0) return self.failDetail(.missing_inputs, span, .{ .name = self.missingInput(child, cell.*) });
+                if (declared.kind == .output and cell.remaining != 0 and frame.speculative == 0) return self.failDetail(.missing_inputs, span, .{ .name = self.missingInput(child, cell.*) });
                 const offset, const rest = locate(declared.dims, after) orelse return self.fail(.out_of_bounds, span);
                 const count = try cellCount(rest);
                 const cells = try self.transient().alloc(Cell, count);
