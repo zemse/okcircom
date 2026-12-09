@@ -4,7 +4,8 @@
 //! a bucket is a gap and must write nothing; a reference rejection must be rejected too and write nothing (its
 //! report is the console gates' concern); a case okcircom refuses because the reference panics on it is
 //! listed when the reference did panic, once okcircom wrote the files and stdout the reference wrote first.
-//! Anything else that differs is a failure.
+//! Anything else that differs is a failure. Two cases with one ID, in one record or two, fail the gate before any
+//! case runs.
 //!
 //! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/cpp/primes/NAME*.json`,
 //! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
@@ -231,8 +232,17 @@ pub fn main(init: std.process.Init) !void {
     if (bn128) {
         try golden_paths.appendSlice(arena, &.{ "tests/corpus/cpp/goldens.json", "tests/corpus/real/cpp.json" });
     } else for (primed) |pattern| try golden_paths.append(arena, try std.mem.replaceOwned(u8, arena, pattern, "{s}", prime));
+    var records: std.ArrayList(Goldens) = .empty;
+    var seen: std.StringHashMapUnmanaged([]const u8) = .empty;
     for (golden_paths.items) |golden_path| {
         const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try repo.readFileAlloc(io, golden_path, arena, .limited(1 << 28)), .{ .ignore_unknown_fields = true });
+        for (goldens.cases) |case| if (try seen.fetchPut(arena, case.id, golden_path)) |first| {
+            std.debug.print("FAIL duplicate case id {s} (in {s} and {s})\n", .{ case.id, first.value, golden_path });
+            std.process.exit(1);
+        };
+        try records.append(arena, goldens);
+    }
+    for (records.items) |goldens| {
         for (goldens.cases) |case| {
             if (filter) |f| if (std.mem.indexOf(u8, case.id, f) == null) continue;
             if (std.mem.startsWith(u8, case.dir, "tests/corpus/real/") and library == null) {

@@ -12,7 +12,8 @@
 //! `row_order_varies` where the reference's unbounded O2 row order is a race its runs need not show; its
 //! golden carries the flag. Small files are inlined. A corpus case
 //! takes a committed manifest's argv, without `drop`, plus `extra`; its sources come from the case directory,
-//! and `circomlib/` paths from CIRCOMLIB. Never builds the reference.
+//! and `circomlib/` paths from CIRCOMLIB. A plan giving two cases one ID fails before any run. Never builds the
+//! reference.
 //!
 //! B36a: with PRIME set to a prime other than bn128, every case runs with `--prime PRIME` (replacing any
 //! `--prime` value it has) and OUT_JSON is a `PrimeGoldens` record, one case per line: stdout and stderr by
@@ -201,6 +202,9 @@ pub fn isLog(path: []const u8) bool {
 
 const Staged = struct { files: []const File, directories: []const []const u8 };
 
+/// A case of the plan before its runs: a corpus case has its directory, an inline one stages its files.
+const Pending = struct { id: []const u8, dir: []const u8 = "", staged: Staged, args: []const []const u8, row_order_varies: bool = false };
+
 /// The files under `dir` that staging did not create, sorted, with their bytes.
 fn created(arena: std.mem.Allocator, io: std.Io, dir: Dir, staged: Staged) ![]const File {
     var list: std.ArrayList(File) = .empty;
@@ -343,8 +347,7 @@ pub fn main(init: std.process.Init) !void {
     var work = try cwd.openDir(io, work_path, .{});
     defer work.close(io);
 
-    var cases: std.ArrayList(Case) = .empty;
-    var unstable: u32 = 0;
+    var pending: std.ArrayList(Pending) = .empty;
     for (plan.sets) |set| {
         var corpus = try cwd.openDir(io, set.corpus, .{ .iterate = true });
         defer corpus.close(io);
@@ -385,25 +388,43 @@ pub fn main(init: std.process.Init) !void {
                 try case_args.append(arena, arg);
             }
             try case_args.appendSlice(arena, set.extra);
-            const run_args = if (prime) |value| try withPrime(arena, case_args.items, value) else case_args.items;
-            const staged: Staged = .{ .files = files, .directories = &.{output_dir} };
-            const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, staged, run_args);
-            for (outputs) |output| if (!output.stable) {
-                unstable += 1;
-            };
-            const id = try std.fmt.allocPrint(arena, "{s}/{s}{s}", .{ set.name, name, set.label });
-            try cases.append(arena, .{ .id = id, .dir = try std.fs.path.join(arena, &.{ set.corpus, name }), .args = run_args, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs });
-            std.debug.print("{s} exit={d} outputs={d}{s}\n", .{ id, run.exit, outputs.len, if (console_stable) "" else " console-unstable" });
+            try pending.append(arena, .{
+                .id = try std.fmt.allocPrint(arena, "{s}/{s}{s}", .{ set.name, name, set.label }),
+                .dir = try std.fs.path.join(arena, &.{ set.corpus, name }),
+                .staged = .{ .files = files, .directories = try arena.dupe([]const u8, &.{output_dir}) },
+                .args = case_args.items,
+            });
         }
     }
-    for (plan.inline_cases) |entry| {
-        const staged: Staged = .{ .files = entry.files, .directories = entry.directories };
+    for (plan.inline_cases) |entry| try pending.append(arena, .{ .id = entry.id, .staged = .{ .files = entry.files, .directories = entry.directories }, .args = entry.args, .row_order_varies = entry.row_order_varies });
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (pending.items) |entry| if (try seen.fetchPut(arena, entry.id, {}) != null) {
+        std.log.err("{s}: two cases have the ID {s}", .{ args[2], entry.id });
+        std.process.exit(1);
+    };
+
+    var cases: std.ArrayList(Case) = .empty;
+    var unstable: u32 = 0;
+    for (pending.items) |entry| {
         const run_args = if (prime) |value| try withPrime(arena, entry.args, value) else entry.args;
-        const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, staged, run_args);
+        const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, entry.staged, run_args);
         for (outputs) |output| if (!output.stable) {
             unstable += 1;
         };
-        try cases.append(arena, .{ .id = entry.id, .files = entry.files, .directories = entry.directories, .args = run_args, .exit = run.exit, .stdout = run.stdout, .stderr = run.stderr, .console_stable = console_stable, .outputs = outputs, .row_order_varies = entry.row_order_varies });
+        const corpus_case = entry.dir.len > 0;
+        try cases.append(arena, .{
+            .id = entry.id,
+            .dir = entry.dir,
+            .files = if (corpus_case) &.{} else entry.staged.files,
+            .directories = if (corpus_case) &.{} else entry.staged.directories,
+            .args = run_args,
+            .exit = run.exit,
+            .stdout = run.stdout,
+            .stderr = run.stderr,
+            .console_stable = console_stable,
+            .outputs = outputs,
+            .row_order_varies = entry.row_order_varies,
+        });
         std.debug.print("{s} exit={d} outputs={d}{s}\n", .{ entry.id, run.exit, outputs.len, if (console_stable) "" else " console-unstable" });
     }
     cwd.deleteTree(io, work_path) catch {};
