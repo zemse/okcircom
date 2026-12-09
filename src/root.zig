@@ -900,16 +900,18 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var emission: Emission = .{ .allocator = allocator, .io = io, .command = cmd };
     defer emission.deinit();
     try emission.start(compiled);
+    // A construct the reference panics on: its line, printed once the files the reference writes first are.
+    var refusal: ?Refusal = null;
     var wasm_files: ?WasmFiles = null;
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
         const want: WasmWant = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout };
-        wasm_files = wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason) catch |e| {
+        wasm_files = wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason) catch |e| refused: {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 if (wasm.referencePanic(reason)) |construct| {
-                    err.print("okcircom: error[UnsupportedFeature]: the reference panics on --wasm and --wat for {s}, so okcircom refuses it\n", .{construct}) catch {};
-                    return failedRun(err);
+                    refusal = try .of(arena, &generator, cmd, "--wasm and --wat", construct);
+                    break :refused null;
                 }
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
                 return failedRun(err);
@@ -920,14 +922,14 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var inputs_log: ?[2][]const u8 = if (wasm_files) |files| files.inputs_log else null;
     var ir_log: ?[]const IrLogFile = if (wasm_files) |files| files.ir_log else null;
     var cpp_files: ?cpp.Output = null;
-    if (cmd.c) {
+    if (cmd.c and refusal == null) {
         var reason: []const u8 = "";
-        cpp_files = cppFiles(arena, allocator, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
+        cpp_files = cppFiles(arena, allocator, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| refused: {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 if (wasm.referencePanic(reason)) |construct| {
-                    err.print("okcircom: error[UnsupportedFeature]: the reference panics on --c for {s}, so okcircom refuses it\n", .{construct}) catch {};
-                    return failedRun(err);
+                    refusal = try .of(arena, &generator, cmd, "--c", construct);
+                    break :refused null;
                 }
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
                 return failedRun(err);
@@ -935,6 +937,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return reportFailure(out, err, cmd, &report, e);
         };
     }
+    if (refusal) |found| inputs_log = found.inputs_log;
     // Both producers copied their files out.
     observed.deinit();
     generator_state.deinit();
@@ -942,9 +945,10 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     driver.files.writeChunks(out, compiled.stdout) catch {};
     driver.files.writeChunks(err, compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};
+    if (refusal) |found| if (found.before_outputs) return found.fail(err);
 
     var witness_bytes: ?[]const u8 = null;
-    if (witnessed) |built| {
+    if (witnessed) |built| if (refusal == null) {
         const elaborated = built.elaborated.value;
         var fault: witness_io.Failed = .{ .runtime = .{ .reason = .invalid_plan } };
         var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, compiled.wire_signals, json, .{ .strict = cmd.strict_witness, .log = out }, &fault) catch |e| {
@@ -953,10 +957,10 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         };
         defer witness.deinit();
         witness_bytes = try arena.dupe(u8, witness.value);
-    }
+    };
     var projects: [2]?[]const u8 = .{ null, null };
     for ([_]struct { bool, Backend, []const u8 }{ .{ cmd.zig, .zig, "cannot write the Zig project into" }, .{ cmd.rust, .rust, "cannot write the Rust project into" } }, &projects) |entry, *name| {
-        if (!entry[0]) continue;
+        if (!entry[0] or refusal != null) continue;
         var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(out, err, cmd, &report, e);
         defer project.deinit();
         writeProject(io, cmd.output_dir, project.value) catch |e| {
@@ -995,6 +999,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return failedRun(err);
         };
     }
+    if (refusal) |found| return found.fail(err);
     // `produce_debug_output` then replaces `ir_log/` in the working directory; a failure there fails the run.
     if (ir_log) |files| writeIrLog(io, files) catch return failedRun(err);
     if (cpp_files) |files| {
@@ -1025,6 +1030,29 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     console.okay(out) catch {};
     return 0;
 }
+
+/// A refusal of a construct the reference panics on (exit 101, which okcircom does not reproduce). The
+/// reference panics in `export`, before any output, on what `run_preprocessing` rejects; otherwise in
+/// `run_compiler`, after its `.r1cs`, `.sym`, `--json` and substitution log outputs and the `--inputs` logs.
+const Refusal = struct {
+    line: []const u8,
+    before_outputs: bool,
+    inputs_log: ?[2][]const u8,
+
+    fn of(arena: std.mem.Allocator, generator: *wasm.Generator, cmd: cli.Command, flags: []const u8, construct: []const u8) error{OutOfMemory}!Refusal {
+        const before_outputs = wasm.panicsBeforeOutputs(construct);
+        return .{
+            .line = try std.fmt.allocPrint(arena, "okcircom: error[UnsupportedFeature]: the reference panics on {s} for {s}, so okcircom refuses it\n", .{ flags, construct }),
+            .before_outputs = before_outputs,
+            .inputs_log = if (cmd.inputs and !before_outputs) try generator.inputsLog(arena) else null,
+        };
+    }
+
+    fn fail(self: Refusal, err: *std.Io.Writer) u8 {
+        err.writeAll(self.line) catch {};
+        return failedRun(err);
+    }
+};
 
 /// The console line for a published artifact, with the `--r1cs` summary before the `.r1cs` line.
 fn writtenLine(arena: std.mem.Allocator, out: *std.Io.Writer, cmd: cli.Command, compiled: Compiled, kind: api.ArtifactKind) error{OutOfMemory}!void {

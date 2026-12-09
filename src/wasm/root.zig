@@ -28,6 +28,12 @@ pub fn referencePanic(reason: []const u8) ?[]const u8 {
     return reason[0 .. reason.len - reference_panics.len];
 }
 
+/// Whether the reference panics on `construct` (as `referencePanic` names it) in `export`, where
+/// `run_preprocessing` infers function types, before it writes any output.
+pub fn panicsBeforeOutputs(construct: []const u8) bool {
+    return std.mem.eql(u8, construct, "'_' in a function");
+}
+
 /// The binary module `wast` 39 encodes from the text `wat`; `error.Unsupported` outside the generator's subset.
 pub fn assemble(allocator: std.mem.Allocator, wat: []const u8) assembler.Error![]u8 {
     return assembler.assemble(allocator, wat);

@@ -543,11 +543,9 @@ pub const Generator = struct {
             const fields = try a.alloc(translate.Field, instance.fields.len);
             for (fields, instance.fields) |*slot, field| {
                 const count = translate.product(field.dims);
-                // The reference divides a field's size by its element count (`get_info_buses`) and panics.
-                if (count == 0) {
-                    self.fail("a bus field of no elements (the reference panics)");
-                    return error.Unsupported;
-                }
+                // The reference divides a field's size by its element count (`get_info_buses`) and panics,
+                // after its `--inputs` logs, which need every bus.
+                if (count == 0) self.fail("a bus field of no elements (the reference panics)");
                 slot.* = .{ .name = try a.dupe(u8, field.text), .dims = try a.dupe(usize, field.dims), .size = count * field.element, .offset = field.offset, .bus = if (field.bus) |inner| @as(usize, inner) else null };
             }
             try self.buses.append(a, .{ .fields = fields, .size = instance.size });

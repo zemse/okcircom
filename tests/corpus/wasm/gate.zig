@@ -3,7 +3,8 @@
 //! compares the exit code, stdout, stderr and every created file by SHA-256. A case okcircom rejects naming
 //! B39 is a gap and must write nothing; a reference rejection must be rejected too and write nothing (its
 //! report is the console gates' concern); a case okcircom refuses because the reference panics on it is
-//! listed when the reference did panic. Anything else that differs is a failure.
+//! listed when the reference did panic, once okcircom wrote the files and stdout the reference wrote first.
+//! Anything else that differs is a failure.
 //!
 //! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/wasm/primes/NAME*.json`,
 //! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
@@ -160,15 +161,18 @@ fn created(arena: std.mem.Allocator, io: std.Io, dir: Dir, known: std.StringHash
 
 const Verdict = union(enum) { exact, rejected, gap, crash, failure: []const u8 };
 
-/// A refusal of a construct the reference panics on (exit 101): every file okcircom wrote first must be one the
-/// reference wrote before it panicked, byte for byte.
-fn crashVerdict(arena: std.mem.Allocator, case: Case, files: []const File) !Verdict {
+/// A refusal of a construct the reference panics on (exit 101): okcircom must first write every file the
+/// reference wrote before it panicked, byte for byte, and print the same stdout.
+fn crashVerdict(arena: std.mem.Allocator, case: Case, stdout: []const u8, files: []const File) !Verdict {
     if (case.exit != 101) return .{ .failure = try std.fmt.allocPrint(arena, "refused as a reference panic, the reference exited {d}", .{case.exit}) };
-    for (files) |file| {
-        const output = for (case.outputs) |output| {
-            if (std.mem.eql(u8, output.path, file.path)) break output;
-        } else return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s}, the reference did not", .{file.path}) };
-        if (!std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s} differing from the reference's", .{file.path}) };
+    if (!try sameText(arena, stdout, case.stdout, case.stdout_sha256)) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal printed stdout:\n{s}\nreference stdout:\n{s}", .{ stdout, case.stdout orelse "(by digest)" }) };
+    if (files.len != case.outputs.len) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {d} files, the reference wrote {d} before it panicked", .{ files.len, case.outputs.len }) };
+    for (files, case.outputs) |file, output| {
+        if (!std.mem.eql(u8, file.path, output.path)) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s}, the reference wrote {s}", .{ file.path, output.path }) };
+        if (std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) continue;
+        // `--json` and the substitution log have their own gates.
+        if (output.entries_sha256 != null) continue;
+        return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s} differing from the reference's", .{file.path}) };
     }
     return .crash;
 }
@@ -179,7 +183,7 @@ fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, std
         if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "an unimplemented-feature rejection wrote {d} files", .{files.len}) };
         return .gap;
     }
-    if (exit == 1 and std.mem.indexOf(u8, stderr, "error[UnsupportedFeature]: the reference panics on") != null) return crashVerdict(arena, case, files);
+    if (exit == 1 and std.mem.indexOf(u8, stderr, "error[UnsupportedFeature]: the reference panics on") != null) return crashVerdict(arena, case, stdout, files);
     if (exit != case.exit) return .{ .failure = try std.fmt.allocPrint(arena, "exit {d}, the reference exited {d}\nstderr:\n{s}", .{ exit, case.exit, stderr }) };
     if (case.exit != 0) {
         if (files.len != 0) return .{ .failure = try std.fmt.allocPrint(arena, "a rejection wrote {d} files", .{files.len}) };
