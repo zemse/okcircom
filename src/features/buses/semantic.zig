@@ -461,7 +461,7 @@ fn busDeclaration(analyzer: *Analyzer, state: *State, visit: Visit, id: api.Node
     switch (visit) {
         .shape => try declarationShape(analyzer, item, declaration),
         // Core input and output wires: the name and dimension count of the bus signal.
-        .wires, .infer, .apply_inference, .execution => return null,
+        .wires, .infer, .apply_inference => return null,
         .returns => {},
         .symbols => |scope| try symbolDeclaration(analyzer, state, scope, item, declaration),
         .types => |scope| try typeDeclaration(analyzer, state, scope, id, item, declaration),
@@ -890,7 +890,7 @@ fn busAssignment(analyzer: *Analyzer, state: *State, visit: Visit, item: api.Nod
             if (scope.find(chain.segments[0].name) == null) try analyzer.note(.non_existent_symbol, item.span, "T2021: undeclared symbol", .{});
             for (chain.segments) |segment| for (segment.indexes) |index| try analyzer.symbolExpression(scope, index);
         },
-        .infer, .execution => if (!deep) return null,
+        .infer => if (!deep) return null,
         .knownness => |walk| {
             if (try knownTagChain(analyzer, state, walk.scope, chain)) return .{ .exit = try tags_lane.analysis_handler.knownTagAssignment(analyzer, walk.scope, item, assignment) };
             if (!deep) return null;

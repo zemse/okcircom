@@ -36,7 +36,7 @@ const One = struct {
             .tag => .{ .knownness = .known },
             .unknown_index => .{ .flag = false },
             .constant => .{ .constant = null },
-            .wires, .returns, .infer, .apply_inference, .knownness, .execution => null,
+            .wires, .returns, .infer, .apply_inference, .knownness => null,
         };
     }
 

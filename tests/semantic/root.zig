@@ -131,8 +131,8 @@ const corpus = [_]Case{
     single("public_private_io", .accepted),
     // B13: array lengths differ only at execution ("mismatched dimensions", T3001).
     single("reject_dimension_mismatch", .accepted),
-    // Both assignments execute unconditionally in main: T3001 "Signal has been already assigned".
-    single("reject_duplicate_assignment", .{ .rejected = .signal_assigned_twice }),
+    // B13: both assignments execute in main, T3001 "Signal has been already assigned" at constraint generation.
+    single("reject_duplicate_assignment", .accepted),
     single("reject_field_div_zero", .unsupported),
     // B13: index 2 of a length-2 array fails only at execution ("Out of bounds exception").
     single("reject_index_out_of_bounds", .accepted),
@@ -230,11 +230,12 @@ test "assignment operators and targets" {
         .{ "template T() { var v; v <-- 1; } component main = T();", .{ .rejected = .assign_non_signal_with_signal_operator } },
         .{ "template T() { var v; 1 ==> v; } component main = T();", .{ .rejected = .assign_non_signal_with_signal_operator } },
         .{ "template P() { signal input i; } template T() { component c = P(); c <== 1; } component main = T();", .{ .rejected = .assign_non_signal_with_signal_operator } },
-        .{ "template T() { signal input a; a <== 1; } component main = T();", .{ .rejected = .assignment_input } },
-        .{ "template T() { signal input a; a <-- 1; } component main = T();", .{ .rejected = .assignment_input } },
-        .{ "template P() { signal input i; signal output o; o <== i; } template T() { signal input x; component c = P(); c.i <== x; c.o <== x; } component main = T();", .{ .rejected = .assignment_output } },
-        .{ "template P() { signal input i; signal output o; o <== i; } template T() { signal input x; component c = P(); c.i <== x; c.i <== x; } component main = T();", .{ .rejected = .signal_assigned_twice } },
-        .{ "template T() { signal input a; signal output o[2]; o[0] <== a; o[0x0] <-- a; } component main = T();", .{ .rejected = .signal_assigned_twice } },
+        // Assignment errors are constraint generation's: elaboration reports them in execution order.
+        .{ "template T() { signal input a; a <== 1; } component main = T();", .accepted },
+        .{ "template T() { signal input a; a <-- 1; } component main = T();", .accepted },
+        .{ "template P() { signal input i; signal output o; o <== i; } template T() { signal input x; component c = P(); c.i <== x; c.o <== x; } component main = T();", .accepted },
+        .{ "template P() { signal input i; signal output o; o <== i; } template T() { signal input x; component c = P(); c.i <== x; c.i <== x; } component main = T();", .accepted },
+        .{ "template T() { signal input a; signal output o[2]; o[0] <== a; o[0x0] <-- a; } component main = T();", .accepted },
         .{ "template T() { signal input a; signal output o[2]; o[0] <== a; o[1] <== a; } component main = T();", .accepted },
         .{ "template T() { signal input a; signal output o; o <-- a; o === a; } component main = T();", .accepted },
         // Not executed: the reference only reports assignment errors it reaches.
@@ -253,7 +254,7 @@ test "assignment operators and targets" {
             \\template Top() { signal input x; signal output y; component c = Bad(); c.i <== x; y <== c.o; }
             \\component main = Top();
             ,
-            .{ .rejected = .signal_assigned_twice },
+            .accepted,
         },
     };
     for (cases) |case| {

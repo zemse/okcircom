@@ -11047,6 +11047,181 @@
         "f0574R_oob_declaration_read_after_o1.r1cs",
         "f0574R_oob_declaration_read_after_o1.sym"
       ]
+    },
+    {
+      "args": [
+        "c3_ord_assert_then_component_output.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "c3_ord_assert_then_component_output.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input i;\n    signal output o;\n    o <== i;\n}\n\ntemplate T(n) {\n    signal input x;\n    component c = P();\n    assert(n > 3);\n    c.i <== x;\n    c.o <== x;\n}\n\ncomponent main = T(1);\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"c3_ord_assert_then_component_output.circom\":12:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m12\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(n > 3);\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "c3_ord_assert_then_component_output.circom"
+      ]
+    },
+    {
+      "args": [
+        "c3_ord_assert_then_twice.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "c3_ord_assert_then_twice.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate T(n) {\n    signal input a;\n    signal output o;\n    assert(n == 1);\n    o <== a;\n    o <== a;\n}\n\ncomponent main = T(2);\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: False assert reached\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c3_ord_assert_then_twice.circom\":6:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m6\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31massert(n == 1);\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "c3_ord_assert_then_twice.circom"
+      ]
+    },
+    {
+      "args": [
+        "c3_ord_bounds_then_twice.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "c3_ord_bounds_then_twice.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate T() {\n    signal input a[2];\n    signal output o;\n    var k = 2;\n    o <== a[k];\n    o <== a[0];\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c3_ord_bounds_then_twice.circom\":7:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== \u001b[0m\u001b[31ma[k]\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "c3_ord_bounds_then_twice.circom"
+      ]
+    },
+    {
+      "args": [
+        "c3_ord_nested_uninit_then_twice.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "c3_ord_nested_uninit_then_twice.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate Bad() {\n    signal input i;\n    signal t;\n    signal output o;\n    o <== t * i;\n    o <== i;\n}\n\ntemplate Top() {\n    signal input x;\n    signal output y;\n    component c = Bad();\n    c.i <== x;\n    y <== c.o;\n}\n\ncomponent main = Top();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal that is not initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c3_ord_nested_uninit_then_twice.circom\":7:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== \u001b[0m\u001b[31mt\u001b[0m * i;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->Top\n     ->Bad\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "c3_ord_nested_uninit_then_twice.circom"
+      ]
+    },
+    {
+      "args": [
+        "c3_ord_twice_then_uninit.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "c3_ord_twice_then_uninit.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate T() {\n    signal input a;\n    signal x;\n    signal output o;\n    signal p;\n    o <== a;\n    o <== a;\n    p <== x;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c3_ord_twice_then_uninit.circom\":8:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== a;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[34m-------\u001b[0m \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mo <== a\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "c3_ord_twice_then_uninit.circom"
+      ]
+    },
+    {
+      "args": [
+        "c3_ord_uninit_then_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "c3_ord_uninit_then_input.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate T() {\n    signal input a;\n    signal x;\n    signal y;\n    y <== x * a;\n    a <== 1;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal that is not initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c3_ord_uninit_then_input.circom\":7:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     y <== \u001b[0m\u001b[31mx\u001b[0m * a;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "c3_ord_uninit_then_input.circom"
+      ]
+    },
+    {
+      "args": [
+        "c3_ord_uninit_then_twice.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "c3_ord_uninit_then_twice.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate T() {\n    signal input a;\n    signal x;\n    signal output o;\n    o <== x;\n    o <== a;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal that is not initialized\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c3_ord_uninit_then_twice.circom\":7:11\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     o <== \u001b[0m\u001b[31mx\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m           \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "c3_ord_uninit_then_twice.circom"
+      ]
     }
   ]
 }

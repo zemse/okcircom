@@ -59,7 +59,7 @@ fn arrayLiteral(analyzer: *Analyzer, visit: Visit, item: api.Node, elements: []c
         },
         // No template and no closed constant; the core walks answer null for any other expression.
         .inference, .constant => return null,
-        .wires, .returns, .infer, .apply_inference, .knownness, .execution => return analyzer.malformed(item.span, "a statement walk visited an expression"),
+        .wires, .returns, .infer, .apply_inference, .knownness => return analyzer.malformed(item.span, "a statement walk visited an expression"),
     }
 }
 

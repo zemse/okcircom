@@ -795,8 +795,6 @@ fn loopStatement(analyzer: *Analyzer, visit: Visit, loop: Loop) api.Failure!?Out
             if (loop.initializer != null) walk.scope.pop();
             return .{ .exit = exit };
         },
-        // Statements inside loops may run any number of times; elaboration reports their errors.
-        .execution => return .none,
         .inference, .tag, .unknown_index, .uses, .constant => return null,
     }
 }

@@ -52,7 +52,7 @@ fn node(_: ?*anyopaque, analyzer: *semantic.Analyzer, visit: semantic.Visit, id:
             }
             return .{ .exit = exit };
         },
-        .wires, .returns, .infer, .apply_inference, .execution => {},
+        .wires, .returns, .infer, .apply_inference => {},
         .inference, .tag, .unknown_index, .uses, .constant => return null,
     }
     return .none;

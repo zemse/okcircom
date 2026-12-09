@@ -515,14 +515,12 @@ pub const Visit = union(enum) {
     unknown_index: *Scope(Tagged),
     /// Recording the knownness of every name use.
     uses: *Scope(Tagged),
-    /// Statically certain constraint-generation assignment errors.
-    execution: struct { scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(api.Span), pending: *std.ArrayList(u32) },
     /// Value of a closed constant expression.
     constant,
 };
 
 /// A handled node's result for its `Visit`: `none` for statement walks, `shape`, `wires`, `symbols`,
-/// `returns`, `infer`, `apply_inference`, `uses` and `execution`; the named field otherwise.
+/// `returns`, `infer`, `apply_inference` and `uses`; the named field otherwise.
 pub const Outcome = union(enum) {
     none,
     template: ?u32,
@@ -598,9 +596,6 @@ pub const Analyzer = struct {
     /// Stores into a member of a component `type_reduction.rs` still reduces to `Component(None)`.
     unreduced: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     bindings: std.ArrayList(api.Binding) = .empty,
-    /// During `executed`: the template whose body is checked, and each visited template's instantiator.
-    executing: ?u32 = null,
-    callers: []u32 = &.{},
     /// Per-analysis state of each feature lane, null until its handler sets it; allocate it from `scratch`.
     lanes: std.EnumArray(api.features.Lane, ?*anyopaque) = .initFill(null),
     /// While a phase that keeps checking after an error runs: rejections with a circom report collect here
@@ -625,10 +620,7 @@ pub const Analyzer = struct {
         };
         var diagnostic: api.Diagnostic = .{ .kind = kind, .span = span, .message = message };
         if (self.report) |out| if (out.arena) |arena| {
-            diagnostic.reference = if (code.stage() == .constraint_generation and span != null)
-                self.executionReport(arena, code, span.?, detail) catch return error.OutOfMemory
-            else
-                circomReport(arena, code, span, detail) catch return error.OutOfMemory;
+            diagnostic.reference = circomReport(arena, code, span, detail) catch return error.OutOfMemory;
         };
         self.recoverable = self.collecting and err == error.InvalidSource and code != .malformed_program;
         if (self.recoverable) {
@@ -643,7 +635,7 @@ pub const Analyzer = struct {
     /// circom's `add_report`: `rejectDetail` that goes on while a phase collects.
     pub fn note(self: *Analyzer, code: Code, span: ?api.Span, message: []const u8, detail: Detail) api.Failure!void {
         const err = self.rejectDetail(code, span, message, detail);
-        if (!self.recoverable) return err;
+        if (err == error.OutOfMemory or !self.recoverable) return err;
     }
 
     /// Continues past `err` where circom goes on after an `add_report_and_end`: when it was collected.
@@ -777,7 +769,6 @@ pub const Analyzer = struct {
             .apply_inference => |assigned| try self.applyInference(id, assigned),
             .types => |scope| try self.typeStatement(scope, id),
             .knownness => |state| return .{ .exit = try self.tagStatement(state.scope, state.modified, id) },
-            .execution => |state| try self.executeStatement(state.scope, state.assigned, state.pending, id),
             .inference, .tag, .unknown_index, .uses, .constant => return self.malformed((try self.get(id)).span, "an expression walk visited a statement"),
         }
         return .none;
@@ -803,7 +794,7 @@ pub const Analyzer = struct {
                 break :blk .none;
             },
             .constant => .{ .constant = try self.constant(id) },
-            .wires, .returns, .infer, .apply_inference, .knownness, .execution => self.malformed((try self.get(id)).span, "a statement walk visited an expression"),
+            .wires, .returns, .infer, .apply_inference, .knownness => self.malformed((try self.get(id)).span, "a statement walk visited an expression"),
         };
     }
 
@@ -2120,130 +2111,6 @@ pub const Analyzer = struct {
         }
     }
 
-    // ------------------------------------------------------------------ execute.rs, statically certain
-
-    /// Assignment errors constraint generation raises in every execution: statements outside any `if` of
-    /// templates instantiated outside any `if`, starting at main. Indexed targets count only with literal
-    /// indexes; anything less certain is left to elaboration.
-    pub fn executed(self: *Analyzer) api.Failure!void {
-        const visited = try self.scratch.alloc(bool, self.templates.items.len);
-        @memset(visited, false);
-        var pending: std.ArrayList(u32) = .empty;
-        // The template that instantiated each pending one, for the call trace of a report.
-        var origins: std.ArrayList(u32) = .empty;
-        self.callers = try self.scratch.alloc(u32, self.templates.items.len);
-        const main = (try self.get(self.main.?)).data.main;
-        try pending.append(self.scratch, (try self.callee((try self.get(main.initializer)).data.call)).?);
-        try origins.append(self.scratch, std.math.maxInt(u32));
-        while (pending.pop()) |index| {
-            const origin = origins.pop().?;
-            if (visited[index]) continue;
-            visited[index] = true;
-            self.callers[index] = origin;
-            self.executing = index;
-            const before = pending.items.len;
-            var scope: Scope(Typed) = .{};
-            try scope.push(self.scratch);
-            var assigned: std.StringHashMapUnmanaged(api.Span) = .empty;
-            for (self.templates.items[index].body) |item| try self.executeStatement(&scope, &assigned, &pending, item);
-            try origins.appendNTimes(self.scratch, index, pending.items.len - before);
-        }
-        self.executing = null;
-    }
-
-    /// Circom's T3001 report for an assignment error `executed` finds in `self.executing`, with the call trace
-    /// from main through the templates that instantiated it.
-    fn executionReport(self: *Analyzer, arena: std.mem.Allocator, code: Code, span: api.Span, detail: Detail) error{OutOfMemory}!api.Reference {
-        const message = switch (code) {
-            .assignment_output => "Exception caused by invalid assignment: trying to assign a value to an output signal of a component",
-            .assignment_input => try std.fmt.allocPrint(arena, "Invalid assignment: input signals of a template already have a value when the template is executed and cannot be re-assigned. \n Problematic input signal: {s}", .{detail.name}),
-            else => "Exception caused by invalid assignment\n Signal has been already assigned",
-        };
-        var chain: std.ArrayList(u32) = .empty;
-        var at = self.executing orelse 0;
-        while (at != std.math.maxInt(u32)) : (at = self.callers[at]) try chain.append(arena, at);
-        var trace: std.ArrayList(u8) = .empty;
-        try trace.appendSlice(arena, "call trace:\n");
-        var depth: usize = 0;
-        while (chain.pop()) |index| : (depth += 1) {
-            try trace.appendNTimes(arena, ' ', depth);
-            try trace.print(arena, "->{s}\n", .{self.program.names[self.templates.items[index].name.index()]});
-        }
-        var labels: std.ArrayList(api.Reference.Label) = .empty;
-        try labels.append(arena, .{ .span = span, .message = "found here" });
-        try labels.appendSlice(arena, detail.secondary);
-        const notes = try arena.alloc([]const u8, 1);
-        notes[0] = trace.items;
-        return .{ .code = "T3001", .message = message, .labels = labels.items, .notes = notes };
-    }
-
-    pub fn executeStatement(self: *Analyzer, scope: *Scope(Typed), assigned: *std.StringHashMapUnmanaged(api.Span), pending: *std.ArrayList(u32), id: api.NodeId) api.Failure!void {
-        const node = try self.get(id);
-        try self.enter(node.span);
-        defer self.leave();
-        if (try self.offer(.{ .execution = .{ .scope = scope, .assigned = assigned, .pending = pending } }, id)) |_| return;
-        switch (node.data) {
-            .block => |items| {
-                try scope.push(self.scratch);
-                for (items) |item| try self.executeStatement(scope, assigned, pending, item);
-                scope.pop();
-            },
-            .initialization => |items| for (items) |item| try self.executeStatement(scope, assigned, pending, item),
-            .declaration => |declaration| {
-                try scope.entries.append(self.scratch, .{
-                    .name = try self.canon(declaration.name, node.span),
-                    .kind = switch (declaration.kind) {
-                        .variable => .variable,
-                        .signal_input => .signal_input,
-                        .signal_output => .signal_output,
-                        .signal_internal => .signal_intermediate,
-                        .component => .component,
-                    },
-                    .dimensions = @intCast(declaration.dimensions.len),
-                    .template = self.inferred.get(id),
-                    .declaration = id,
-                });
-                if (declaration.kind == .component) if (declaration.initializer) |value| try self.instantiate(pending, value);
-            },
-            .assignment => |assignment| {
-                const target = try self.path(assignment.target);
-                // A template parameter is a variable the body may assign; the scope holds only declarations.
-                if (assignment.kind == .variable and scope.find(target.name) == null) return;
-                const symbol = (scope.find(target.name) orelse return self.malformed(node.span, "assignment to an unresolved symbol")).*;
-                if (assignment.kind == .variable) {
-                    if (symbol.kind == .component and target.member == null) try self.instantiate(pending, assignment.value);
-                    return;
-                }
-                if (target.member) |member| {
-                    if (symbol.kind != .component) return;
-                    const index = symbol.template orelse return;
-                    const wire = self.templates.items[index].wire(member) orelse return;
-                    if (wire.output) return self.reject(.assignment_output, node.span, "T3001: trying to assign a value to an output signal of a component");
-                } else if (symbol.kind == .signal_input) {
-                    return self.rejectDetail(.assignment_input, node.span, "T3001: input signals of a template already have a value when the template is executed and cannot be re-assigned", .{ .name = self.program.names[target.name.index()] });
-                }
-                var key: std.ArrayList(u8) = .empty;
-                try key.appendSlice(self.scratch, std.mem.asBytes(&@as(u32, @intCast(symbol.declaration.index()))));
-                try key.appendSlice(self.scratch, std.mem.asBytes(&@as(u32, if (target.member) |member| @intCast(member.index()) else std.math.maxInt(u32))));
-                for ([_][]const api.NodeId{ target.before, target.after }) |indexes| for (indexes) |index| {
-                    const literal = try self.get(index);
-                    if (literal.data != .number) return;
-                    try key.appendSlice(self.scratch, &(try self.numberValue(literal.data.number)).little_endian);
-                };
-                const entry = try assigned.getOrPut(self.scratch, key.items);
-                if (entry.found_existing) return self.rejectDetail(.signal_assigned_twice, node.span, "T3001: signal has been already assigned", .{ .secondary = &.{.{ .primary = false, .span = entry.value_ptr.*, .message = "This is the previous assignment to the variable" }} });
-                entry.value_ptr.* = node.span;
-            },
-            else => {},
-        }
-    }
-
-    pub fn instantiate(self: *Analyzer, pending: *std.ArrayList(u32), value: api.NodeId) api.Failure!void {
-        const node = try self.get(value);
-        if (node.data != .call) return;
-        if (try self.callee(node.data.call)) |index| try pending.append(self.scratch, index);
-    }
-
     // ------------------------------------------------------------------ driver
 
     pub fn run(self: *Analyzer) api.Failure!api.TypedProgram {
@@ -2292,7 +2159,6 @@ pub const Analyzer = struct {
         self.collecting = true;
         try self.knownness();
         try self.checkpoint();
-        try self.executed();
         return self.finish();
     }
 
