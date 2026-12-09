@@ -109,6 +109,9 @@ pub fn build(b: *std.Build) void {
     const circomlib_clone = b.option([]const u8, "circomlib", "circomlib clone the circomlib, witness, codegen and B27 gates read (default: the main checkout's tools/local/circomlib)") orelse
         std.fs.path.join(b.graph.arena, &.{ main_checkout, "tools/local/circomlib" }) catch @panic("OOM");
     build_options.addOption([]const u8, "circomlib", circomlib_clone);
+    // Without them okcircom's own parser reports, so the diagnostics goldens cannot match (B52).
+    build_options.addOption(bool, "parser_tables", generated_parsers.len != 0);
+    build_options.addOption([]const u8, "circom_source", circom_source);
     all.addOptions("build_options", build_options);
     inline for (lanes.entries, 0..) |lane, index| {
         const mod = modules[index];
