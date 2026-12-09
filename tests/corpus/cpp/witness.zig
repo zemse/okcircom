@@ -13,8 +13,9 @@
 //! `LIBRARY_PATH`. The Makefile is run as written except that `CC` is `CXX -D_LONG_LONG_LIMB`: the generic
 //! `fr.cpp` passes `uint64_t *` where GMP takes `mp_limb_t *`, which is `unsigned long` while macOS's
 //! `uint64_t` is `unsigned long long`, so clang rejects it; the macro makes GMP's limb the same 64-bit type.
-//! `main.o`, `calcwit.o` and `fr.o` are kept in WORK_DIR/objects by the digest of their sources and
-//! headers, so a case compiles only its own circuit.
+//! `main.o`, `calcwit.o` and `fr.o` are kept in WORK_DIR/objects by the digest of the compiler and its
+//! `--version`, the Makefile, their sources and headers, and `gmp.h` and `nlohmann/json.hpp` under PREFIX,
+//! so a case compiles only its own circuit.
 //!
 //! At BN128 the real-world corpora's cases with an input (`tests/corpus/real/projects.json`) run last when the
 //! circomlib clone exists, each through its `cpp` run (`projects.zig`): the `--c --no_asm` output by digest, then
@@ -176,11 +177,42 @@ fn stage(arena: std.mem.Allocator, io: std.Io, repo: Dir, library: ?Dir, corpus:
     }
 }
 
-/// The name a shared object is kept under: the digest of the compiler, its source and every header the
-/// Makefile makes it depend on.
-fn objectKey(arena: std.mem.Allocator, io: std.Io, cpp: Dir, cc: []const u8, name: []const u8) !?[64]u8 {
+/// The digest of the compiler's `--version` output, `PREFIX` and the `gmp.h` and `nlohmann/json.hpp` under it,
+/// which every object includes.
+fn toolchainKey(arena: std.mem.Allocator, io: std.Io, cxx: []const u8, prefix: []const u8) ![64]u8 {
+    var hash: std.crypto.hash.sha2.Sha256 = .init(.{});
+    const version = try std.process.run(arena, io, .{ .argv = &.{ cxx, "--version" }, .stdout_limit = .limited(1 << 20), .stderr_limit = .limited(1 << 20) });
+    if (!version.term.success()) {
+        std.debug.print("cpp-witness: {s} --version failed: {s}\n", .{ cxx, version.stderr });
+        std.process.exit(1);
+    }
+    hash.update(version.stdout);
+    hash.update(&.{0});
+    hash.update(prefix);
+    for ([_][]const u8{ "include/gmp.h", "include/nlohmann/json.hpp" }) |header| {
+        hash.update(&.{0});
+        hash.update(Dir.cwd().readFileAlloc(io, try std.fs.path.join(arena, &.{ prefix, header }), arena, .limited(1 << 26)) catch |e| switch (e) {
+            error.FileNotFound => continue,
+            else => return e,
+        });
+    }
+    var sum: [32]u8 = undefined;
+    hash.final(&sum);
+    return std.fmt.bytesToHex(sum, .lower);
+}
+
+/// The name a shared object is kept under: the digest of the compiler and its version, the prefix's headers,
+/// the Makefile (its flags), its source and every header the Makefile makes it depend on.
+fn objectKey(arena: std.mem.Allocator, io: std.Io, cpp: Dir, cc: []const u8, toolchain_key: []const u8, name: []const u8) !?[64]u8 {
     var hash: std.crypto.hash.sha2.Sha256 = .init(.{});
     hash.update(cc);
+    hash.update(&.{0});
+    hash.update(toolchain_key);
+    hash.update(&.{0});
+    hash.update(cpp.readFileAlloc(io, "Makefile", arena, .limited(1 << 20)) catch |e| switch (e) {
+        error.FileNotFound => return null,
+        else => return e,
+    });
     hash.update(&.{0});
     const source = cpp.readFileAlloc(io, try std.fmt.allocPrint(arena, "{s}.cpp", .{name}), arena, .limited(1 << 26)) catch |e| switch (e) {
         error.FileNotFound => return null,
@@ -204,6 +236,7 @@ const Builder = struct {
     objects: Dir,
     make: []const u8,
     cc: []const u8,
+    toolchain_key: []const u8,
     environ: *const std.process.Environ.Map,
     stage_name: []const u8,
 
@@ -216,7 +249,7 @@ const Builder = struct {
         var keys: [shared.len]?[64]u8 = undefined;
         var cached: [shared.len]bool = @splat(false);
         for (shared, &keys, &cached) |object, *key, *hit| {
-            key.* = try objectKey(scratch, io, sources, self.cc, object);
+            key.* = try objectKey(scratch, io, sources, self.cc, self.toolchain_key, object);
             const digest = key.* orelse continue;
             const bytes = self.objects.readFileAlloc(io, try std.fmt.allocPrint(scratch, "{s}.o", .{&digest}), scratch, .limited(1 << 28)) catch |e| switch (e) {
                 error.FileNotFound => continue,
@@ -370,7 +403,8 @@ pub fn main(init: std.process.Init) !void {
     var environ = try init.environ_map.clone(arena);
     try environ.put("CPATH", try std.fs.path.join(arena, &.{ prefix, "include" }));
     try environ.put("LIBRARY_PATH", try std.fs.path.join(arena, &.{ prefix, "lib" }));
-    var builder: Builder = .{ .objects = objects, .make = make, .cc = cc, .environ = &environ, .stage_name = stage_name };
+    const toolchain_key = try toolchainKey(arena, io, args[5], prefix);
+    var builder: Builder = .{ .objects = objects, .make = make, .cc = cc, .toolchain_key = &toolchain_key, .environ = &environ, .stage_name = stage_name };
     const bn128 = std.mem.eql(u8, prime, "bn128");
     var record: ?Record = null;
     if (!bn128) {
