@@ -21,7 +21,13 @@
 //! this build of it and the program, whose exit code and `.wtns` must be those of the pinned circom's own
 //! program. Their GPL-3.0 sources come from the clones under REAL_SRC (default `real-src` beside the clone).
 //!
-//!   cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N]
+//! Both floors hold an unsharded unfiltered run. `--totals DIR` also writes a run's totals to
+//! `DIR/<prime>-<K>-of-<N>.json`, and `--shard-sum DIR [--prime NAME]` runs nothing: it checks that DIR holds
+//! every shard of one N from this okcircom, none failing, and their summed witness_exact and real corpora
+//! exact against the floors.
+//!
+//!   cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--totals DIR]
+//!   cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR --shard-sum DIR [--prime NAME]
 const std = @import("std");
 const projects = @import("projects");
 
@@ -30,6 +36,8 @@ const Dir = std.Io.Dir;
 const Outcome = struct { case_id: []const u8, mode: []const u8, flags: ?[]const u8 = null, exit_code: u8, @"error": ?[]const u8, wtns_sha256: ?[]const u8 };
 const Record = struct { prime: []const u8, cases: []const Outcome };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
+/// One run's totals as `--totals` writes them; `real` says whether the real-world corpora ran.
+const ShardTotals = struct { prime: []const u8, shard: usize, shards: usize, okcircom_sha256: []const u8, witness_exact: u32, failures: u32, real: bool, real_exact: u32, real_failures: u32 };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
 const minimum_exact = 861;
@@ -237,8 +245,70 @@ const Builder = struct {
     }
 };
 
+fn floorAt(prime: []const u8) u32 {
+    if (std.mem.eql(u8, prime, "bn128")) return minimum_exact;
+    for (minimum_exact_at) |entry| if (std.mem.eql(u8, entry[0], prime)) return entry[1];
+    return 0;
+}
+
+/// `--shard-sum`: adds up the totals `--totals` wrote for `prime` and checks them against its floors.
+fn shardSum(arena: std.mem.Allocator, io: std.Io, path: []const u8, prime: []const u8, okcircom_sha256: []const u8) !void {
+    var dir = Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |err| {
+        std.debug.print("cpp-witness: no totals at {s} ({t})\n", .{ path, err });
+        std.process.exit(1);
+    };
+    defer dir.close(io);
+    var shards: ?usize = null;
+    var seen: std.DynamicBitSetUnmanaged = .{};
+    var sum = struct { exact: u32 = 0, failures: u32 = 0, real: usize = 0, real_exact: u32 = 0, real_failures: u32 = 0 }{};
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .file or !std.mem.startsWith(u8, entry.name, prime) or !std.mem.startsWith(u8, entry.name[prime.len..], "-") or !std.mem.endsWith(u8, entry.name, ".json")) continue;
+        const totals = try std.json.parseFromSliceLeaky(ShardTotals, arena, try dir.readFileAlloc(io, entry.name, arena, .limited(1 << 16)), .{});
+        const problem: ?[]const u8 = if (!std.mem.eql(u8, totals.prime, prime))
+            "another prime"
+        else if (!std.mem.eql(u8, totals.okcircom_sha256, okcircom_sha256))
+            "another okcircom build"
+        else if (shards != null and shards.? != totals.shards)
+            "another shard count"
+        else if (totals.shard >= totals.shards or (seen.bit_length != 0 and seen.isSet(totals.shard)))
+            "a repeated shard"
+        else
+            null;
+        if (problem) |what| {
+            std.debug.print("cpp-witness: {s}/{s} is from {s}; rerun the shards into an empty directory\n", .{ path, entry.name, what });
+            std.process.exit(1);
+        }
+        if (shards == null) {
+            shards = totals.shards;
+            seen = try .initEmpty(arena, totals.shards);
+        }
+        seen.set(totals.shard);
+        sum.exact += totals.witness_exact;
+        sum.failures += totals.failures;
+        if (totals.real) sum.real += 1;
+        sum.real_exact += totals.real_exact;
+        sum.real_failures += totals.real_failures;
+    }
+    const count = shards orelse 0;
+    std.debug.print("cpp-witness {s} shard sum: shards={d}/{d} witness_exact={d} failures={d} real_exact={d} real_failures={d}\n", .{ prime, seen.count(), count, sum.exact, sum.failures, sum.real_exact, sum.real_failures });
+    if (count == 0 or seen.count() != count) {
+        std.debug.print("cpp-witness: {s} lacks shards of {s}\n", .{ path, prime });
+        std.process.exit(1);
+    }
+    if (sum.failures != 0 or sum.real_failures != 0) std.process.exit(1);
+    if (std.mem.eql(u8, prime, "bn128") and (sum.real != count or sum.real_exact < minimum_real_exact)) {
+        std.debug.print("cpp-witness: real corpora exact={d} over {d} of {d} shards is below the floor {d}\n", .{ sum.real_exact, sum.real, count, minimum_real_exact });
+        std.process.exit(1);
+    }
+    if (sum.exact < floorAt(prime)) {
+        std.debug.print("cpp-witness: witness_exact={d} is below the floor {d}\n", .{ sum.exact, floorAt(prime) });
+        std.process.exit(1);
+    }
+}
+
 fn usage() noreturn {
-    std.log.err("usage: cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N]", .{});
+    std.log.err("usage: cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--totals DIR] | --shard-sum DIR [--prime NAME]", .{});
     std.process.exit(2);
 }
 
@@ -267,11 +337,19 @@ pub fn main(init: std.process.Init) !void {
     var prime: []const u8 = "bn128";
     var shard: usize = 0;
     var shards: usize = 1;
+    var totals_dir: ?[]const u8 = null;
+    var sum_dir: ?[]const u8 = null;
     var rest: usize = 8;
     while (rest < args.len) : (rest += 1) {
         if (std.mem.eql(u8, args[rest], "--prime") and rest + 1 < args.len) {
             rest += 1;
             prime = args[rest];
+        } else if (std.mem.eql(u8, args[rest], "--totals") and rest + 1 < args.len) {
+            rest += 1;
+            totals_dir = args[rest];
+        } else if (std.mem.eql(u8, args[rest], "--shard-sum") and rest + 1 < args.len) {
+            rest += 1;
+            sum_dir = args[rest];
         } else if (std.mem.eql(u8, args[rest], "--shard") and rest + 1 < args.len) {
             rest += 1;
             const slash = std.mem.indexOfScalar(u8, args[rest], '/') orelse usage();
@@ -279,6 +357,13 @@ pub fn main(init: std.process.Init) !void {
             shards = std.fmt.parseUnsigned(usize, args[rest][slash + 1 ..], 10) catch usage();
             if (shards == 0 or shard >= shards) usage();
         } else if (filter == null) filter = args[rest] else usage();
+    }
+    // Totals of a filtered run cannot count toward the floors.
+    if (totals_dir != null and filter != null) usage();
+    const okcircom_sha256 = hexDigest(try cwd.readFileAlloc(io, exe, arena, .limited(1 << 31)));
+    if (sum_dir) |path| {
+        if (filter != null or totals_dir != null or shards != 1) usage();
+        return shardSum(arena, io, path, prime, &okcircom_sha256);
     }
     // Shards and primes may run side by side: each stages in its own directory and renames an object into place.
     const stage_name = try std.fmt.allocPrint(arena, "stage-{s}-{d}", .{ prime, shard });
@@ -438,7 +523,8 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     work.deleteTree(io, stage_name) catch {};
-    const real: projects.Totals = if (!bn128 or library == null) .{} else real: {
+    const real_ran = bn128 and library != null;
+    const real: projects.Totals = if (!real_ran) .{} else real: {
         var corpus = try repo.openDir(io, "tests/corpus/real", .{});
         defer corpus.close(io);
         const real_name = try std.fmt.allocPrint(arena, "real-{d}", .{shard});
@@ -458,14 +544,19 @@ pub fn main(init: std.process.Init) !void {
         });
     };
     std.debug.print("cpp-witness {s}: cases={d} built={d} witness_exact={d} rejected={d} listed={d} gaps={d} failures={d}\n", .{ prime, totals.cases, totals.built, totals.exact, totals.rejected, totals.listed, totals.gaps, totals.failures });
+    if (totals_dir) |path| {
+        try cwd.createDirPath(io, path);
+        try cwd.writeFile(io, .{
+            .sub_path = try std.fmt.allocPrint(arena, "{s}/{s}-{d}-of-{d}.json", .{ path, prime, shard, shards }),
+            .data = try std.fmt.allocPrint(arena, "{{\"prime\":\"{s}\",\"shard\":{d},\"shards\":{d},\"okcircom_sha256\":\"{s}\",\"witness_exact\":{d},\"failures\":{d},\"real\":{},\"real_exact\":{d},\"real_failures\":{d}}}\n", .{ prime, shard, shards, &okcircom_sha256, totals.exact, totals.failures, real_ran, real.exact, real.failures }),
+        });
+    }
     if (totals.failures != 0 or real.failures != 0) std.process.exit(1);
-    if (filter == null and shards == 1 and bn128 and library != null and real.exact < minimum_real_exact) {
+    if (filter == null and shards == 1 and real_ran and real.exact < minimum_real_exact) {
         std.debug.print("cpp-witness: real corpora exact={d} is below the floor {d}\n", .{ real.exact, minimum_real_exact });
         std.process.exit(1);
     }
-    const floor: u32 = if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
-        if (std.mem.eql(u8, entry[0], prime)) break entry[1];
-    } else 0;
+    const floor = floorAt(prime);
     if (filter == null and shards == 1 and totals.exact < floor) {
         std.debug.print("cpp-witness: witness_exact={d} is below the floor {d}\n", .{ totals.exact, floor });
         std.process.exit(1);
