@@ -535,12 +535,14 @@ pub const Command = struct {
         return if (count == 0) null else count;
     }
 
-    /// The compile options the simplification flags select.
+    /// The compile options the simplification flags and `--threads` select; a `--threads` count `threadCount`
+    /// rejects takes the default.
     pub fn options(self: Command) api.CompileOptions {
+        const threads = self.threadCount() orelse 0;
         return switch (self.simplification) {
-            .O0 => .{ .optimization = .O0, .field = self.prime, .no_init = self.no_init },
-            .O1 => .{ .optimization = .O1, .field = self.prime, .no_init = self.no_init },
-            .O2 => |rounds| .{ .optimization = .O2, .field = self.prime, .rounds = rounds, .old_heuristics = self.old_heuristics, .no_init = self.no_init },
+            .O0 => .{ .optimization = .O0, .field = self.prime, .no_init = self.no_init, .threads = threads },
+            .O1 => .{ .optimization = .O1, .field = self.prime, .no_init = self.no_init, .threads = threads },
+            .O2 => |rounds| .{ .optimization = .O2, .field = self.prime, .rounds = rounds, .old_heuristics = self.old_heuristics, .no_init = self.no_init, .threads = threads },
         };
     }
 };

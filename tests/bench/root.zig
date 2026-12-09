@@ -215,6 +215,10 @@ test "thread series are detected, recorded and never pooled" {
     try testing.expect(multicore.flag_supported);
     try testing.expectEqual(@as(u32, 12), multicore.effective);
     try testing.expectEqual(@as(u32, 1), bench.threadSetting("--threads N", 1, 12).effective);
+    // Each okcircom stage runs on at most 12 threads, whatever the CPU count or request.
+    try testing.expectEqual(@as(u32, 12), bench.threadSetting("--threads N", null, 16).effective);
+    try testing.expectEqual(@as(u32, 8), bench.threadSetting("--threads N", null, 8).effective);
+    try testing.expectEqual(@as(u32, 12), bench.threadSetting("--threads N", 16, 16).effective);
     var buffer: [64]u8 = undefined;
     try testing.expectEqualStrings("default (12 threads)", bench.seriesLabel(&buffer, multicore));
     try testing.expectEqualStrings("--threads 1 (1 effective)", bench.seriesLabel(&buffer, plain));

@@ -260,6 +260,7 @@ fn generateWitness(allocator: std.mem.Allocator, io: std.Io, request: Request, r
 /// `compileFiles`, which take a clock; an observer here is rejected.
 pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.CompileOptions) api.Failure!api.Owned(api.ArtifactCircuit) {
     api.prime = options.field;
+    api.threads = options.threads;
     var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
     errdefer owned.deinit();
     const tracker: Tracker = try .init(options, null, null);
@@ -363,6 +364,7 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
 /// With `stream_outputs`, `.r1cs` and `.sym` are checked and laid out in `Compiled.streamed`, not encoded.
 fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed, stream_outputs: bool) api.Failure!api.Owned(Compiled) {
     api.prime = options.field;
+    api.threads = options.threads;
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
     const arena = owned.arena.allocator();
@@ -858,10 +860,11 @@ fn invoke(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, in
         err.print("okcircom: error[UnsupportedFeature]: {s} is not implemented yet (owner {s})\n", .{ gap.flag, gap.bucket }) catch {};
         return failedRun(err);
     }
-    api.threads = request_command.threadCount() orelse {
-        complain(err, "InvalidArgument", "--threads takes a whole number from 1", request_command.threads.?);
+    if (request_command.threadCount() == null) {
+        // As `complain`, but an empty count keeps the `: ` before it.
+        err.print("okcircom: error[InvalidArgument]: --threads takes a whole number from 1: {s}\n", .{request_command.threads.?}) catch {};
         return failedRun(err);
-    };
+    }
     return compileCommand(allocator, arena, io, request_command, out, err);
 }
 
@@ -901,7 +904,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     }
     const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
-    var emission: Emission = .{ .allocator = allocator, .io = io, .command = cmd };
+    var emission: Emission = .{ .allocator = allocator, .io = io, .command = cmd, .threads = request.options.threads };
     defer emission.deinit();
     try emission.start(compiled);
     // A construct the reference panics on: its line, printed once the files the reference writes first are.
@@ -1196,6 +1199,8 @@ const Emission = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
     command: cli.Command,
+    /// `CompileOptions.threads`, which each thread writing the artifacts sets as its `api.threads`.
+    threads: usize = 0,
     log: []const api.Substitution = &.{},
     /// Rendering the substitutions file failed; reported before any write failure.
     render_failure: ?api.Failure = null,
@@ -1255,7 +1260,7 @@ const Emission = struct {
         if (self.count == 0) return;
         self.staged = self.count;
         // `--threads 1` writes them here, before the rest of the run.
-        if (api.threads == 1) return self.work();
+        if (self.threads == 1) return self.work();
         self.thread = std.Thread.spawn(.{}, work, .{self}) catch blk: {
             self.work();
             break :blk null;
@@ -1263,6 +1268,7 @@ const Emission = struct {
     }
 
     fn work(self: *Emission) void {
+        api.threads = self.threads;
         self.stage();
         if (!self.command.simplification_substitution) return self.writeStaged();
         // The substitutions file is created first, keeping the publication order.
@@ -1270,7 +1276,7 @@ const Emission = struct {
             self.failure = err;
             break :blk null;
         };
-        const writer: ?std.Thread = if (self.failure == null and self.staged > 1 and api.threads != 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
+        const writer: ?std.Thread = if (self.failure == null and self.staged > 1 and self.threads != 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
         const length = output.json.streamSubstitutions(self.allocator, self.log, self);
         if (self.substitutions) |file| {
             if (!self.substitutions_failed.load(.monotonic)) file.sync(self.io) catch self.substitutions_failed.store(true, .monotonic);
@@ -1305,6 +1311,7 @@ const Emission = struct {
 
     /// Writes `start`'s artifacts after the streamed substitutions file, then frees the elaboration.
     fn writeStaged(self: *Emission) void {
+        api.threads = self.threads;
         defer self.release();
         if (self.failure != null) return;
         const first = @intFromBool(self.command.simplification_substitution);
@@ -1323,7 +1330,7 @@ const Emission = struct {
             files[count] = .{ .io = self.io, .kind = artifact.metadata.kind, .file = self.directory.create(artifact.metadata) catch |err| return self.abandon(err) };
             count += 1;
         }
-        const helper: ?std.Thread = if (count == 2 and api.threads != 1) std.Thread.spawn(.{}, writeStreamed, .{ self, &files[0] }) catch null else null;
+        const helper: ?std.Thread = if (count == 2 and self.threads != 1) std.Thread.spawn(.{}, writeStreamed, .{ self, &files[0] }) catch null else null;
         for (files[0..count], 0..) |*file, index| if (index > 0 or helper == null) self.writeStreamed(file);
         if (helper) |thread| thread.join();
         for (files[0..count]) |file| if (file.failure) |err| return self.abandon(err);
@@ -1336,6 +1343,7 @@ const Emission = struct {
 
     /// Writes the staged `.r1cs` or `.sym` chunk by chunk from the lanes, and syncs it.
     fn writeStreamed(self: *Emission, file: *Pieces) void {
+        api.threads = self.threads;
         const layouts = self.streamed.?;
         // Sized first, so the lanes write inside the file instead of each extending it.
         file.file.setLength(self.io, if (file.kind == .r1cs) layouts.r1cs.length else layouts.sym.length) catch {

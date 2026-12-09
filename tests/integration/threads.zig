@@ -134,8 +134,9 @@ test "--threads takes a whole number from 1" {
     var tmp = testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "c.circom", .data = small });
-    for ([_][]const u8{ "0", "x" }) |count| {
-        const result = try std.process.run(arena, testing.io, .{ .argv = &.{ exe, "c.circom", "--r1cs", "--threads", count }, .cwd = .{ .dir = tmp.dir } });
+    for ([_][]const u8{ "0", "x", "" }) |count| {
+        const given = try std.fmt.allocPrint(arena, "--threads={s}", .{count});
+        const result = try std.process.run(arena, testing.io, .{ .argv = &.{ exe, "c.circom", "--r1cs", given }, .cwd = .{ .dir = tmp.dir } });
         try testing.expectEqual(std.process.Child.Term{ .exited = 1 }, result.term);
         try testing.expectEqualStrings("", result.stdout);
         const message = try std.fmt.allocPrint(arena, "okcircom: error[InvalidArgument]: --threads takes a whole number from 1: {s}\n\x1b[31mprevious errors were found\x1b[0m\n", .{count});

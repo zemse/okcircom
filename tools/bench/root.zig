@@ -318,11 +318,15 @@ pub const Threads = struct {
     }
 };
 
+/// The most threads one okcircom stage runs on whatever `--threads` asks (`max_lanes` in its stages).
+pub const stage_lanes = 12;
+
 /// Thread setting of an okcircom whose `--help` text is `help`, for a `--threads` request (null: default).
-/// An okcircom without the flag compiles on one thread whatever is requested.
+/// An okcircom without the flag compiles on one thread whatever is requested; one with it runs each stage on
+/// the request or the CPU count, at most `stage_lanes`.
 pub fn threadSetting(help: []const u8, requested: ?u32, logical_cpus: u32) Threads {
     const supported = std.mem.indexOf(u8, help, "--threads") != null;
-    const effective: u32 = if (!supported) 1 else requested orelse @max(logical_cpus, 1);
+    const effective: u32 = if (!supported) 1 else @min(requested orelse @max(logical_cpus, 1), stage_lanes);
     return .{ .requested = requested, .flag_supported = supported, .effective = effective };
 }
 

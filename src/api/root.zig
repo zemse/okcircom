@@ -304,6 +304,9 @@ pub const CompileOptions = struct {
     old_heuristics: bool = false,
     /// `--no_init`: `var` declarations start unset instead of zero.
     no_init: bool = false,
+    /// okcircom `--threads N`: the most threads one parallel stage runs, the calling thread included; 0 takes
+    /// the CPU count.
+    threads: usize = 0,
 };
 pub const ArtifactKind = enum { r1cs, sym, wtns, json_constraints, json_substitutions, constraints_bin };
 pub const ArtifactMetadata = struct { kind: ArtifactKind, path: []const u8, byte_length: u64 };
@@ -366,9 +369,11 @@ pub const Prime = enum {
 /// macOS in the arithmetic hot path, so concurrent compilations must use one prime.
 pub var prime: Prime = .bn128;
 
-/// okcircom `--threads N`: the most threads one parallel stage runs, the calling thread included, so 1 runs every
-/// stage on it; 0 takes the CPU count. Process-wide like `prime`: the command line sets it before compiling.
-pub var threads: usize = 0;
+/// `CompileOptions.threads` of the compilation running on this thread, so 1 runs every stage on it; 0 takes the
+/// CPU count. Entry points that take `CompileOptions` set it, and a thread a compilation spawns to run a stage
+/// copies its spawner's. Unlike `prime` it is read once per stage, never in a hot path, so it is `threadlocal`
+/// and concurrent compilations keep their own.
+pub threadlocal var threads: usize = 0;
 
 /// The threads a stage of at most `max` lanes runs on.
 pub fn laneCount(max: usize) usize {
