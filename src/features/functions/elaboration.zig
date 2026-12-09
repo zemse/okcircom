@@ -314,8 +314,17 @@ const Mark = struct {
 fn trap(executor: *Executor, frame: *Frame, call: *Call, mark: Mark, err: api.Failure, item: api.Node) api.Failure!bool {
     if (err != error.InvalidSource or executor.failed != .out_of_bounds) return continued(executor, call, err, item.span);
     const at = if (executor.report) |out| out.diagnostic.span orelse item.span else item.span;
+    // A variable whose initializer failed stays declared for the code after it, which the `assert` guards.
+    const declared = if (item.data == .declaration and frame.symbols.items.len > mark.symbols) frame.symbols.items[mark.symbols] else null;
     mark.restore(executor, frame);
     const scratch = executor.scratch;
+    if (declared) |symbol| if (symbol.data == .variable) {
+        const variable = symbol.data.variable;
+        @memset(variable.cells, .non_quadratic);
+        try frame.symbols.append(scratch, symbol);
+        const zero = try executor.constant(frame, 0);
+        for (0..variable.cells.len) |index| try frame.emitter.emit(scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(index))), .value = zero } });
+    };
     const zero = try executor.constant(frame, 0);
     try frame.emitter.emit(scratch, .{ .assert = .{ .condition = zero, .span = at } });
     call.effect(frame);
