@@ -3,8 +3,9 @@
 //! `OUT_DIR/stage/<name>` as its working directory, and writes `OUT_DIR/goldens.json`: every case with its exit
 //! code, stdout, stderr and the files it created. Circom names an included file by its canonical path, so the
 //! stage's canonical path is replaced by `{root}` in both streams; the test substitutes its own run directory.
-//! Each case runs `runs` times, as circom orders some reports by hash map iteration: `stderr` is the first of
-//! the distinct stderr texts in byte order and `variants` the others. Never builds the reference.
+//! Each case runs `runs` times (`--runs N` sets another count), as circom orders some reports by hash map
+//! iteration: `stderr` is the first of the distinct stderr texts in byte order and `variants` the others.
+//! Never builds the reference.
 //! `--only NAME[,NAME...]` (repeatable) runs only the named cases and takes every other case's entry from
 //! `CORPUS_DIR/goldens.json` as it is, so adding a fixture does not resample the others' variants.
 const std = @import("std");
@@ -25,7 +26,7 @@ pub const Captured = struct {
     files: []const []const u8,
 };
 
-/// Reference runs per case.
+/// Reference runs per case unless `--runs` gives another count.
 pub const runs = 8;
 pub const Goldens = struct { binary_sha256: []const u8, version: []const u8, cases: []const Captured };
 
@@ -73,7 +74,7 @@ pub fn rooted(arena: std.mem.Allocator, bytes: []const u8, root: []const u8) ![]
 }
 
 fn usage(program: []const u8) noreturn {
-    std.log.err("usage: {s} CIRCOM CORPUS_DIR OUT_DIR [--only NAME[,NAME...]]...", .{program});
+    std.log.err("usage: {s} CIRCOM CORPUS_DIR OUT_DIR [--runs N] [--only NAME[,NAME...]]...", .{program});
     std.process.exit(2);
 }
 
@@ -88,11 +89,11 @@ fn listed(only: []const []const u8, name: []const u8) bool {
     return false;
 }
 
-/// Runs `case` `runs` times, each in a fresh copy of its directory under `out/stage/<name>`.
-fn capture(arena: std.mem.Allocator, io: std.Io, circom: []const u8, corpus: Dir, out: Dir, case: Case) !Captured {
+/// Runs `case` `count` times, each in a fresh copy of its directory under `out/stage/<name>`.
+fn capture(arena: std.mem.Allocator, io: std.Io, circom: []const u8, corpus: Dir, out: Dir, case: Case, count: usize) !Captured {
     var entry: Captured = undefined;
     var texts: std.ArrayList([]const u8) = .empty;
-    for (0..runs) |run| {
+    for (0..count) |run| {
         const name = try std.fmt.allocPrint(arena, "stage/{s}/{d}", .{ case.name, run });
         try out.createDirPath(io, name);
         var dir = try out.openDir(io, name, .{ .iterate = true });
@@ -141,12 +142,18 @@ pub fn main(init: std.process.Init) !void {
     const program = if (args.len > 0) args[0] else "diagnostics-capture";
     var positional: std.ArrayList([]const u8) = .empty;
     var only: std.ArrayList([]const u8) = .empty;
+    var count: usize = runs;
     var index: usize = 1;
     while (index < args.len) : (index += 1) {
         if (std.mem.eql(u8, args[index], "--only")) {
             index += 1;
             if (index >= args.len) usage(program);
             try only.append(arena, args[index]);
+        } else if (std.mem.eql(u8, args[index], "--runs")) {
+            index += 1;
+            if (index >= args.len) usage(program);
+            count = std.fmt.parseUnsigned(usize, args[index], 10) catch usage(program);
+            if (count == 0) usage(program);
         } else try positional.append(arena, args[index]);
     }
     if (positional.items.len != 3) usage(program);
@@ -200,7 +207,7 @@ pub fn main(init: std.process.Init) !void {
     const captured = try arena.alloc(Captured, plan.cases.len);
     for (plan.cases, captured) |case, *entry| {
         if (previous == null or listed(only.items, case.name)) {
-            entry.* = try capture(arena, io, circom, corpus, out, case);
+            entry.* = try capture(arena, io, circom, corpus, out, case, count);
             continue;
         }
         for (previous.?.cases) |kept| {
