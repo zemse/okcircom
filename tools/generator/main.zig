@@ -13,7 +13,7 @@
 //!                             [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N]
 //!                             [--reduce-per-signature N] [--dump yes] [--prime NAME]
 //!                             [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
-//!                             [--multi-error-percent P] [--satisfiable-percent P]
+//!                             [--multi-error-percent P] [--satisfiable-percent P] [--feature-percent P]
 //!                             [--codegen yes [--jobs N] [--node PATH]]
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
@@ -25,6 +25,8 @@
 //! `--multi-error-percent` share (default 10) also declares two to four unused definitions that each fail, so circom
 //! reports several errors in its hash map order; `--multi-error-percent 0` gives the programs from before. A
 //! `--satisfiable-percent` share (default 0, 75 with `--codegen yes`) writes checks that hold for every input.
+//! A `--feature-percent` share (default 0, 40 with `--codegen yes`) also uses `**` over signal accesses, calls with
+//! signal arguments of functions with early or array returns, and inline arrays of buses.
 //! `--codegen yes` compares `--wasm`, `--wat` and `--c` outputs and witness values instead (codegen.zig), on `--jobs`
 //! threads, with no malformed share.
 const std = @import("std");
@@ -100,6 +102,8 @@ pub const Config = struct {
     node: ?[]const u8 = null,
     /// `generate.Options.satisfiable_percent`; null gives 75 in the codegen mode and 0 otherwise.
     satisfiable_percent: ?u8 = null,
+    /// `generate.Options.feature_percent`; null gives 40 in the codegen mode and 0 otherwise.
+    feature_percent: ?u8 = null,
 };
 
 const Runner = struct {
@@ -397,7 +401,7 @@ fn usage() noreturn {
         \\usage: differential OKCIRCOM --reference PATH [--seed N] [--cases N] [--invalid-percent P]
         \\       [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--dump yes]
         \\       [--prime NAME] [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
-        \\       [--multi-error-percent P] [--satisfiable-percent P] [--codegen yes [--jobs N] [--node PATH]]
+        \\       [--multi-error-percent P] [--satisfiable-percent P] [--feature-percent P] [--codegen yes [--jobs N] [--node PATH]]
         \\
     , .{});
     std.process.exit(2);
@@ -451,6 +455,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.node = value;
         } else if (std.mem.eql(u8, flag, "--satisfiable-percent")) {
             config.satisfiable_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
+        } else if (std.mem.eql(u8, flag, "--feature-percent")) {
+            config.feature_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--reduce-per-signature")) {
             config.reduce_per_signature = try std.fmt.parseUnsigned(u32, value, 10);
         } else usage();
@@ -649,7 +655,7 @@ pub fn main(init: std.process.Init) !void {
 
     for (0..config.cases) |offset| {
         const seed = config.seed + offset;
-        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 0 });
+        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 0, .feature_percent = config.feature_percent orelse 0 });
         if (fixed) |source| {
             gpa.free(program.source);
             program.source = try gpa.dupe(u8, source);

@@ -9,7 +9,8 @@
 //! `.wtns` byte for byte, or both failing at the same source line, and node's log lines inside okcircom's stdout
 //! (which also holds its compile lines). Programs run on `--jobs` threads; a mismatch is delta-reduced afterwards, up
 //! to `--reduce-per-signature` seeds per signature. The generator's `satisfiable_percent` (here
-//! `--satisfiable-percent`, default 75) keeps most witness runs on values.
+//! `--satisfiable-percent`, default 75) keeps most witness runs on values, and its `feature_percent` (here
+//! `--feature-percent`, default 40) adds `**` over signal accesses, function calls on signals and inline bus arrays.
 const std = @import("std");
 const audit = @import("language_audit");
 const reference = @import("reference");
@@ -488,7 +489,7 @@ pub fn main(gpa: std.mem.Allocator, io: Io, arena: std.mem.Allocator, config: di
     var jobs: std.ArrayList(Job) = .empty;
     for (0..config.cases) |offset| {
         const seed = config.seed + offset;
-        var program = try audit.generate.generate(arena, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 75 });
+        var program = try audit.generate.generate(arena, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 75, .feature_percent = config.feature_percent orelse 40 });
         if (fixed) |source| program.source = try arena.dupe(u8, source);
         if (prefix.len > 0) program.source = try std.mem.concat(arena, u8, &.{ prefix, program.source });
         if (config.dump) {
@@ -553,6 +554,7 @@ pub fn main(gpa: std.mem.Allocator, io: Io, arena: std.mem.Allocator, config: di
         .bus_percent = config.bus_percent,
         .multi_error_percent = config.multi_error_percent,
         .satisfiable_percent = config.satisfiable_percent orelse 75,
+        .feature_percent = config.feature_percent orelse 40,
         .max_statements = config.max_statements,
         .reference = config.reference,
         .node = node,

@@ -21,6 +21,11 @@ pub const Options = struct {
     /// computes values instead of failing a check. Drawn from a stream of its own, so with 0 every seed gives the
     /// bytes it gave before.
     satisfiable_percent: u8 = 0,
+    /// Share of seeds, in percent, that also use what the main statements leave out: `**` over signals and their
+    /// elements (one access to the power of another of the same array) in `<--` and inline switch arms, calls with
+    /// signal arguments of functions that return early under an unknown condition or return arrays, and inline
+    /// arrays of buses. Drawn from a stream of its own, so with 0 every seed gives the bytes it gave before.
+    feature_percent: u8 = 0,
 };
 
 pub const Mutation = enum {
@@ -86,6 +91,8 @@ pub const Program = struct {
     extra_count: u8 = 0,
     /// Whether its checks hold for every input (`Options.satisfiable_percent`).
     satisfiable: bool = false,
+    /// Whether it uses the features of `Options.feature_percent`.
+    features: bool = false,
 };
 
 const prime = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
@@ -128,6 +135,9 @@ const Generator = struct {
     extra_errors: std.EnumSet(ExtraError) = .empty,
     /// Writes `===` and signal `assert` statements that hold for every input (`Options.satisfiable_percent`).
     satisfiable: bool = false,
+    /// Draws for the `Options.feature_percent` statements alone.
+    feature_random: std.Random,
+    features: bool = false,
 
     fn chance(self: *Generator, percent: u8) bool {
         return self.random.uintLessThan(u8, 100) < percent;
@@ -492,6 +502,61 @@ const Generator = struct {
         }
     }
 
+    /// One statement of `Options.feature_percent`, with `feature_random`'s draws.
+    fn featureStatement(self: *Generator) !void {
+        const saved = self.random;
+        self.random = self.feature_random;
+        defer self.random = saved;
+        const w = self.out;
+        const a = self.signal();
+        const b = self.signal();
+        switch (self.random.uintLessThan(u8, 5)) {
+            0 => {
+                const name = try self.fresh("pw");
+                const first = self.random.uintLessThan(u8, 2);
+                try w.print("    signal {s}[3];\n    {s}[0] <-- {s} ** {s};\n    {s}[1] <-- {s};\n", .{ name, name, a, b, name, b });
+                try w.print("    {s}[2] <-- {s}[{d}] ** {s}[{d}];\n", .{ name, name, first, name, if (self.random.boolean()) first else 1 - first });
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}[2]", .{name}));
+            },
+            1 => {
+                const name = try self.fresh("fw");
+                try w.print("    signal {s};\n    {s} <-- fw({s}, {s});\n", .{ name, name, a, b });
+                try self.addSignal(name);
+            },
+            2 => {
+                const name = try self.fresh("fa");
+                try w.print("    signal {s}[3];\n    {s} <-- fa(", .{ name, name });
+                try self.known(1);
+                try w.print(", {s});\n", .{a});
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ name, self.random.uintLessThan(u8, 3) }));
+            },
+            3 => {
+                const name = try self.fresh("ps");
+                const array = try self.fresh("va");
+                try w.print("    var {s}[2] = [", .{array});
+                try self.known(1);
+                try w.print(", {d}];\n", .{self.random.uintAtMost(u8, 4)});
+                try w.print("    signal {s};\n    {s} <-- {s} ? ({s}[{d}] ** {s}[1]) : {s};\n", .{ name, name, a, array, self.random.uintLessThan(u8, 2), array, b });
+                try self.addSignal(name);
+            },
+            else => if (self.buses and self.points.items.len > 0) {
+                const name = try self.fresh("ib");
+                const length = self.random.intRangeAtMost(u8, 1, 3);
+                try w.print("    Pt() {s}[{d}];\n    {s} {s} [", .{ name, length, name, if (self.chance(70)) "<==" else "<--" });
+                for (0..length) |item| {
+                    if (item > 0) try w.writeAll(", ");
+                    try w.writeAll(self.pick([]const u8, self.points.items));
+                }
+                try w.writeAll("];\n");
+                try self.addPoint(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ name, self.random.uintLessThan(u8, length) }));
+            } else {
+                const name = try self.fresh("pq");
+                try w.print("    signal {s};\n    {s} <-- ({s} ** {s}) - {s} ** 2;\n", .{ name, name, a, a, b });
+                try self.addSignal(name);
+            },
+        }
+    }
+
     fn addPoint(self: *Generator, name: []const u8) !void {
         try self.points.append(self.arena, name);
         try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.x", .{name}));
@@ -779,6 +844,10 @@ const Generator = struct {
         try w.writeAll("template G(m) {\n    signal input x[m];\n    signal output y;\n    signal acc[m + 1];\n    acc[0] <== m;\n");
         try w.writeAll("    for (var i = 0; i < m; i++) { acc[i + 1] <== acc[i] * x[i] + i; }\n    y <== acc[m];\n}\n\n");
         if (self.buses) try self.busDeclarations();
+        if (self.features) {
+            try w.writeAll("function fw(a, b) {\n    if (a == 0) { return b ** 2; }\n    var r = a ** b;\n    return r + a;\n}\n\n");
+            try w.writeAll("function fa(n, x) {\n    var r[3];\n    if (n > 1) { r[0] = x; r[1] = x * x; return r; }\n    if (x == 0) { return r; }\n    r[2] = x + n;\n    return r;\n}\n\n");
+        }
         // Many templates whose bodies call a function: per-template elaboration state then grows while a
         // call's frame is live (B50 crashed from the eighth template).
         if (self.family_random.uintLessThan(u8, 100) < 20) self.family = self.family_random.intRangeAtMost(u8, 6, 10);
@@ -818,6 +887,7 @@ const Generator = struct {
             }
             try self.statement();
             if (self.buses and self.bus_random.uintLessThan(u8, 100) < 40) try self.busStatement();
+            if (self.features and self.feature_random.uintLessThan(u8, 100) < 40) try self.featureStatement();
         }
         if (bus_out) {
             try w.writeAll("    bout.x <== ");
@@ -858,7 +928,8 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     var bus_prng: std.Random.DefaultPrng = .init(seed ^ 0x3c6ef372fe94f82b);
     var extra_prng: std.Random.DefaultPrng = .init(seed ^ 0xa54ff53a5f1d36f1);
     var satisfiable_prng: std.Random.DefaultPrng = .init(seed ^ 0x510e527fade682d1);
-    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
+    var feature_prng: std.Random.DefaultPrng = .init(seed ^ 0x9b05688c2b3e6c1f);
+    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .feature_random = feature_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
         const mutations = std.enums.values(Mutation);
         generator.mutation = mutations[1 + generator.random.uintLessThan(usize, mutations.len - 1)];
@@ -870,6 +941,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     }
     if (generator.extra_random.uintLessThan(u8, 100) < options.multi_error_percent) generator.extra_count = generator.extra_random.intRangeAtMost(u8, 2, 4);
     generator.satisfiable = satisfiable_prng.random().uintLessThan(u8, 100) < options.satisfiable_percent;
+    generator.features = generator.feature_random.uintLessThan(u8, 100) < options.feature_percent;
     generator.program(options) catch |err| return switch (err) {
         error.WriteFailed, error.OutOfMemory => error.OutOfMemory,
     };
@@ -884,7 +956,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
             source = shorter;
         }
     }
-    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation, .extra_errors = generator.extra_errors, .extra_count = generator.extra_count, .satisfiable = generator.satisfiable };
+    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation, .extra_errors = generator.extra_errors, .extra_count = generator.extra_count, .satisfiable = generator.satisfiable, .features = generator.features };
 }
 
 test "generation is deterministic per seed and varies across seeds" {
@@ -1024,4 +1096,23 @@ test "satisfiable checks only appear with satisfiable_percent and keep the progr
         try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.satisfiable) checked.source else plain.source));
     }
     try std.testing.expect(with > 100);
+}
+
+test "feature statements only appear with feature_percent and leave the other seeds unchanged" {
+    const allocator = std.testing.allocator;
+    var with: usize = 0;
+    for (0..1000) |seed| {
+        const plain = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75 });
+        defer allocator.free(plain.source);
+        try std.testing.expect(!plain.features);
+        const featured = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 100 });
+        defer allocator.free(featured.source);
+        try std.testing.expect(featured.features);
+        try std.testing.expectEqual(plain.mutation, featured.mutation);
+        if (std.mem.indexOf(u8, featured.source, "function fw(") != null) with += 1;
+        const partial = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 40 });
+        defer allocator.free(partial.source);
+        try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.features) featured.source else plain.source));
+    }
+    try std.testing.expectEqual(1000, with);
 }
