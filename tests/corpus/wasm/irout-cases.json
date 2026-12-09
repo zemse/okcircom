@@ -4780,6 +4780,579 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "irout/pow/indexed_pair_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal output out;\n    signal w;\n    w <-- in[0] ** in[1];\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/indexed_pair_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal output out;\n    signal w;\n    w <-- in[0] ** in[1];\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/indexed_pair_o2",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal output out;\n    signal w;\n    w <-- in[0] ** in[1];\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O2",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/same_index_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal output out;\n    signal w;\n    w <-- in[1] ** in[1];\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/indexed_pair_switch_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal input s;\n    signal output out;\n    signal w;\n    w <-- s ? (in[0] ** in[1]) : 1;\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/unknown_index_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal input s;\n    signal output out;\n    signal w;\n    w <-- in[s] ** in[0];\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/two_dimensions_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input m[2][2];\n    signal output out;\n    signal w;\n    w <-- m[1][0] ** m[0][1];\n    out <== m[0][0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/parameter_index_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main(n) {\n    signal input in[2];\n    signal output out;\n    signal w;\n    w <-- in[n - 1] ** in[0];\n    out <== in[0] * w;\n}\ncomponent main = Main(2);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/component_members_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output b;\n    signal output d;\n    b <== a;\n    d <== a * a;\n}\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    component c = T();\n    c.a <== in0;\n    w <-- c.b ** c.d;\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/component_members_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output b;\n    signal output d;\n    b <== a;\n    d <== a * a;\n}\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    component c = T();\n    c.a <== in0;\n    w <-- c.b ** c.d;\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/component_same_member_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output b;\n    signal output d;\n    b <== a;\n    d <== a * a;\n}\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    component c = T();\n    c.a <== in0;\n    w <-- c.b ** c.b;\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/component_array_members_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output b;\n    signal output d;\n    b <== a;\n    d <== a * a;\n}\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    component c[2];\n    c[0] = T();\n    c[1] = T();\n    c[0].a <== in0;\n    c[1].a <== in0 + 1;\n    w <-- c[0].b ** c[1].b;\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/component_member_indexes_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate T() {\n    signal input a;\n    signal output r[2];\n    r[0] <== a;\n    r[1] <== a * a;\n}\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    component c = T();\n    c.a <== in0;\n    w <-- c.r[0] ** c.r[1];\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/bus_fields_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus P() {\n    signal x;\n    signal y;\n}\n\ntemplate Main() {\n    input P() p;\n    signal output out;\n    signal w;\n    w <-- p.x ** p.y;\n    out <== p.x * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/bus_fields_o2",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus P() {\n    signal x;\n    signal y;\n}\n\ntemplate Main() {\n    input P() p;\n    signal output out;\n    signal w;\n    w <-- p.x ** p.y;\n    out <== p.x * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O2",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/nested_bus_fields_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus P() {\n    signal x;\n    signal y;\n}\nbus Q() {\n    P() q;\n    signal y;\n}\n\ntemplate Main() {\n    input Q() p;\n    signal output out;\n    signal w;\n    w <-- p.q.x ** p.y;\n    out <== p.y * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/function_local_array_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) {\n    var a[2];\n    a[0] = x;\n    a[1] = x + 1;\n    return a[0] ** a[1] + a[1] ** a[1];\n}\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    w <-- f(in0);\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/function_unknown_index_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x, i) {\n    var a[2];\n    a[0] = x;\n    a[1] = x + 1;\n    return a[i] ** a[0];\n}\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    w <-- f(in0, 1);\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/function_array_argument_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) {\n    return x[0] ** x[1];\n}\n\ntemplate Main() {\n    signal input in[2];\n    signal output out;\n    signal w;\n    w <-- f(in);\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/different_names_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal input v[2];\n    signal output out;\n    signal w;\n    w <-- in[0] ** v[0];\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/known_equal_elements_switch_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    var k[2] = [3, 3];\n    w <-- in0 ? (k[0] ** k[1]) : 1;\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/known_other_elements_switch_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    var k[2] = [3, 4];\n    w <-- in0 ? (k[0] ** k[1]) : 1;\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/known_and_unknown_element_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    var v[2];\n    v[0] = 3;\n    v[1] = in0;\n    w <-- v[0] ** v[1];\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/unknown_elements_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in0;\n    signal output out;\n    signal w;\n    var v[2];\n    v[0] = in0;\n    v[1] = in0 + 1;\n    w <-- v[0] ** v[1];\n    out <== in0 * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "irout/pow/literal_and_element_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\ntemplate Main() {\n    signal input in[2];\n    signal output out;\n    signal w;\n    w <-- 3 ** in[0];\n    out <== in[0] * w;\n}\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O0",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }

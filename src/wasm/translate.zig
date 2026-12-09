@@ -1622,7 +1622,8 @@ pub const Translator = struct {
         }
     }
 
-    /// `extend_infix`'s match: two variables of one name, or two numbers of one value (the parser reduced them).
+    /// `extend_infix`'s match: two variables of one name whatever their accesses, or two numbers of one value
+    /// (the parser reduced them).
     fn sameOperands(self: *Translator, left: api.NodeId, right: api.NodeId) Error!bool {
         const l_data = (try self.node(left)).data;
         const r_data = (try self.node(right)).data;
@@ -1635,8 +1636,20 @@ pub const Translator = struct {
         const r_known = self.knownValue(right);
         if (l_known != null and r_known != null) return l_known.? == r_known.?;
         if (l_known != null or r_known != null) return false;
-        if (l_data != .name or r_data != .name) return false;
-        return std.mem.eql(u8, self.nameText(l_data.name), self.nameText(r_data.name));
+        const l_name = try self.accessName(left) orelse return false;
+        const r_name = try self.accessName(right) orelse return false;
+        return std.mem.eql(u8, self.nameText(l_name), self.nameText(r_name));
+    }
+
+    /// The variable an access reads, through its indexes and members; null for any other expression.
+    fn accessName(self: *Translator, id: api.NodeId) Error!?api.NameId {
+        var current = id;
+        while (true) switch ((try self.node(current)).data) {
+            .name => |name| return name,
+            .index => |ix| current = ix.base,
+            .member => |m| current = m.base,
+            else => return null,
+        };
     }
 };
 
