@@ -9,13 +9,14 @@
 //! under `--O2round 1`, `--O2round 2` and the old heuristics. The C1 real-world cases of `projects.json` with an
 //! input and a reference witness are fixtures `real/<case id>` (real.zig), compiled under their mode and `-l`
 //! paths and checked the same way against the reference's witness digest. `ml_mnist_o2` runs only when `--only`
-//! names it exactly, and a case whose reference `.r1cs` is over 64 MiB is skipped; both count as `excluded`.
+//! names it exactly, and a case whose reference `.r1cs` is over `--max-r1cs-mib` (default 64) MiB is skipped; both
+//! count as `excluded`. `--max-r1cs-mib 300` opts ze_sha and the email verifiers in.
 //!
 //!   zig build codegen-circomlib [-- --backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N]
-//!                                  [--circomlib PATH] [--real-src PATH|none] [--out DIR]
+//!                                  [--circomlib PATH] [--real-src PATH|none] [--max-r1cs-mib N] [--out DIR]
 //!
 //! Projects are written to OUT/<fixture>-<backend> (default zig-out/codegen-circomlib) and kept only for
-//! failing cases. Each case prints its generated main source size and build time; `--shard K/N` runs the
+//! failing cases. Each case prints its generated main source size and its own build time; `--shard K/N` runs the
 //! fixtures whose position is K modulo N, the real cases sorted in with the circomlib fixtures. REAL_SRC
 //! defaults to the `real-src` sibling of the circomlib clone; `--real-src none` leaves the real cases out.
 const std = @import("std");
@@ -39,11 +40,13 @@ const Config = struct {
     jobs: usize = 4,
     shard: usize = 0,
     shards: usize = 1,
+    /// Real cases whose reference `.r1cs` is larger are excluded.
+    max_r1cs_mib: u64 = 64,
     out: []const u8 = "zig-out/codegen-circomlib",
 };
 
 fn usage() noreturn {
-    std.debug.print("usage: codegen-circomlib ZIG CARGO CORPUS CIRCOMLIB [--backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N] [--circomlib PATH] [--real-src PATH|none] [--out DIR]\n", .{});
+    std.debug.print("usage: codegen-circomlib ZIG CARGO CORPUS CIRCOMLIB [--backend zig|rust|both] [--only TEXT] [--jobs N] [--shard K/N] [--circomlib PATH] [--real-src PATH|none] [--max-r1cs-mib N] [--out DIR]\n", .{});
     std.process.exit(2);
 }
 
@@ -76,6 +79,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.circomlib = value;
         } else if (std.mem.eql(u8, flag, "--real-src")) {
             config.real_src = value;
+        } else if (std.mem.eql(u8, flag, "--max-r1cs-mib")) {
+            config.max_r1cs_mib = try std.fmt.parseUnsigned(u64, value, 10);
         } else if (std.mem.eql(u8, flag, "--out")) {
             config.out = value;
         } else usage();
@@ -115,7 +120,6 @@ const real_prefix = "real/";
 /// Real cases left out unless `--only` names them exactly: ml_mnist_o2's `.r1cs` is 490 MB and the reference
 /// rejects its input.
 const excluded = [_][]const u8{"ml_mnist_o2"};
-const max_real_r1cs = 64 << 20;
 
 /// The real case's single input set, named by its id, with the reference's outcome.
 fn realSet(arena: std.mem.Allocator, case: real.Case, checked: std.StringHashMapUnmanaged([]const u8)) !Set {
@@ -205,9 +209,15 @@ const Job = struct {
     logs: []const []const u8 = &.{},
     child: ?std.process.Child = null,
     started: Io.Timestamp = undefined,
+    built: anyerror!bool = false,
     build_ms: i64 = 0,
     problem: ?[]const u8 = null,
 };
+
+fn awaitBuild(io: Io, job: *Job) void {
+    job.built = harness.finishBuild(io, &job.child.?);
+    job.build_ms = job.started.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
+}
 
 fn tool(config: Config, backend: harness.Backend) []const u8 {
     return switch (backend) {
@@ -289,7 +299,7 @@ pub fn main(init: std.process.Init) !void {
             const r1cs = if (case.reference.?.r1cs) |digest| digest.byte_length else 0;
             const why: ?[]const u8 = for (excluded) |id| {
                 if (std.mem.eql(u8, id, case.id)) break "left out by default, run it with --only " ++ real_prefix ++ "<id>";
-            } else if (r1cs > max_real_r1cs) "the reference .r1cs is over 64 MiB" else null;
+            } else if (r1cs > config.max_r1cs_mib << 20) try std.fmt.allocPrint(arena, "the reference .r1cs is over {d} MiB, raise --max-r1cs-mib to run it", .{config.max_r1cs_mib}) else null;
             if (why != null and !named) {
                 skipped += 1;
                 std.debug.print("{s} excluded: {s} ({d} r1cs bytes)\n", .{ fixture, why.?, r1cs });
@@ -378,11 +388,15 @@ pub fn main(init: std.process.Init) !void {
             job.started = Io.Timestamp.now(io, .awake);
             job.child = try harness.startBuild(io, batch_arena, job.backend, tool(config, job.backend), job.project, optimize(job.backend));
         }
+        // Each build is awaited on its own, so its build_ms ends when it does.
+        var builds: Io.Group = .init;
         for (batch) |*job| {
-            if (job.child) |*child| {
-                const built = try harness.finishBuild(io, child);
-                job.build_ms = job.started.durationTo(Io.Timestamp.now(io, .awake)).toMilliseconds();
-                if (built) totals.built += 1 else job.problem = try std.fmt.allocPrint(arena, "build failed, see {s}/build.log", .{job.project});
+            if (job.child != null) builds.async(io, awaitBuild, .{ io, job });
+        }
+        try builds.await(io);
+        for (batch) |*job| {
+            if (job.child != null) {
+                if (try job.built) totals.built += 1 else job.problem = try std.fmt.allocPrint(arena, "build failed, see {s}/build.log", .{job.project});
             }
         }
         // Run serially and compare.
