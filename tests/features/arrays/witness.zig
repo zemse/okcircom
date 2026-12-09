@@ -1,4 +1,5 @@
-//! B17 arrays lane, witness side: stale cells (`Fold` in src/features/arrays/elaborate.zig). Each case under
+//! B17 arrays lane, witness side: stale cells (`Fold` in src/features/arrays/elaborate.zig) and a main with
+//! inline-array arguments whose `parallel` template uses anonymous components. Each case under
 //! `witness/` was captured from the pinned reference's `--wasm` witness by
 //! `tools/witness_reference/capture.sh` and must give the reference's `.wtns` bytes. Run from
 //! `tests/all.zig`, which links the witness lanes the lane's own tests do not.
@@ -27,11 +28,13 @@ const cases = [_]Case{
     embed("stale_rows_o1"),
     embed("stale_nested_o0"),
     embed("stale_nested_o1"),
+    embed("inline_main_parallel_o0"),
+    embed("inline_main_parallel_o1"),
 };
 
 const Outcome = struct { case_id: []const u8, mode: []const u8, wtns_sha256: []const u8, wtns_bytes: u64 };
 
-test "stale cells give the reference witness" {
+test "arrays cases give the reference witness" {
     for (cases) |case| {
         errdefer std.debug.print("case {s}\n", .{case.id});
         const outcome = try std.json.parseFromSlice(Outcome, testing.allocator, case.outcome, .{ .ignore_unknown_fields = true });

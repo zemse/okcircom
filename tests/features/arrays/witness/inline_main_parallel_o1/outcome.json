@@ -1,0 +1,10 @@
+{
+  "case_id": "inline_main_parallel_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "67eac45c0d5ae31663afbbd2eac00b27a7249e38c09cc60bc70b4f81f287945b",
+  "wtns_sha256": "57b9246aea34c74621c55f2bcff69df99bf1e3903d954b5d55816ffe54bc7315",
+  "wtns_bytes": 1164
+}
