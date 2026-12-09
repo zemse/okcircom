@@ -79504,6 +79504,334 @@
      "bytes": null
     }
    ]
+  },
+  {
+   "id": "refusal/bus_edges_inputs_json_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\n\n// Zero-length bus fields, a whole-bus `<--` followed by `===`, and logged fields.\nbus V(n) {\n    signal v[n];\n}\n\nbus W(n) {\n    V(n) inner;\n    signal tail;\n}\n\ntemplate BusEdges() {\n    V(0) input none;\n    W(0) input w0;\n    W(2) input w;\n    W(2) output copy;\n    W(2) weak;\n    signal output o;\n    weak <-- w;\n    weak === w;\n    copy <== weak;\n    log(copy.inner.v[1], w0.tail);\n    o <== copy.tail * w0.tail;\n}\n\ncomponent main = BusEdges();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--c",
+    "--inputs",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (1 belong to witness)\npublic outputs: 4\nwires: 6\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n",
+   "stderr": "\nthread 'main' (59035556) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": [
+    {
+     "path": "log_input_signals.txt",
+     "sha256": "3337468872ff67e3dbf794e1b5c23a8400fbade798df19eea326dd0785021499",
+     "byte_length": 31,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "log_input_signals_new.txt",
+     "sha256": "d64bf1a71798d2cdb0dc88f48da46ad7b3f69392aa79474bb940067048c0568f",
+     "byte_length": 78,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.r1cs",
+     "sha256": "024d10b5445cc4d189e62f513d6dd2e035d5ac734adc222b56dc071bdc2a4af4",
+     "byte_length": 280,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "809fafb544582742c16c22df84fb31d0970e918c091c7fff7a5752e92db630b4",
+     "byte_length": 256,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "37d062dc3513d060870e7bd3753e01af573b185adde461f32e560947012ab0b0",
+     "byte_length": 206,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{\"3\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"},{\"5\":\"1\"},{\"4\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "refusal/kept_log_substitution_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate Main() { signal input s; signal output o; o <== s; log(s == 0 ? 1 : 2); }\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--simplification_substitution",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
+   "stderr": "\nthread 'main' (59035599) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_substitutions.json",
+     "sha256": "ff2ce8b2002d4c38a8d5ea2c6f9241623d38836436c2bb55cc55234ff89f613f",
+     "byte_length": 19,
+     "stable": true,
+     "entries_sha256": "9b842fa255f497172e22f0947cf5bdf4126e4e6edef2e3de3657498a7119b5fc",
+     "constants_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "rows_sha256": null,
+     "bytes": "{\n\"2\" : {\"1\":\"1\"}\n}"
+    }
+   ]
+  },
+  {
+   "id": "refusal/kept_eq_json_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus P() { signal x; signal y; }\ntemplate Main(k) { input P() p; input P() q; output P() o; o <== p; o === (k == 0 ? p : q); }\ncomponent main = Main(0);\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--O2",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n",
+   "stderr": "\nthread 'main' (59035641) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "4159582fa1e21addb83e5640bc80533e77a48af13f6f537545d90cb76f3a054f",
+     "byte_length": 136,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "0482698ff27933adbf17d7d4cdc74029fa8751f3c7a026ca28d7dd12be6409da",
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "b41bd26f31d1dfcd9347a017058310e487a5554d7d40f4890d8580a432feaf24",
+     "byte_length": 94,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "refusal/underscore_function_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { _ = x; return x + 1; }\ntemplate Main() { signal input s; signal output o; o <-- f(s); o === s + 1; }\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' (59035722) panicked at compiler/src/hir/type_inference.rs:44:9:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": []
+  },
+  {
+   "id": "refusal/extracted_call_inputs_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction g(x) { return x * 2; }\ntemplate Main() { signal input s; signal output o; o <-- g(s) == 0 ? 1 : 2; }\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--c",
+    "--inputs",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+   "stderr": "\nthread 'main' (59035730) panicked at program_structure/src/abstract_syntax_tree/ast.rs:492:13:\nconcrete dimensions was look at without being initialized\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": [
+    {
+     "path": "log_input_signals.txt",
+     "sha256": "d50c3a321eff8ba117061a5a0a960ce4397083d699c4407d7ce8534523d54fb2",
+     "byte_length": 9,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "log_input_signals_new.txt",
+     "sha256": "3baee4300c750cec7b8fc853c936a11f4a7d74a92f5eb74b01bea005b2af7d58",
+     "byte_length": 6,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "043064e24b77f606e2b7779575c75e65ded4ce3c968e7448f79af05d0cc6e438",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "refusal/extracted_switch_json_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate Main() { signal input s; signal output o; o <-- (s == 0 ? 3 : 4) == 3 ? 1 : 2; }\ncomponent main = Main();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--sym",
+    "--json",
+    "--O0",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n",
+   "stderr": "\nthread 'main' (59035773) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": false,
+   "outputs": [
+    {
+     "path": "o/c.sym",
+     "sha256": "804a3d63c5daa960ff4f2cdb77ffeef63c827f44f4dff04c211037f2a2132f46",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "f5ff9796c9a8470c9e10b211a0740396875395977113080faf3ed25e15217274",
+     "byte_length": 22,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n]\n}"
+    }
+   ]
   }
  ]
 }
