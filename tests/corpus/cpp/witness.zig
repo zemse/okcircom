@@ -32,7 +32,7 @@ const Record = struct { prime: []const u8, cases: []const Outcome };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 859;
+const minimum_exact = 861;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{

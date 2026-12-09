@@ -1,0 +1,10 @@
+{
+  "case_id": "unknown_returns_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "7ddf4b50941fafa3577db751bb68378df6f45af499a91b1c792b47a3d3ea9b3c",
+  "wtns_sha256": "f7b91a41ef66a9424659b80d13bcb74c0364728a10d4b1b39f535d1291ccd649",
+  "wtns_bytes": 588
+}
