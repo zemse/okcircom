@@ -299,7 +299,7 @@ pub fn main(init: std.process.Init) !void {
             const r1cs = if (case.reference.?.r1cs) |digest| digest.byte_length else 0;
             const why: ?[]const u8 = for (excluded) |id| {
                 if (std.mem.eql(u8, id, case.id)) break "left out by default, run it with --only " ++ real_prefix ++ "<id>";
-            } else if (r1cs > config.max_r1cs_mib << 20) try std.fmt.allocPrint(arena, "the reference .r1cs is over {d} MiB, raise --max-r1cs-mib to run it", .{config.max_r1cs_mib}) else null;
+            } else if (r1cs > config.max_r1cs_mib <<| 20) try std.fmt.allocPrint(arena, "the reference .r1cs is over {d} MiB, raise --max-r1cs-mib to run it", .{config.max_r1cs_mib}) else null;
             if (why != null and !named) {
                 skipped += 1;
                 std.debug.print("{s} excluded: {s} ({d} r1cs bytes)\n", .{ fixture, why.?, r1cs });
