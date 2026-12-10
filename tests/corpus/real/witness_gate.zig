@@ -237,6 +237,15 @@ pub fn main(init: std.process.Init) !void {
     var corpus = try cwd.openDir(io, config.corpus, .{});
     defer corpus.close(io);
     const o2_goldens = try std.json.parseFromSliceLeaky(O2Goldens, arena, try corpus.readFileAlloc(io, "o2.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (o2_goldens.cases) |case| if (try seen.fetchPut(arena, case.id, {}) != null) {
+        std.debug.print("FAIL duplicate case id {s} in {s}/o2.json\n", .{ case.id, config.corpus });
+        std.process.exit(1);
+    };
+    for (divergences, 0..) |known, position| for (divergences[0..position]) |earlier| if (std.mem.eql(u8, known.case, earlier.case)) {
+        std.debug.print("FAIL duplicate case id {s} in divergences\n", .{known.case});
+        std.process.exit(1);
+    };
     var cases = try corpus.openDir(io, "circomlib/witness", .{ .iterate = true });
     defer cases.close(io);
 

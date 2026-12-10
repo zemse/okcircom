@@ -209,14 +209,22 @@ pub fn main(init: std.process.Init) !void {
     if (!bn128) {
         const path = try std.fmt.allocPrint(arena, "tests/witness/io/primes/{s}.json", .{prime});
         record = try std.json.parseFromSliceLeaky(Record, arena, try repo.readFileAlloc(io, path, arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
+        var seen_entries: std.StringHashMapUnmanaged(void) = .empty;
+        for (record.?.cases) |entry| if (try seen_entries.fetchPut(arena, entry.case_id, {}) != null) {
+            std.debug.print("FAIL duplicate case id {s} in {s}\n", .{ entry.case_id, path });
+            std.process.exit(1);
+        };
     }
     var position: usize = 0;
 
     var totals = struct { cases: u32 = 0, wasm_exact: u32 = 0, exact: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
     // Only `tests/witness/io/golden` has records at the other primes.
     const listed: []const []const u8 = if (bn128) &corpora else corpora[1..2];
-    for (listed) |corpus| {
-        var names: std.ArrayList([]const u8) = .empty;
+    // Every corpus is listed before any case runs, so a case directory in two corpora fails up front.
+    const listings = try arena.alloc(std.ArrayList([]const u8), listed.len);
+    var seen: std.StringHashMapUnmanaged([]const u8) = .empty;
+    for (listed, listings) |corpus, *names| {
+        names.* = .empty;
         var listing = try repo.openDir(io, corpus, .{ .iterate = true });
         defer listing.close(io);
         var it = listing.iterate();
@@ -226,6 +234,12 @@ pub fn main(init: std.process.Init) !void {
                 return std.mem.lessThan(u8, l, r);
             }
         }.less);
+        for (names.items) |name| if (try seen.fetchPut(arena, name, corpus)) |first| {
+            std.debug.print("FAIL duplicate case id {s} (in {s} and {s})\n", .{ name, first.value, corpus });
+            std.process.exit(1);
+        };
+    }
+    for (listed, listings) |corpus, names| {
         for (names.items) |name| {
             if (filter) |f| if (std.mem.indexOf(u8, name, f) == null) continue;
             if (std.mem.startsWith(u8, corpus, "tests/corpus/real/") and library == null) {
