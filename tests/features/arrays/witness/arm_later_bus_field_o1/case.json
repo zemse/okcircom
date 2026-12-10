@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_later_bus_field_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of inline switches with an unknown condition reading bus fields and field arrays of components created later"
+}

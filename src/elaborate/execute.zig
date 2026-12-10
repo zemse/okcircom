@@ -276,15 +276,18 @@ pub const Symbol = struct {
 };
 
 /// A signal of a component cell not created yet, read in an arm of an inline switch with an unknown condition:
-/// its loads name slot `marker` until the cell is created (`Executor.resolveReads`).
-pub const PendingRead = struct { cell: *ComponentCell, signal: Lookup, span: api.Span, marker: u32, resolved: bool = false };
+/// its loads, one per cell of `dims`, name slot `marker` until the cell is created (`Executor.resolveReads`).
+pub const PendingRead = struct { cell: *ComponentCell, signal: Lookup, dims: []const usize, span: api.Span, marker: u32, resolved: bool = false };
 
 /// How a `PendingRead` finds its signal once the cell is created: a member at known indexes, or a lane's
-/// `offset`, which gives the child local of one cell.
+/// `offset`, which gives the child local of the first cell and the number of cells.
 pub const Lookup = union(enum) {
     member: struct { name: api.NameId, after: []const usize },
-    lane: struct { context: *const anyopaque, offset: *const fn (*const anyopaque, *Executor, *Frame, *ComponentCell, api.Span) api.Failure!u32 },
+    lane: struct { context: *const anyopaque, offset: *const fn (*const anyopaque, *Executor, *Frame, *ComponentCell, api.Span) api.Failure!struct { u32, usize } },
 };
+
+/// What `Executor.laterWire` finds of a wire declaration: its dimension nodes, and whether it is a bus.
+pub const LaterWire = struct { dimensions: []const api.NodeId, bus: bool };
 
 /// `Connexion`: one initialized component cell.
 pub const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
@@ -602,6 +605,9 @@ pub const Frame = struct {
     arguments: ?[]const []const u256 = null,
     /// Reads of components created later, in arms of inline switches with an unknown condition.
     reads: std.ArrayList(PendingRead) = .empty,
+    /// The dimensions the value of such an arm takes where its store gives them, for a `PendingRead` of an
+    /// array whose lengths the template call shows only once it runs.
+    shape: ?[]const usize = null,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;
@@ -1533,14 +1539,29 @@ pub const Executor = struct {
         return &component.cells[offset];
     }
 
-    /// A signal of `cell`, not created yet, read in an arm the reference never evaluates: one cell whose load
-    /// names a marker slot until `resolveReads` gives it the cell's slot and the signal's offset.
-    pub fn pendingRead(self: *Executor, frame: *Frame, cell: *ComponentCell, signal: Lookup, span: api.Span) api.Failure!Value {
+    /// A signal of `cell`, not created yet, read in an arm the reference never evaluates: one load per cell of
+    /// `dims`, naming a marker slot until `resolveReads` gives them the cell's slot and the signal's offsets.
+    pub fn pendingRead(self: *Executor, frame: *Frame, cell: *ComponentCell, signal: Lookup, dims: []const usize, span: api.Span) api.Failure!Value {
         const marker = std.math.sub(u32, std.math.maxInt(u32), std.math.cast(u32, frame.reads.items.len) orelse return error.CapacityExceeded) catch return error.CapacityExceeded;
-        try frame.reads.append(self.scratch, .{ .cell = cell, .signal = signal, .span = span, .marker = marker });
-        const out = try frame.emitter.register();
-        try frame.emitter.emit(self.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(marker) }, .offset = 0 }, .span = span } });
-        return self.scalar(.non_quadratic, out);
+        const shape = try self.scratch.dupe(usize, dims);
+        try frame.reads.append(self.scratch, .{ .cell = cell, .signal = signal, .dims = shape, .span = span, .marker = marker });
+        const cells = try self.transient().alloc(Cell, try cellCount(shape));
+        for (cells, 0..) |*item, position| {
+            const out = try frame.emitter.register();
+            try frame.emitter.emit(self.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(marker) }, .offset = @intCast(position) }, .span = span } });
+            item.* = .{ .value = .non_quadratic, .register = out };
+        }
+        return .{ .dims = shape, .cells = cells };
+    }
+
+    /// A `pendingRead` of signal `member` at known indexes `after` of `cell` of `component`, its dimensions the
+    /// ones `laterWire` and `laterDims` find.
+    pub fn laterRead(self: *Executor, frame: *Frame, component: *Component, cell: *ComponentCell, member: api.NameId, after: []const usize, span: api.Span) api.Failure!Value {
+        const dims: []const usize = dims: {
+            const wire = try self.laterWire(frame, component.name, &.{member}) orelse break :dims &.{};
+            break :dims try self.laterDims(frame, wire, after.len) orelse return self.unsupported(span, arm_arrays);
+        };
+        return self.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try self.scratch.dupe(usize, after) } }, dims, span);
     }
 
     /// Gives the loads `pendingRead` emitted for `cell`, now created, its slot and their signals' offsets.
@@ -1554,19 +1575,151 @@ pub const Executor = struct {
                     const declared = child.find(member.name) orelse return self.malformed(pending.span);
                     if (declared.kind == .intermediate) return self.malformed(pending.span);
                     const offset, const rest = locate(declared.dims, member.after) orelse return self.fail(.out_of_bounds, pending.span);
-                    if (rest.len != 0) return self.unsupported(pending.span, arm_arrays);
+                    if (!std.mem.eql(usize, rest, pending.dims)) return self.unsupported(pending.span, arm_arrays);
                     break :local declared.first + @as(u32, @intCast(offset));
                 },
-                .lane => |lane| try lane.offset(lane.context, self, frame, cell, pending.span),
+                .lane => |lane| local: {
+                    const first, const cells = try lane.offset(lane.context, self, frame, cell, pending.span);
+                    if (cells != try cellCount(pending.dims)) return self.unsupported(pending.span, arm_arrays);
+                    break :local first;
+                },
             };
             const marker: ir.Slot = @fromBackingInt(pending.marker);
             for (frame.emitter.blocks.items) |list| for (list.items) |*instruction| switch (instruction.*) {
                 .load_signal => |*op| if (op.signal.owner == .component and op.signal.owner.component == marker) {
-                    op.signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local };
+                    op.signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local + op.signal.offset };
                 },
                 else => {},
             };
         }
+    }
+
+    /// The declaration of the wire at `members` (a signal or bus, then bus fields) of the template the running
+    /// template assigns to component `name` (`component_type_inference`: its last template call), which types
+    /// an arm read of that component before it is created. Null when no call or declaration is found.
+    pub fn laterWire(self: *Executor, frame: *Frame, name: api.NameId, members: []const api.NameId) api.Failure!?LaterWire {
+        if (members.len == 0) return null;
+        const template = try self.assignedTemplate(self.templates.items[frame.template].body, name, null, 0) orelse return null;
+        var declaration = try self.wireNamed(self.templates.items[template].body, members[0], 0) orelse return null;
+        for (members[1..]) |member| {
+            const body = try self.busBody(declaration.bus orelse return null) orelse return null;
+            declaration = try self.wireNamed(body, member, 0) orelse return null;
+        }
+        return .{ .dimensions = declaration.dimensions, .bus = declaration.bus != null };
+    }
+
+    /// The lengths a read of `wire` indexed by `indexed` indexes leaves: the declaration's when they are
+    /// number literals, else `Frame.shape` when it has as many dimensions. Null when neither gives them.
+    pub fn laterDims(self: *Executor, frame: *Frame, wire: LaterWire, indexed: usize) api.Failure!?[]const usize {
+        if (indexed > wire.dimensions.len) return null;
+        const dims = try self.scratch.alloc(usize, wire.dimensions.len - indexed);
+        literal: {
+            for (wire.dimensions[indexed..], dims) |dimension, *slot| {
+                const item = try self.get(dimension);
+                if (item.data != .number) break :literal;
+                const bytes = item.data.number.bytes(self.sourceOf(item.data.number) orelse return self.malformed(item.span)) catch return self.malformed(item.span);
+                const hex = std.mem.startsWith(u8, bytes, "0x") or std.mem.startsWith(u8, bytes, "0X");
+                const parsed = field.parse(if (hex) bytes[2..] else bytes, if (hex) 16 else 10) catch break :literal;
+                slot.* = std.math.cast(usize, expression.residue(parsed)) orelse break :literal;
+            }
+            return dims;
+        }
+        const shape = frame.shape orelse return null;
+        return if (shape.len == dims.len) shape else null;
+    }
+
+    /// The last template call statement `id` assigns to component `name`, after `found`.
+    fn assignedTemplate(self: *Executor, id: api.NodeId, name: api.NameId, found: ?u32, depth: usize) api.Failure!?u32 {
+        if (depth >= max_depth) return self.fail(.capacity, null);
+        const item = try self.get(id);
+        var result = found;
+        switch (item.data) {
+            .block, .initialization => |items| for (items) |inner| {
+                result = try self.assignedTemplate(inner, name, result, depth + 1);
+            },
+            .if_statement => |branch| {
+                result = try self.assignedTemplate(branch.yes, name, result, depth + 1);
+                if (branch.no) |no| result = try self.assignedTemplate(no, name, result, depth + 1);
+            },
+            .while_statement => |branch| result = try self.assignedTemplate(branch.body, name, result, depth + 1),
+            .for_statement => |branch| result = try self.assignedTemplate(branch.body, name, result, depth + 1),
+            .assignment => |assignment| if (assignment.kind == .variable and try self.rootName(assignment.target) == name) {
+                if (try self.calledTemplate(assignment.value, depth + 1)) |template| result = template;
+            },
+            .declaration => |declaration| if (declaration.kind == .component and try self.canon(declaration.name, item.span) == name) {
+                if (declaration.initializer) |value| if (try self.calledTemplate(value, depth + 1)) |template| {
+                    result = template;
+                };
+            },
+            else => {},
+        }
+        return result;
+    }
+
+    /// The template a component's value `id` calls, the first arm's of an inline switch (`infer_component_types`).
+    fn calledTemplate(self: *Executor, id: api.NodeId, depth: usize) api.Failure!?u32 {
+        if (depth >= max_depth) return self.fail(.capacity, null);
+        const item = try self.get(id);
+        switch (item.data) {
+            .call => |call| {
+                const target = try self.get(call.callee);
+                if (target.data != .name) return null;
+                return self.templateNamed(try self.canon(target.data.name, target.span));
+            },
+            .conditional => |choice| return try self.calledTemplate(choice.yes, depth + 1) orelse try self.calledTemplate(choice.no, depth + 1),
+            .parallel => |inner| return try self.calledTemplate(inner, depth + 1),
+            else => return null,
+        }
+    }
+
+    /// The name an access chain starts from.
+    fn rootName(self: *Executor, id: api.NodeId) api.Failure!?api.NameId {
+        var current = id;
+        for (0..max_depth) |_| {
+            const item = try self.get(current);
+            switch (item.data) {
+                .name => |name| return try self.canon(name, item.span),
+                .index => |index| current = index.base,
+                .member => |access| current = access.base,
+                else => return null,
+            }
+        }
+        return self.fail(.capacity, null);
+    }
+
+    /// The signal or bus declaration named `name` under statement `id`.
+    fn wireNamed(self: *Executor, id: api.NodeId, name: api.NameId, depth: usize) api.Failure!?@FieldType(Data, "declaration") {
+        if (depth >= max_depth) return self.fail(.capacity, null);
+        const item = try self.get(id);
+        switch (item.data) {
+            .block, .initialization => |items| for (items) |inner| {
+                if (try self.wireNamed(inner, name, depth + 1)) |found| return found;
+            },
+            .if_statement => |branch| {
+                if (try self.wireNamed(branch.yes, name, depth + 1)) |found| return found;
+                if (branch.no) |no| return try self.wireNamed(no, name, depth + 1);
+            },
+            .declaration => |declaration| if (declaration.kind != .variable and declaration.kind != .component and try self.canon(declaration.name, item.span) == name) return declaration,
+            else => {},
+        }
+        return null;
+    }
+
+    /// The body of the bus that type node `id` (a name or a call) names.
+    fn busBody(self: *Executor, id: api.NodeId) api.Failure!?api.NodeId {
+        const item = try self.get(id);
+        const named = try self.get(switch (item.data) {
+            .name => id,
+            .call => |call| call.callee,
+            else => return null,
+        });
+        if (named.data != .name) return null;
+        const name = try self.canon(named.data.name, named.span);
+        for (self.program.roots) |root| {
+            const node = try self.get(root);
+            if (node.data == .bus_definition and try self.canon(node.data.bus_definition.name, node.span) == name) return node.data.bus_definition.body;
+        }
+        return null;
     }
 
     /// The refusal of a `pendingRead` whose signal turns out to have several cells.
@@ -1776,7 +1929,7 @@ pub const Executor = struct {
                 const cell = try self.componentCell(component, at, span);
                 const child_index = cell.node orelse {
                     if (frame.speculative == 0) return self.fail(.uninitialized_component, span);
-                    return self.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try self.scratch.dupe(usize, after) } }, span);
+                    return self.laterRead(frame, component, cell, member, after, span);
                 };
                 const child = self.nodes.items[child_index];
                 const declared = child.find(member) orelse return self.malformed(span);

@@ -882,9 +882,13 @@ fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, c
     var arms: [2]ir.BlockId = undefined;
     var values: [2]Value = undefined;
     var first: u32 = 0;
+    const shape = frame.shape;
+    defer frame.shape = shape;
     for ([_]api.NodeId{ yes, no }, &arms, &values, 0..) |arm, *slot, *value, index| {
         slot.* = try frame.emitter.block(ex.scratch);
         frame.emitter.current = slot.index();
+        // The second arm takes the first's shape.
+        if (index == 1) frame.shape = values[0].dims;
         const selected = try element(ex, frame, arm);
         value.* = selected.witness orelse selected.value;
         if (index == 0) first = try frame.emitter.local(value.cells.len);
@@ -1007,7 +1011,8 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
     switch (item.data) {
         .conditional => |choice| {
             // An array slot takes an array whatever the arms' forms (a call arm's shape shows only once it runs).
-            const row = if (execute.locate(target.dims(), at)) |slot| slot[1].len > 0 else false;
+            const slot = execute.locate(target.dims(), at);
+            const row = if (slot) |found| found[1].len > 0 else false;
             if (!row and !try arrayValued(ex, frame, choice.yes) and !try arrayValued(ex, frame, choice.no)) return null;
             const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
             if (condition.value == .number) return try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
@@ -1016,10 +1021,13 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             defer frame.speculative -= 1;
             frame.arms += 1;
             defer frame.arms -= 1;
+            const shape = frame.shape;
+            defer frame.shape = shape;
+            frame.shape = if (slot) |found| found[1] else null;
             var arms: [2]ir.BlockId = undefined;
-            for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *slot| {
-                slot.* = try frame.emitter.block(ex.scratch);
-                frame.emitter.current = slot.index();
+            for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *block| {
+                block.* = try frame.emitter.block(ex.scratch);
+                frame.emitter.current = block.index();
                 const selected = try element(ex, frame, arm);
                 const value = selected.witness orelse selected.value;
                 copies.clearRetainingCapacity();
@@ -1352,7 +1360,7 @@ fn readComponent(ex: *Executor, frame: *Frame, component: *Component, member: ap
     const cell = try ex.componentCell(component, at.?, span);
     const child_index = cell.node orelse {
         if (frame.speculative == 0) return ex.fail(.uninitialized_component, span);
-        return ex.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try ex.scratch.dupe(usize, tail.?) } }, span);
+        return ex.laterRead(frame, component, cell, member, tail.?, span);
     };
     const child = ex.nodes.items[child_index];
     const declared = child.find(member) orelse return ex.malformed(span);

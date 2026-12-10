@@ -684,7 +684,11 @@ fn claimed(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Fail
     const root = try rootOf(ex, id) orelse return null;
     if (rootWire(ex, frame, state, root) == null) {
         const symbol = frame.find(root.name) orelse return null;
-        if (symbol.data != .component or !try tags_lane.busMember(ex, frame, symbol.data.component, root.member orelse return null)) return null;
+        if (symbol.data != .component) return null;
+        const member = root.member orelse return null;
+        // A bus of a component created later, read in an arm of an inline switch with an unknown condition.
+        const later_bus = frame.speculative != 0 and if (try ex.laterWire(frame, symbol.data.component.name, &.{member})) |wire| wire.bus else false;
+        if (!later_bus and !try tags_lane.busMember(ex, frame, symbol.data.component, member)) return null;
     }
     return try chainOf(ex, id);
 }
@@ -875,21 +879,27 @@ fn later(ex: *Executor, frame: *Frame, segments: []const Segment, items: ?[]cons
         for (indexes, at) |*index, value| index.* = .{ .value = value, .register = undefined };
         slot.* = indexes;
     }
+    const members = try ex.scratch.alloc(api.NameId, segments.len - 1);
+    for (members, segments[1..]) |*name, segment| name.* = segment.name;
+    const dims: []const usize = dims: {
+        const wire = try ex.laterWire(frame, component.name, members) orelse break :dims &.{};
+        if (wire.bus) return ex.unsupported(span, Executor.arm_arrays);
+        break :dims try ex.laterDims(frame, wire, segments[segments.len - 1].indexes.len) orelse return ex.unsupported(span, Executor.arm_arrays);
+    };
     const context = try ex.scratch.create(Later);
     context.* = .{ .segments = try ex.scratch.dupe(Segment, segments), .items = known_items };
-    return try ex.pendingRead(frame, owner.cell, .{ .lane = .{ .context = context, .offset = Later.offset } }, span);
+    return try ex.pendingRead(frame, owner.cell, .{ .lane = .{ .context = context, .offset = Later.offset } }, dims, span);
 }
 
 const Later = struct {
     segments: []const Segment,
     items: []const []const Index,
 
-    fn offset(context: *const anyopaque, ex: *Executor, frame: *Frame, _: *execute.ComponentCell, span: api.Span) api.Failure!u32 {
+    fn offset(context: *const anyopaque, ex: *Executor, frame: *Frame, _: *execute.ComponentCell, span: api.Span) api.Failure!struct { u32, usize } {
         const self: *const Later = @ptrCast(@alignCast(context));
         const state = try stateOf(ex);
         const place = try resolve(ex, frame, state, self.segments, self.items, span);
-        if (try place.cells(ex, state, span) != 1) return ex.unsupported(span, Executor.arm_arrays);
-        return std.math.cast(u32, place.first) orelse error.CapacityExceeded;
+        return .{ std.math.cast(u32, place.first) orelse return error.CapacityExceeded, try place.cells(ex, state, span) };
     }
 };
 
