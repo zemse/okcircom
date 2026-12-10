@@ -60,7 +60,8 @@ const minimum_real_exact = 31;
 /// What Circom's own `--c --no_asm` program did where it parts from its wasm witness generator.
 const Differs = union(enum) {
     /// The build fails: the `extern_c` function nobody defines is missing at the link (at goldilocks
-    /// the circuit's code already fails to compile, naming a `circuitConstants` the 64-bit files lack).
+    /// the circuit's code already fails to compile, naming a `circuitConstants` the 64-bit files lack), or
+    /// a `parallel` main template's code calls the `_create` and `_run` only its `_parallel` forms exist for.
     no_build,
     /// The program aborts (input it rejects, a negative JSON number, a component run before its inputs).
     aborts,
@@ -77,6 +78,8 @@ const Differs = union(enum) {
 const reference_cpp = [_]Listed{
     .{ "bus_alias_o1", .aborts },
     .{ "custom_extern_c_o1", .no_build },
+    .{ "inline_main_parallel_o0", .no_build },
+    .{ "inline_main_parallel_o1", .no_build },
     .{ "io_bad_string_o1", .{ .witness = "4074a0d6d5c141d5832d2149ea1193830b42859d8401eb1448d3cb60d971509b" } },
     .{ "io_bom_o1", .{ .witness = "17211e4cf365f6913fd600b8c71045415b49fee44caa43021200f3e930d2e7a9" } },
     .{ "io_fraction_o1", .{ .witness = "f9bd0ba92b9298f68cf44b1675006d8b04c6ad6c69dc54a2a8b64988e982854e" } },
