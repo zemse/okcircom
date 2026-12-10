@@ -410,5 +410,27 @@ test "every real-world corpus case names recorded files, a reference capture and
             try expectArgv(try spliced(arena, case.argv, "-o", false, &.{ "--prime", prime }), entry.argv);
             if (entry.reference.exit_code == 0) try testing.expect(entry.reference.r1cs != null and entry.reference.sym != null and entry.reference.wasm != null);
         }
+
+        // Every case with a C++ program at this prime, in order: its `cpp` argv with `--prime NAME`, captured.
+        const CppRecord = struct { record_version: u32, prime: []const u8, oracle_binary_sha256: []const u8, cases: []const struct { id: []const u8, argv: []const []const u8, reference: struct { exit_code: i32, outputs: []const struct { path: []const u8 }, built: ?bool = null, run: ?struct { exit_code: i32, wtns: ?Digest } = null } } };
+        const cpp_path = try std.fmt.allocPrint(arena, "tests/corpus/real/projects-primes/{s}-cpp.json", .{prime});
+        errdefer std.debug.print("real corpus C++ record {s}\n", .{cpp_path});
+        const cpp_bytes = try root.readFileAlloc(testing.io, cpp_path, arena, .limited(1 << 26));
+        const cpp_record = try std.json.parseFromSliceLeaky(CppRecord, arena, cpp_bytes, .{ .ignore_unknown_fields = true });
+        try testing.expectEqualStrings(prime, cpp_record.prime);
+        try testing.expectEqualStrings(record.oracle_binary_sha256, cpp_record.oracle_binary_sha256);
+        var next: usize = 0;
+        for (record.cases) |case| {
+            const cpp = case.cpp orelse continue;
+            errdefer std.debug.print("real corpus C++ case {s}\n", .{case.id});
+            try testing.expect(next < cpp_record.cases.len);
+            const entry = cpp_record.cases[next];
+            next += 1;
+            try testing.expectEqualStrings(case.id, entry.id);
+            try expectArgv(try spliced(arena, cpp.argv, "-o", false, &.{ "--prime", prime }), entry.argv);
+            if (entry.reference.exit_code == 0) try testing.expect(entry.reference.built != null and entry.reference.outputs.len > 0);
+            if (entry.reference.built orelse false) try testing.expect(entry.reference.run != null);
+        }
+        try testing.expectEqual(next, cpp_record.cases.len);
     }
 }
