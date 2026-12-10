@@ -48,7 +48,7 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 754;
+const minimum_exact = 768;
 
 /// Cases okcircom writes although they differ. It must stay empty: a circuit the C producer cannot
 /// reproduce is refused before anything is written, as a gap.
