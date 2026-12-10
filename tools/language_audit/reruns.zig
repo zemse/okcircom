@@ -186,7 +186,7 @@ fn unindented(line: []const u8, indent: usize) bool {
 /// circom could print for that component in `source`: a single-line codespan block whose `┌─` line and gutter name
 /// the same line and column, whose excerpt is that line of `source`, and whose underline starts at that column and
 /// is `component X ...` or `X[...] = ...` (circom's span is the component's declaration or its `X[i] = T()`
-/// assignment).
+/// assignment), and, for a declaration, the source does not plainly wire every input of X (`fullyWired`).
 pub fn unassignedFits(source: []const u8, text: []const u8) bool {
     const report = Unassigned.parse(text) orelse return false;
     var lines = std.mem.splitScalar(u8, report.span, '\n');
@@ -225,13 +225,103 @@ pub fn unassignedFits(source: []const u8, text: []const u8) bool {
     const underlined = wanted[first .. first + count];
     if (std.mem.startsWith(u8, underlined, "component ")) {
         const declared = std.mem.trimStart(u8, underlined["component ".len..], " ");
-        return std.mem.startsWith(u8, declared, report.name) and identifier(declared[report.name.len..]) == 0;
+        if (!std.mem.startsWith(u8, declared, report.name) or identifier(declared[report.name.len..]) != 0) return false;
+        return !fullyWired(source, row, report.name, declared[report.name.len..]);
     }
     if (!std.mem.startsWith(u8, underlined, report.name)) return false;
     var rest = underlined[report.name.len..];
     while (std.mem.startsWith(u8, rest, "[")) rest = rest[(std.mem.indexOfScalar(u8, rest, ']') orelse return false) + 1 ..];
     rest = std.mem.trimStart(u8, rest, " ");
     return std.mem.startsWith(u8, rest, "=") and !std.mem.startsWith(u8, rest, "==");
+}
+
+/// Whether `source` plainly wires every input of the component `name` declared on line `row` as `component name =
+/// T(...)`, `after` being the declaration past the name: `T`'s inputs are all scalar `signal input`s, and each is
+/// assigned as `name.input <==` (or `<--`, `==> name.input`, `--> name.input`) in the template holding `row`. Circom
+/// never reports such a component, but a component array, an array or bus input, or anything not written so, is
+/// never taken as wired.
+fn fullyWired(source: []const u8, row: usize, name: []const u8, after: []const u8) bool {
+    var rest = std.mem.trimStart(u8, after, " ");
+    if (!std.mem.startsWith(u8, rest, "=") or std.mem.startsWith(u8, rest, "==")) return false;
+    rest = std.mem.trimStart(u8, rest[1..], " ");
+    const template = rest[0..identifier(rest)];
+    if (template.len == 0 or !std.mem.startsWith(u8, rest[template.len..], "(")) return false;
+    const inputs = templateLines(source, template) orelse return false;
+    const scope = scopeLines(source, row) orelse return false;
+    var lines = std.mem.splitScalar(u8, inputs, '\n');
+    var count: usize = 0;
+    while (lines.next()) |line| {
+        if (!hasWord(line, "input")) continue;
+        var declared = std.mem.trimStart(u8, line, " ");
+        if (!std.mem.startsWith(u8, declared, "signal input ")) return false;
+        declared = std.mem.trimStart(u8, declared["signal input ".len..], " ");
+        if (std.mem.startsWith(u8, declared, "{")) {
+            declared = std.mem.trimStart(u8, declared[(std.mem.indexOfScalar(u8, declared, '}') orelse return false) + 1 ..], " ");
+        }
+        const input = declared[0..identifier(declared)];
+        if (input.len == 0 or !std.mem.eql(u8, std.mem.trim(u8, declared[input.len..], " "), ";")) return false;
+        if (!assigned(scope, name, input)) return false;
+        count += 1;
+    }
+    return count > 0;
+}
+
+/// The body of `template name(...) {`, up to its closing `}` line, if `source` declares it so.
+fn templateLines(source: []const u8, name: []const u8) ?[]const u8 {
+    var lines = std.mem.splitScalar(u8, source, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "template ")) continue;
+        const declared = std.mem.trimStart(u8, line["template ".len..], " ");
+        if (!std.mem.startsWith(u8, declared, name) or !std.mem.startsWith(u8, declared[name.len..], "(")) continue;
+        const start = lines.index orelse return null;
+        const end = std.mem.indexOfPos(u8, source, start - 1, "\n}\n") orelse return null;
+        return source[@min(start, end)..end];
+    }
+    return null;
+}
+
+/// The template holding line `row` (counted from 1): from the last `template ` line at or before it to the first
+/// `}` line after it.
+fn scopeLines(source: []const u8, row: usize) ?[]const u8 {
+    var lines = std.mem.splitScalar(u8, source, '\n');
+    var start: ?usize = null;
+    var at: usize = 0;
+    for (0..row) |_| {
+        const line = lines.next() orelse return null;
+        if (std.mem.startsWith(u8, line, "template ")) start = at;
+        at += line.len + 1;
+    }
+    const end = std.mem.indexOfPos(u8, source, at -| 1, "\n}\n") orelse return null;
+    return source[start orelse return null .. end];
+}
+
+/// Whether `text` holds `word` between non-identifier characters.
+fn hasWord(text: []const u8, word: []const u8) bool {
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, text, from, word)) |at| : (from = at + 1) {
+        const end = at + word.len;
+        if (at > 0 and identifier(text[at - 1 .. at]) == 1) continue;
+        if (end < text.len and identifier(text[end .. end + 1]) == 1) continue;
+        return true;
+    }
+    return false;
+}
+
+/// Whether `scope` assigns `component.input` as `component.input <==` or `<--`, or `==> component.input` or `-->`.
+fn assigned(scope: []const u8, component: []const u8, input: []const u8) bool {
+    var from: usize = 0;
+    while (std.mem.indexOfPos(u8, scope, from, component)) |at| : (from = at + 1) {
+        if (at > 0 and (identifier(scope[at - 1 .. at]) == 1 or scope[at - 1] == '.')) continue;
+        var rest = scope[at + component.len ..];
+        if (!std.mem.startsWith(u8, rest, ".") or !std.mem.startsWith(u8, rest[1..], input)) continue;
+        rest = rest[1 + input.len ..];
+        if (rest.len > 0 and identifier(rest[0..1]) == 1) continue;
+        rest = std.mem.trimStart(u8, rest, " ");
+        if (std.mem.startsWith(u8, rest, "<==") or std.mem.startsWith(u8, rest, "<--")) return true;
+        const before = std.mem.trimEnd(u8, scope[0..at], " ");
+        if (std.mem.endsWith(u8, before, "==>") or std.mem.endsWith(u8, before, "-->")) return true;
+    }
+    return false;
 }
 
 /// What follows `indent` spaces and codespan's `│` opening `line`, if they open it.
@@ -309,4 +399,17 @@ test "sameBesidesUnassigned ignores only the component and span of the unassigne
     try std.testing.expect(!unassignedFits(source, unassignedReport("q", "20", "5", "   ", "    ", "q.a <== x", ";", trace)));
     try std.testing.expect(!unassignedFits(source, unassignedReport("arr", "17", "9", "   ", "        ", "arr[i].a <== x", ";", trace)));
     try std.testing.expect(!unassignedFits(source, unassignedReport("q", "13", "5", "   ", "    ", "component q = T()", "; ", trace)));
+}
+
+test "unassignedFits refuses a component whose inputs the source all wires" {
+    const source = "pragma circom 2.0.0;\n\ntemplate T() {\n    signal input a;\n    signal input {binary} b;\n    signal output c;\n    c <== a * b;\n}\n\ntemplate U() {\n    signal input x[2];\n    signal output y;\n    y <== x[0] * x[1];\n}\n\ntemplate Other() {\n    signal input x;\n    component v = T();\n    v.a <== x;\n    v.b <== x;\n}\n\ntemplate Main() {\n    signal input x;\n    component p = T();\n    component w = T();\n    component v = T();\n    component u = U();\n    p.a <== x;\n    w.a <== x;\n    x ==> w.b;\n    vv.a <== x;\n    v.b <== x;\n    u.x[0] <== x;\n    u.x[1] <== x;\n}\n\ncomponent main = Main();\n";
+    const trace = "     ->Main\n";
+    try std.testing.expect(unassignedFits(source, unassignedReport("p", "25", "5", "   ", "    ", "component p = T()", ";", trace)));
+    // `w` has both inputs wired, one each way, so circom never names it.
+    try std.testing.expect(!unassignedFits(source, unassignedReport("w", "26", "5", "   ", "    ", "component w = T()", ";", trace)));
+    // `vv.a` is not `v.a`, and `Other`'s `v` is wired in another scope.
+    try std.testing.expect(unassignedFits(source, unassignedReport("v", "27", "5", "   ", "    ", "component v = T()", ";", trace)));
+    // Array inputs are never taken as wired.
+    try std.testing.expect(unassignedFits(source, unassignedReport("u", "28", "5", "   ", "    ", "component u = U()", ";", trace)));
+    try std.testing.expect(!unassignedFits(source, unassignedReport("v", "18", "5", "   ", "    ", "component v = T()", ";", "     ->Other\n")));
 }
