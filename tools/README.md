@@ -95,6 +95,8 @@ zig build cpp-witness -Doptimize=ReleaseSafe -- --shard-sum "$T"
 
 `--shard-sum DIR [--prime NAME]` runs no case: it fails unless DIR holds one file per shard of a single N for that prime, written by the same okcircom binary, none with failures, and the summed `witness_exact` (and at BN128 cpp-witness's `real_exact`) reach the floors. `--totals` refuses a filter. `wasm-witness` takes the same flags.
 
+For routine gating, `zig build cpp-witness -Doptimize=ReleaseSafe -- --quick` runs a fixed subset at BN128 (`quick_cases` in `tests/corpus/cpp/witness.zig`: every witness corpus, accepted and rejected inputs, each kind of reference program entry, and the real corpora case `quick_real`), about half a minute once the shared objects are cached. It enforces no floor, only that every subset case runs and matches with no failure; it takes no filter, shard, prime or totals. A change to codegen or the runtime still needs the full run before merge.
+
 ## circomlib corpus
 
 B24 pins iden3/circomlib `v2.0.5` (commit `cff5ab6288b55ef23602221694a6a38a0239dcc0`, GPL-3.0) in `tests/corpus/real/circomlib.json`. Clone it only into the main checkout's ignored `tools/local/`: `git clone --branch v2.0.5 https://github.com/iden3/circomlib tools/local/circomlib`. Run no `npm install` in it. No circomlib file is committed. `tests/corpus/real/circomlib/fixtures` holds original wrapper mains with fixed parameters that include `circuits/NAME.circom` through `-l circomlib`; each plan names every circomlib file the wrapper reaches by path, SHA-256 and length, licensed GPL-3.0. Captures keep the reference manifest, stdout and stderr, and record the artifacts by digest only, since the goldens come to about 297 MB.

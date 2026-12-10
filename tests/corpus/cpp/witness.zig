@@ -27,8 +27,12 @@
 //! every shard of one N from this okcircom, none failing, and their summed witness_exact and real corpora
 //! exact against the floors.
 //!
+//! `--quick` runs only `quick_cases` and the real corpora case `quick_real`, at BN128, for routine gating: no floor,
+//! but every one of them must run and match.
+//!
 //!   cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--totals DIR]
 //!   cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR --shard-sum DIR [--prime NAME]
+//!   cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR --quick
 const std = @import("std");
 const projects = @import("projects");
 
@@ -56,6 +60,31 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
 
 /// The fewest real-world corpus cases whose program and witness match the reference's.
 const minimum_real_exact = 31;
+
+/// `--quick`'s cases: each witness corpus, accepted and rejected inputs, and each kind of `reference_cpp` entry.
+const quick_cases = [_][]const u8{
+    "aliascheck_o0.p",
+    "babyjub_add_o1.o2-b8_g",
+    "arith_basic_o0",
+    "bus_alias_o1",
+    "checks_assert_o1",
+    "custom_extern_c_o1",
+    "custom_tags_o1",
+    "io_bom_o1",
+    "io_missing_o1",
+    "runtime_recursion_o1",
+    "runtime_unknown_index_range_o1",
+    "unknown_switch_arrays_o0",
+    "arith_basic_o1.o2",
+    "inline_main_parallel_o1",
+    "shadow_block_o1",
+    "unknown_returns_o0",
+    "moved_loop_values_o1",
+    "no_init_components_o1",
+};
+
+/// `--quick`'s real-world corpora case.
+const quick_real = "ml_batchnorm_o2";
 
 /// What Circom's own `--c --no_asm` program did where it parts from its wasm witness generator.
 const Differs = union(enum) {
@@ -350,7 +379,7 @@ fn shardSum(arena: std.mem.Allocator, io: std.Io, path: []const u8, prime: []con
 }
 
 fn usage() noreturn {
-    std.log.err("usage: cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--totals DIR] | --shard-sum DIR [--prime NAME]", .{});
+    std.log.err("usage: cpp-witness OKCIRCOM REPO_ROOT CIRCOMLIB MAKE CXX PREFIX WORK_DIR [FILTER] [--prime NAME] [--shard K/N] [--totals DIR] | --shard-sum DIR [--prime NAME] | --quick", .{});
     std.process.exit(2);
 }
 
@@ -381,9 +410,12 @@ pub fn main(init: std.process.Init) !void {
     var shards: usize = 1;
     var totals_dir: ?[]const u8 = null;
     var sum_dir: ?[]const u8 = null;
+    var quick = false;
     var rest: usize = 8;
     while (rest < args.len) : (rest += 1) {
-        if (std.mem.eql(u8, args[rest], "--prime") and rest + 1 < args.len) {
+        if (std.mem.eql(u8, args[rest], "--quick")) {
+            quick = true;
+        } else if (std.mem.eql(u8, args[rest], "--prime") and rest + 1 < args.len) {
             rest += 1;
             prime = args[rest];
         } else if (std.mem.eql(u8, args[rest], "--totals") and rest + 1 < args.len) {
@@ -402,6 +434,7 @@ pub fn main(init: std.process.Init) !void {
     }
     // Totals of a filtered run cannot count toward the floors.
     if (totals_dir != null and filter != null) usage();
+    if (quick and (filter != null or totals_dir != null or sum_dir != null or shards != 1 or !std.mem.eql(u8, prime, "bn128"))) usage();
     const okcircom_sha256 = hexDigest(try cwd.readFileAlloc(io, exe, arena, .limited(1 << 31)));
     if (sum_dir) |path| {
         if (filter != null or totals_dir != null or shards != 1) usage();
@@ -449,9 +482,16 @@ pub fn main(init: std.process.Init) !void {
             std.process.exit(1);
         };
     }
+    if (quick) for (quick_cases) |name| if (!seen.contains(name)) {
+        std.debug.print("cpp-witness: --quick case {s} is in no witness corpus\n", .{name});
+        std.process.exit(1);
+    };
     for (listed, listings) |corpus, names| {
         for (names.items) |name| {
             if (filter) |f| if (std.mem.indexOf(u8, name, f) == null) continue;
+            if (quick and for (quick_cases) |q| {
+                if (std.mem.eql(u8, q, name)) break false;
+            } else true) continue;
             if (std.mem.startsWith(u8, corpus, "tests/corpus/real/") and library == null) {
                 std.debug.print("cpp-witness: no circomlib clone at {s} for {s}; pass -Dcircomlib=PATH\n", .{ args[3], name });
                 std.process.exit(1);
@@ -592,7 +632,7 @@ pub fn main(init: std.process.Init) !void {
             .okcircom = exe,
             .circomlib = args[3],
             .real_src = init.environ_map.get("REAL_SRC") orelse try std.fs.path.join(arena, &.{ std.fs.path.dirname(args[3]) orelse ".", "real-src" }),
-            .only = filter orelse "",
+            .only = if (quick) quick_real else filter orelse "",
             .timeout_ms = run_seconds * 1000,
             .pass = .cpp,
             .build = .{ .context = &builder, .build = Builder.build },
@@ -609,6 +649,13 @@ pub fn main(init: std.process.Init) !void {
         });
     }
     if (totals.failures != 0 or real.failures != 0) std.process.exit(1);
+    if (quick) {
+        if (totals.cases != quick_cases.len or totals.exact != quick_cases.len or real.cases != 1 or real.exact != 1) {
+            std.debug.print("cpp-witness: --quick matched {d} of {d} cases and {d} of 1 real corpora case\n", .{ totals.exact, quick_cases.len, real.exact });
+            std.process.exit(1);
+        }
+        return;
+    }
     if (filter == null and shards == 1 and real_ran and real.exact < minimum_real_exact) {
         std.debug.print("cpp-witness: real corpora exact={d} is below the floor {d}\n", .{ real.exact, minimum_real_exact });
         std.process.exit(1);
