@@ -1,5 +1,6 @@
 //! B33/B34 backend gates: every reference witness golden (`tests/witness/io/golden`, and the feature lanes'
-//! `tests/features/*/witness` and `tests/features/*/moved`) and every accepted capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig or
+//! `tests/features/*/witness` and `tests/features/*/moved`) and every accepted capture
+//! (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig or
 //! cargo project generated twice (byte-identical), checked against `okcircom --zig`/`--rust` for
 //! single-file cases, built (the Rust one also linted with `cargo clippy -- -D warnings`), and run.
 //! Every run must match the interpreter (B23 with B25 io) exactly: the same `.wtns` bytes, the same
