@@ -13835,6 +13835,477 @@
         "f0637p_mutual_recursion.r1cs",
         "f0637p_mutual_recursion.sym"
       ]
+    },
+    {
+      "args": [
+        "rp0001_bare_return_array.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0001_bare_return_array.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(c) { if (c) return [3, 4]; return [1, 2]; }\ntemplate M() { signal input a; signal output b; var v[2] = f(1); b <== a * v[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./rp0001_bare_return_array.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0001_bare_return_array.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "rp0001_bare_return_array.circom",
+        "rp0001_bare_return_array.r1cs",
+        "rp0001_bare_return_array.sym"
+      ]
+    },
+    {
+      "args": [
+        "rp0001_bare_return_array.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0001_bare_return_array.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(c) { if (c) return [3, 4]; return [1, 2]; }\ntemplate M() { signal input a; signal output b; var v[2] = f(1); b <== a * v[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/intermediate_representation/translate.rs:1852, unreachable: sugar_cleaner splits only a block's returns and substitutions) on an inline array returned in an if without braces after writing its .r1cs and .sym; okcircom writes them, then says the reference panics on --wasm and --wat and exits 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./rp0001_bare_return_array.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0001_bare_return_array.sym\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:1852:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0001_bare_return_array.circom",
+        "rp0001_bare_return_array.r1cs",
+        "rp0001_bare_return_array.sym"
+      ]
+    },
+    {
+      "args": [
+        "rp0001_bare_return_array.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--c",
+        "--json"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0001_bare_return_array.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(c) { if (c) return [3, 4]; return [1, 2]; }\ntemplate M() { signal input a; signal output b; var v[2] = f(1); b <== a * v[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/intermediate_representation/translate.rs:1852, unreachable: sugar_cleaner splits only a block's returns and substitutions) on an inline array returned in an if without braces after writing its .r1cs, .sym and --json; okcircom writes them, then says the reference panics on --c and exits 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./rp0001_bare_return_array.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0001_bare_return_array.sym\n\u001b[32mConstraints written in:\u001b[0m ./rp0001_bare_return_array_constraints.json\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:1852:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0001_bare_return_array.circom",
+        "rp0001_bare_return_array.r1cs",
+        "rp0001_bare_return_array.sym",
+        "rp0001_bare_return_array_constraints.json"
+      ]
+    },
+    {
+      "args": [
+        "rp0002_bare_switch_template.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wat"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0002_bare_switch_template.circom",
+            "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal output b; if (a == 0) b <-- a == 1 ? 1 : 2; else b <-- 0; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/intermediate_representation/translate.rs:1854, unreachable: sugar_cleaner splits only a block's returns and substitutions) on an inline switch assigned in an if branch without braces under an unknown condition after writing its .r1cs and .sym; okcircom writes them, then says the reference panics on --wasm and --wat and exits 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./rp0002_bare_switch_template.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0002_bare_switch_template.sym\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:1854:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0002_bare_switch_template.circom",
+        "rp0002_bare_switch_template.r1cs",
+        "rp0002_bare_switch_template.sym"
+      ]
+    },
+    {
+      "args": [
+        "rp0003_bare_return_call_while.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--c"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0003_bare_return_call_while.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(x) { return x * 2; }\nfunction f(c) { while (c) return g(c); return 1; }\ntemplate M() { signal input a; signal output b; var v = f(a); b <-- v; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/intermediate_representation/translate.rs:1850, unreachable: sugar_cleaner splits only a block's returns and substitutions) on a call returned in a while body without braces after writing its .r1cs and .sym; okcircom writes them, then says the reference panics on --c and exits 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./rp0003_bare_return_call_while.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0003_bare_return_call_while.sym\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:1850:9:\ninternal error: entered unreachable code: This case should be unreachable\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0003_bare_return_call_while.circom",
+        "rp0003_bare_return_call_while.r1cs",
+        "rp0003_bare_return_call_while.sym"
+      ]
+    },
+    {
+      "args": [
+        "rp0004_loop_length_function.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0004_loop_length_function.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; var t[n]; t[0] = x; s += t[0]; } return s; }\ntemplate M() { signal input a; signal output b; var v = f(2); b <== a * v; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (constraint_generation/src/execute.rs:978, unreachable: manage_functions evaluates the length n, expanded to the loop counter's i + 1, with no variable in scope) after template instances, writing nothing; okcircom prints template instances and says the reference panics there, exit 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0004_loop_length_function.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0004_loop_length_function.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0004_loop_length_function.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; var t[n]; t[0] = x; s += t[0]; } return s; }\ntemplate M() { signal input a; signal output b; var v = f(2); b <== a * v; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (constraint_generation/src/execute.rs:978, as without --wasm) after template instances, before any output; okcircom prints template instances and says the reference panics there, exit 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0004_loop_length_function.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0005_tag_known_false_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0005_tag_known_false_arm.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; o <-- 1 > 2 ? c.q.max : a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/hir/merger.rs:676, Option::unwrap on None: run_preprocessing finds no type for a tag read left in the instance's code) after template instances, writing nothing; okcircom prints template instances and says the reference panics there, exit 1 (a component tag in the arm a known condition does not take)",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/merger.rs:676:63:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0005_tag_known_false_arm.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0005_tag_known_false_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0005_tag_known_false_arm.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; o <-- 1 > 2 ? c.q.max : a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/hir/merger.rs:676, Option::unwrap on None: run_preprocessing finds no type for a tag read left in the instance's code) after template instances, writing nothing; okcircom prints template instances and says the reference panics there, exit 1 (a component tag in the arm a known condition does not take)",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/merger.rs:676:63:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0005_tag_known_false_arm.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0006_tag_unknown_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0006_tag_unknown_arm.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; o <-- a > 2 ? c.q.max : a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/hir/merger.rs:676, Option::unwrap on None: run_preprocessing finds no type for a tag read left in the instance's code) after template instances, writing nothing; okcircom prints template instances and says the reference panics there, exit 1 (a component tag in an arm of an inline switch with an unknown condition)",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/merger.rs:676:63:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0006_tag_unknown_arm.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0007_tag_own_signal_unknown_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--c"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0007_tag_own_signal_unknown_arm.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate M(){ signal {max} x; x.max = 7; signal input a; x <== a; signal output o; o <-- a > 2 ? x.max : a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/hir/merger.rs:668, Option::unwrap on None: run_preprocessing finds no type for a tag read left in the instance's code) after template instances, writing nothing; okcircom prints template instances and says the reference panics there, exit 1 (a tag of the template's own signal in an arm of an inline switch with an unknown condition)",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/merger.rs:668:81:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0007_tag_own_signal_unknown_arm.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0008_tag_unreached_while.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0008_tag_unreached_while.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; o <-- a; var k = 0; while (k > 2) k = 1 > 2 ? c.q.max : 1; log(k); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/hir/merger.rs:676, Option::unwrap on None: run_preprocessing finds no type for a tag read left in the instance's code) after template instances, writing nothing; okcircom prints template instances and says the reference panics there, exit 1 (clean_dead_code keeps the body without braces of a while that never runs)",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/merger.rs:676:63:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0008_tag_unreached_while.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0009_tag_known_true_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0009_tag_known_true_arm.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; o <-- 3 > 2 ? c.q.max : a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./rp0009_tag_known_true_arm.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0009_tag_known_true_arm.sym\n\u001b[32mWritten successfully:\u001b[0m ./rp0009_tag_known_true_arm_js/rp0009_tag_known_true_arm.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "rp0009_tag_known_true_arm.circom",
+        "rp0009_tag_known_true_arm.r1cs",
+        "rp0009_tag_known_true_arm.sym",
+        "rp0009_tag_known_true_arm_js/generate_witness.js",
+        "rp0009_tag_known_true_arm_js/rp0009_tag_known_true_arm.wasm",
+        "rp0009_tag_known_true_arm_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "rp0010_tag_computed_switch.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0010_tag_computed_switch.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; var k = 0; for (var i = 0; i < 2; i++) { k += i == 5 ? c.q.max : 1; } o <-- k + a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./rp0010_tag_computed_switch.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0010_tag_computed_switch.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "rp0010_tag_computed_switch.circom",
+        "rp0010_tag_computed_switch.r1cs",
+        "rp0010_tag_computed_switch.sym"
+      ]
+    },
+    {
+      "args": [
+        "rp0011_underscore_function_r1cs.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0011_underscore_function_r1cs.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction f(x) { _ = x; return x + 1; }\ntemplate Main() { signal input s; signal output o; o <-- f(s); o === s + 1; }\ncomponent main = Main();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/hir/type_inference.rs:44, unreachable on an UnderscoreSubstitution) after template instances, writing nothing, when the instance's code calls a function assigning _; okcircom prints template instances and says the reference panics there, exit 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/type_inference.rs:44:9:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0011_underscore_function_r1cs.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0012_underscore_function_unevaluated_arm.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0012_underscore_function_unevaluated_arm.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { _ = x; return x; }\nfunction g(x) { return f(x) + 1; }\ntemplate M() { signal input a; signal output b; b <-- 1 > 2 ? g(a) : a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "Circom panics (compiler/src/hir/type_inference.rs:44, unreachable on an UnderscoreSubstitution) after template instances, writing nothing, when the instance's code calls a function assigning _; okcircom prints template instances and says the reference panics there, exit 1 (the call goes through g in an arm a known condition does not take, which the code keeps)",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/type_inference.rs:44:9:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "rp0012_underscore_function_unevaluated_arm.circom"
+      ]
+    },
+    {
+      "args": [
+        "rp0013_underscore_function_computed.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "rp0013_underscore_function_computed.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction f(x) { _ = x; return x + 1; }\ntemplate Main() { signal input s; signal output o; var v = f(2); o <== s * v; }\ncomponent main = Main();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./rp0013_underscore_function_computed.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./rp0013_underscore_function_computed.sym\n\u001b[32mWritten successfully:\u001b[0m ./rp0013_underscore_function_computed_js/rp0013_underscore_function_computed.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "rp0013_underscore_function_computed.circom",
+        "rp0013_underscore_function_computed.r1cs",
+        "rp0013_underscore_function_computed.sym",
+        "rp0013_underscore_function_computed_js/generate_witness.js",
+        "rp0013_underscore_function_computed_js/rp0013_underscore_function_computed.wasm",
+        "rp0013_underscore_function_computed_js/witness_calculator.js"
+      ]
     }
   ]
 }

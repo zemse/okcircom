@@ -711,16 +711,48 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
+    // What the reference panics on once it printed `template instances` is found while elaboration runs.
+    var watch_state: std.heap.ArenaAllocator = .init(allocator);
+    defer watch_state.deinit();
+    var watch: tags.panics.Watch = .{ .arena = watch_state.allocator(), .inner = observer };
+    const watching = tags.panics.needed(program);
+    // `export` evaluates the functions' array lengths (`manage_functions`), then `run_preprocessing` types
+    // the instances' code. The lengths need no elaboration, so they are checked before it, but reported only
+    // after it succeeds.
+    const lengths = try functions.panics.dimensionPanic(allocator, program, tracker.no_init);
     // Circom prints the type analysis warnings (CG01) before constraint generation runs.
-    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = observer, .warnings = checked.warnings };
-    const elaborated = elaborate.elaborateBuilding(allocator, typed.value, &executed, &features.elaboration, build) catch |err| {
+    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = if (watching) watch.observer() else observer, .warnings = checked.warnings };
+    var elaborated = elaborate.elaborateBuilding(allocator, typed.value, &executed, &features.elaboration, build) catch |err| {
         // The logs live in the compilation's arena, freed with the failure.
         if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
         return tracker.failAfter(.elaborate, err, @tagName(executed.code), executed.diagnostic, executed.warnings.items);
     };
+    const panic: ?struct { []const u8, api.Span } = if (lengths) |span|
+        .{ "an array length of a function that reads a variable once its constants are expanded", span }
+    else if (watch.found) |found| .{ found.construct, found.span } else null;
+    if (panic) |found| {
+        const instances = elaborated.value.witness.bodies.len;
+        elaborated.deinit();
+        return panicAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, found[0], found[1]);
+    }
     if (printed) |out| out.* = .{ .warnings = executed.warnings.items, .logs = executed.logs.items };
     tracker.end(.elaborate);
     return elaborated;
+}
+
+/// A construct the reference panics on (exit 101, which okcircom does not reproduce) after it printed the
+/// `log` lines, `template instances` and its warnings: the failure keeps them, then refuses.
+fn panicAfterInstances(tracker: *const Tracker, instances: usize, warnings: []const api.Reference, logs: []const u8, construct: []const u8, span: api.Span) api.Failure {
+    const err = tracker.fail(.elaborate, error.UnsupportedFeature, "unsupported_feature", .{ .kind = .unsupported, .span = span, .message = construct });
+    const out = tracker.report orelse return err;
+    const arena = out.arena orelse return err;
+    var stdout: std.Io.Writer.Allocating = .init(arena);
+    stdout.writer.writeAll(logs) catch return err;
+    console.templateInstances(&stdout.writer, instances) catch return err;
+    const reports = renderReports(arena, tracker.sources, &.{ tracker.prelude, warnings }) catch return err;
+    out.stdout = stdout.written();
+    out.console = std.fmt.allocPrint(arena, "{s}okcircom: error[UnsupportedFeature]: the reference panics on {s}, so okcircom refuses it\n", .{ reports, construct }) catch return err;
+    return err;
 }
 
 /// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O2 circuit's

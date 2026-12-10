@@ -199,6 +199,8 @@ const Symbol = struct {
     origin: ir.Origin = .{},
 };
 
+const bare_sugar = "an inline array or switch, or a returned call, in a branch or loop body without braces (the reference panics)";
+
 pub const Translator = struct {
     arena: std.mem.Allocator,
     input: Input,
@@ -220,6 +222,9 @@ pub const Translator = struct {
     valued: bool = false,
     /// Branches and loop bodies whose extensions went before their `if` or `while`.
     hoisted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    /// Statements that are no block's (a branch or `while` body without braces, or what `apply_unused` left
+    /// of one): `sugar_cleaner` splits only a block's returns and substitutions.
+    bare: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     /// `inside_mixed_component`: extending the indexes of an access to a mixed component array.
     inside_mixed: bool = false,
     /// Set with `error.Unsupported`.
@@ -526,6 +531,7 @@ pub const Translator = struct {
                     try self.discover(a.value);
                     return;
                 }
+                if (try self.bareSugar(id, a.value, false)) return self.unsupported(bare_sugar);
                 try self.substitution(a.target, a.value, n.span, out);
             },
             .constraint => |c| try self.constraintEquality(c.left, c.right, n.span, out),
@@ -575,6 +581,7 @@ pub const Translator = struct {
             },
             .return_statement => |value| {
                 const v = value orelse return self.unsupported("a return without a value");
+                if (try self.bareSugar(id, v, true)) return self.unsupported(bare_sugar);
                 const line_no = try self.line(n.span);
                 const vn = try self.node(v);
                 if (vn.data == .call) {
@@ -1454,18 +1461,37 @@ pub const Translator = struct {
             .if_statement => |b| if (self.knownValue(b.condition)) |value| {
                 // `apply_unused` left the branch taken in the statement's place.
                 const taken = if (value != 0) b.yes else b.no orelse return;
+                if (self.bare.contains(id)) try self.markBare(taken);
                 try self.hoist(taken, pending);
             } else {
+                try self.markBare(b.yes);
+                if (b.no) |no| try self.markBare(no);
                 try self.hoist(b.yes, pending);
                 if (b.no) |no| try self.hoist(no, pending);
                 try self.extendFiltered(b.condition, pending);
             },
             .while_statement => |l| {
+                try self.markBare(l.body);
                 try self.hoist(l.body, pending);
                 try self.extendFiltered(l.condition, pending);
             },
             else => {},
         }
+    }
+
+    fn markBare(self: *Translator, id: api.NodeId) Error!void {
+        if ((try self.node(id)).data != .block) try self.bare.put(self.arena, id, {});
+    }
+
+    /// A statement no block holds that returns or assigns what `sugar_cleaner` splits only in a block: an
+    /// inline array or switch (or a call, returned), which reaches `translate.rs` as sugar and panics there.
+    fn bareSugar(self: *Translator, id: api.NodeId, value: api.NodeId, returned: bool) Error!bool {
+        if (!self.bare.contains(id) or self.knownValue(value) != null) return false;
+        return switch ((try self.node(value)).data) {
+            .array_literal, .conditional => true,
+            .call => returned,
+            else => false,
+        };
     }
 
     fn hoist(self: *Translator, id: api.NodeId, pending: *std.ArrayList(Pending)) Error!void {

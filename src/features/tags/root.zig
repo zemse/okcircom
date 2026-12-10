@@ -8,6 +8,8 @@ const elaborate = @import("elaborate");
 
 pub const analysis_handler = @import("semantic.zig");
 pub const elaboration_handler = @import("elaborate.zig");
+/// What the reference panics on after `template instances`: tag reads and `_` in called functions.
+pub const panics = @import("panics.zig");
 
 // Tag API for the buses lane (B21): the reference's tag rules over one signal's or bus field's tag state.
 

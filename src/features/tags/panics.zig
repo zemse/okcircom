@@ -1,0 +1,303 @@
+//! What the pinned reference's `run_preprocessing` panics on once constraint generation printed `template
+//! instances`, which okcircom refuses there instead (COMPATIBILITY.md section 9). It reads each template
+//! instance's code as `clean_dead_code` and `apply_computed` leave it: a statement survives when it was
+//! reached, or when nothing dropped it (the body of a `while` without braces, a branch without braces of an
+//! `if` that never ran), and an expression survives unless it or an expression around it computed one
+//! known number in every run. In that code a tag read finds no type (`merger.rs:668`, `merger.rs:676`), and
+//! a call of a function with `_ = value` in its body, or in a function it calls, panics in type inference
+//! (`type_inference.rs:44`).
+const std = @import("std");
+const api = @import("api");
+const elaborate = @import("elaborate");
+
+const execute = elaborate.execute;
+const Executor = execute.Executor;
+const Frame = execute.Frame;
+const Value = execute.Value;
+const Observer = execute.Observer;
+
+/// The construct each refusal names.
+pub const tag_read = "a tag read that constraint generation does not evaluate";
+pub const underscore = "'_' in a function";
+
+/// Whether `program` has anything `Watch` looks for: a tag, or `_` assigned in a function.
+pub fn needed(program: api.Program) bool {
+    for (program.nodes) |node| switch (node.data) {
+        .declaration => |d| if (d.tags.len > 0) return true,
+        else => {},
+    };
+    return underscoreAnywhere(program);
+}
+
+/// Whether some function body assigns `_`.
+fn underscoreAnywhere(program: api.Program) bool {
+    for (program.nodes) |node| switch (node.data) {
+        .assignment => |a| if (program.nodes[a.target.index()].data == .underscore and inFunction(program, node.span)) return true,
+        else => {},
+    };
+    return false;
+}
+
+/// Whether `span` lies inside a function definition.
+fn inFunction(program: api.Program, span: api.Span) bool {
+    for (program.nodes) |node| if (node.data == .function and node.span.source == span.source and node.span.start <= span.start and span.end <= node.span.end) return true;
+    return false;
+}
+
+const Relation = enum { block, initialization, branch, loop };
+const Parent = struct { statement: api.NodeId, relation: Relation };
+const Candidate = struct { node: api.NodeId, statement: api.NodeId, path: []const api.NodeId, construct: []const u8 };
+const Computed = union(enum) { value: u256, top };
+
+const State = struct {
+    body: api.NodeId,
+    reached: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    computed: std.AutoHashMapUnmanaged(api.NodeId, Computed) = .empty,
+};
+
+/// An observer of elaboration (`Report.observer`) that finds the first such construct, forwarding every
+/// event to `inner`.
+pub const Watch = struct {
+    arena: std.mem.Allocator,
+    inner: ?Observer = null,
+    /// The first construct found and where.
+    found: ?struct { construct: []const u8, span: api.Span } = null,
+
+    program: ?api.Program = null,
+    /// Member names that only ever name a tag.
+    tags: std.StringHashMapUnmanaged(void) = .empty,
+    /// Functions whose body, or a function their body calls, assigns `_`.
+    underscored: std.StringHashMapUnmanaged(void) = .empty,
+    parents: std.AutoHashMapUnmanaged(api.NodeId, Parent) = .empty,
+    /// Per template body, its candidates.
+    bodies: std.AutoHashMapUnmanaged(api.NodeId, []const Candidate) = .empty,
+    /// Every expression on a candidate's path.
+    watched: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    frames: std.AutoHashMapUnmanaged(*Frame, *State) = .empty,
+
+    pub fn observer(self: *Watch) Observer {
+        return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
+    }
+
+    fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
+        const self: *Watch = @ptrCast(@alignCast(raw));
+        if (self.inner) |o| try o.begin(o.context, executor, frame);
+        if (self.program == null) try self.prepare(executor.program);
+        const body = executor.templates.items[frame.template].body;
+        if (!self.bodies.contains(body)) try self.scan(body);
+        const state = try self.arena.create(State);
+        state.* = .{ .body = body };
+        try self.frames.put(self.arena, frame, state);
+    }
+
+    fn statement(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
+        const self: *Watch = @ptrCast(@alignCast(raw));
+        if (self.inner) |o| try o.statement(o.context, frame, id);
+        const state = self.frames.get(frame) orelse return;
+        try state.reached.put(self.arena, id, {});
+    }
+
+    fn enter(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
+        const self: *Watch = @ptrCast(@alignCast(raw));
+        if (self.inner) |o| try o.enter(o.context, frame, id);
+    }
+
+    /// `Analysis::computed`: one known number in every run, or top.
+    fn expression(raw: *anyopaque, frame: *Frame, id: api.NodeId, value: Value) error{OutOfMemory}!void {
+        const self: *Watch = @ptrCast(@alignCast(raw));
+        if (self.inner) |o| try o.expression(o.context, frame, id, value);
+        if (!self.watched.contains(id)) return;
+        const state = self.frames.get(frame) orelse return;
+        const new: Computed = if (value.dims.len == 0 and value.cells.len == 1 and value.cells[0].value == .number) .{ .value = value.cells[0].value.number } else .top;
+        const entry = try state.computed.getOrPut(self.arena, id);
+        if (!entry.found_existing) {
+            entry.value_ptr.* = new;
+        } else if (entry.value_ptr.* == .value and !(new == .value and new.value == entry.value_ptr.value)) {
+            entry.value_ptr.* = .top;
+        }
+    }
+
+    fn finish(raw: *anyopaque, executor: *Executor, frame: *Frame, index: u32) error{OutOfMemory}!void {
+        const self: *Watch = @ptrCast(@alignCast(raw));
+        if (self.inner) |o| try o.finish(o.context, executor, frame, index);
+        const state = self.frames.get(frame) orelse return;
+        _ = self.frames.remove(frame);
+        if (self.found != null) return;
+        for (self.bodies.get(state.body) orelse &.{}) |candidate| {
+            if (!self.survives(state, candidate.statement, 0)) continue;
+            const replaced = for (candidate.path) |id| {
+                if (state.computed.get(id)) |computed| if (computed == .value) break true;
+            } else false;
+            if (replaced) continue;
+            self.found = .{ .construct = candidate.construct, .span = self.program.?.nodes[candidate.node.index()].span };
+            return;
+        }
+    }
+
+    /// Whether `clean_dead_code` keeps the statement in the instance's code.
+    fn survives(self: *Watch, state: *const State, id: api.NodeId, depth: usize) bool {
+        if (state.reached.contains(id)) return true;
+        if (depth > 256) return false;
+        const parent = self.parents.get(id) orelse return false;
+        return switch (parent.relation) {
+            .block => false,
+            .initialization, .loop => self.survives(state, parent.statement, depth + 1),
+            // An `if` that ran keeps the branch it took, or both when its condition was unknown.
+            .branch => !state.reached.contains(parent.statement) and self.survives(state, parent.statement, depth + 1),
+        };
+    }
+
+    fn prepare(self: *Watch, program: api.Program) error{OutOfMemory}!void {
+        self.program = program;
+        var others: std.StringHashMapUnmanaged(void) = .empty;
+        var callers: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
+        for (program.nodes) |node| switch (node.data) {
+            .declaration => |d| {
+                for (d.tags) |tag| try self.tags.put(self.arena, program.names[tag.index()], {});
+                if (d.kind != .variable and d.kind != .component) try others.put(self.arena, program.names[d.name.index()], {});
+            },
+            else => {},
+        };
+        var it = others.keyIterator();
+        while (it.next()) |name| _ = self.tags.remove(name.*);
+        // Functions assigning `_`, then every function calling one, until none is added.
+        var functions: std.ArrayList(struct { name: []const u8, body: api.NodeId }) = .empty;
+        for (program.nodes) |node| if (node.data == .function) try functions.append(self.arena, .{ .name = program.names[node.data.function.name.index()], .body = node.data.function.body });
+        var walk: std.ArrayList(api.NodeId) = .empty;
+        for (functions.items) |function| {
+            walk.clearRetainingCapacity();
+            try walk.append(self.arena, function.body);
+            while (walk.pop()) |id| {
+                const node = program.nodes[id.index()];
+                switch (node.data) {
+                    .assignment => |a| if (program.nodes[a.target.index()].data == .underscore) try self.underscored.put(self.arena, function.name, {}),
+                    .call => |c| if (program.nodes[c.callee.index()].data == .name) {
+                        const callee = program.names[program.nodes[c.callee.index()].data.name.index()];
+                        const entry = try callers.getOrPut(self.arena, callee);
+                        if (!entry.found_existing) entry.value_ptr.* = .empty;
+                        try entry.value_ptr.append(self.arena, function.name);
+                    },
+                    else => {},
+                }
+                try children(&walk, self.arena, node);
+            }
+        }
+        var pending: std.ArrayList([]const u8) = .empty;
+        var marked = self.underscored.keyIterator();
+        while (marked.next()) |name| try pending.append(self.arena, name.*);
+        while (pending.pop()) |name| for ((callers.get(name) orelse std.ArrayList([]const u8).empty).items) |caller| {
+            if (!(try self.underscored.getOrPut(self.arena, caller)).found_existing) try pending.append(self.arena, caller);
+        };
+    }
+
+    /// The candidates of a template body: tag reads and calls of functions assigning `_`, each with its
+    /// innermost statement and the expressions from that statement down to it.
+    fn scan(self: *Watch, body: api.NodeId) error{OutOfMemory}!void {
+        var found: std.ArrayList(Candidate) = .empty;
+        var path: std.ArrayList(api.NodeId) = .empty;
+        try self.scanStatement(body, &found, &path);
+        try self.bodies.put(self.arena, body, found.items);
+    }
+
+    fn child(self: *Watch, id: api.NodeId, parent: api.NodeId, relation: Relation, found: *std.ArrayList(Candidate), path: *std.ArrayList(api.NodeId)) error{OutOfMemory}!void {
+        try self.parents.put(self.arena, id, .{ .statement = parent, .relation = relation });
+        try self.scanStatement(id, found, path);
+    }
+
+    fn scanStatement(self: *Watch, id: api.NodeId, found: *std.ArrayList(Candidate), path: *std.ArrayList(api.NodeId)) error{OutOfMemory}!void {
+        const program = self.program.?;
+        switch (program.nodes[id.index()].data) {
+            .block => |items| for (items) |item| try self.child(item, id, .block, found, path),
+            .initialization => |items| for (items) |item| try self.child(item, id, .initialization, found, path),
+            .if_statement => |b| {
+                try self.scanExpression(b.condition, id, found, path);
+                try self.child(b.yes, id, .branch, found, path);
+                if (b.no) |no| try self.child(no, id, .branch, found, path);
+            },
+            .while_statement => |l| {
+                try self.scanExpression(l.condition, id, found, path);
+                try self.child(l.body, id, .loop, found, path);
+            },
+            // `For` is `Block[init, While(cond, Block[body, step])]`: its parts are statements of blocks.
+            .for_statement => |l| {
+                try self.child(l.initializer, id, .block, found, path);
+                try self.scanExpression(l.condition, id, found, path);
+                try self.child(l.body, id, .block, found, path);
+                try self.child(l.step, id, .block, found, path);
+            },
+            // A target is no read: only its indexes are expressions (a tag assignment leaves no code).
+            .assignment => |a| {
+                try self.scanTarget(a.target, id, found, path);
+                try self.scanExpression(a.value, id, found, path);
+            },
+            else => {
+                var list: std.ArrayList(api.NodeId) = .empty;
+                try children(&list, self.arena, program.nodes[id.index()]);
+                for (list.items) |expression_id| try self.scanExpression(expression_id, id, found, path);
+            },
+        }
+    }
+
+    fn scanTarget(self: *Watch, id: api.NodeId, statement_id: api.NodeId, found: *std.ArrayList(Candidate), path: *std.ArrayList(api.NodeId)) error{OutOfMemory}!void {
+        switch (self.program.?.nodes[id.index()].data) {
+            .index => |ix| {
+                try self.scanTarget(ix.base, statement_id, found, path);
+                try self.scanExpression(ix.index, statement_id, found, path);
+            },
+            .member => |m| try self.scanTarget(m.base, statement_id, found, path),
+            .tuple => |items| for (items) |item| try self.scanTarget(item, statement_id, found, path),
+            else => {},
+        }
+    }
+
+    fn scanExpression(self: *Watch, id: api.NodeId, statement_id: api.NodeId, found: *std.ArrayList(Candidate), path: *std.ArrayList(api.NodeId)) error{OutOfMemory}!void {
+        const program = self.program.?;
+        const node = program.nodes[id.index()];
+        try path.append(self.arena, id);
+        defer _ = path.pop();
+        const construct: ?[]const u8 = switch (node.data) {
+            .member => |m| if (self.tags.contains(program.names[m.name.index()])) tag_read else null,
+            .call => |c| if (program.nodes[c.callee.index()].data == .name and self.underscored.contains(program.names[program.nodes[c.callee.index()].data.name.index()])) underscore else null,
+            else => null,
+        };
+        if (construct) |text| {
+            try found.append(self.arena, .{ .node = id, .statement = statement_id, .path = try self.arena.dupe(api.NodeId, path.items), .construct = text });
+            for (path.items) |on| try self.watched.put(self.arena, on, {});
+        }
+        var list: std.ArrayList(api.NodeId) = .empty;
+        try children(&list, self.arena, node);
+        for (list.items) |next| try self.scanExpression(next, statement_id, found, path);
+    }
+};
+
+/// The expressions and statements under `node`, callees excluded.
+fn children(list: *std.ArrayList(api.NodeId), allocator: std.mem.Allocator, node: api.Node) error{OutOfMemory}!void {
+    switch (node.data) {
+        .unary => |u| try list.append(allocator, u.operand),
+        .binary => |b| try list.appendSlice(allocator, &.{ b.left, b.right }),
+        .conditional => |c| try list.appendSlice(allocator, &.{ c.condition, c.yes, c.no }),
+        .call => |c| try list.appendSlice(allocator, c.arguments),
+        .index => |ix| try list.appendSlice(allocator, &.{ ix.base, ix.index }),
+        .member => |m| try list.append(allocator, m.base),
+        .array_literal, .tuple, .block, .initialization, .log_statement => |items| try list.appendSlice(allocator, items),
+        .parallel, .assert_statement => |value| try list.append(allocator, value),
+        .anonymous_component => |a| {
+            try list.appendSlice(allocator, a.arguments);
+            for (a.inputs) |input| try list.append(allocator, input.value);
+        },
+        .declaration => |d| {
+            try list.appendSlice(allocator, d.dimensions);
+            if (d.initializer) |value| try list.append(allocator, value);
+        },
+        .assignment => |a| try list.appendSlice(allocator, &.{ a.target, a.value }),
+        .constraint => |c| try list.appendSlice(allocator, &.{ c.left, c.right }),
+        .if_statement => |b| {
+            try list.appendSlice(allocator, &.{ b.condition, b.yes });
+            if (b.no) |no| try list.append(allocator, no);
+        },
+        .while_statement => |l| try list.appendSlice(allocator, &.{ l.condition, l.body }),
+        .for_statement => |l| try list.appendSlice(allocator, &.{ l.initializer, l.condition, l.step, l.body }),
+        .return_statement => |value| if (value) |v| try list.append(allocator, v),
+        else => {},
+    }
+}

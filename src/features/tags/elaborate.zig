@@ -431,7 +431,12 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
         },
         .variable => return null,
     }
-    if (frame.arms != 0) return armTag(ex, item.span);
+    if (frame.arms != 0) {
+        // The reference never evaluates the arm, so the read stays in its code: `panics.Watch` refuses it
+        // once the elaboration ends, with circom's `template instances` printed.
+        if (ex.observer() == null) return armTag(ex, item.span);
+        return try ex.scalar(.non_quadratic, try ex.constant(frame, 0));
+    }
     const tags = try frameOf(lane, ex, frame) orelse return ex.unsupported(item.span, "tags in a template the tags lane does not run are not supported");
     const value = switch (symbol.data) {
         .signal => |index| try readTag(ex, tags, index, chain.members[0].name, item.span),
