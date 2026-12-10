@@ -254,9 +254,8 @@ fn fullyWired(source: []const u8, row: usize, name: []const u8, after: []const u
     rest = std.mem.trimStart(u8, rest[1..], " ");
     const template = rest[0..identifier(rest)];
     if (template.len == 0 or !std.mem.startsWith(u8, rest[template.len..], "(")) return false;
-    const arguments = rest[template.len + 1 .. std.mem.indexOfScalar(u8, rest, ')') orelse return false];
-    if (std.mem.indexOfScalar(u8, arguments, '(') != null) return false;
-    const parameters = templateParameters(source, template) orelse return false;
+    const arguments: ?[]const u8 = if (std.mem.indexOfScalar(u8, rest, ')')) |end| if (std.mem.indexOfScalar(u8, rest[template.len + 1 .. end], '(') == null) rest[template.len + 1 .. end] else null else null;
+    const parameters = templateParameters(source, template) orelse "";
     const inputs = templateLines(source, template) orelse return false;
     const scope = scopeLines(source, row) orelse return false;
     var lines = std.mem.splitScalar(u8, inputs, '\n');
@@ -293,10 +292,11 @@ fn fullyWired(source: []const u8, row: usize, name: []const u8, after: []const u
 }
 
 /// The length a dimension `text` gives: a decimal literal, or a parameter named in `parameters` whose argument in
-/// `arguments` (both comma separated, in order) is one.
-fn dimension(text: []const u8, parameters: []const u8, arguments: []const u8) ?usize {
+/// `arguments` (both comma separated, in order, null when the call's arguments hold a parenthesis) is one.
+fn dimension(text: []const u8, parameters: []const u8, maybe_arguments: ?[]const u8) ?usize {
     if (std.fmt.parseUnsigned(usize, text, 10)) |length| return length else |_| {}
     if (text.len == 0 or identifier(text) != text.len) return null;
+    const arguments = maybe_arguments orelse return null;
     var names = std.mem.splitScalar(u8, parameters, ',');
     var values = std.mem.splitScalar(u8, arguments, ',');
     while (names.next()) |parameter| {
@@ -483,4 +483,5 @@ test "unassignedFits refuses a wired element of a component array and a componen
     try std.testing.expectEqual(@as(?usize, null), dimension("m", "m", "n"));
     try std.testing.expectEqual(@as(?usize, null), dimension("q", "m", "2"));
     try std.testing.expectEqual(@as(?usize, null), dimension("m - 1", "m", "2"));
+    try std.testing.expectEqual(@as(?usize, null), dimension("m", "m", null));
 }
