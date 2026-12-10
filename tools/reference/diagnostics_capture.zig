@@ -4,13 +4,15 @@
 //! code, stdout, stderr and the files it created. Circom names an included file by its canonical path, so the
 //! stage's canonical path is replaced by `{root}` in both streams; the test substitutes its own run directory.
 //! Each case runs `runs` times (`--runs N` sets another count), as circom orders some reports by hash map
-//! iteration: `stderr` is the first of the distinct stderr texts in byte order and `variants` the others.
+//! iteration: `stderr` is the first of the distinct stderr texts in byte order and `variants` the others. A Rust
+//! panic message's thread id, new on every run, is written `{thread}` (`cli_capture.threadless`).
 //! Never builds the reference.
 //! `--only NAME[,NAME...]` (repeatable) runs only the named cases and takes every other case's entry from
 //! `CORPUS_DIR/goldens.json` as it is, so adding a fixture does not resample the others' variants.
 //! A plan giving two cases one name fails before any run, as does, with `--only`, a goldens.json doing so.
 const std = @import("std");
 const Dir = std.Io.Dir;
+const cli_capture = @import("cli_capture.zig");
 
 /// `dir` names the case directory under `cases/` when several cases share one; it defaults to `name`.
 pub const Case = struct { name: []const u8, dir: []const u8 = "", args: []const []const u8, gap: []const u8 = "" };
@@ -110,7 +112,7 @@ fn capture(arena: std.mem.Allocator, io: std.Io, circom: []const u8, corpus: Dir
             else => return error.ReferenceCrashed,
         };
         const stdout = try rooted(arena, result.stdout, root);
-        const stderr = try rooted(arena, result.stderr, root);
+        const stderr = try cli_capture.threadless(arena, try rooted(arena, result.stderr, root));
         const files = try created(arena, io, dir, sources);
         if (run == 0) {
             entry = .{ .name = case.name, .args = case.args, .gap = case.gap, .exit = exit, .stdout = stdout, .stderr = stderr, .variants = &.{}, .files = files };

@@ -13,7 +13,8 @@
 //! golden carries the flag. Small files are inlined. A corpus case
 //! takes a committed manifest's argv, without `drop`, plus `extra`; its sources come from the case directory,
 //! and `circomlib/` paths from CIRCOMLIB. A plan giving two cases one ID fails before any run. Never builds the
-//! reference.
+//! reference. A Rust panic message names the thread's OS id, new on every run, so the id is written `{thread}`
+//! (`cli_capture.threadless`).
 //!
 //! B36a: with PRIME set to a prime other than bn128, every case runs with `--prime PRIME` (replacing any
 //! `--prime` value it has) and OUT_JSON is a `PrimeGoldens` record, one case per line: stdout and stderr by
@@ -21,6 +22,7 @@
 const std = @import("std");
 const manifest = @import("manifest");
 const json_log = @import("json_log.zig");
+const cli_capture = @import("cli_capture.zig");
 
 const Dir = std.Io.Dir;
 
@@ -245,7 +247,7 @@ fn runOnce(arena: std.mem.Allocator, io: std.Io, work: Dir, circom: []const u8, 
         .exited => |code| code,
         else => return error.ReferenceCrashed,
     };
-    return .{ .exit = exit, .stdout = result.stdout, .stderr = result.stderr, .files = try created(arena, io, dir, staged) };
+    return .{ .exit = exit, .stdout = result.stdout, .stderr = try cli_capture.threadless(arena, result.stderr), .files = try created(arena, io, dir, staged) };
 }
 
 fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: Dir, circom: []const u8, repetitions: u32, staged: Staged, args: []const []const u8) !struct { Run, bool, []const Output } {
