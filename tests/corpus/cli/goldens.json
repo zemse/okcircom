@@ -11422,6 +11422,517 @@
       "files": [
         "l1t_ord_tags_twice_unfinished_then_input.circom"
       ]
+    },
+    {
+      "args": [
+        "fn_unreached_loop_forever_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_loop_forever_o0.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x > 1) { return 1; } while (1 == 1) { x = x + 1; } return x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_forever_o0.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_forever_o0.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_loop_forever_o0.circom",
+        "fn_unreached_loop_forever_o0.r1cs",
+        "fn_unreached_loop_forever_o0.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_loop_forever_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_loop_forever_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x > 1) { return 1; } while (1 == 1) { x = x + 1; } return x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_forever_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_forever_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_loop_forever_o1.circom",
+        "fn_unreached_loop_forever_o1.r1cs",
+        "fn_unreached_loop_forever_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_loop_long_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_loop_long_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x > 1) { return 1; } var s = 0; for (var i = 0; i < 20000000; i++) { s = s + 1; } return s + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_long_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_long_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_loop_long_o1.circom",
+        "fn_unreached_loop_long_o1.r1cs",
+        "fn_unreached_loop_long_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_loop_return_inside_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_loop_return_inside_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x > 1) { return 1; } var i = 0; while (1 == 1) { i++; if (i == 100000) { return i + x; } } return 0; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_return_inside_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_return_inside_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_loop_return_inside_o1.circom",
+        "fn_unreached_loop_return_inside_o1.r1cs",
+        "fn_unreached_loop_return_inside_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_loop_array_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_loop_array_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction f(x) { if (x > 1) { return 1; } var r[3] = [1, 2, 3]; var s = 0; for (var i = 0; i < 90000; i++) { s = s + r[i % 3]; } return s + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_array_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_loop_array_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_loop_array_o1.circom",
+        "fn_unreached_loop_array_o1.r1cs",
+        "fn_unreached_loop_array_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_arm_call_loop_forever_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_arm_call_loop_forever_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { while (1 == 1) { y = y + 1; } return y; }\ntemplate M() { signal input a; signal output b; b <-- a > 1 ? g(3) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_arm_call_loop_forever_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_arm_call_loop_forever_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_arm_call_loop_forever_o1.circom",
+        "fn_arm_call_loop_forever_o1.r1cs",
+        "fn_arm_call_loop_forever_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_function_arm_call_loop_forever_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_function_arm_call_loop_forever_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { while (1 == 1) { y = y + 1; } return y; }\nfunction f(x) { return x > 1 ? g(3) : x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_function_arm_call_loop_forever_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_function_arm_call_loop_forever_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_function_arm_call_loop_forever_o1.circom",
+        "fn_function_arm_call_loop_forever_o1.r1cs",
+        "fn_function_arm_call_loop_forever_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_failing_call_expression_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_failing_call_expression_o0.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { assert(y == 2); return y; }\nfunction f(x) { if (x > 1) { return 1; } var z = g(3) + 1; return z * x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_expression_o0.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_expression_o0.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_failing_call_expression_o0.circom",
+        "fn_unreached_failing_call_expression_o0.r1cs",
+        "fn_unreached_failing_call_expression_o0.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_failing_call_expression_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_failing_call_expression_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { assert(y == 2); return y; }\nfunction f(x) { if (x > 1) { return 1; } var z = g(3) + 1; return z * x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_expression_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_expression_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_failing_call_expression_o1.circom",
+        "fn_unreached_failing_call_expression_o1.r1cs",
+        "fn_unreached_failing_call_expression_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_failing_call_loop_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_failing_call_loop_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { assert(y != 1); return y; }\nfunction f(x) { if (x > 1) { return 1; } var s = 0; for (var i = 0; i < 3; i++) { s += g(i); } return s + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_loop_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_loop_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_failing_call_loop_o1.circom",
+        "fn_unreached_failing_call_loop_o1.r1cs",
+        "fn_unreached_failing_call_loop_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_failing_call_row_store_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_failing_call_row_store_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction h(y) { var r[2]; r[0] = y; r[1] = y + 1; assert(y == 0); return r; }\nfunction f(x) { if (x > 1) { return 1; } var m[2][2]; m[1] = h(3); return m[1][1] + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_row_store_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_row_store_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_failing_call_row_store_o1.circom",
+        "fn_unreached_failing_call_row_store_o1.r1cs",
+        "fn_unreached_failing_call_row_store_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_failing_call_two_levels_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_failing_call_two_levels_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction h(y) { assert(y == 0); return y; }\nfunction g(y) { return h(y) + 1; }\nfunction f(x) { if (x > 1) { return 1; } return g(4) + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_two_levels_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_failing_call_two_levels_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_failing_call_two_levels_o1.circom",
+        "fn_unreached_failing_call_two_levels_o1.r1cs",
+        "fn_unreached_failing_call_two_levels_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_arm_failing_call_two_levels_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_arm_failing_call_two_levels_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction h(y) { assert(y == 0); return y; }\nfunction g(y) { return h(y) * 2; }\ntemplate M() { signal input a; signal output b; b <-- a > 1 ? g(3) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_arm_failing_call_two_levels_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_arm_failing_call_two_levels_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_arm_failing_call_two_levels_o1.circom",
+        "fn_arm_failing_call_two_levels_o1.r1cs",
+        "fn_arm_failing_call_two_levels_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_division_call_loop_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_division_call_loop_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { return 6 \\ y; }\nfunction f(x) { if (x > 1) { return 1; } var s = 0; for (var i = 0; i < 3; i++) { s += g(i); } return s + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_division_call_loop_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_division_call_loop_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_division_call_loop_o1.circom",
+        "fn_unreached_division_call_loop_o1.r1cs",
+        "fn_unreached_division_call_loop_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_division_call_row_store_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_division_call_row_store_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction h(y) { var r[2]; r[0] = 1 / y; r[1] = 7 \\ y; return r; }\nfunction f(x) { if (x > 1) { return 1; } var m[2][2]; m[0] = h(0); return m[0][1] + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_division_call_row_store_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_division_call_row_store_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_division_call_row_store_o1.circom",
+        "fn_unreached_division_call_row_store_o1.r1cs",
+        "fn_unreached_division_call_row_store_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_assert_of_failing_call_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_assert_of_failing_call_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { assert(y == 2); return y; }\nfunction f(x) { if (x > 1) { return 1; } assert(g(3) == 1); return x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_assert_of_failing_call_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_assert_of_failing_call_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_assert_of_failing_call_o1.circom",
+        "fn_unreached_assert_of_failing_call_o1.r1cs",
+        "fn_unreached_assert_of_failing_call_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_log_then_failing_assert_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_log_then_failing_assert_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { log(y); assert(y == 2); return y; }\nfunction f(x) { if (x > 1) { return 1; } return g(3) + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_log_then_failing_assert_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./fn_unreached_log_then_failing_assert_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "fn_unreached_log_then_failing_assert_o1.circom",
+        "fn_unreached_log_then_failing_assert_o1.r1cs",
+        "fn_unreached_log_then_failing_assert_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "fn_arm_call_array_size_too_big_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_arm_call_array_size_too_big_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { var r[1 << 70]; return y; }\ntemplate M() { signal input a; signal output b; b <-- a > 1 ? g(3) : 2; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "an array size that is not a usize in function code constraint generation never runs: Circom checks every reached function's array sizes after constraint generation (compute_constants.rs manage_functions) and reports T2033 twice after `template instances`, okcircom has no such pass and refuses UnsupportedFeature",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Invalid array size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"fn_arm_call_array_size_too_big_o1.circom\":2:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(y) { \u001b[0m\u001b[31mvar r[1 << 70]\u001b[0m; return y; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis expression can not be used as an array size\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Invalid array size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"fn_arm_call_array_size_too_big_o1.circom\":2:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(y) { \u001b[0m\u001b[31mvar r[1 << 70]\u001b[0m; return y; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis expression can not be used as an array size\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "fn_arm_call_array_size_too_big_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "fn_unreached_call_array_size_too_big_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "fn_unreached_call_array_size_too_big_o1.circom",
+            "bytes": "pragma circom 2.0.0;\nfunction g(y) { var r[1 << 70]; return y; }\nfunction f(x) { if (x > 1) { return 1; } return g(0) + x; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "an array size that is not a usize in function code constraint generation never runs: Circom checks every reached function's array sizes after constraint generation (compute_constants.rs manage_functions) and reports T2033 twice after `template instances`, okcircom has no such pass and refuses UnsupportedFeature",
+      "exit": 1,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Invalid array size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"fn_unreached_call_array_size_too_big_o1.circom\":2:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(y) { \u001b[0m\u001b[31mvar r[1 << 70]\u001b[0m; return y; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis expression can not be used as an array size\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Invalid array size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"fn_unreached_call_array_size_too_big_o1.circom\":2:17\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function g(y) { \u001b[0m\u001b[31mvar r[1 << 70]\u001b[0m; return y; }\n  \u001b[0m\u001b[34m│\u001b[0m                 \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis expression can not be used as an array size\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "fn_unreached_call_array_size_too_big_o1.circom"
+      ]
     }
   ]
 }

@@ -42,6 +42,11 @@ pub const max_iterations: usize = 1 << 24;
 /// The bound in force on this thread; tests lower it.
 pub threadlocal var iteration_limit: usize = max_iterations;
 
+/// The share of `iteration_limit` a known loop of function code constraint generation never runs unrolls
+/// before the witness runs it as a run-time `loop` instead (`trap`): the reference never runs it at compile
+/// time. 2^16 iterations by default.
+const unreached_shift = 8;
+
 /// A function call under execution, found by its frame.
 const Call = struct {
     frame: *Frame,
@@ -94,7 +99,13 @@ fn callOf(frame: *Frame) ?*Call {
 
 /// Per-elaboration lane state: the expansions of every function and the calls each statement moves before
 /// it, found before any body runs so the state never grows inside a call frame.
-const State = struct { expansions: constants.Expansions = .empty, plans: hoist.Plans = .empty, sink: ?Sink = null };
+const State = struct {
+    expansions: constants.Expansions = .empty,
+    plans: hoist.Plans = .empty,
+    sink: ?Sink = null,
+    /// The condition of a known loop of unreached code past its bound (`unreached_shift`), for `trap`.
+    overrun: ?api.NodeId = null,
+};
 
 /// The call a statement stores or returns whole, the one place a call of a function whose returns differ in
 /// length (`Call.uneven`, or yielding more values at run time than constraint generation's result) may stand:
@@ -310,8 +321,23 @@ const Mark = struct {
 };
 
 /// An unreached statement failed: an index out of bounds becomes a failing `assert` at the failure, which
-/// keeps the call; a `return` then returns unknown values. Other failures are refused.
+/// keeps the call; a `return` then returns unknown values. A known loop past its bound (`unreached_shift`) runs
+/// at run time instead. Other failures are refused.
 fn trap(executor: *Executor, frame: *Frame, call: *Call, mark: Mark, err: api.Failure, item: api.Node) api.Failure!bool {
+    if (err == error.CapacityExceeded) if (stateOf(executor)) |state| if (state.overrun) |condition| {
+        state.overrun = null;
+        if (loopCondition(item) == condition) {
+            mark.restore(executor, frame);
+            const again = try Mark.take(executor, frame);
+            loopStatement(executor, frame, call, item, .runtime) catch |failure| {
+                if (failure == error.OutOfMemory) return failure;
+                again.restore(executor, frame);
+                const retry = try Mark.take(executor, frame);
+                loopStatement(executor, frame, call, item, .unbounded) catch |late| return trap(executor, frame, call, retry, late, item);
+            };
+            return true;
+        }
+    };
     if (err != error.InvalidSource or executor.failed != .out_of_bounds) return continued(executor, call, err, item.span);
     const at = if (executor.report) |out| out.diagnostic.span orelse item.span else item.span;
     // A variable whose initializer failed stays declared for the code after it, which the `assert` guards.
@@ -609,7 +635,7 @@ fn rerunLoop(executor: *Executor, frame: *Frame, moved: *Moved, id: api.NodeId, 
         defer frame.speculative -= 1;
         moved.witness = true;
         defer moved.witness = false;
-        try unknownLoop(executor, frame, null, .{ .condition = loop.condition, .body = loop.body, .step = null });
+        try unknownLoop(executor, frame, null, .{ .condition = loop.condition, .body = loop.body, .step = null }, false);
     }
     for (after) |saved| for (saved.cells, saved.variable.cells, 0..) |known, witness, index| {
         if (known == .number and witness != .number) try stale.mark(stale.context, executor, saved.variable.first_local + @as(u32, @intCast(index)));
@@ -782,14 +808,7 @@ fn continued(executor: *Executor, call: *const Call, err: api.Failure, span: api
 /// Runs `item` if this lane owns it; with `force`, hands any other statement to the core.
 fn dispatch(executor: *Executor, frame: *Frame, call: ?*Call, id: api.NodeId, item: api.Node, force: bool) api.Failure!bool {
     switch (item.data) {
-        .while_statement => |loop| try whileLoop(executor, frame, call, .{ .condition = loop.condition, .body = loop.body, .step = null }, item.span),
-        .for_statement => |loop| {
-            // `for_into_while`: Block[init, While(cond, Block[body, step])].
-            try frame.marks.append(executor.scratch, frame.symbols.items.len);
-            try executor.statement(frame, loop.initializer);
-            try whileLoop(executor, frame, call, .{ .condition = loop.condition, .body = loop.body, .step = loop.step }, item.span);
-            frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
-        },
+        .while_statement, .for_statement => try loopStatement(executor, frame, call, item, .unrolled),
         .return_statement => |value| try returnStatement(executor, frame, call orelse return executor.malformed(item.span), value, item.span),
         .if_statement => |branch| {
             const current = call orelse return false;
@@ -920,13 +939,21 @@ const Loop = struct { condition: api.NodeId, body: api.NodeId, step: ?api.NodeId
 /// The `While` case: the loop pushes one condition state on entry and pops one after every completed
 /// known iteration, its own first and then its enclosing ones, as the reference does. Assignment states
 /// of signals in later iterations and after the loop depend on it.
-fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span: api.Span) api.Failure!void {
+fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span: api.Span, unbounded: bool) api.Failure!void {
     try frame.conditions.append(executor.scratch, .{ .counter = executor.unknown_counter, .branch = true });
     executor.unknown_counter += 1;
     const condition_span = (try executor.get(loop.condition)).span;
+    // Unreached function code runs in `unreached`, whose `trap` runs a loop past its bound at run time.
+    const unreached_loop = call != null and frame.speculative != 0 and !unbounded;
+    const limit = if (unreached_loop) iteration_limit >> unreached_shift else iteration_limit;
     var iterations: usize = 0;
     while (true) : (iterations += 1) {
-        if (iterations >= iteration_limit) return executor.fail(.capacity, span);
+        if (iterations >= limit) {
+            if (unreached_loop) if (stateOf(executor)) |state| {
+                state.overrun = loop.condition;
+            };
+            return executor.fail(.capacity, span);
+        }
         const emitter = &frame.emitter;
         const blocks = emitter.blocks.items.len;
         const block = emitter.current;
@@ -940,7 +967,7 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
         const evaluated = executor.eval(frame, loop.condition);
         if (unreached_condition) frame.speculative -= 1;
         const condition = try executor.single(try evaluated, condition_span);
-        if (condition.value != .number) return unknownLoop(executor, frame, call, loop);
+        if (condition.value != .number) return unknownLoop(executor, frame, call, loop, false);
         // A known condition's witness code computes a value nothing reads; dropping it keeps an unrolled
         // loop's code linear in its body alone. Code that opened blocks or placed a pending store stays, and
         // so do the first evaluation's calls, which may log: the reference evaluates a call in a loop
@@ -977,8 +1004,8 @@ fn body(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!void {
 /// An unknown condition: the reference runs the body in unknown mode, then evaluates the condition and
 /// runs it once more, unless the first pass returned. The first pass's witness code reads values from
 /// before the loop, so it is discarded; the second becomes the `loop` body, with the condition in its
-/// header.
-fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop) api.Failure!void {
+/// header. With `constant`, a condition known after the first pass is the header's too.
+fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, constant: bool) api.Failure!void {
     const scratch = executor.scratch;
     const emitter = &frame.emitter;
     const parent = emitter.current;
@@ -1000,12 +1027,50 @@ fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop) api
     if (stopped) frame.speculative -= 1;
     const condition = try executor.single(try evaluated, condition_span);
     // Every variable the condition reads that the body writes is unknown after the first pass.
-    if (condition.value == .number) return executor.malformed(condition_span);
+    if (condition.value == .number and !constant) return executor.malformed(condition_span);
     const body_block = try emitter.block(scratch);
     emitter.current = body_block.index();
     try unknownPass(executor, frame, call, loop, reached and !stopped);
     emitter.current = parent;
     try emitter.emit(scratch, .{ .loop = .{ .header = header, .condition = condition.register, .body = body_block } });
+}
+
+/// How `loopStatement` runs a known loop. `runtime`: a loop of unreached code past its bound
+/// (`unreached_shift`), which the witness runs as a run-time `loop` from its first iteration, an infinite one
+/// failing `step_limit` where the reference's witness never ends. `unbounded`: such a loop the witness cannot
+/// run so, unrolled up to `iteration_limit` as reached code is.
+const Unrolling = enum { unrolled, runtime, unbounded };
+
+/// The `while` or `for` statement `item`.
+fn loopStatement(executor: *Executor, frame: *Frame, call: ?*Call, item: api.Node, unrolling: Unrolling) api.Failure!void {
+    switch (item.data) {
+        .while_statement => |loop| try loopOver(executor, frame, call, .{ .condition = loop.condition, .body = loop.body, .step = null }, item.span, unrolling),
+        .for_statement => |loop| {
+            // `for_into_while`: Block[init, While(cond, Block[body, step])].
+            try frame.marks.append(executor.scratch, frame.symbols.items.len);
+            try executor.statement(frame, loop.initializer);
+            try loopOver(executor, frame, call, .{ .condition = loop.condition, .body = loop.body, .step = loop.step }, item.span, unrolling);
+            frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+        },
+        else => return executor.malformed(item.span),
+    }
+}
+
+fn loopOver(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span: api.Span, unrolling: Unrolling) api.Failure!void {
+    if (unrolling != .runtime) return whileLoop(executor, frame, call, loop, span, unrolling == .unbounded);
+    // The condition state `whileLoop` pushes on entry.
+    try frame.conditions.append(executor.scratch, .{ .counter = executor.unknown_counter, .branch = true });
+    executor.unknown_counter += 1;
+    try unknownLoop(executor, frame, call, loop, true);
+}
+
+/// The condition of loop statement `item`.
+fn loopCondition(item: api.Node) ?api.NodeId {
+    return switch (item.data) {
+        .while_statement => |loop| loop.condition,
+        .for_statement => |loop| loop.condition,
+        else => null,
+    };
 }
 
 /// `execute_conditional_statement` with an unknown condition and no else branch; a `return` the reference

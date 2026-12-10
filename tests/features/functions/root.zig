@@ -487,6 +487,48 @@ test "nonterminating loops and recursion fail on their bounds" {
     try testing.expectEqualStrings("unable_to_type_function", report.code);
 }
 
+test "a known loop of unreached code past the iteration bound runs at run time" {
+    const previous = lane.setIterationLimit(1000);
+    defer _ = lane.setIterationLimit(previous);
+    const sources = [_][]const u8{
+        \\function f(x) { if (x > 1) { return 1; } var s = 0; for (var i = 0; i < 5000; i++) { s += i; } return s + x; }
+        \\template T() { signal input a; signal output o; o <-- f(a); o * a === a; }
+        \\component main = T();
+        ,
+        \\function f(x) { if (x > 1) { return 1; } while (1 == 1) { x = x + 1; } return x; }
+        \\template T() { signal input a; signal output o; o <-- f(a); o * a === a; }
+        \\component main = T();
+        ,
+        \\function g(y) { var s = 0; while (s < 5000) { s += y; } return s; }
+        \\template T() { signal input a; signal output o; o <-- a > 1 ? g(3) : 2; o * a === a; }
+        \\component main = T();
+        ,
+    };
+    for (sources) |bytes| {
+        errdefer std.debug.print("case {s}\n", .{bytes});
+        var elaborated = try plan(bytes);
+        defer elaborated.deinit();
+        const functions = elaborated.value.witness.functions;
+        try testing.expectEqual(@as(usize, 1), functions.len);
+        try testing.expectEqual(@as(usize, 1), count(functions[0].blocks, .loop));
+    }
+}
+
+test "a known loop of unreached code the witness cannot run at run time unrolls up to the iteration bound" {
+    // 16 iterations unrolled in unreached code; a row store of a call whose returns differ in length needs
+    // its index at compile time, so the loop of 20 unrolls.
+    const previous = lane.setIterationLimit(4096);
+    defer _ = lane.setIterationLimit(previous);
+    var elaborated = try plan(
+        \\function h(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }
+        \\function f(x) { if (x > 1) { return 1; } var v[20][3]; for (var i = 0; i < 20; i++) { v[i] = h(x + i); } return v[19][0] + x; }
+        \\template T() { signal input a; signal output o; o <-- f(a); o * a === a; }
+        \\component main = T();
+    );
+    defer elaborated.deinit();
+    for (elaborated.value.witness.functions) |function| try testing.expectEqual(@as(usize, 0), count(function.blocks, .loop));
+}
+
 test "static rejections report the reference stage" {
     const rejections = [_]struct { []const u8, []const u8 }{
         .{ "function f(x) { signal s; return x; } template T() { signal input a; signal output o; o <== f(a); } component main = T();", "undefined_function" },
