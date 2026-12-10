@@ -22623,8 +22623,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[33mThe name main is reserved in Circom when using de --c flag. The files generated for your circuit will use the name main_c instead of main.\u001b[0m\n\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 6\npublic inputs: 0\nprivate inputs: 4\npublic outputs: 4\nwires: 12\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main_c.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main_c.sym\n",
-   "stderr": "\nthread 'main' (49762975) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "out/main_c.r1cs",
@@ -22666,8 +22666,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[33mThe name main is reserved in Circom when using de --c flag. The files generated for your circuit will use the name main_c instead of main.\u001b[0m\n\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (1 belong to witness)\npublic outputs: 4\nwires: 6\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main_c.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main_c.sym\n",
-   "stderr": "\nthread 'main' (49762978) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "out/main_c.r1cs",
@@ -70903,8 +70903,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-   "stderr": "\nthread 'main' (32800055) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": []
   },
   {
@@ -70927,8 +70927,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-   "stderr": "\nthread 'main' (32800096) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": []
   },
   {
@@ -70951,8 +70951,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-   "stderr": "\nthread 'main' (32800135) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": []
   },
   {
@@ -79529,8 +79529,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (1 belong to witness)\npublic outputs: 4\nwires: 6\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n",
-   "stderr": "\nthread 'main' (59035556) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "log_input_signals.txt",
@@ -79606,8 +79606,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c_substitutions.json\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n",
-   "stderr": "\nthread 'main' (59035599) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "o/c.r1cs",
@@ -79655,8 +79655,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n",
-   "stderr": "\nthread 'main' (59035641) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "o/c.r1cs",
@@ -79713,8 +79713,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-   "stderr": "\nthread 'main' (59035722) panicked at compiler/src/hir/type_inference.rs:44:9:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/type_inference.rs:44:9:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": []
   },
   {
@@ -79740,8 +79740,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
-   "stderr": "\nthread 'main' (59035730) panicked at program_structure/src/abstract_syntax_tree/ast.rs:492:13:\nconcrete dimensions was look at without being initialized\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at program_structure/src/abstract_syntax_tree/ast.rs:492:13:\nconcrete dimensions was look at without being initialized\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "log_input_signals.txt",
@@ -79808,8 +79808,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n",
-   "stderr": "\nthread 'main' (59035773) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "o/c.sym",

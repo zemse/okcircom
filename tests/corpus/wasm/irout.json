@@ -15002,8 +15002,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 6\npublic inputs: 0\nprivate inputs: 4\npublic outputs: 4\nwires: 12\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n",
-   "stderr": "\nthread 'main' (52650342) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "out/main.r1cs",
@@ -15046,8 +15046,8 @@
    ],
    "exit": 101,
    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 4 (1 belong to witness)\npublic outputs: 4\nwires: 6\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m out/main.r1cs\n\u001b[32mWritten successfully:\u001b[0m out/main.sym\n",
-   "stderr": "\nthread 'main' (52650345) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
-   "console_stable": false,
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/circuit_design/build.rs:611:35:\nattempt to divide by zero\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
    "outputs": [
     {
      "path": "out/main.r1cs",
