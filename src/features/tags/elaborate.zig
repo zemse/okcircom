@@ -14,6 +14,7 @@ const api = @import("api");
 const algebra = @import("algebra");
 const field = @import("field");
 const elaborate = @import("elaborate");
+const panics = @import("panics.zig");
 
 const execute = elaborate.execute;
 const Executor = execute.Executor;
@@ -433,8 +434,9 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
     }
     if (frame.arms != 0) {
         // The reference never evaluates the arm, so the read stays in its code: `panics.Watch` refuses it
-        // once the elaboration ends, with circom's `template instances` printed.
-        if (ex.observer() == null) return armTag(ex, item.span);
+        // once the elaboration ends, with circom's `template instances` printed, when it watches the name.
+        const watch = if (ex.observer()) |o| panics.Watch.of(o) else null;
+        if (watch == null or !watch.?.tags.contains(ex.nameText(item.data.member.name))) return armTag(ex, item.span);
         return try ex.scalar(.non_quadratic, try ex.constant(frame, 0));
     }
     const tags = try frameOf(lane, ex, frame) orelse return ex.unsupported(item.span, "tags in a template the tags lane does not run are not supported");

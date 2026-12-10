@@ -74,6 +74,12 @@ pub const Watch = struct {
         return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
     }
 
+    /// The `Watch` behind `o`, if it is one.
+    pub fn of(o: Observer) ?*Watch {
+        if (o.begin != &begin) return null;
+        return @ptrCast(@alignCast(o.context));
+    }
+
     fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
         const self: *Watch = @ptrCast(@alignCast(raw));
         if (self.inner) |o| try o.begin(o.context, executor, frame);
