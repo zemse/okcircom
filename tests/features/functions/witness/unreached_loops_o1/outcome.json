@@ -1,0 +1,10 @@
+{
+  "case_id": "unreached_loops_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "9de5ed994ab3858b390ab7d4531ea24b4b4dc3cefb37d1a0a3620a8e452c382e",
+  "wtns_sha256": "07d7624251ad72ad84c2b8b4d9ccc0a14b56e7a0c52f57da94ee5684467a4876",
+  "wtns_bytes": 268
+}

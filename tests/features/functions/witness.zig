@@ -53,6 +53,8 @@ const cases = [_]Case{
     embed("template_shadow_o0", false),
     embed("unknown_returns_o0", false),
     embed("unknown_returns_o1", false),
+    embed("unreached_loops_o0", false),
+    embed("unreached_loops_o1", false),
 };
 
 /// `clean_sugar` (src/features/functions/hoist.zig): calls moved before their statement, out of `if` and

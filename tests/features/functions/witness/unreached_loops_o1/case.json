@@ -1,0 +1,5 @@
+{
+  "case_id": "unreached_loops_o1",
+  "mode": "O1",
+  "provenance": "Written for the functions lane: known loops of function code constraint generation never runs, past the bound okcircom unrolls there"
+}
