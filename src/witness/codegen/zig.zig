@@ -465,9 +465,9 @@ const Emitter = struct {
         for (statements) |statement| try self.emitStatement(w, statement, depth);
     }
 
-    /// Starts a signal access: the index check, then the child's creation check, in a scope of their
-    /// own when either applies. Leaves the line of the access itself indented; returns its depth.
-    fn open(self: *Emitter, w: *Writer, at: ir.Address, site: ir.Number, depth: u32) Error!u32 {
+    /// Starts a signal access: the index check, then the child's creation check (a store's only), in a
+    /// scope of their own when either applies. Leaves the line of the access itself indented; returns its depth.
+    fn open(self: *Emitter, w: *Writer, at: ir.Address, site: ir.Number, depth: u32, load: bool) Error!u32 {
         self.uses.s = true;
         if (at.slot == null) self.uses.base = true;
         try indent(w, depth);
@@ -485,10 +485,16 @@ const Emitter = struct {
         if (at.slot) |slot| {
             self.uses.kids = true;
             try indent(w, depth + 1);
-            try w.writeAll("const k = try rt.child(s, kids + ");
-            try self.num(w, slot);
-            try self.tail(w, site);
-            try w.writeAll(";\n");
+            if (load) {
+                try w.writeAll("const k = rt.bound(kids + ");
+                try self.num(w, slot);
+                try w.writeAll(");\n");
+            } else {
+                try w.writeAll("const k = try rt.child(s, kids + ");
+                try self.num(w, slot);
+                try self.tail(w, site);
+                try w.writeAll(";\n");
+            }
         }
         try indent(w, depth + 1);
         return depth + 1;
@@ -547,7 +553,7 @@ const Emitter = struct {
                     try w.writeAll(";\n");
                     return;
                 }
-                _ = try self.open(w, op.address, op.site, depth);
+                _ = try self.open(w, op.address, op.site, depth, true);
                 try self.reg(w, op.result);
                 try w.writeAll(" = try rt.load(s, ");
                 try self.cell(w, op.address);
@@ -573,7 +579,7 @@ const Emitter = struct {
                     if (op.trigger == .not_last) try w.writeAll(";\n") else try w.print(") |k| try body_{d}(s, k);\n", .{self.slots[slot.first].body});
                     return;
                 }
-                const inner = try self.open(w, op.address, op.site, depth);
+                const inner = try self.open(w, op.address, op.site, depth, false);
                 if (op.address.slot) |slot| {
                     const trigger = switch (op.trigger) {
                         .none => unreachable,

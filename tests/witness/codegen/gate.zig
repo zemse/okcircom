@@ -51,13 +51,7 @@ const oversized = [_][]const u8{};
 
 /// Cases whose generated binary is known to differ from the interpreter: each still runs, its first
 /// difference is printed and counted as `divergent`, and a listed case that agrees fails the gate.
-const divergent = [_][]const u8{
-    // Since 090ee4c8 the interpreter reads a component's signal before the component is created (an inline
-    // switch arm read before `c = S()`); the generated runtime's `child` still fails `component_not_created`.
-    "arrays/witness/arm_later_component_o0",
-    "arrays/witness/arm_later_component_o1",
-    "arrays/witness/arm_later_component_o1.o2",
-};
+const divergent = [_][]const u8{};
 
 fn listedDivergent(name: []const u8) bool {
     for (divergent) |entry| if (std.mem.eql(u8, entry, name)) return true;

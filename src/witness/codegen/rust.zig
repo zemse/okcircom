@@ -746,9 +746,9 @@ const Emitter = struct {
         if (at.index != null) try w.writeAll(" + i");
     }
 
-    /// Starts a signal access: the index check, then the child's creation check, in a scope of their
-    /// own when either applies. Leaves the line of the access itself indented; returns its depth.
-    fn open(self: *Emitter, w: *Writer, at: ir.Address, site: ir.Number, depth: u32) Error!u32 {
+    /// Starts a signal access: the index check, then the child's creation check (a store's only), in a
+    /// scope of their own when either applies. Leaves the line of the access itself indented; returns its depth.
+    fn open(self: *Emitter, w: *Writer, at: ir.Address, site: ir.Number, depth: u32, load: bool) Error!u32 {
         self.uses.s = true;
         if (at.slot == null) self.uses.base = true;
         try indent(w, depth);
@@ -766,10 +766,16 @@ const Emitter = struct {
         if (at.slot) |slot| {
             self.uses.kids = true;
             try indent(w, depth + 1);
-            try w.writeAll("let k = rt::child(s, ");
-            try self.plus(w, "kids", slot);
-            try self.tail(w, site);
-            try w.writeAll(";\n");
+            if (load) {
+                try w.writeAll("let k = rt::bound(");
+                try self.plus(w, "kids", slot);
+                try w.writeAll(");\n");
+            } else {
+                try w.writeAll("let k = rt::child(s, ");
+                try self.plus(w, "kids", slot);
+                try self.tail(w, site);
+                try w.writeAll(";\n");
+            }
         }
         try indent(w, depth + 1);
         return depth + 1;
@@ -833,7 +839,7 @@ const Emitter = struct {
                     try w.writeAll(";\n");
                     return;
                 }
-                _ = try self.open(w, op.address, op.site, depth);
+                _ = try self.open(w, op.address, op.site, depth, true);
                 try self.assign(w, op.result);
                 try w.writeAll("rt::load(s, ");
                 try self.cell(w, op.address);
@@ -870,7 +876,7 @@ const Emitter = struct {
                     }
                     return;
                 }
-                const inner = try self.open(w, op.address, op.site, depth);
+                const inner = try self.open(w, op.address, op.site, depth, false);
                 if (op.address.slot) |slot| {
                     if (op.trigger != .not_last) try w.writeAll("if ");
                     try w.writeAll("rt::store_input(s, k, ");

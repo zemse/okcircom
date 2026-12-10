@@ -268,6 +268,13 @@ pub fn child(s: &mut State, entry: u32, frame: u32, site: u32) -> Step<u32> {
     Ok(instance)
 }
 
+/// The instance bound at `CHILDREN[entry]`, created or not: circom creates a component at its
+/// declaration, so a load before `c = T()` reads the current values.
+#[inline]
+pub fn bound(entry: u32) -> u32 {
+    circuit::CHILDREN[entry as usize]
+}
+
 #[inline]
 pub fn base(instance: u32) -> u32 {
     circuit::BASES[instance as usize]
@@ -351,10 +358,10 @@ pub fn run(s: &mut State, instance: u32, frame: u32, site: u32) -> Step<()> {
     Ok(())
 }
 
-/// `child`, then `load` at `offset` in it.
+/// `bound`, then `load` at `offset` in it.
 #[inline(never)]
 pub fn load_child(s: &mut State, entry: u32, offset: u32, frame: u32, site: u32) -> Step<Fe> {
-    let instance = child(s, entry, frame, site)?;
+    let instance = bound(entry);
     load(s, base(instance) + offset, frame, site)
 }
 

@@ -177,6 +177,12 @@ pub fn child(s: *State, entry: u32, frame: u32, site: u32) Error!u32 {
     return instance;
 }
 
+/// The instance bound at `children[entry]`, created or not: circom creates a component at its
+/// declaration, so a load before `c = T()` reads the current values.
+pub fn bound(entry: u32) u32 {
+    return circuit.children[entry];
+}
+
 pub fn base(instance: u32) u32 {
     return circuit.bases[instance];
 }
@@ -226,9 +232,9 @@ pub fn run(s: *State, instance: u32, frame: u32, site: u32) Error!void {
     s.ran[instance] = true;
 }
 
-/// `child`, then `load` at `offset` in it.
+/// `bound`, then `load` at `offset` in it.
 pub noinline fn loadChild(s: *State, entry: u32, offset: u32, frame: u32, site: u32) Error!Fe {
-    const instance = try child(s, entry, frame, site);
+    const instance = bound(entry);
     return load(s, base(instance) + offset, frame, site);
 }
 
