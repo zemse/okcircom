@@ -514,6 +514,29 @@ test "a known loop of unreached code past the iteration bound runs at run time" 
     }
 }
 
+test "known loops of unreached code after a run-time loop run at run time too" {
+    const previous = lane.setIterationLimit(1000);
+    defer _ = lane.setIterationLimit(previous);
+    const sources = [_][]const u8{
+        \\function f(x) { if (x > 1) { return 1; } var s = 0; for (var i = 0; i < 5000; i++) { s = s + i * x; } for (var i = 0; i < 5000; i++) { s = s + i; } return s; }
+        \\template T() { signal input a; signal output o; o <-- f(a); o * a === a; }
+        \\component main = T();
+        ,
+        \\function f(x) { if (x > 1) { return 1; } var s = 0; for (var j = 0; j < 2; j++) { for (var i = 0; i < 5000; i++) { s = s + i * x + j; } } return s; }
+        \\template T() { signal input a; signal output o; o <-- f(a); o * a === a; }
+        \\component main = T();
+        ,
+    };
+    for (sources) |bytes| {
+        errdefer std.debug.print("case {s}\n", .{bytes});
+        var elaborated = try plan(bytes);
+        defer elaborated.deinit();
+        const functions = elaborated.value.witness.functions;
+        try testing.expectEqual(@as(usize, 1), functions.len);
+        try testing.expectEqual(@as(usize, 2), count(functions[0].blocks, .loop));
+    }
+}
+
 test "a known loop of unreached code the witness cannot run at run time unrolls up to the iteration bound" {
     // 16 iterations unrolled in unreached code; a row store of a call whose returns differ in length needs
     // its index at compile time, so the loop of 20 unrolls.

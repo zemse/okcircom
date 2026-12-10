@@ -277,7 +277,8 @@ const Mark = struct {
     stores: @FieldType(execute.Emitter, "stores"),
     last: usize,
     unknown: bool,
-    conditions: usize,
+    /// A known loop pops the condition states of the statements around it, so the states are copied whole.
+    conditions: @FieldType(Frame, "conditions"),
     symbols: usize,
     marks: usize,
     report: ?execute.Report,
@@ -292,7 +293,7 @@ const Mark = struct {
             .stores = try emitter.stores.clone(executor.scratch),
             .last = emitter.last,
             .unknown = frame.unknown,
-            .conditions = frame.conditions.items.len,
+            .conditions = try frame.conditions.clone(executor.scratch),
             .symbols = frame.symbols.items.len,
             .marks = frame.marks.items.len,
             .report = if (executor.report) |out| out.* else null,
@@ -309,7 +310,7 @@ const Mark = struct {
         emitter.stores = self.stores;
         emitter.last = self.last;
         frame.unknown = self.unknown;
-        frame.conditions.shrinkRetainingCapacity(self.conditions);
+        frame.conditions = self.conditions;
         frame.symbols.shrinkRetainingCapacity(self.symbols);
         frame.marks.shrinkRetainingCapacity(self.marks);
         frame.returned = null;
