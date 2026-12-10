@@ -20,8 +20,8 @@ A published `Owned(T)` retains all backing bytes transitively in its arena, incl
 | Data | Required owner | Last consumer |
 | --- | --- | --- |
 | Source bytes and display paths | Source collection | Parsing and diagnostics |
-| Interned names, AST payloads | Parsed program | Semantic analysis, elaboration and witness lowering |
-| Raw signals and constraints | Elaborated circuit | O1, numbering and witness lowering |
+| Interned names, AST payloads | Parsed program | Semantic analysis, elaboration (which emits the witness plan) and the wasm and C generators |
+| Raw signals and constraints | Elaborated circuit | O1 and numbering; the signals also symbol writing and witness execution and generation |
 | O1 rows and substitutions | Simplified circuit | Numbering and witness reconstruction |
 | Final mappings, symbols and rows | Artifact result | Artifact writers and witness mapping |
 | Witness instructions | Witness-plan owner | Runtime execution and witness emission |
