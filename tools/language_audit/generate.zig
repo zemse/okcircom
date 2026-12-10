@@ -42,6 +42,10 @@ pub const Mutation = enum {
     false_assert,
     unknown_template_parameter,
     output_read_before_inputs,
+    /// Two or more sibling components of the main body with an input left unwired, which circom reports in its hash
+    /// map order (`reruns.unassigned_variants`). Drawn from a stream of its own (`invalid_percent / 6` of seeds), so
+    /// every other seed gives the bytes it gave before; keep it last, out of the main draw.
+    partly_wired_components,
 };
 
 /// A deliberate bus or tag error, drawn only for a seed with buses and no other mutation.
@@ -754,6 +758,45 @@ const Generator = struct {
             .false_assert => try w.writeAll("    assert(n == n + 1);\n"),
             .unknown_template_parameter => try w.print("    var m1 = 0;\n    if (in0 == 1) {{ m1 = 1; }}\n    component m0 = H(m1);\n    m0.x <== {s};\n    m0.y <== {s};\n", .{ a, b }),
             .output_read_before_inputs => try w.print("    component m0 = H(1);\n    signal m1 <== m0.z;\n    m0.x <== {s};\n    m0.y <== {s};\n", .{ a, b }),
+            .partly_wired_components => {
+                // Two or three components with an unwired input, and sometimes a fully wired one among them.
+                const partial = self.random.intRangeAtMost(u8, 2, 3);
+                const full_at: ?u8 = if (self.chance(40)) self.random.uintAtMost(u8, partial) else null;
+                var k: u8 = 0;
+                for (0..partial + 1) |slot| {
+                    if (full_at != null and slot == full_at.?) {
+                        try w.print("    component m{d} = H({d});\n    m{d}.x <== {s};\n    m{d}.y <== {s};\n", .{ k, self.random.uintAtMost(u8, 9), k, a, k, b });
+                        k += 1;
+                    }
+                    if (slot == partial) break;
+                    const p = self.random.uintAtMost(u8, 9);
+                    switch (self.random.uintLessThan(u8, 5)) {
+                        0 => try w.print("    component m{d} = H({d});\n    m{d}.{s} <== {s};\n", .{ k, p, k, self.pick([]const u8, &.{ "x", "y" }), self.signal() }),
+                        1 => try w.print("    component m{d} = H({d});\n", .{ k, p }),
+                        2 => {
+                            const length = self.random.intRangeAtMost(u8, 2, 3);
+                            const index = try self.fresh("i");
+                            try w.print("    component m{d} = G({d});\n", .{ k, length });
+                            try w.print("    for (var {s} = 0; {s} < {d}; {s}++) {{ m{d}.x[{s}] <== {s} + {s}; }}\n", .{ index, index, self.random.uintLessThan(u8, length), index, k, index, self.signal(), index });
+                        },
+                        3 => {
+                            // circom names the array, with the span of its first partly wired element's assignment.
+                            const unwired = self.random.uintLessThan(u8, 2);
+                            try w.print("    component m{d}[2];\n", .{k});
+                            for (0..2) |item| {
+                                try w.print("    m{d}[{d}] = H({d});\n    m{d}[{d}].x <== {s};\n", .{ k, item, p + item, k, item, a });
+                                if (item != unwired) try w.print("    m{d}[{d}].y <== {s};\n", .{ k, item, b });
+                            }
+                        },
+                        else => {
+                            const index = try self.fresh("i");
+                            try w.print("    component m{d}[2];\n", .{k});
+                            try w.print("    for (var {s} = 0; {s} < 2; {s}++) {{ m{d}[{s}] = H({s} + {d}); m{d}[{s}].y <== {s}; }}\n", .{ index, index, index, k, index, index, p, k, index, self.signal() });
+                        },
+                    }
+                    k += 1;
+                }
+            },
         }
     }
 
@@ -929,11 +972,13 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     var extra_prng: std.Random.DefaultPrng = .init(seed ^ 0xa54ff53a5f1d36f1);
     var satisfiable_prng: std.Random.DefaultPrng = .init(seed ^ 0x510e527fade682d1);
     var feature_prng: std.Random.DefaultPrng = .init(seed ^ 0x9b05688c2b3e6c1f);
+    var unwired_prng: std.Random.DefaultPrng = .init(seed ^ 0x1f83d9abfb41bd6b);
     var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .feature_random = feature_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
-        const mutations = std.enums.values(Mutation);
+        const mutations = std.enums.values(Mutation)[0 .. std.enums.values(Mutation).len - 1];
         generator.mutation = mutations[1 + generator.random.uintLessThan(usize, mutations.len - 1)];
     }
+    if (unwired_prng.random().uintLessThan(u8, 100) < options.invalid_percent / 6) generator.mutation = .partly_wired_components;
     generator.buses = generator.bus_random.uintLessThan(u8, 100) < options.bus_percent;
     if (generator.buses and generator.mutation == .none and generator.bus_random.uintLessThan(u8, 100) < options.invalid_percent) {
         const mutations = std.enums.values(BusMutation);
