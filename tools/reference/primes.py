@@ -7,7 +7,8 @@ OUT_DIR is a `PRIME=<prime> tools/reference/capture.sh OUT_DIR N -- SUITE/fixtur
 fixtures of every SUITE (a corpus directory), or of STAGED/fixtures where the cases were staged
 elsewhere (circomlib, see stage_circomlib.py). Its runs.log holds one line per repetition; every
 repetition of a case must agree on the classification, exit status and artifact and stdout digests;
-a stderr that differs between repetitions is recorded as null. RECORD.json keeps each case's agreed outcome by digest only, grouped by suite.
+a stderr that differs between repetitions is recorded as null. The runner digests a panic stderr with
+its thread id written `{thread}`, so a reference crash keeps its digest. RECORD.json keeps each case's agreed outcome by digest only, grouped by suite.
 With --merge, RECORD.json keeps its other suites, which must come from the same oracle, timeout and repetition
 count; the suites are written in name order.
 """
@@ -41,7 +42,8 @@ def digest(out_dir):
             sys.exit(f"{out_dir}: {case} repetitions differ: {outcome} vs {previous['outcome']}")
         previous["repetitions"] += 1
         previous["stderr"].add(fields["stderr"])
-    # A warning naming the staging path differs per run; such a stderr is recorded as null.
+    # A warning naming the staging path differs per run; such a stderr is recorded as null. Records captured
+    # before the runner wrote `{thread}` hold null for every reference crash.
     for captured in cases.values():
         stderr = captured.pop("stderr")
         captured["outcome"]["stderr_sha256"] = stderr.pop() if len(stderr) == 1 else None
