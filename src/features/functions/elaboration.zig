@@ -71,6 +71,9 @@ const Call = struct {
     /// reference's code copies only the returned cells into the destination.
     widest: usize = 0,
     uneven: bool = false,
+    /// The values a recursive call yields and the destination cells it passes, `widest` and the tail of the
+    /// returns before it, which must be the function's own when it ends; `mixed` when two calls differ.
+    recursed: ?struct { width: usize, tail: usize, mixed: bool = false } = null,
     /// The reference ran a `log`, or an `assert` over an unknown value, in this body: it then keeps the call
     /// whatever it computed (`can_be_simplified`).
     direct: bool = false,
@@ -116,6 +119,8 @@ const Sink = struct {
     target: Target,
     /// The call's run-time values, when there are more than its result's cells.
     widened: ?[]const ir.Register = null,
+    /// The row a variable assignment at indexes unknown at compile time stores into (`rowOf`).
+    row: ?Row = null,
 
     const Target = union(enum) {
         /// A `return`, or a signal: a fresh destination of zeros.
@@ -126,6 +131,10 @@ const Sink = struct {
         assigned: api.NodeId,
     };
 };
+
+/// The cells of a variable from the run-time cell `start` on, `length` of them: the row of a store at indexes
+/// unknown at compile time.
+const Row = struct { variable: *execute.Variable, start: ir.Register, length: usize };
 
 /// Cells of a variable a sink's call stores into, from `offset` on.
 const Destination = struct { variable: *execute.Variable, offset: usize, rest: []const usize, length: usize, fresh: bool };
@@ -160,6 +169,52 @@ fn destinationOf(executor: *Executor, frame: *Frame, sink: Sink) api.Failure!?De
             return .{ .variable = variable, .offset = offset, .rest = rest, .length = length, .fresh = false };
         },
     }
+}
+
+/// The row a variable assignment of a sink's call stores into when its indexes are unknown at compile time,
+/// computed once: the reference copies the call's values from the row's first cell at run time. The arrays
+/// lane evaluated the call-free indexes already, so evaluating them again only emits their code.
+fn rowOf(executor: *Executor, frame: *Frame, sink: *Sink) api.Failure!?Row {
+    if (sink.row) |row| return row;
+    const target = switch (sink.target) {
+        .assigned => |target| target,
+        .fresh, .declared => return null,
+    };
+    const access = try executor.path(target);
+    const symbol = frame.find(access.name) orelse return null;
+    if (symbol.data != .variable or access.member != null) return null;
+    const variable = symbol.data.variable;
+    if (access.before.len > variable.dims.len) return null;
+    for (access.before) |index| if (try callsIn(executor, index)) return null;
+    var start: ?ir.Register = null;
+    for (access.before, 0..) |index, position| {
+        const span = (try executor.get(index)).span;
+        const cell = try executor.single(try executor.eval(frame, index), span);
+        var stride: usize = 1;
+        for (variable.dims[position + 1 ..]) |rest| stride *= rest;
+        const term = if (stride == 1) cell.register else try operation(executor, frame, .mul, cell.register, try executor.constant(frame, stride), span);
+        start = if (start) |sum| try operation(executor, frame, .add, sum, term, span) else term;
+    }
+    var length: usize = 1;
+    for (variable.dims[access.before.len..]) |dimension| length *= dimension;
+    sink.row = .{ .variable = variable, .start = start orelse try executor.constant(frame, 0), .length = length };
+    return sink.row;
+}
+
+fn operation(executor: *Executor, frame: *Frame, opcode: ir.Opcode, left: ir.Register, right: ir.Register, span: api.Span) api.Failure!ir.Register {
+    const out = try frame.emitter.register();
+    try frame.emitter.emit(executor.scratch, .{ .binary = .{ .result = out, .opcode = opcode, .left = left, .right = right, .span = span } });
+    return out;
+}
+
+/// Opens a block run when `row` starts at cell `first`, returning the block to make current again after it.
+fn openRow(executor: *Executor, frame: *Frame, row: Row, first: usize, span: api.Span) api.Failure!usize {
+    const condition = try operation(executor, frame, .eq, row.start, try executor.constant(frame, first), span);
+    const parent = frame.emitter.current;
+    const block = try frame.emitter.block(executor.scratch);
+    try frame.emitter.emit(executor.scratch, .{ .branch = .{ .condition = condition, .then = block } });
+    frame.emitter.current = block.index();
+    return parent;
 }
 
 fn stateOf(executor: *Executor) ?*State {
@@ -210,7 +265,7 @@ fn statement(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId)
         state.sink = sink;
         defer state.sink = previous;
         try executor.statement(frame, id);
-        if (state.sink.?.widened) |results| try spread(executor, frame, state.sink.?, results, item.span);
+        if (state.sink.?.widened) |results| try spread(executor, frame, &state.sink.?, results, item.span);
         return true;
     };
     if (call) |current| if (current.settled != null or frame.speculative != 0) return unreached(executor, frame, current, id, item);
@@ -1136,8 +1191,15 @@ fn callOver(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.No
         var current = active;
         while (current) |other| : (current = other.previous) {
             if (other.function != function) continue;
-            if (!other.generalized) return (try invoke(executor, frame, id, function, arguments, span, .generalized, true)).value;
-            return try recursive(executor, frame, other, arguments, span);
+            if (!other.generalized) {
+                const first = try invoke(executor, frame, id, function, arguments, span, .generalized, true);
+                const shape = first.retry orelse return first.value;
+                // A recursive call ran before a longer return: run the body again with the shape it ended with.
+                preset = .{ .function = function, .shape = shape };
+                defer preset = null;
+                return (try invoke(executor, frame, id, function, arguments, span, .generalized, true)).value;
+            }
+            return try recursive(executor, frame, other, id, arguments, span);
         }
     }
     var reads = false;
@@ -1236,7 +1298,7 @@ fn argumentRegisters(executor: *Executor, arguments: []const Value, count: usize
 }
 
 /// A `call` of a generalized specialization still being emitted; its value is unknown.
-fn recursive(executor: *Executor, caller: *Frame, target: *Call, arguments: []const Value, span: api.Span) api.Failure!Value {
+fn recursive(executor: *Executor, caller: *Frame, target: *Call, site: api.NodeId, arguments: []const Value, span: api.Span) api.Failure!Value {
     var parameters: usize = 0;
     for (arguments) |argument| parameters += argument.cells.len;
     // Before the function's first return its result is taken to be one value; a later return of
@@ -1245,6 +1307,12 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, arguments: []co
     target.results = count;
     if (target.widest == 0) target.widest = count;
     if (parameters != target.parameters) return executor.unsupported(span, "recursive calls with arguments of another size are not supported");
+    // Returns of different lengths so far: the call passes its destination's cells and yields the longest
+    // return's values, which the function must keep to its end (`Call.recursed`).
+    const width = target.widest;
+    const tail: usize = if (target.uneven) width else 0;
+    const mixed = if (target.recursed) |seen| seen.mixed or seen.width != width or seen.tail != tail else false;
+    target.recursed = .{ .width = width, .tail = tail, .mixed = mixed };
     const index = target.reserved orelse blk: {
         const reserved = try ir.FunctionId.fromIndex(executor.functions.items.len);
         try executor.functions.append(executor.scratch, undefined);
@@ -1252,12 +1320,14 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, arguments: []co
         break :blk reserved;
     };
     const cells = try executor.scratch.alloc(execute.Cell, count);
-    const results = try executor.scratch.alloc(ir.Register, count);
-    for (cells, results) |*cell, *register| {
-        register.* = try caller.emitter.register();
-        cell.* = .{ .value = .non_quadratic, .register = register.* };
-    }
-    try caller.emitter.emit(executor.scratch, .{ .call = .{ .function = index, .arguments = try argumentRegisters(executor, arguments, parameters), .results = results, .span = span } });
+    const results = try executor.scratch.alloc(ir.Register, width);
+    for (results) |*register| register.* = try caller.emitter.register();
+    for (cells, results[0..count]) |*cell, register| cell.* = .{ .value = .non_quadratic, .register = register };
+    const sink = if (width != count or tail > 0) try sinkFor(executor, caller, site, span) else null;
+    const passed = try argumentRegisters(executor, arguments, parameters + tail);
+    if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
+    try caller.emitter.emit(executor.scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
+    if (sink) |found| widen(found, results);
     return .{ .dims = target.dims, .cells = cells };
 }
 
@@ -1283,7 +1353,16 @@ const Called = struct {
     direct: bool = false,
     /// A known result the reference keeps the call for (`Stale.keep`), `writes` its results.
     kept: bool = false,
+    /// A generalized run whose recursive calls ran before a longer return, to run again with this shape; it
+    /// emitted nothing.
+    retry: ?Shape = null,
 };
+
+/// The values a function's `return`s yield (`Call.widest`) and whether they differ in length.
+const Shape = struct { width: usize, uneven: bool };
+
+/// The shape a generalized run of `function` starts with, from a run its recursive calls preceded.
+threadlocal var preset: ?struct { function: api.NodeId, shape: Shape } = null;
 
 /// `execute_function_call`: a fresh known frame without condition states over the argument values in
 /// `mode`. Without `emit` only the result's values are wanted, and no `call` is emitted.
@@ -1322,6 +1401,12 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         parameters += cells.len;
     }
     var call: Call = .{ .frame = &frame, .previous = active, .function = function_id, .parameters = parameters, .generalized = mode == .generalized };
+    const retried = if (preset) |given| mode == .generalized and given.function == function_id else false;
+    if (retried) {
+        call.widest = preset.?.shape.width;
+        call.uneven = preset.?.shape.uneven;
+        preset = null;
+    }
     active = &call;
     defer active = call.previous;
     const body_node = try executor.get(function.body);
@@ -1360,8 +1445,12 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     const cells = try scratch.alloc(execute.Cell, result.cells.len);
     // Run-time values beyond the result's cells: a sink's destination takes them (`widen`).
     const wide = call.uneven or call.widest != result.cells.len;
-    if (wide and call.reserved != null) return executor.unsupported(span, "recursive calls of a function whose returns differ in length are not supported");
     const tail: usize = if (call.uneven) call.widest else 0;
+    if (call.recursed) |seen| if (seen.mixed or seen.width != call.widest or seen.tail != tail) {
+        if (retried or mode != .generalized) return executor.unsupported(span, "recursive calls of a function before a longer return of it are not supported");
+        executor.functions.shrinkRetainingCapacity(functions);
+        return .{ .value = result, .retry = .{ .width = call.widest, .uneven = call.uneven } };
+    };
     if (call.uneven) try padReturns(&frame, local, parameters, call.widest);
     const blocks = try scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
     for (frame.emitter.blocks.items, blocks) |list, *out| out.* = list.items;
@@ -1386,7 +1475,12 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     for (cells, result.cells, results[0..cells.len]) |*cell, source, register| cell.* = .{ .value = source.value, .register = register };
     const sink = if (wide) try sinkFor(executor, caller, site, span) else null;
     const passed = try argumentRegisters(executor, arguments, parameters + tail);
-    if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
+    if (tail > 0) {
+        // The destination's indexes are the caller's code.
+        active = call.previous;
+        defer active = &call;
+        try tailArguments(executor, caller, sink, passed[parameters..]);
+    }
     try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
     if (sink) |found| widen(found, results);
     if (call.effects) if (callOf(caller)) |outer| {
@@ -1412,6 +1506,32 @@ fn sinkFor(executor: *Executor, caller: *const Frame, site: ?api.NodeId, span: a
 fn tailArguments(executor: *Executor, caller: *Frame, sink: ?*Sink, out: []ir.Register) api.Failure!void {
     const found = sink orelse return executor.malformed(null);
     const destination = try destinationOf(executor, caller, found.*);
+    if (destination == null) if (try rowOf(executor, caller, found)) |row| {
+        // The row's cells before the call, read through temporaries each row's branch fills.
+        const zero = try executor.constant(caller, 0);
+        const shown = @min(out.len, row.length);
+        const first = try caller.emitter.local(shown);
+        for (0..shown) |position| try caller.emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = zero } });
+        var cell: usize = 0;
+        while (row.length > 0 and cell < row.variable.cells.len) : (cell += row.length) {
+            const parent = try openRow(executor, caller, row, cell, (try executor.get(found.call)).span);
+            for (0..shown) |position| {
+                const value = try caller.emitter.register();
+                try caller.emitter.emit(executor.scratch, .{ .load_local = .{ .result = value, .local = @fromBackingInt(row.variable.first_local + @as(u32, @intCast(cell + position))) } });
+                try caller.emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = value } });
+            }
+            caller.emitter.current = parent;
+        }
+        for (out, 0..) |*register, position| {
+            if (position >= shown) {
+                register.* = zero;
+                continue;
+            }
+            register.* = try caller.emitter.register();
+            try caller.emitter.emit(executor.scratch, .{ .load_local = .{ .result = register.*, .local = @fromBackingInt(first + @as(u32, @intCast(position))) } });
+        }
+        return;
+    };
     for (out, 0..) |*register, position| {
         if (destination) |into| if (!into.fresh and position < into.length) {
             register.* = try caller.emitter.register();
@@ -1433,12 +1553,26 @@ fn widen(sink: *Sink, results: []const ir.Register) void {
 /// After a variable store of a sink's call: the reference copies the run-time values flat into the
 /// destination, where the store filled the result's cells row by row. Cells known at compile time that the
 /// witness writes keep their values there but are stale (`Stale.mark`).
-fn spread(executor: *Executor, frame: *Frame, sink: Sink, results: []const ir.Register, span: api.Span) api.Failure!void {
+fn spread(executor: *Executor, frame: *Frame, sink: *Sink, results: []const ir.Register, span: api.Span) api.Failure!void {
     switch (sink.target) {
         .fresh => return,
         .declared, .assigned => {},
     }
-    const into = try destinationOf(executor, frame, sink) orelse return executor.unsupported(span, "a function whose returns differ in length is supported only stored at indexes known at compile time");
+    const into = try destinationOf(executor, frame, sink.*) orelse {
+        // Indexes unknown at compile time: the arrays lane left every cell unknown, and the witness copies the
+        // values into the row its run-time indexes select.
+        const row = try rowOf(executor, frame, sink) orelse return executor.unsupported(span, "a function whose returns differ in length is supported only stored into a variable without calls in its indexes");
+        var cell: usize = 0;
+        while (row.length > 0 and cell < row.variable.cells.len) : (cell += row.length) {
+            const parent = try openRow(executor, frame, row, cell, span);
+            for (0..@min(results.len, row.length)) |position| {
+                const local = row.variable.first_local + @as(u32, @intCast(cell + position));
+                try frame.emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = results[position] } });
+            }
+            frame.emitter.current = parent;
+        }
+        return;
+    };
     const stale = frame.stale orelse return executor.unsupported(span, "a function whose returns differ in length is not supported here");
     for (0..@min(results.len, into.length)) |position| {
         const target = into.offset + position;

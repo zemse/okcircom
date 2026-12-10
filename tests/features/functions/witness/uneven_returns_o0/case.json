@@ -1,0 +1,5 @@
+{
+  "case_id": "uneven_returns_o0",
+  "mode": "O0",
+  "provenance": "Written for the functions lane: calls of functions whose returns differ in length stored into a row chosen at run time and returned through recursion"
+}

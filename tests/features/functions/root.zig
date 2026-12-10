@@ -21,7 +21,8 @@ const Expect = enum {
     rejected,
 };
 
-const Base = struct { name: []const u8, expect: Expect, code: []const u8 = "", diagnostic: []const u8 = "" };
+/// `alone`: also compiled with this lane's handlers alone; false when the source needs another lane's.
+const Base = struct { name: []const u8, expect: Expect, code: []const u8 = "", diagnostic: []const u8 = "", alone: bool = true };
 
 const bases = [_]Base{
     .{ .name = "fn_known", .expect = .exact },
@@ -41,6 +42,7 @@ const bases = [_]Base{
     .{ .name = "reject_loop_double_assignment", .expect = .rejected, .code = "signal_assigned_twice", .diagnostic = "Signal has been already assigned" },
     .{ .name = "reject_loop_signal_declaration", .expect = .rejected, .code = "signal_outside_original_scope", .diagnostic = "error[T2011]" },
     .{ .name = "reject_loop_unknown_constraint", .expect = .rejected, .code = "unreachable_constraints", .diagnostic = "error[T2005]" },
+    .{ .name = "uneven_returns", .expect = .exact, .alone = false },
 };
 
 const Case = struct {
@@ -180,6 +182,7 @@ test "reference fixtures: exact artifacts and the reference's rejections" {
     const alone = functionsOnly();
     for (cases) |case| {
         for ([_]*const circom.Features{ &registered, &alone }) |features| {
+            if (features == &alone and !case.base.alone) continue;
             var report: circom.Report = .{};
             const result = circom.compileSourcesWith(testing.allocator, &.{.{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source }}, .{ .optimization = case.optimization }, null, &report, features);
             switch (case.base.expect) {
@@ -334,6 +337,52 @@ test "witness-only recursion reaches one generalized function" {
         if (instruction == .call and instruction.call.function.index() == index) recursive = true;
     };
     try testing.expect(recursive);
+}
+
+test "witness-only recursion of a function whose returns differ in length passes the destination's cells" {
+    // `f` returns two or three values: the generalized specialization takes three parameters after its
+    // own two, which its shorter `return` ends with, and its recursive call passes them too. In the second
+    // source the recursive call comes before the longer `return`, so the body runs again with that shape.
+    const sources = [_][]const u8{
+        \\function f(x, n) { if (x == 0) { return [3, 4]; } if (n == 0) { return [1, 2, 5]; } return f(x, n - 1); }
+        \\template T() { signal input a; signal output o; var v[3] = f(a, 2); o <-- v[0] + v[a]; }
+        \\component main = T();
+        ,
+        \\function f(x, n) { if (x == 0) { return [3, 4]; } var t[3] = f(x - 1, n); if (n == 0) { return [1, 2, 5]; } return t; }
+        \\template T() { signal input a; signal output o; var v[3] = f(a, 1); o <-- v[0] + v[1]; }
+        \\component main = T();
+    };
+    for (sources) |bytes| {
+        errdefer std.debug.print("case {s}\n", .{bytes});
+        var elaborated = try plan(bytes);
+        defer elaborated.deinit();
+        var recursive = false;
+        for (elaborated.value.witness.functions, 0..) |function, index| for (function.blocks) |block| for (block) |instruction| {
+            if (instruction != .call or instruction.call.function.index() != index) continue;
+            recursive = true;
+            try testing.expectEqual(@as(u32, 5), function.parameters);
+            try testing.expectEqual(@as(u32, 3), function.results);
+            try testing.expectEqual(@as(usize, 5), instruction.call.arguments.len);
+            try testing.expectEqual(@as(usize, 3), instruction.call.results.len);
+        };
+        try testing.expect(recursive);
+    }
+}
+
+test "a call of a function whose returns differ in length stores into a row chosen at run time" {
+    // The row's cells before the call go to the witness function, and every value it returns is stored
+    // into the row its run-time index selects, under one branch per row.
+    var elaborated = try plan(
+        \\function f(x) { if (x == 0) { return [3, 4]; } return [1, 2, 5]; }
+        \\template T() { signal input a; signal output o; var v[2][3]; v[a] = f(a); o <-- v[1][0]; }
+        \\component main = T();
+    );
+    defer elaborated.deinit();
+    const functions = elaborated.value.witness.functions;
+    try testing.expectEqual(@as(usize, 1), functions.len);
+    try testing.expectEqual(@as(u32, 4), functions[0].parameters);
+    try testing.expectEqual(@as(u32, 3), functions[0].results);
+    try testing.expectEqual(@as(usize, 1), mainCalls(elaborated.value));
 }
 
 /// The `call` instructions of the main template's body.
@@ -537,9 +586,9 @@ test "known loops of unreached code after a run-time loop run at run time too" {
     }
 }
 
-test "a known loop of unreached code the witness cannot run at run time unrolls up to the iteration bound" {
-    // 16 iterations unrolled in unreached code; a row store of a call whose returns differ in length needs
-    // its index at compile time, so the loop of 20 unrolls.
+test "a known loop of unreached code storing a call whose returns differ in length into rows runs at run time" {
+    // 16 iterations unrolled in unreached code; the loop of 20 runs at run time, each row chosen by its
+    // run-time index.
     const previous = lane.setIterationLimit(4096);
     defer _ = lane.setIterationLimit(previous);
     var elaborated = try plan(
@@ -549,7 +598,9 @@ test "a known loop of unreached code the witness cannot run at run time unrolls 
         \\component main = T();
     );
     defer elaborated.deinit();
-    for (elaborated.value.witness.functions) |function| try testing.expectEqual(@as(usize, 0), count(function.blocks, .loop));
+    var loops: usize = 0;
+    for (elaborated.value.witness.functions) |function| loops += count(function.blocks, .loop);
+    try testing.expectEqual(@as(usize, 1), loops);
 }
 
 test "static rejections report the reference stage" {

@@ -9,6 +9,12 @@
       "runs_per_case": 6,
       "timeout_ms": 60000,
       "note": "B16 functions and loops cases, recorded by the active host oracle; reference-sanity found nothing"
+    },
+    {
+      "command": "CIRCOM=<main checkout>/tools/local/circom-v2.2.3/target/release/circom TIMEOUT_MS=60000 tools/reference/capture.sh OUT 6 -- tests/features/functions/fixtures/uneven_returns_o0 tests/features/functions/fixtures/uneven_returns_o1",
+      "runs_per_case": 6,
+      "timeout_ms": 60000,
+      "note": "uneven function returns (tail parameters, a row chosen at run time, recursion), recorded by the active host oracle; reference-sanity found nothing"
     }
   ],
   "committed_run": "repetition 0 of the session",
@@ -386,6 +392,28 @@
       "sym_sha256": null,
       "stdout_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
       "stderr_sha256": "231efa6208f2a43eeebc6e98d3641d5b470776d7bf5141713bdf4c135b44956f"
+    },
+    {
+      "case_id": "uneven_returns_o0",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "6c894b6e0d7a796d9d0b8834c55356d060cfae4a23df6b2e7cf302d5bda8dfab",
+      "sym_sha256": "19f99a79c87470c16b10562379586d85ec6ad6a25edf1816f6ecceba5092edfa",
+      "stdout_sha256": "b6f55081153fc5ef741b49ed99da86e3243a5092abf0e48066a31c9f5c13f1bd",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "case_id": "uneven_returns_o1",
+      "runs": 6,
+      "classification": "accepted",
+      "distinct_outcomes": 1,
+      "exit_code": 0,
+      "r1cs_sha256": "12e61655e7c1870a98f1cbecf6ea12475fa8dfab4e4ebf9b58e65291ec434814",
+      "sym_sha256": "e042c19eb706af6fc2d6d188da9aa059eeb268e9cfc5fdfb1681e3b7680c89df",
+      "stdout_sha256": "c2e1f4f8e32235a5b913e1f74502014fdcbf467c8793336baab41eae2662ee2e",
+      "stderr_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
     }
   ]
 }

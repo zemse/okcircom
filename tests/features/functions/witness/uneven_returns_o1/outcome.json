@@ -1,0 +1,10 @@
+{
+  "case_id": "uneven_returns_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "c89702ae3ee94322b40f6afe8b3be1ae251901a4934a1b1ebe31b927e25e7d80",
+  "wtns_sha256": "a5a7809769d4548bca817ffc0c529207b952d640820f79c30d4af0852f342cf2",
+  "wtns_bytes": 204
+}

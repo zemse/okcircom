@@ -51,6 +51,8 @@ const cases = [_]Case{
     embed("shadow_while_cond_o1", false),
     embed("shadow_zero_o0", false),
     embed("template_shadow_o0", false),
+    embed("uneven_returns_o0", false),
+    embed("uneven_returns_o1", false),
     embed("unknown_returns_o0", false),
     embed("unknown_returns_o1", false),
     embed("unreached_loops_o0", false),
