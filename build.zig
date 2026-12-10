@@ -5,6 +5,16 @@ const lanes = @import("src/api/lanes.zig");
 /// Lanes the `circom` pipeline module imports: the core stages, then the feature lanes it dispatches to.
 const pipeline = [_][]const u8{ "source", "lexer", "semantic", "elaborate", "o1", "numbering", "output", "functions", "arrays", "sugar", "tags", "buses", "witness_codegen", "witness_runtime", "witness_io", "wasm" };
 
+/// The corpora lane tests read at run time rather than embed, by lane (see `addInputs`).
+const lane_inputs = [_]struct { []const u8, []const []const u8 }{
+    .{ "field", &.{"tests/corpus/primes"} },
+    .{ "language_audit", &.{ "tests/corpus/adversarial/fixtures", "tests/corpus/diagnostics/cases", "tests/corpus/diagnostics/goldens.json" } },
+    // The constraint-satisfaction sweep reads every `tests/{corpus,features}/*/captures`.
+    .{ "witness_runtime", &.{ "tests/corpus", "tests/features" } },
+    .{ "witness_io", &.{ "tests/witness/io/golden", "tests/witness/io/primes" } },
+    .{ "real_corpus", &.{ "tests/corpus/real/circomlib/witness", "tests/corpus/real/projects/sources", "tests/corpus/real/projects-primes" } },
+};
+
 pub fn build(b: *std.Build) void {
     @setEvalBranchQuota(10000);
     comptime {
@@ -145,18 +155,51 @@ pub fn build(b: *std.Build) void {
         for ([_]*std.Build.Module{ mod, tests }) |test_mod| {
             const artifact = b.addTest(.{ .root_module = test_mod });
             const run = b.addRunArtifact(artifact);
+            if (test_mod == tests) for (lane_inputs) |entry| {
+                if (std.mem.eql(u8, entry[0], lane.name)) for (entry[1]) |path| addInputs(b, run, root_path, path);
+            };
             step.dependOn(&run.step);
             unit.dependOn(&run.step);
         }
         all.addImport(lane.name, mod);
     }
-    integration.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = all })).step);
+    // The goldens these tests read at run time are no compile inputs: as file inputs of the run step, a changed
+    // one reruns them.
+    const run_all = b.addRunArtifact(b.addTest(.{ .root_module = all }));
+    for ([_][]const u8{
+        "tests/corpus/diagnostics/cases",
+        "tests/corpus/primes/diagnostics/cases",
+        "tests/corpus/json/primes",
+        "tests/corpus/o2/primes",
+        "tests/corpus/o2/variants/primes",
+        "tests/corpus/foundation/captures",
+        "tests/corpus/mixed/captures",
+        "tests/corpus/adversarial/captures",
+        "tests/corpus/custom/captures",
+        "tests/features/arrays/captures",
+        "tests/features/buses/captures",
+        "tests/features/functions/captures",
+        "tests/features/sugar/captures",
+        "tests/features/tags/captures",
+        "tests/witness/io/golden",
+        "tests/corpus/real/circomlib/captures",
+        "tests/corpus/real/circomlib/fixtures",
+        "tests/corpus/real/circomlib/witness",
+        "tests/corpus/real/o2.json",
+    }) |path| addInputs(b, run_all, root_path, path);
+    integration.dependOn(&run_all.step);
     // The console goldens run on their own test binary, beside `all.zig` rather than after it.
     const console = b.createModule(.{ .root_source_file = b.path("tests/console.zig"), .target = target, .optimize = optimize });
     console.addImport("circom", core);
     console.addImport("manifest", manifest);
     console.addOptions("build_options", build_options);
     const run_console = b.addRunArtifact(b.addTest(.{ .root_module = console }));
+    for ([_][]const u8{
+        "tests/corpus/foundation/captures",
+        "tests/corpus/mixed/captures",
+        "tests/corpus/adversarial/captures",
+        "tests/corpus/custom/captures",
+    }) |path| addInputs(b, run_console, root_path, path);
     integration.dependOn(&run_console.step);
     // Compiles a 6000-component circuit 15 times per flag set, so it stays out of `test`.
     const threads = b.createModule(.{ .root_source_file = b.path("tests/integration/threads.zig"), .target = target, .optimize = optimize });
@@ -417,6 +460,29 @@ pub fn build(b: *std.Build) void {
 
     const fmt = b.addFmt(.{ .paths = &.{ b.path("build.zig"), b.path("build.zig.zon"), b.path("src"), b.path("tests"), b.path("tools/reference"), b.path("tools/artifact_diff"), b.path("tools/language_audit"), b.path("tools/generator"), b.path("tools/witness_reference"), b.path("tools/bench"), b.path("tools/profile"), b.path("tools/constraints_bin") }, .check = true });
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
+}
+
+/// Makes `run` rerun when the file at `path` (relative to the build root `root`), or any file under it, changes,
+/// and the configure phase rerun when a file under it is added or removed.
+fn addInputs(b: *std.Build, run: *std.Build.Step.Run, root: []const u8, path: []const u8) void {
+    const io = b.graph.io;
+    const full = std.fs.path.join(b.graph.arena, &.{ root, path }) catch @panic("OOM");
+    var dir = std.Io.Dir.cwd().openDir(io, full, .{ .iterate = true }) catch |err| switch (err) {
+        error.NotDir => return run.addFileInput(b.path(path)),
+        else => std.debug.panic("cannot open the test input {s}: {t}", .{ full, err }),
+    };
+    defer dir.close(io);
+    b.dependOnDirectoryContents(b.path(path));
+    var walker = dir.walk(b.graph.arena) catch @panic("OOM");
+    defer walker.deinit();
+    while (walker.next(io) catch |err| std.debug.panic("cannot list the test input {s}: {t}", .{ full, err })) |entry| {
+        const sub_path = b.pathJoin(&.{ path, entry.path });
+        switch (entry.kind) {
+            .directory => b.dependOnDirectoryContents(b.path(sub_path)),
+            .file => run.addFileInput(b.path(sub_path)),
+            else => {},
+        }
+    }
 }
 
 /// The checkout that holds `tools/local`: for a linked git worktree anywhere (`.git` is a file naming
