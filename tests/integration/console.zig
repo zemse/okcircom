@@ -108,6 +108,7 @@ test "the command line matches the reference's goldens through the executable" {
         mismatches += 1;
         std.debug.print("{s}", .{text});
     };
+    std.debug.print("console cli: cases={d} mismatches={d}\n", .{ goldens.cases.len, mismatches });
     try testing.expectEqual(@as(usize, 0), mismatches);
 }
 
@@ -218,7 +219,7 @@ test "every corpus capture prints the reference's console output where the outco
             std.debug.print("{s}", .{text});
         }
     }
-    errdefer std.debug.print("console: accepted={d} exact, rejected={d} ({d} report gaps), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.gaps, totals.outcome, totals.failures });
+    defer std.debug.print("console: accepted={d} exact, rejected={d} ({d} report gaps), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.gaps, totals.outcome, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
     try testing.expect(totals.accepted > 0 and totals.rejected > 0);
 }
