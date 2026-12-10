@@ -708,7 +708,7 @@ fn read(ex: *Executor, frame: *Frame, state: *State, place: Place, span: api.Spa
         },
         .component => |owner| {
             const component = owner.cell;
-            if (place.kind == .output and component.remaining != 0) return ex.fail(.missing_inputs, span);
+            if (place.kind == .output and component.remaining != 0 and frame.speculative == 0) return ex.fail(.missing_inputs, span);
             for (cells, 0..) |*cell, position| {
                 const local: u32 = @intCast(place.first + position);
                 if (component.inputs[local] == .none and frame.speculative == 0) return uninitialized(ex, place, span);

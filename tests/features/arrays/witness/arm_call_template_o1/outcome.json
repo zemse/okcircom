@@ -1,0 +1,10 @@
+{
+  "case_id": "arm_call_template_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "2cfe84f2a2009720c0b1a22aa577ab31d17cd6f873b16f074542b3700bda4466",
+  "wtns_sha256": "700d31f32f747fbc50b5876e2a3586cc5117b475f34e907bb879211e66ead3ae",
+  "wtns_bytes": 684
+}

@@ -12785,6 +12785,168 @@
       "files": [
         "ex21_unknown_if_output_o1.circom"
       ]
+    },
+    {
+      "args": [
+        "ex22_signal_array_call_arm_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ex22_signal_array_call_arm_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nfunction g(k){ var r[3] = [1, 2, 3]; return [r[k], 1, 2]; }\ntemplate M(){ signal input a; signal output o; signal s[3]; s <-- a > 1 ? g(1) : [4, 5, 6]; o <-- s[1]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./ex22_signal_array_call_arm_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ex22_signal_array_call_arm_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ex22_signal_array_call_arm_o1.circom",
+        "ex22_signal_array_call_arm_o1.r1cs",
+        "ex22_signal_array_call_arm_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ex23_arm_output_array_element_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ex23_arm_output_array_element_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q[2]; q[0] <== i * i; q[1] <== q[0] * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); o <-- a > 1 ? c.q[1] : 0; c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 2\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./ex23_arm_output_array_element_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ex23_arm_output_array_element_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ex23_arm_output_array_element_o1.circom",
+        "ex23_arm_output_array_element_o1.r1cs",
+        "ex23_arm_output_array_element_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ex24_arm_output_component_array_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ex24_arm_output_component_array_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c[2]; c[0] = S(); c[1] = S(); o <-- a > 1 ? c[1].q : 0; c[0].i <== a; c[1].i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 2\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./ex24_arm_output_component_array_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ex24_arm_output_component_array_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ex24_arm_output_component_array_o1.circom",
+        "ex24_arm_output_component_array_o1.r1cs",
+        "ex24_arm_output_component_array_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ex25_arm_output_bus_field_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ex25_arm_output_bus_field_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus P() { signal x; signal y; }\ntemplate S(){ signal input i; P() output q; q.x <== i * i; q.y <== q.x * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); o <-- a > 1 ? c.q.y : 0; c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 2\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./ex25_arm_output_bus_field_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ex25_arm_output_bus_field_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ex25_arm_output_bus_field_o1.circom",
+        "ex25_arm_output_bus_field_o1.r1cs",
+        "ex25_arm_output_bus_field_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ex26_fn_return_call_arm_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ex26_fn_return_call_arm_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nfunction g(k){ var r[3] = [1, 2, 3]; return [r[k], 1, 2]; }\nfunction h(x){ return x > 1 ? g(1) : [4, 5, 6]; }\ntemplate M(){ signal input a; signal output o; var v[3] = h(a); o <-- v[2] + v[0]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./ex26_fn_return_call_arm_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ex26_fn_return_call_arm_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ex26_fn_return_call_arm_o1.circom",
+        "ex26_fn_return_call_arm_o1.r1cs",
+        "ex26_fn_return_call_arm_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ex27_array_nested_call_arms_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ex27_array_nested_call_arms_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nfunction g(k){ var r[3] = [1, 2, 3]; return [r[k], k, 2]; }\ntemplate M(){ signal input a; signal output o; var v[3] = a > 1 ? g(2) : (a > 0 ? [7, 8, 9] : g(0)); o <-- v[a]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m ./ex27_array_nested_call_arms_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ex27_array_nested_call_arms_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ex27_array_nested_call_arms_o1.circom",
+        "ex27_array_nested_call_arms_o1.r1cs",
+        "ex27_array_nested_call_arms_o1.sym"
+      ]
     }
   ]
 }

@@ -1,0 +1,10 @@
+{
+  "case_id": "arm_component_output_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "c16547088d0af1f640f207a74084ac92dd1584c1b0a6d4e3d5a7e0f0b0bb1b93",
+  "wtns_sha256": "df9e26ae666b71d7a2c5779300368c34eabc674022179e978cb0db14ad178566",
+  "wtns_bytes": 684
+}

@@ -1,5 +1,6 @@
-//! B17 arrays lane, witness side: stale cells (`Fold` in src/features/arrays/elaborate.zig) and a main with
-//! inline-array arguments whose `parallel` template uses anonymous components. Each case under
+//! B17 arrays lane, witness side: stale cells (`Fold` in src/features/arrays/elaborate.zig), a main with
+//! inline-array arguments whose `parallel` template uses anonymous components, and inline switches with an
+//! unknown condition over arrays (call arms, nested arms, function bodies, component outputs). Each case under
 //! `witness/` was captured from the pinned reference's `--wasm` witness by
 //! `tools/witness_reference/capture.sh` and must give the reference's `.wtns` bytes. Run from
 //! `tests/all.zig`, which links the witness lanes the lane's own tests do not.
@@ -30,6 +31,12 @@ const cases = [_]Case{
     embed("stale_nested_o1"),
     embed("inline_main_parallel_o0"),
     embed("inline_main_parallel_o1"),
+    embed("arm_call_template_o0"),
+    embed("arm_call_template_o1"),
+    embed("arm_call_function_o0"),
+    embed("arm_call_function_o1"),
+    embed("arm_component_output_o0"),
+    embed("arm_component_output_o1"),
 };
 
 const Outcome = struct { case_id: []const u8, mode: []const u8, wtns_sha256: []const u8, wtns_bytes: u64 };

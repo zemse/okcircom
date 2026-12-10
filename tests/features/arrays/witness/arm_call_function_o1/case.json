@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_call_function_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of inline switches with an unknown condition over arrays"
+}

@@ -348,10 +348,11 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
             return literal.value;
         },
         // `InlineSwitchOp` over arrays: an unknown condition folds to one `NonQuadratic`, whose witness is the
-        // first cell of the selected array.
+        // first cell of the selected array. Function code run only for the witness keeps the whole array.
         .conditional => |choice| {
-            if (!try arrayValued(ex, frame, choice.yes)) return null;
-            return (try element(ex, frame, id)).value;
+            if (!try arrayValued(ex, frame, choice.yes) and !try arrayValued(ex, frame, choice.no)) return null;
+            const result = try element(ex, frame, id);
+            return if (frame.runtime) result.witness orelse result.value else result.value;
         },
         .index, .member => {
             const access = try accessOf(ex, id) orelse return null;
@@ -724,7 +725,7 @@ fn oneCell(ex: *Executor, frame: *Frame, witness: Value) api.Failure!Element {
 fn element(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Element {
     const item = try ex.get(id);
     switch (item.data) {
-        .conditional => |choice| if (try arrayValued(ex, frame, choice.yes)) {
+        .conditional => |choice| if (try arrayValued(ex, frame, choice.yes) or try arrayValued(ex, frame, choice.no)) {
             const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
             if (condition.value == .number) return .{ .value = try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no) };
             return oneCell(ex, frame, try switchArrays(ex, frame, choice.yes, choice.no, condition.register));
@@ -882,7 +883,8 @@ fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, c
     for ([_]api.NodeId{ yes, no }, &arms, &values, 0..) |arm, *slot, *value, index| {
         slot.* = try frame.emitter.block(ex.scratch);
         frame.emitter.current = slot.index();
-        value.* = try ex.eval(frame, arm);
+        const selected = try element(ex, frame, arm);
+        value.* = selected.witness orelse selected.value;
         if (index == 0) first = try frame.emitter.local(value.cells.len);
         for (value.cells[0..@min(value.cells.len, values[0].cells.len)], 0..) |cell, position| {
             try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = cell.register } });
@@ -972,7 +974,7 @@ const Target = union(enum) {
 fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
     const item = try ex.get(id);
     switch (item.data) {
-        .conditional => |choice| return arrayValued(ex, frame, choice.yes),
+        .conditional => |choice| return try arrayValued(ex, frame, choice.yes) or try arrayValued(ex, frame, choice.no),
         .index, .member => {
             const access = try accessOf(ex, id) orelse return false;
             const symbol = frame.find(access.name) orelse return false;
@@ -997,7 +999,9 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
     var copies: std.ArrayList(Copy) = .empty;
     switch (item.data) {
         .conditional => |choice| {
-            if (!try arrayValued(ex, frame, choice.yes)) return null;
+            // An array slot takes an array whatever the arms' forms (a call arm's shape shows only once it runs).
+            const row = if (execute.locate(target.dims(), at)) |slot| slot[1].len > 0 else false;
+            if (!row and !try arrayValued(ex, frame, choice.yes) and !try arrayValued(ex, frame, choice.no)) return null;
             const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
             if (condition.value == .number) return try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
             const parent = frame.emitter.current;
@@ -1007,7 +1011,8 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *slot| {
                 slot.* = try frame.emitter.block(ex.scratch);
                 frame.emitter.current = slot.index();
-                const value = try ex.eval(frame, arm);
+                const selected = try element(ex, frame, arm);
+                const value = selected.witness orelse selected.value;
                 copies.clearRetainingCapacity();
                 _ = insertPlan(ex.scratch, target.dims(), at, value.dims, 0, &copies) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
@@ -1340,7 +1345,7 @@ fn readComponent(ex: *Executor, frame: *Frame, component: *Component, member: ap
     const child = ex.nodes.items[child_index];
     const declared = child.find(member) orelse return ex.malformed(span);
     if (declared.kind == .intermediate) return ex.malformed(span);
-    if (declared.kind == .output and cell.remaining != 0) return ex.fail(.missing_inputs, span);
+    if (declared.kind == .output and cell.remaining != 0 and frame.speculative == 0) return ex.fail(.missing_inputs, span);
     const offset, const rest = execute.locate(declared.dims, tail.?) orelse return ex.fail(.out_of_bounds, span);
     const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
     for (cells, 0..) |*item, position| {
@@ -1409,12 +1414,12 @@ fn readUnknownComponent(ex: *Executor, frame: *Frame, component: *Component, mem
 // ------------------------------------------------------------------ array template arguments
 
 /// Whether a call argument is an array by its form: an inline array, a variable access with dimensions left,
-/// or an inline switch whose branches are. Other arguments go through the core.
+/// or an inline switch with a branch that is. Other arguments go through the core.
 fn arrayValued(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
     const item = try ex.get(id);
     return switch (item.data) {
         .array_literal => true,
-        .conditional => |choice| arrayValued(ex, frame, choice.yes),
+        .conditional => |choice| try arrayValued(ex, frame, choice.yes) or try arrayValued(ex, frame, choice.no),
         .name, .index => {
             const access = try accessOf(ex, id) orelse return false;
             const symbol = frame.find(access.name) orelse return false;
