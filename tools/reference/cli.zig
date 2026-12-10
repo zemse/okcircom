@@ -1,6 +1,7 @@
 //! Runner driver: `reference-runner MANIFEST FIXTURE_ROOT CAPTURE_ROOT EXECUTABLE [REPETITIONS [TIMEOUT_MS]]`.
 //! Each repetition is a separate reference process and a separately published run.
 //! TIMEOUT_MS defaults to `reference.default_timeout_ms` and is printed with every run.
+//! A panic message's thread id, new on every run, is captured as `{thread}` (`cli_capture.threadless`).
 const std = @import("std");
 const reference = @import("root.zig");
 

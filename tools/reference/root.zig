@@ -2,6 +2,7 @@ const std = @import("std");
 const builtin = @import("builtin");
 const api = @import("api");
 const manifest = @import("manifest");
+const cli_capture = @import("cli_capture.zig");
 const Io = std.Io;
 const Dir = std.Io.Dir;
 const posix = std.posix;
@@ -373,6 +374,7 @@ fn ioError(err: anyerror) api.Failure {
 }
 
 /// Captures one reference process into a fresh run directory and publishes it by replacing `current` last.
+/// The thread id of a Rust panic message, new on every run, is written `{thread}` (`cli_capture.threadless`).
 pub fn runIo(allocator: std.mem.Allocator, io: Io, request: api.ReferenceRequest, limits: Limits) api.Failure!api.Owned(manifest.Manifest) {
     if (limits.timeout_ms == 0) return error.InvalidManifest;
     var scratch = std.heap.ArenaAllocator.init(allocator);
@@ -462,6 +464,11 @@ pub fn runIo(allocator: std.mem.Allocator, io: Io, request: api.ReferenceRequest
         const diagnostics = stage.readFileAlloc(io, stderr_path, arena, .limited(max_file_bytes)) catch |err| return ioError(err);
         break :outcome try classify(term, diagnostics);
     };
+    {
+        const diagnostics = stage.readFileAlloc(io, stderr_path, arena, .limited(max_file_bytes)) catch |err| return ioError(err);
+        const threadless = cli_capture.threadless(arena, diagnostics) catch return error.OutOfMemory;
+        if (!std.mem.eql(u8, diagnostics, threadless)) stage.writeFile(io, .{ .sub_path = stderr_path, .data = threadless }) catch return error.Io;
+    }
 
     var artifacts: []manifest.Artifact = &.{};
     if (outcome.classification == .accepted) {
