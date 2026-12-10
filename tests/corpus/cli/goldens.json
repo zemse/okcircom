@@ -11987,6 +11987,56 @@
         "fn_unreached_loop_nested_long_o1.r1cs",
         "fn_unreached_loop_nested_long_o1.sym"
       ]
+    },
+    {
+      "args": [
+        "dh_call_index_223.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "dh_call_index_223.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction f(x) { return [x, x + 1]; }\ntemplate M() { signal input a; signal output b; var i = 1; b <-- f(a)[i]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"dh_call_index_223.circom\":3:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var i = 1; b <-- f(a)\u001b[0m\u001b[31m[\u001b[0mi]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"dh_call_index_223.circom\":3:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var i = 1; b <-- f(a)\u001b[0m\u001b[31m[i];\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "dh_call_index_223.circom"
+      ]
+    },
+    {
+      "args": [
+        "dh_call_index_nopragma.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "dh_call_index_nopragma.circom",
+            "bytes": "function f(x) { return [x, x + 1]; }\ntemplate M() { signal input a; signal output b; var i = 1; b <-- f(a)[i]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[P1008]\u001b[0m\u001b[1m: Missing semicolon\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"dh_call_index_nopragma.circom\":2:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var i = 1; b <-- f(a)\u001b[0m\u001b[31m[\u001b[0mi]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[31m^\u001b[0m \u001b[0m\u001b[31mA semicolon is needed here\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[P1012]\u001b[0m\u001b[1m: illegal expression\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"dh_call_index_nopragma.circom\":2:70\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var i = 1; b <-- f(a)\u001b[0m\u001b[31m[i];\u001b[0m }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                      \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mhere\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "dh_call_index_nopragma.circom"
+      ]
     }
   ]
 }
