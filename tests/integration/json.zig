@@ -16,7 +16,7 @@
 //! B36a: `tests/corpus/json/primes/<prime>.json`, `tests/corpus/o2/primes/<prime>.json` and
 //! `tests/corpus/o2/variants/primes/<prime>.json` (20 runs each) hold the same plans captured at every other
 //! prime (`PRIME=<prime> tools/reference/json_capture.sh`), with stdout and stderr by digest; they are checked
-//! the same way.
+//! the same way. A record giving two cases one ID fails before any case runs.
 const std = @import("std");
 const reference = @import("reference");
 const build_options = @import("build_options");
@@ -140,19 +140,19 @@ fn compareOutputs(arena: std.mem.Allocator, args: []const []const u8, row_order_
 }
 
 test "--json and --simplification_substitution match the reference's goldens through the executable" {
-    try checkGoldens("json", @embedFile("../corpus/json/goldens.json"), 60);
+    try checkGoldens("json", "corpus/json/goldens.json", 60);
 }
 
 test "--O2, --O2round and the old heuristics match the reference's goldens through the executable" {
-    try checkGoldens("o2", @embedFile("../corpus/o2/goldens.json"), 200);
+    try checkGoldens("o2", "corpus/o2/goldens.json", 200);
 }
 
 test "--no_init matches the reference's goldens through the executable" {
-    try checkGoldens("no_init", @embedFile("../corpus/json/no_init/goldens.json"), 21);
+    try checkGoldens("no_init", "corpus/json/no_init/goldens.json", 21);
 }
 
 test "an O2 log whose entry set the reference varies matches one of the sets it gave" {
-    try checkGoldens("o2 variants", @embedFile("../corpus/o2/variants/goldens.json"), 2);
+    try checkGoldens("o2 variants", "corpus/o2/variants/goldens.json", 2);
 }
 
 test "--json, the substitution log and O2 match the reference's records at every other prime" {
@@ -176,21 +176,26 @@ fn checkRecord(set: []const u8, prime: []const u8, minimum: u32, result: *anyerr
         const path = std.fmt.allocPrint(arena, "tests/corpus/{s}/primes/{s}.json", .{ set, prime }) catch |err| break :record err;
         const bytes = Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 26)) catch |err| break :record err;
         const label = std.fmt.allocPrint(arena, "{s} {s}", .{ set, prime }) catch |err| break :record err;
-        break :record checkGoldensAt(label, bytes, prime, minimum);
+        break :record checkGoldensAt(label, path, bytes, prime, minimum);
     };
 }
 
-fn checkGoldens(label: []const u8, golden_bytes: []const u8, minimum: u32) !void {
-    try checkGoldensAt(label, golden_bytes, "bn128", minimum);
+fn checkGoldens(label: []const u8, comptime path: []const u8, minimum: u32) !void {
+    try checkGoldensAt(label, "tests/" ++ path, @embedFile("../" ++ path), "bn128", minimum);
 }
 
-fn checkGoldensAt(label: []const u8, golden_bytes: []const u8, prime: []const u8, minimum: u32) !void {
+fn checkGoldensAt(label: []const u8, path: []const u8, golden_bytes: []const u8, prime: []const u8, minimum: u32) !void {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, golden_bytes, .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
     try testing.expectEqualStrings(prime, goldens.prime);
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (goldens.cases) |case| if (try seen.fetchPut(arena, case.id, {}) != null) {
+        std.debug.print("{s}: two cases have the ID {s}\n", .{ path, case.id });
+        return error.DuplicateCaseId;
+    };
     const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
     var totals = struct { accepted: u32 = 0, rejected: u32 = 0, files: u32 = 0, reordered: u32 = 0, rows: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
     for (goldens.cases) |case| {

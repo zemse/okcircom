@@ -20,6 +20,7 @@
 //! A case the reference rejects there must be rejected (exit 1); `recorded` does not apply. B36a: the
 //! `json.json` and `o2.json` runs take `circomlib/primes/NAME-json.json` and `NAME-o2.json` instead, the same
 //! plans captured at that prime (`PRIME=NAME tools/reference/json_capture.sh`) with stdout by digest.
+//! Two cases with one ID, in one record or two, fail the gate before any case runs.
 //!
 //! C1: the real-world corpora of `projects.json` run next (`projects.zig`), at another prime against
 //! `projects-primes/NAME.json`, their GPL-3.0 sources read from the shallow clones under `--real-src` or REAL_SRC
@@ -216,6 +217,18 @@ pub fn main(init: std.process.Init) !void {
         if (!std.mem.eql(u8, record.prime, config.prime) or record.suites.map.count() != 1) return error.InvalidManifest;
         break :entries record.suites.map.values()[0];
     } else &.{};
+    var seen: std.StringHashMapUnmanaged([]const u8) = .empty;
+    for ([_]struct { []const u8, JsonGoldens }{ .{ json_path, json_goldens }, .{ o2_path, o2_goldens } }) |record| {
+        for (record[1].cases) |case| if (try seen.fetchPut(arena, case.id, record[0])) |first| {
+            std.debug.print("FAIL duplicate case id {s} (in {s} and {s})\n", .{ case.id, first.value, record[0] });
+            std.process.exit(1);
+        };
+    }
+    var seen_entries: std.StringHashMapUnmanaged(void) = .empty;
+    for (prime_entries) |entry| if (try seen_entries.fetchPut(arena, entry.case, {}) != null) {
+        std.debug.print("FAIL duplicate case {s} in circomlib/primes/{s}.json\n", .{ entry.case, config.prime });
+        std.process.exit(1);
+    };
 
     var names: std.ArrayList([]const u8) = .empty;
     {

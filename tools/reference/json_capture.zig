@@ -341,12 +341,6 @@ pub fn main(init: std.process.Init) !void {
     std.crypto.hash.sha2.Sha256.hash(try cwd.readFileAlloc(io, circom, arena, .limited(1 << 30)), &digest, .{});
     const version = try std.process.run(arena, io, .{ .argv = &.{ circom, "--version" } });
 
-    const work_path = try std.fmt.allocPrint(arena, "{s}.work", .{args[4]});
-    cwd.deleteTree(io, work_path) catch {};
-    try cwd.createDirPath(io, work_path);
-    var work = try cwd.openDir(io, work_path, .{});
-    defer work.close(io);
-
     var pending: std.ArrayList(Pending) = .empty;
     for (plan.sets) |set| {
         var corpus = try cwd.openDir(io, set.corpus, .{ .iterate = true });
@@ -402,6 +396,12 @@ pub fn main(init: std.process.Init) !void {
         std.log.err("{s}: two cases have the ID {s}", .{ args[2], entry.id });
         std.process.exit(1);
     };
+
+    const work_path = try std.fmt.allocPrint(arena, "{s}.work", .{args[4]});
+    cwd.deleteTree(io, work_path) catch {};
+    try cwd.createDirPath(io, work_path);
+    var work = try cwd.openDir(io, work_path, .{});
+    defer work.close(io);
 
     var cases: std.ArrayList(Case) = .empty;
     var unstable: u32 = 0;
