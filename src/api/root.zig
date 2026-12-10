@@ -366,7 +366,8 @@ pub const Prime = enum {
 /// The prime of the running compilation or witness run. Entry points that take `CompileOptions` set it
 /// and leave it set, so a witness run after the compile computes in the same field; field arithmetic
 /// and canonical checks read it. Process-wide rather than `threadlocal`, whose reads cost a call on
-/// macOS in the arithmetic hot path, so concurrent compilations must use one prime.
+/// macOS in the arithmetic hot path and which every stage thread would have to copy, so concurrent
+/// compilations must use one prime; an entry point writes it only when it changes, so they only read it.
 pub var prime: Prime = .bn128;
 
 /// `CompileOptions.threads` of the compilation running on this thread, so 1 runs every stage on it; 0 takes the

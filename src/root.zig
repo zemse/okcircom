@@ -259,7 +259,7 @@ fn generateWitness(allocator: std.mem.Allocator, io: std.Io, request: Request, r
 /// Compiles a parsed program into the numbered artifact circuit. Instrumentation needs `compileSources` or
 /// `compileFiles`, which take a clock; an observer here is rejected.
 pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.CompileOptions) api.Failure!api.Owned(api.ArtifactCircuit) {
-    api.prime = options.field;
+    if (api.prime != options.field) api.prime = options.field;
     api.threads = options.threads;
     var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
     errdefer owned.deinit();
@@ -363,7 +363,7 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
 /// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`; `observed` sees the elaboration.
 /// With `stream_outputs`, `.r1cs` and `.sym` are checked and laid out in `Compiled.streamed`, not encoded.
 fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed, stream_outputs: bool) api.Failure!api.Owned(Compiled) {
-    api.prime = options.field;
+    if (api.prime != options.field) api.prime = options.field;
     api.threads = options.threads;
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
