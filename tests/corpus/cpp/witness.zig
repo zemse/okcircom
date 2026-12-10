@@ -83,6 +83,10 @@ const quick_cases = [_][]const u8{
     "no_init_components_o1",
 };
 
+comptime {
+    for (quick_cases, 0..) |name, index| for (quick_cases[0..index]) |earlier| if (std.mem.eql(u8, name, earlier)) @compileError("--quick case " ++ name ++ " is listed twice");
+}
+
 /// `--quick`'s real-world corpora case.
 const quick_real = "ml_batchnorm_o2";
 
@@ -480,6 +484,15 @@ pub fn main(init: std.process.Init) !void {
         for (names.items) |name| if (try seen.fetchPut(arena, name, corpus)) |first| {
             std.debug.print("FAIL duplicate case id {s} (in {s} and {s})\n", .{ name, first.value, corpus });
             std.process.exit(1);
+        };
+        // At BN128 each case's `outcome.json` must name its own directory, as circomlib-witness checks.
+        if (bn128) for (names.items) |name| {
+            const path = try std.fs.path.join(arena, &.{ corpus, name, "outcome.json" });
+            const recorded = try std.json.parseFromSliceLeaky(struct { case_id: []const u8 }, arena, try repo.readFileAlloc(io, path, arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
+            if (!std.mem.eql(u8, recorded.case_id, name)) {
+                std.debug.print("FAIL {s}: case_id {s} differs from its directory\n", .{ path, recorded.case_id });
+                std.process.exit(1);
+            }
         };
     }
     if (quick) for (quick_cases) |name| if (!seen.contains(name)) {

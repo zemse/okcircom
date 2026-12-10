@@ -239,6 +239,15 @@ pub fn main(init: std.process.Init) !void {
             std.debug.print("FAIL duplicate case id {s} (in {s} and {s})\n", .{ name, first.value, corpus });
             std.process.exit(1);
         };
+        // At BN128 each case's `outcome.json` must name its own directory, as circomlib-witness checks.
+        if (bn128) for (names.items) |name| {
+            const path = try std.fs.path.join(arena, &.{ corpus, name, "outcome.json" });
+            const recorded = try std.json.parseFromSliceLeaky(struct { case_id: []const u8 }, arena, try repo.readFileAlloc(io, path, arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
+            if (!std.mem.eql(u8, recorded.case_id, name)) {
+                std.debug.print("FAIL {s}: case_id {s} differs from its directory\n", .{ path, recorded.case_id });
+                std.process.exit(1);
+            }
+        };
     }
     for (listed, listings) |corpus, names| {
         for (names.items) |name| {
