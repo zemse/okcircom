@@ -8,8 +8,8 @@
 //!
 //!   zig build circomlib -Doptimize=ReleaseSafe [-- --circomlib PATH] [--only TEXT] [--out DIR] [--timeout-ms N] [--prime NAME] [--real-src PATH]
 //!
-//! The build passes okcircom, this directory and `<build root>/tools/local/circomlib`; `--circomlib` or
-//! CIRCOMLIB replaces the clone path. Each case is staged as the reference saw it: the wrapper, then every
+//! The build passes okcircom, this directory and the clone, by default the main checkout's `tools/local/circomlib`
+//! even from a linked worktree (`-Dcircomlib=PATH` replaces it); `--circomlib` or CIRCOMLIB replaces it too. Each case is staged as the reference saw it: the wrapper, then every
 //! circomlib file its plan names, read from the clone and checked against the plan's digest. A missing
 //! clone or a file that differs from the pin stops the gate before anything runs. `recorded` in
 //! `circomlib.json` lists cases expected to differ; one that matches fails until the record is updated.
@@ -194,9 +194,9 @@ pub fn main(init: std.process.Init) !void {
     var library = cwd.openDir(io, config.circomlib, .{}) catch |err| {
         std.debug.print(
             \\circomlib: no clone at {s} ({t}).
-            \\  Clone the pin into the main checkout's ignored tools/local, then rerun:
+            \\  Clone the pin into the main checkout's ignored tools/local, which every worktree uses, then rerun:
             \\    git clone --branch v2.0.5 https://github.com/iden3/circomlib tools/local/circomlib
-            \\  or pass --circomlib PATH (or CIRCOMLIB) from a worktree.
+            \\  or point -Dcircomlib=PATH, --circomlib PATH or CIRCOMLIB at another clone.
             \\
         , .{ config.circomlib, err });
         std.process.exit(2);
