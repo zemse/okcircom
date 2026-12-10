@@ -877,6 +877,8 @@ fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, c
     const parent = frame.emitter.current;
     frame.speculative += 1;
     defer frame.speculative -= 1;
+    frame.arms += 1;
+    defer frame.arms -= 1;
     var arms: [2]ir.BlockId = undefined;
     var values: [2]Value = undefined;
     var first: u32 = 0;
@@ -1012,6 +1014,8 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             const parent = frame.emitter.current;
             frame.speculative += 1;
             defer frame.speculative -= 1;
+            frame.arms += 1;
+            defer frame.arms -= 1;
             var arms: [2]ir.BlockId = undefined;
             for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *slot| {
                 slot.* = try frame.emitter.block(ex.scratch);

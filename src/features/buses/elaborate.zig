@@ -757,7 +757,7 @@ fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
         .signal => |index| {
             const wire = state.wire(frame.signals.items[index].dims) orelse return null;
             const access = try tagAccess(ex, state, segments, 1, wire.instance) orelse return null;
-            if (frame.speculative != 0) return tags_lane.armTag(ex, span);
+            if (frame.arms != 0) return tags_lane.armTag(ex, span);
             var tags = try tags_lane.busTags(ex, frame, index) orelse return ex.unsupported(span, "tags of buses in a template the tags lane does not run are not supported");
             for (access.fields) |name| tags = tags_lane.fieldTags(tags, name) orelse return ex.malformed(span);
             return try tags_lane.tagValue(ex, tags.state, access.tag, span);
@@ -767,7 +767,7 @@ fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
             // Only a tag evaluates the component's indexes here, which must then be known.
             const probe = rootWire(ex, frame, state, .{ .name = segments[0].name, .member = segments[1].name }) orelse return null;
             if (try tagAccess(ex, state, segments, 2, probe.instance) == null) return null;
-            if (frame.speculative != 0) return tags_lane.armTag(ex, span);
+            if (frame.arms != 0) return tags_lane.armTag(ex, span);
             const owner = try ownerOf(ex, frame, component, segments[0], span);
             if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
             const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];

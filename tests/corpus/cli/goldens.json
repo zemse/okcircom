@@ -13377,6 +13377,33 @@
       "files": [
         "ua16_arm_own_signal_tag_o1.circom"
       ]
+    },
+    {
+      "args": [
+        "ua17_known_switch_tag_condition_call_arm_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua17_known_switch_tag_condition_call_arm_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nfunction f(x){ return x + 1; }\ntemplate T(){ signal input {maxbit} in; signal output o; var x = in.maxbit > 3 ? f(2) : 7; o <== in * x; }\ntemplate M(){ signal input a; signal output o; signal {maxbit} t; t.maxbit = 5; t <== a; component c = T(); c.in <== t; o <== c.o; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./ua17_known_switch_tag_condition_call_arm_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua17_known_switch_tag_condition_call_arm_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua17_known_switch_tag_condition_call_arm_o1.circom",
+        "ua17_known_switch_tag_condition_call_arm_o1.r1cs",
+        "ua17_known_switch_tag_condition_call_arm_o1.sym"
+      ]
     }
   ]
 }

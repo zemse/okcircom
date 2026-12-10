@@ -431,7 +431,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
         },
         .variable => return null,
     }
-    if (frame.speculative != 0) return armTag(ex, item.span);
+    if (frame.arms != 0) return armTag(ex, item.span);
     const tags = try frameOf(lane, ex, frame) orelse return ex.unsupported(item.span, "tags in a template the tags lane does not run are not supported");
     const value = switch (symbol.data) {
         .signal => |index| try readTag(ex, tags, index, chain.members[0].name, item.span),

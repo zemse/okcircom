@@ -584,6 +584,8 @@ pub const Frame = struct {
     /// Nonzero while compiling the arms of a ternary with an unknown condition, which the reference
     /// folds to `NonQuadratic` without evaluating.
     speculative: u32 = 0,
+    /// Nonzero while compiling those arms alone, not the other code `speculative` covers (a probed condition).
+    arms: u32 = 0,
     /// Set by a feature handler's `return`; blocks stop executing statements while it is set.
     returned: ?Value = null,
     /// Per-frame state of each feature lane, null until its handler sets it; allocate it from `Executor.scratch`.
@@ -1641,6 +1643,8 @@ pub const Executor = struct {
                 const parent = frame.emitter.current;
                 frame.speculative += 1;
                 defer frame.speculative -= 1;
+                frame.arms += 1;
+                defer frame.arms -= 1;
                 var arms: [2]ir.BlockId = undefined;
                 var folded = false;
                 var whole: ?struct { first: u32, dims: []const usize, cells: usize, stored: usize } = null;
