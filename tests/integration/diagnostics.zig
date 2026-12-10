@@ -3,7 +3,8 @@
 //! `cases/<name>` (captured by `tools/reference/diagnostics_capture.zig`), with the case directory's canonical
 //! path written `{root}`. Every case must match byte for byte, except a case naming a `gap`, which must still
 //! differ so the list stays current. Where circom orders reports by hash map iteration, stderr may match any
-//! of the texts the capture saw (`variants`).
+//! of the texts the capture saw (`variants`). A goldens file giving two cases one name fails before any case
+//! runs; the primes diagnostics goldens (`tests/integration/primes.zig`) are checked here too.
 const std = @import("std");
 const build_options = @import("build_options");
 
@@ -38,6 +39,17 @@ fn sortedFiles(arena: std.mem.Allocator, dir: Dir) ![]const []const u8 {
     return list.items;
 }
 
+/// Fails, naming `path` and the name, when two cases of `bytes` have one name.
+fn uniqueNames(arena: std.mem.Allocator, path: []const u8, bytes: []const u8) !void {
+    const Named = struct { cases: []const struct { name: []const u8 } };
+    const goldens = try std.json.parseFromSliceLeaky(Named, arena, bytes, .{ .ignore_unknown_fields = true });
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (goldens.cases) |case| if (try seen.fetchPut(arena, case.name, {}) != null) {
+        std.debug.print("{s}: two cases have the name {s}\n", .{ path, case.name });
+        return error.DuplicateCaseName;
+    };
+}
+
 fn contains(list: []const []const u8, item: []const u8) bool {
     for (list) |entry| if (std.mem.eql(u8, entry, item)) return true;
     return false;
@@ -47,11 +59,13 @@ test "diagnostics match the reference's goldens through the executable" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
+    const bytes = @embedFile("../corpus/diagnostics/goldens.json");
+    try uniqueNames(arena, "tests/corpus/diagnostics/goldens.json", bytes);
     if (!build_options.parser_tables) {
         std.debug.print("diagnostics: no parser tables, since {s} has no reference build; build with -Dcircom_source=<main checkout>/tools/local/circom-v2.2.3\n", .{build_options.circom_source});
         return error.NoParserTables;
     }
-    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/diagnostics/goldens.json"), .{});
+    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, bytes, .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
     const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
     var cases = try Dir.cwd().openDir(testing.io, "tests/corpus/diagnostics/cases", .{});
@@ -97,4 +111,10 @@ test "diagnostics match the reference's goldens through the executable" {
     }
     errdefer std.debug.print("diagnostics: exact={d} gaps={d} failures={d}\n", .{ totals.exact, totals.gaps, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
+}
+
+test "the primes diagnostics goldens give each case one name" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    try uniqueNames(arena_state.allocator(), "tests/corpus/primes/diagnostics/goldens.json", @embedFile("../corpus/primes/diagnostics/goldens.json"));
 }

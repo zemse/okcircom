@@ -8,7 +8,7 @@
 //! Never builds the reference.
 //! `--only NAME[,NAME...]` (repeatable) runs only the named cases and takes every other case's entry from
 //! `CORPUS_DIR/goldens.json` as it is, so adding a fixture does not resample the others' variants.
-//! A plan giving two cases one name fails before any run.
+//! A plan giving two cases one name fails before any run, as does, with `--only`, a goldens.json doing so.
 const std = @import("std");
 const Dir = std.Io.Dir;
 
@@ -195,6 +195,11 @@ pub fn main(init: std.process.Init) !void {
     if (only.items.len > 0) {
         const bytes = try corpus.readFileAlloc(io, "goldens.json", arena, .limited(1 << 26));
         const parsed = try std.json.parseFromSliceLeaky(Goldens, arena, bytes, .{});
+        var kept: std.StringHashMapUnmanaged(void) = .empty;
+        for (parsed.cases) |case| if (try kept.fetchPut(arena, case.name, {}) != null) {
+            std.log.err("{s}/goldens.json: two cases have the name {s}; recapture without --only", .{ positional.items[1], case.name });
+            std.process.exit(2);
+        };
         if (!std.mem.eql(u8, try render(arena, parsed), bytes)) {
             std.log.err("goldens.json does not round-trip byte for byte; recapture without --only", .{});
             std.process.exit(2);
