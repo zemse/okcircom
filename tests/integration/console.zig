@@ -186,6 +186,11 @@ test "every corpus capture prints the reference's console output where the outco
             const parsed = try manifest.parse(arena, try capture.readFileAlloc(testing.io, "manifest.json", arena, .limited(1 << 22)));
             const plan = parsed.value;
             const recorded = plan.capture orelse continue;
+            if (recorded.exit_code == null) {
+                // The reference timed out: an outcome difference whatever okcircom does, so it is not run.
+                totals.outcome += 1;
+                continue;
+            }
             var tmp = testing.tmpDir(.{});
             defer tmp.cleanup();
             for (plan.sources) |src| {
@@ -201,7 +206,7 @@ test "every corpus capture prints the reference's console output where the outco
                 .exited => |code| code,
                 else => null,
             };
-            if (exit == null or recorded.exit_code == null or exit.? != recorded.exit_code.?) {
+            if (exit == null or exit.? != recorded.exit_code.?) {
                 // An outcome difference is an artifact defect, recorded and gated by its corpus test.
                 totals.outcome += 1;
                 continue;
