@@ -6,7 +6,6 @@ const custom = @import("custom.zig");
 // Passes follow type_analysis/src/check_types.rs at the pinned revision, restricted to the core subset:
 // program structure (parser/src/lib.rs, program_merger.rs), symbol_analysis.rs, no_returns_in_template.rs,
 // component_type_inference.rs, type_check.rs from main, then unknown_known_analysis.rs on reached templates.
-// A last pass rejects the constraint-generation assignment errors of execute.rs that are certain statically.
 
 const Data = @FieldType(api.Node, "data");
 const DeclarationKind = @FieldType(@FieldType(Data, "declaration"), "kind");
@@ -56,9 +55,6 @@ pub const Code = enum {
     unknown_template,
     unknown_template_assignment,
     non_quadratic,
-    assignment_input,
-    assignment_output,
-    signal_assigned_twice,
     undefined_function,
     unable_to_type_function,
     signal_outside_original_scope,
@@ -100,8 +96,6 @@ pub const Code = enum {
     custom_gate_subcomponent,
     custom_gates_pragma,
 
-    pub const Stage = enum { none, parse, type_analysis, constraint_generation };
-
     /// The reference report code, or "" when the reference has no matching report.
     pub fn reference(self: Code) []const u8 {
         return switch (self) {
@@ -140,7 +134,6 @@ pub const Code = enum {
             .unknown_template => "T20461",
             .unknown_template_assignment => "T2O461-A",
             .non_quadratic => "T20462",
-            .assignment_input, .assignment_output, .signal_assigned_twice => "T3001",
             .undefined_function => "T2001",
             .unable_to_type_function => "T2004",
             .signal_outside_original_scope => "T2011",
@@ -175,16 +168,6 @@ pub const Code = enum {
             .custom_gate_constraint => "CG02",
             .custom_gate_subcomponent => "CG03",
             .custom_gates_pragma => "CG04",
-        };
-    }
-
-    /// Reference phase that reports the error: parsing, type analysis or constraint generation (execution).
-    pub fn stage(self: Code) Stage {
-        return switch (self) {
-            .capacity, .malformed_program, .unsupported_feature => .none,
-            .syntax, .no_main, .multiple_main, .custom_gates_pragma => .parse,
-            .assignment_input, .assignment_output, .signal_assigned_twice => .constraint_generation,
-            else => .type_analysis,
         };
     }
 };
@@ -256,7 +239,6 @@ pub fn circomText(code: Code) struct { []const u8, []const u8 } {
         .unknown_template => .{ typing, "Every component instantiation must be resolved during the constraint generation phase. This component declaration uses a value that can be unknown during the constraint generation phase." },
         .unknown_template_assignment => .{ typing, "Assigments to signals within an unknown access to an array of components are not allowed" },
         .non_quadratic => .{ typing, "Non-quadratic constraint was detected statically, using unknown index will cause the constraint to be non-quadratic" },
-        .assignment_input, .assignment_output, .signal_assigned_twice => .{ "", "" },
         .non_homogeneous_array => .{ typing, "All the elements in a array must have the same type.\n Found elements in the array with {0} and {1} dimensions." },
         .empty_array_inline_declaration => .{ typing, "Empty arrays can not be declared inline" },
         .invalid_array_type => .{ typing, "Components can not be declared inside inline arrays" },

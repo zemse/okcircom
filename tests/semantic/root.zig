@@ -180,7 +180,6 @@ test "the unknown-branch rejection points at the condition" {
     var report: lane.Report = undefined;
     try std.testing.expectError(error.InvalidSource, compile(std.testing.allocator, &.{source}, &report));
     try std.testing.expectEqualStrings("T2005", report.code.reference());
-    try std.testing.expectEqual(lane.Code.Stage.type_analysis, report.code.stage());
     const span = report.diagnostic.span.?;
     try std.testing.expectEqualStrings("a == 0", source[span.start..span.end]);
 }
