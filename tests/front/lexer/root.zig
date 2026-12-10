@@ -2,6 +2,7 @@ const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
 const source = @import("source");
+const parser_options = @import("parser_options");
 
 // Expectations transcribe the pinned parser/src/lang.lalrpop terminals (literal terminals beat equal-length
 // regex matches, longest match wins) and parser_logic.rs `preprocess`. Reading-derived until B04/B22 confirm.
@@ -256,6 +257,10 @@ fn expectReports(bytes: []const u8, expected: []const struct { []const u8, []con
 }
 
 test "circom's parser accepts valid programs and reports recovered and fatal errors" {
+    if (!lane.lalrpop.available) {
+        std.debug.print("lexer: no parser tables, since {s} has no reference build; build with -Dcircom_source=<main checkout>/tools/local/circom-v2.2.3\n", .{parser_options.circom_source});
+        return error.NoParserTables;
+    }
     var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena_state.deinit();
     const valid = try lane.lalrpop.check(arena_state.allocator(), from("pragma circom 2.0.0;\ntemplate A() { signal input a; }\ncomponent main = A();\n"));

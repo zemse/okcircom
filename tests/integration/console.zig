@@ -92,6 +92,10 @@ test "the command line matches the reference's goldens through the executable" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
+    if (!build_options.parser_tables) {
+        std.debug.print("console: no parser tables, since {s} has no reference build; build with -Dcircom_source=<main checkout>/tools/local/circom-v2.2.3\n", .{build_options.circom_source});
+        return error.NoParserTables;
+    }
     const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/cli/goldens.json"), .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
     const exe = try executable(arena);
