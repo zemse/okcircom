@@ -23,8 +23,9 @@ pub const Options = struct {
     satisfiable_percent: u8 = 0,
     /// Share of seeds, in percent, that also use what the main statements leave out: `**` over signals and their
     /// elements (one access to the power of another of the same array) in `<--` and inline switch arms, calls with
-    /// signal arguments of functions that return early under an unknown condition or return arrays, and inline
-    /// arrays of buses. Drawn from a stream of its own, so with 0 every seed gives the bytes it gave before.
+    /// signal arguments of functions that return early under an unknown condition or return arrays (code after such a
+    /// return that would fail, arrays of one length returned into variables, rows and signals), and inline arrays of
+    /// buses. Drawn from a stream of its own, so with 0 every seed gives the bytes it gave before.
     feature_percent: u8 = 0,
 };
 
@@ -514,7 +515,48 @@ const Generator = struct {
         const w = self.out;
         const a = self.signal();
         const b = self.signal();
-        switch (self.random.uintLessThan(u8, 5)) {
+        switch (self.random.uintLessThan(u8, 8)) {
+            5 => {
+                const name = try self.fresh("fe");
+                try w.print("    signal {s};\n    {s} <-- fe({s}, {s});\n", .{ name, name, a, b });
+                try self.addSignal(name);
+            },
+            6 => {
+                const name = try self.fresh("fr");
+                const row = try self.fresh("vr");
+                switch (self.random.uintLessThan(u8, 3)) {
+                    0 => {
+                        try w.print("    var {s}[2] = fr(", .{row});
+                        try self.known(1);
+                        try w.print(", {s});\n    signal {s};\n    {s} <-- {s}[0] * {s}[1] + {s};\n", .{ a, name, name, row, row, b });
+                        try self.addSignal(name);
+                    },
+                    1 => {
+                        try w.print("    var {s}[2];\n    {s}[1] = 1;\n    {s} = fr(", .{ row, row, row });
+                        try self.known(1);
+                        try w.print(", {s});\n    signal {s};\n    {s} <-- {s}[1] - {s};\n", .{ a, name, name, row, b });
+                        try self.addSignal(name);
+                    },
+                    else => {
+                        try w.print("    signal {s}[2];\n    {s} <-- fr(", .{ name, name });
+                        try self.known(1);
+                        try w.print(", {s});\n", .{a});
+                        try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ name, self.random.uintLessThan(u8, 2) }));
+                    },
+                }
+            },
+            7 => {
+                const name = try self.fresh("fm");
+                const rows = try self.fresh("vm");
+                const first = self.random.uintLessThan(u8, 3);
+                try w.print("    var {s}[3][3];\n    {s}[{d}] = fa(", .{ rows, rows, first });
+                try self.known(1);
+                try w.print(", {s});\n    {s}[{d}] = fa(", .{ a, rows, (first + 1) % 3 });
+                try self.known(1);
+                try w.print(", {s});\n    signal {s}[2];\n    {s}[0] <-- {s}[{d}][{d}] + {s}[{d}][2];\n", .{ b, name, name, rows, first, self.random.uintLessThan(u8, 3), rows, (first + 1) % 3 });
+                try w.print("    {s}[1] <-- {s}[1][0] * {s};\n", .{ name, rows, b });
+                try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}[{d}]", .{ name, self.random.uintLessThan(u8, 2) }));
+            },
             0 => {
                 const name = try self.fresh("pw");
                 const first = self.random.uintLessThan(u8, 2);
@@ -890,6 +932,30 @@ const Generator = struct {
         if (self.features) {
             try w.writeAll("function fw(a, b) {\n    if (a == 0) { return b ** 2; }\n    var r = a ** b;\n    return r + a;\n}\n\n");
             try w.writeAll("function fa(n, x) {\n    var r[3];\n    if (n > 1) { r[0] = x; r[1] = x * x; return r; }\n    if (x == 0) { return r; }\n    r[2] = x + n;\n    return r;\n}\n\n");
+            // Code after a return under an unknown condition runs only for the witness, which no generated input
+            // reaches (`a - b` is never the literal), so its failure is never raised.
+            const r = self.feature_random;
+            try w.writeAll("function fe(a, b) {\n    var r[2] = [a, b];\n");
+            switch (r.uintLessThan(u8, 3)) {
+                0 => try w.writeAll("    if (a - b != 1234567) { return r[0] * b + r[1]; }\n"),
+                1 => try w.writeAll("    if (a - b != 1234567) { if (a == 0) { return b; } return r[1] * a; }\n"),
+                else => try w.writeAll("    if (a - b == 1234567) { r[0] = 1; } else { return a ** 2 + r[1]; }\n"),
+            }
+            switch (r.uintLessThan(u8, 4)) {
+                0 => try w.writeAll("    return r[2];\n"),
+                1 => try w.writeAll("    assert(a == a + 1);\n    return a;\n"),
+                2 => try w.writeAll("    var t[2];\n    t[3] = b;\n    return t[0];\n"),
+                else => try w.writeAll("    return 1 / 0;\n"),
+            }
+            try w.writeAll("}\n\n");
+            // Returns of one length, under unknown conditions, into a variable, a row or a signal array.
+            try w.writeAll("function fr(n, x) {\n    var r[2];\n");
+            switch (r.uintLessThan(u8, 3)) {
+                0 => try w.writeAll("    if (x == n) { return [x, n * 2]; }\n    r[0] = x * n;\n    r[1] = x + 1;\n    return r;\n"),
+                1 => try w.writeAll("    if (x != 0) { if (x == n) { return [n, x]; } return [x, n]; }\n    return [1, 2];\n"),
+                else => try w.writeAll("    if (x == 1) { r[1] = n; } else { if (x == 2) { return [x, 0]; } r[0] = x; }\n    return r;\n"),
+            }
+            try w.writeAll("}\n\n");
         }
         // Many templates whose bodies call a function: per-template elaboration state then grows while a
         // call's frame is live (B50 crashed from the eighth template).
@@ -1155,6 +1221,8 @@ test "feature statements only appear with feature_percent and leave the other se
         try std.testing.expect(featured.features);
         try std.testing.expectEqual(plain.mutation, featured.mutation);
         if (std.mem.indexOf(u8, featured.source, "function fw(") != null) with += 1;
+        try std.testing.expect(std.mem.indexOf(u8, featured.source, "function fe(a, b) {") != null);
+        try std.testing.expect(std.mem.indexOf(u8, featured.source, "function fr(n, x) {") != null);
         const partial = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 40 });
         defer allocator.free(partial.source);
         try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.features) featured.source else plain.source));
