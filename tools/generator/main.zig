@@ -6,8 +6,10 @@
 //! reports by hash map iteration, a differing stderr is checked against up to `--stderr-runs` reference runs, and so
 //! are differing O2 outputs, whose log entry set and leftover row order vary by run.
 //! A `--malformed-percent` share of seeds also compiles, at O1, a token-level mutation of its program
-//! (`language_audit.malform`), so parse errors are fuzzed too. A mismatch is delta-reduced while the same
-//! mismatch persists and written as a reproducer manifest.
+//! (`language_audit.malform`), so parse errors are fuzzed too. Where the reference panics (exit 101), okcircom must
+//! write the same stdout and outputs and refuse as an unsupported feature (`panicMismatch`, counted in
+//! `reference_panics`). A mismatch is delta-reduced while the same mismatch persists and written as a reproducer
+//! manifest.
 //!
 //!   zig build differential -- --reference PATH [--seed N] [--cases N] [--invalid-percent P]
 //!                             [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N]
@@ -54,9 +56,11 @@ const Outcome = struct {
     sym: []const u8 = "",
     constraints: []const u8 = "",
     substitutions: []const u8 = "",
+    /// The outputs a run that was not accepted left, for a reference panic's contract (`panicMismatch`).
+    files: []const codegen.File = &.{},
 };
 
-const Kind = enum { okcircom_crash, okcircom_timeout, outcome, r1cs, sym, json_constraints, json_substitutions, stdout, stderr };
+const Kind = enum { okcircom_crash, okcircom_timeout, outcome, r1cs, sym, json_constraints, json_substitutions, stdout, stderr, file_set, file_bytes };
 
 const outputs = [_][]const u8{ "out/main.r1cs", "out/main.sym", "out/main_constraints.json", "out/main_substitutions.json" };
 
@@ -118,6 +122,9 @@ const Runner = struct {
     o2_row_order: u64 = 0,
     /// Stderrs that matched no reference run but hold the same reports in another order (`someStderr`).
     stderr_order: u64 = 0,
+    /// Those of `stderr_order` passed by the `someMissing` and `someUnassigned` fallbacks.
+    missing_fallback: u64 = 0,
+    unassigned_fallback: u64 = 0,
 
     /// Runs one tool on `source` in the reused scratch directory. Owned slices live in `arena`.
     fn run(self: *Runner, arena: std.mem.Allocator, tool: []const u8, source: []const u8, mode: Mode) !Outcome {
@@ -170,7 +177,17 @@ const Runner = struct {
             .signal => |signal| outcome.signal = std.math.cast(u32, @backingInt(signal)),
             else => {},
         }
-        if (outcome.class == .accepted) {
+        if (outcome.class != .accepted) {
+            var files: std.ArrayList(codegen.File) = .empty;
+            for (outputs) |path| {
+                const bytes = self.work.readFileAlloc(io, path, arena, .limited(1 << 28)) catch |err| switch (err) {
+                    error.FileNotFound => continue,
+                    else => return err,
+                };
+                try files.append(arena, .{ .path = path, .bytes = bytes });
+            }
+            outcome.files = files.items;
+        } else {
             outcome.r1cs = try self.work.readFileAlloc(io, "out/main.r1cs", arena, .limited(1 << 28));
             outcome.sym = try self.work.readFileAlloc(io, "out/main.sym", arena, .limited(1 << 28));
             outcome.constraints = try self.work.readFileAlloc(io, "out/main_constraints.json", arena, .limited(1 << 28));
@@ -291,6 +308,7 @@ fn someMissing(runner: *Runner, arena: std.mem.Allocator, source: []const u8, mo
     }
     if (variants.items.len < audit.reruns.missing_variants) return false;
     runner.stderr_order += 1;
+    runner.missing_fallback += 1;
     return true;
 }
 
@@ -317,6 +335,7 @@ fn someUnassigned(runner: *Runner, arena: std.mem.Allocator, source: []const u8,
     for (variants.items) |seen| if (std.mem.eql(u8, audit.reruns.unassignedName(seen).?, name)) return false;
     if (!audit.reruns.unassignedFits(source, ours)) return false;
     runner.stderr_order += 1;
+    runner.unassigned_fallback += 1;
     return true;
 }
 
@@ -354,9 +373,38 @@ fn reports(arena: std.mem.Allocator, stderr: []const u8) ![]const []const u8 {
     return parts.items;
 }
 
-/// Null when the pair agrees, or when the reference itself crashed or timed out (counted separately).
+/// okcircom's refusals where the reference panics: before code generation its stage's `unsupported_feature` error
+/// (`semantic/`, `elaborate/`), worded per construct, and `codegen.refusal` from the code generators.
+const panic_refusals = [_][]const u8{ codegen.refusal, "/unsupported_feature]: " };
+
+/// Null when okcircom keeps COMPATIBILITY.md section 9's contract where the reference panicked at `location`
+/// (`codegen.panicDiffers`): the reference's stdout and the outputs it wrote before panicking, then one of
+/// `panic_refusals` and exit 1.
+fn panicMismatch(arena: std.mem.Allocator, ours: Outcome, theirs: Outcome, location: []const u8) !?Mismatch {
+    const ran = struct {
+        fn of(outcome: Outcome) codegen.Ran {
+            return .{ .class = outcome.class, .exit_code = outcome.exit_code, .stdout = outcome.stdout, .stderr = outcome.stderr, .files = outcome.files };
+        }
+    }.of;
+    const difference = (try codegen.panicDiffers(arena, ran(ours), ran(theirs), &panic_refusals)) orelse return null;
+    const kind: Kind = switch (difference.kind) {
+        .okcircom_crash => .okcircom_crash,
+        .okcircom_timeout => .okcircom_timeout,
+        .outcome => .outcome,
+        .stdout => .stdout,
+        .stderr => .stderr,
+        .file_set => .file_set,
+        .file_bytes => .file_bytes,
+        .witness_status, .witness_values, .witness_log, .witness_line => unreachable,
+    };
+    return .{ .kind = kind, .signature = try std.fmt.allocPrint(arena, "{t} reference=panic[{s}] okcircom={t}", .{ kind, location, ours.class }) };
+}
+
+/// Null when the pair agrees, when okcircom refused where the reference panicked (`panicMismatch`), or when the
+/// reference otherwise crashed or timed out (counted separately).
 fn compare(runner: *Runner, arena: std.mem.Allocator, source: []const u8, pair: Runner.Pair, mode: Mode) !?Mismatch {
     const ours = pair.ours;
+    if (pair.theirs.class == .crash) if (codegen.panicLocation(pair.theirs.stderr)) |location| return panicMismatch(arena, ours, pair.theirs, location);
     if (pair.theirs.class == .crash or pair.theirs.class == .timeout) return null;
     const theirs = if (mode == .O2 and ours.class == .accepted and pair.theirs.class == .accepted) try o2Run(runner, arena, source, ours, pair.theirs) else pair.theirs;
     const kind: Kind = if (ours.class == .crash)
@@ -549,7 +597,7 @@ const Reproducer = struct {
 
 const Group = struct { signature: []const u8, seeds: std.ArrayList(u64) = .empty, reduced: u32 = 0 };
 
-const Totals = struct { programs: u32 = 0, malformed: u32 = 0, multi_error: u32 = 0, compared: u32 = 0, agree_accepted: u32 = 0, agree_rejected: u32 = 0, reference_failures: u32 = 0, mismatches: u32 = 0 };
+const Totals = struct { programs: u32 = 0, malformed: u32 = 0, multi_error: u32 = 0, compared: u32 = 0, agree_accepted: u32 = 0, agree_rejected: u32 = 0, reference_failures: u32 = 0, reference_panics: u32 = 0, mismatches: u32 = 0 };
 
 /// One program at one mode: compares, counts, and reduces and records a new mismatch.
 fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.ArrayList(Group), totals: *Totals, seed: u64, program: audit.generate.Program, malformed: ?audit.malform.Edit, source: []const u8, mode: Mode) !void {
@@ -562,7 +610,11 @@ fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.Array
     const result = try runner.pair(scratch, source, mode);
     totals.compared += 1;
     const found = (try compare(runner, scratch, source, result, mode)) orelse {
-        if (result.theirs.class == .crash or result.theirs.class == .timeout) {
+        const panicked = if (result.theirs.class == .crash) codegen.panicLocation(result.theirs.stderr) else null;
+        if (panicked) |location| {
+            totals.reference_panics += 1;
+            std.debug.print("seed {d} {t}: reference panicked at {s}, okcircom refused{s}\n", .{ seed, mode, location, if (malformed != null) " (malformed)" else "" });
+        } else if (result.theirs.class == .crash or result.theirs.class == .timeout) {
             totals.reference_failures += 1;
             std.debug.print("seed {d} {t}: reference {t}{s}\n", .{ seed, mode, result.theirs.class, if (malformed != null) " (malformed)" else "" });
         } else if (result.theirs.class == .accepted) {
@@ -710,18 +762,43 @@ pub fn main(init: std.process.Init) !void {
         .agree_accepted = totals.agree_accepted,
         .agree_rejected = totals.agree_rejected,
         .reference_failures = totals.reference_failures,
+        .reference_panics = totals.reference_panics,
         .mismatches = totals.mismatches,
         .o2_row_order = runner.o2_row_order,
         .stderr_order = runner.stderr_order,
+        .missing_fallback = runner.missing_fallback,
+        .unassigned_fallback = runner.unassigned_fallback,
         .signatures = signatures,
     };
     const json = try std.json.Stringify.valueAlloc(arena, summary, .{ .whitespace = .indent_2 });
     try out.writeFile(io, .{ .sub_path = "summary.json", .data = json });
-    std.debug.print("programs={d} malformed={d} multi_error={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} mismatches={d} signatures={d} o2_row_order={d} stderr_order={d} runs={d} wall_ms={d}\n", .{
-        totals.programs, totals.malformed, totals.multi_error, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.mismatches, groups.items.len, runner.o2_row_order, runner.stderr_order, runner.runs, elapsed,
+    std.debug.print("programs={d} malformed={d} multi_error={d} compared={d} agree_accepted={d} agree_rejected={d} reference_failures={d} reference_panics={d} mismatches={d} signatures={d} o2_row_order={d} stderr_order={d} (missing={d} unassigned={d}) runs={d} wall_ms={d}\n", .{
+        totals.programs, totals.malformed, totals.multi_error, totals.compared, totals.agree_accepted, totals.agree_rejected, totals.reference_failures, totals.reference_panics, totals.mismatches, groups.items.len, runner.o2_row_order, runner.stderr_order, runner.missing_fallback, runner.unassigned_fallback, runner.runs, elapsed,
     });
 }
 
 test {
     _ = codegen;
+}
+
+test "where the reference panics, okcircom must write the same stdout and outputs and refuse as unsupported" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const stderr = "\nthread 'main' (67409396) panicked at program_structure/src/abstract_syntax_tree/ast.rs:437:13:\nreduces_to knowledge is been look at without being initialized\n";
+    const location = codegen.panicLocation(stderr).?;
+    const theirs: Outcome = .{ .class = .crash, .exit_code = 101, .stderr = stderr };
+    var ours: Outcome = .{ .class = .rejected, .exit_code = 1, .stderr = "okcircom: error[semantic/unsupported_feature]: circom panics on a parallel operator over an expression at main.circom:44:26\n" };
+    try std.testing.expectEqual(@as(?Mismatch, null), try panicMismatch(arena, ours, theirs, location));
+    ours.stderr = codegen.refusal ++ "--c for a call, so okcircom refuses it\n";
+    try std.testing.expectEqual(@as(?Mismatch, null), try panicMismatch(arena, ours, theirs, location));
+    ours.files = &.{.{ .path = "out/main.r1cs", .bytes = "r" }};
+    try std.testing.expectEqual(Kind.file_set, (try panicMismatch(arena, ours, theirs, location)).?.kind);
+    ours.files = &.{};
+    ours.stderr = "okcircom: error[semantic/T2021]: undeclared symbol\n";
+    const found = (try panicMismatch(arena, ours, theirs, location)).?;
+    try std.testing.expectEqual(Kind.stderr, found.kind);
+    try std.testing.expectEqualStrings("stderr reference=panic[program_structure/src/abstract_syntax_tree/ast.rs:437:13] okcircom=rejected", found.signature);
+    ours.class = .accepted;
+    try std.testing.expectEqual(Kind.outcome, (try panicMismatch(arena, ours, theirs, location)).?.kind);
 }

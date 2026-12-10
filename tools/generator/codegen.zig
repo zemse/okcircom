@@ -102,9 +102,9 @@ const Shared = struct {
     runs: std.atomic.Value(u64) = .init(0),
 };
 
-const File = struct { path: []const u8, bytes: []const u8 };
+pub const File = struct { path: []const u8, bytes: []const u8 };
 
-const Ran = struct {
+pub const Ran = struct {
     class: Class,
     exit_code: ?i32 = null,
     stdout: []const u8,
@@ -187,7 +187,7 @@ fn compile(shared: *Shared, arena: std.mem.Allocator, job: Dir, stage: []const u
     return spawn(shared, arena, job, stage, argv.items, &.{"main.circom"});
 }
 
-const Difference = struct { kind: Kind, what: []const u8 };
+pub const Difference = struct { kind: Kind, what: []const u8 };
 
 /// Null when okcircom's run agrees with the reference's, stderr compared by its reports in any order (the plain
 /// differential compares it exactly, with reruns).
@@ -214,10 +214,11 @@ fn differs(arena: std.mem.Allocator, ours: Ran, theirs: Ran) !?Difference {
     return null;
 }
 
-const refusal = "okcircom: error[UnsupportedFeature]: the reference panics on ";
+/// The refusal okcircom's code generators print where the reference panics on a construct.
+pub const refusal = "okcircom: error[UnsupportedFeature]: the reference panics on ";
 
 /// Where a Rust panic message in `stderr` says the reference panicked (`compiler/src/...rs:824:9`), if it holds one.
-fn panicLocation(stderr: []const u8) ?[]const u8 {
+pub fn panicLocation(stderr: []const u8) ?[]const u8 {
     const marker = " panicked at ";
     const thread = std.mem.indexOf(u8, stderr, "thread '") orelse return null;
     const line_end = std.mem.indexOfScalarPos(u8, stderr, thread, '\n') orelse stderr.len;
@@ -228,12 +229,14 @@ fn panicLocation(stderr: []const u8) ?[]const u8 {
 }
 
 /// Null when okcircom keeps COMPATIBILITY.md section 9's contract where the reference (`theirs`) panicked: the
-/// reference's stdout and the files it created before panicking, then `error[UnsupportedFeature]: the reference panics
-/// on ...` and exit 1.
-fn panicDiffers(arena: std.mem.Allocator, ours: Ran, theirs: Ran) !?Difference {
+/// reference's stdout and the files it created before panicking, then a refusal holding one of `refusals` (here
+/// `refusal`, `error[UnsupportedFeature]: the reference panics on ...`) and exit 1.
+pub fn panicDiffers(arena: std.mem.Allocator, ours: Ran, theirs: Ran, refusals: []const []const u8) !?Difference {
     if (ours.class == .crash or ours.class == .timeout) return differs(arena, ours, theirs);
     if (ours.class != .rejected) return .{ .kind = .outcome, .what = try std.fmt.allocPrint(arena, "reference=panic okcircom={t}", .{ours.class}) };
-    if (std.mem.indexOf(u8, ours.stderr, refusal) == null) return .{ .kind = .stderr, .what = "reference=panic" };
+    for (refusals) |text| {
+        if (std.mem.indexOf(u8, ours.stderr, text) != null) break;
+    } else return .{ .kind = .stderr, .what = "reference=panic" };
     var refused = theirs;
     refused.class = .rejected;
     refused.stderr = ours.stderr;
@@ -407,7 +410,7 @@ fn checkProgram(shared: *Shared, arena: std.mem.Allocator, job: Dir, source: []c
             std.debug.print("seed {d} {s}: reference {t} (exit {?d})\n", .{ seed, variant.name, first.class, first.exit_code });
             continue;
         }
-        var found = if (panicked != null) try panicDiffers(arena, ours, first) else try differs(arena, ours, first);
+        var found = if (panicked != null) try panicDiffers(arena, ours, first, &.{refusal}) else try differs(arena, ours, first);
         if (panicked) |location| {
             if (found != null and variant.o2 and found.?.kind == .file_bytes and try sameRows(arena, ours, first)) {
                 found = null;
@@ -691,17 +694,17 @@ test "a reference panic is located and okcircom must write what it wrote, then r
     const files = [_]File{ .{ .path = "main_c.r1cs", .bytes = "r" }, .{ .path = "main_c.sym", .bytes = "s" } };
     const theirs: Ran = .{ .class = .crash, .exit_code = 101, .stdout = "template instances: 1\n", .stderr = stderr, .files = &files };
     var ours: Ran = .{ .class = .rejected, .exit_code = 1, .stdout = theirs.stdout, .stderr = refusal ++ "--c for a call, so okcircom refuses it\n", .files = &files };
-    try std.testing.expectEqual(@as(?Difference, null), try panicDiffers(arena, ours, theirs));
+    try std.testing.expectEqual(@as(?Difference, null), try panicDiffers(arena, ours, theirs, &.{refusal}));
     ours.files = files[0..1];
-    try std.testing.expectEqual(Kind.file_set, (try panicDiffers(arena, ours, theirs)).?.kind);
+    try std.testing.expectEqual(Kind.file_set, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
     ours.files = &files;
     ours.stdout = "";
-    try std.testing.expectEqual(Kind.stdout, (try panicDiffers(arena, ours, theirs)).?.kind);
+    try std.testing.expectEqual(Kind.stdout, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
     ours.stdout = theirs.stdout;
     ours.stderr = "okcircom: error[UnsupportedFeature]: something else\n";
-    try std.testing.expectEqual(Kind.stderr, (try panicDiffers(arena, ours, theirs)).?.kind);
+    try std.testing.expectEqual(Kind.stderr, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
     ours.class = .accepted;
-    try std.testing.expectEqual(Kind.outcome, (try panicDiffers(arena, ours, theirs)).?.kind);
+    try std.testing.expectEqual(Kind.outcome, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
     ours.class = .crash;
-    try std.testing.expectEqual(Kind.okcircom_crash, (try panicDiffers(arena, ours, theirs)).?.kind);
+    try std.testing.expectEqual(Kind.okcircom_crash, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
 }
