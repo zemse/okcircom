@@ -27,7 +27,6 @@ const modules = .{
     @import("witness_runtime"),
     @import("witness_io"),
     @import("witness_reference"),
-    @import("witness_lower"),
     @import("witness_codegen"),
     @import("wasm"),
     @import("bench"),
