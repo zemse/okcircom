@@ -21,26 +21,21 @@ pub const tag_read = "a tag read that constraint generation does not evaluate";
 pub const underscore = "'_' in a function";
 
 /// Whether `program` has anything `Watch` looks for: a tag, or `_` assigned in a function.
-pub fn needed(program: api.Program) bool {
+pub fn needed(allocator: std.mem.Allocator, program: api.Program) error{OutOfMemory}!bool {
+    var functions: std.ArrayList(api.Span) = .empty;
+    defer functions.deinit(allocator);
     for (program.nodes) |node| switch (node.data) {
         .declaration => |d| if (d.tags.len > 0) return true,
+        .function => try functions.append(allocator, node.span),
         else => {},
     };
-    return underscoreAnywhere(program);
-}
-
-/// Whether some function body assigns `_`.
-fn underscoreAnywhere(program: api.Program) bool {
+    if (functions.items.len == 0) return false;
     for (program.nodes) |node| switch (node.data) {
-        .assignment => |a| if (program.nodes[a.target.index()].data == .underscore and inFunction(program, node.span)) return true,
+        .assignment => |a| if (program.nodes[a.target.index()].data == .underscore) for (functions.items) |function| {
+            if (function.source == node.span.source and function.start <= node.span.start and node.span.end <= function.end) return true;
+        },
         else => {},
     };
-    return false;
-}
-
-/// Whether `span` lies inside a function definition.
-fn inFunction(program: api.Program, span: api.Span) bool {
-    for (program.nodes) |node| if (node.data == .function and node.span.source == span.source and node.span.start <= span.start and span.end <= node.span.end) return true;
     return false;
 }
 

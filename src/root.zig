@@ -715,7 +715,7 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     var watch_state: std.heap.ArenaAllocator = .init(allocator);
     defer watch_state.deinit();
     var watch: tags.panics.Watch = .{ .arena = watch_state.allocator(), .inner = observer };
-    const watching = tags.panics.needed(program);
+    const watching = try tags.panics.needed(allocator, program);
     // `export` evaluates the functions' array lengths (`manage_functions`), then `run_preprocessing` types
     // the instances' code. The lengths need no elaboration, so they are checked before it, but reported only
     // after it succeeds.

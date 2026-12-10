@@ -109,21 +109,27 @@ pub fn dimensionPanic(allocator: std.mem.Allocator, program: api.Program, no_ini
     const arena = arena_state.allocator();
     const reached = try Reached.of(arena, program);
     var walk: std.ArrayList(api.NodeId) = .empty;
+    var lengths: std.ArrayList(api.NodeId) = .empty;
+    const none: constants.Expansions = .empty;
     for (reached.functions) |function| {
-        var expansions: constants.Expansions = .empty;
-        try constants.expandOptions(arena, program, function, no_init, &expansions);
+        // Only the lengths reading a name need the expansion.
+        lengths.clearRetainingCapacity();
         walk.clearRetainingCapacity();
         try walk.append(arena, program.nodes[function.index()].data.function.body);
         while (walk.pop()) |id| {
             const node = program.nodes[id.index()];
             if (node.data == .declaration) for (node.data.declaration.dimensions) |dimension| {
-                if (readsVariable(program, &expansions, dimension, 0)) return program.nodes[dimension.index()].span;
+                if (readsVariable(program, &none, dimension, 0)) try lengths.append(arena, dimension);
             };
             switch (node.data) {
                 .block, .initialization, .if_statement, .while_statement, .for_statement => try children(&walk, arena, node),
                 else => {},
             }
         }
+        if (lengths.items.len == 0) continue;
+        var expansions: constants.Expansions = .empty;
+        try constants.expandOptions(arena, program, function, no_init, &expansions);
+        for (lengths.items) |dimension| if (readsVariable(program, &expansions, dimension, 0)) return program.nodes[dimension.index()].span;
     }
     return null;
 }
