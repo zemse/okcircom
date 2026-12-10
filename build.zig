@@ -146,6 +146,10 @@ pub fn build(b: *std.Build) void {
         all.addImport(lane.name, mod);
     }
     integration.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = all })).step);
+    // Compiles a 6000-component circuit 15 times per flag set, so it stays out of `test`.
+    const threads = b.createModule(.{ .root_source_file = b.path("tests/integration/threads.zig"), .target = target, .optimize = optimize });
+    threads.addOptions("build_options", build_options);
+    b.step("threads", "Check that every --threads count writes the same artifacts and console lines as a run without it").dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = threads })).step);
     // The parser check alone over the empty table module, so a build without a reference build keeps compiling.
     const standalone_parser = b.createModule(.{ .root_source_file = b.path("src/front/lexer/lalrpop.zig"), .target = target, .optimize = optimize });
     standalone_parser.addImport("api", api);

@@ -160,5 +160,4 @@ test {
     _ = @import("diagnostics.zig");
     _ = @import("json.zig");
     _ = @import("primes.zig");
-    _ = @import("threads.zig");
 }
