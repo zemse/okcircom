@@ -1,5 +1,5 @@
-//! B33/B34 backend gates: every reference witness golden (`tests/witness/io/golden`) and every accepted
-//! capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig or
+//! B33/B34 backend gates: every reference witness golden (`tests/witness/io/golden`, and the feature lanes'
+//! `tests/features/*/witness` and `tests/features/*/moved`) and every accepted capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig or
 //! cargo project generated twice (byte-identical), checked against `okcircom --zig`/`--rust` for
 //! single-file cases, built (the Rust one also linted with `cargo clippy -- -D warnings`), and run.
 //! Every run must match the interpreter (B23 with B25 io) exactly: the same `.wtns` bytes, the same
@@ -11,7 +11,8 @@
 //!   zig build codegen-rust [-- ...] [--max-source BYTES]
 //!
 //! B36: `--prime NAME` compiles and generates every case at that prime; goldens then compare with the
-//! reference witness digests of `tests/witness/io/primes/NAME.json`.
+//! reference witness digests of `tests/witness/io/primes/NAME.json`; feature goldens, which have no such
+//! record, then compare with the interpreter only.
 //!
 //! O2: every O1 case also runs as `<case>.o2`, compiled under `--O2`, against the interpreter on the same
 //! inputs. At BN128 the twin of a golden also matches the reference's `--O2 --wasm` witness, captured in
@@ -31,6 +32,8 @@ const Dir = Io.Dir;
 const golden_root = "tests/witness/io/golden";
 /// The reference's `--O2` outcomes of the goldens, `<golden>.o2`.
 const o2_root = "tests/witness/io/o2";
+/// The feature lanes' witness goldens live in these directories of each `tests/features/<suite>`.
+const feature_dirs = [_][]const u8{ "witness", "moved" };
 
 /// Accepted goldens whose witness differs from the reference's in the interpreter too (see
 /// tests/witness/io/golden.zig); the generated binary must reproduce the interpreter.
@@ -138,6 +141,8 @@ const Case = struct {
     rounds: usize = std.math.maxInt(usize),
     old_heuristics: bool = false,
     golden: bool,
+    /// A feature golden, which has no reference O2 outcome.
+    feature: bool = false,
     prepared: harness.Prepared = undefined,
     project: []const u8 = "",
     inputs: []const []const u8 = &.{},
@@ -191,6 +196,22 @@ fn read(io: Io, arena: std.mem.Allocator, root: Dir, parts: []const []const u8) 
     return root.readFileAlloc(io, try std.fs.path.join(arena, parts), arena, .limited(1 << 28));
 }
 
+/// The sources of a golden directory: `main.circom` first, then the others in name order.
+fn goldenSources(io: Io, arena: std.mem.Allocator, root: Dir, dir: []const u8) ![]const api.Source {
+    var files: std.ArrayList([]const u8) = .empty;
+    try files.append(arena, "main.circom");
+    for (try sortedChildren(io, arena, root, try std.fs.path.join(arena, &.{ dir, "sources" }), .file)) |file| {
+        if (!std.mem.eql(u8, file, "main.circom")) try files.append(arena, file);
+    }
+    const sources = try arena.alloc(api.Source, files.items.len);
+    for (sources, files.items, 0..) |*source, file, index| source.* = .{
+        .id = try api.SourceId.fromIndex(index),
+        .path = try std.fs.path.join(arena, &.{ "sources", file }),
+        .bytes = try read(io, arena, root, &.{ dir, "sources", file }),
+    };
+    return sources;
+}
+
 /// Golden cases, loaded as `tests/witness/io/golden.zig` loads them; at another prime their reference
 /// outcomes come from its record.
 fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases: *std.ArrayList(Case)) !void {
@@ -199,17 +220,6 @@ fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases:
     const record: []const Recorded = if (prime == .bn128) &.{} else (try std.json.parseFromSliceLeaky(struct { cases: []const Recorded }, arena, try read(io, arena, root, &.{ "tests/witness/io/primes", try std.fmt.allocPrint(arena, "{t}.json", .{prime}) }), .{ .ignore_unknown_fields = true })).cases;
     for (try sortedChildren(io, arena, root, golden_root, .directory), 0..) |name, position| {
         const dir = try std.fs.path.join(arena, &.{ golden_root, name });
-        var files: std.ArrayList([]const u8) = .empty;
-        try files.append(arena, "main.circom");
-        for (try sortedChildren(io, arena, root, try std.fs.path.join(arena, &.{ dir, "sources" }), .file)) |file| {
-            if (!std.mem.eql(u8, file, "main.circom")) try files.append(arena, file);
-        }
-        const sources = try arena.alloc(api.Source, files.items.len);
-        for (sources, files.items, 0..) |*source, file, index| source.* = .{
-            .id = try api.SourceId.fromIndex(index),
-            .path = try std.fs.path.join(arena, &.{ "sources", file }),
-            .bytes = try read(io, arena, root, &.{ dir, "sources", file }),
-        };
         const recorded_outcome: ?Recorded = if (prime == .bn128) null else record[position];
         if (recorded_outcome) |entry| if (!std.mem.eql(u8, entry.case_id, name)) return error.InvalidManifest;
         const outcome: Outcome = if (recorded_outcome) |entry| .{ .@"error" = entry.@"error" } else try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
@@ -218,7 +228,7 @@ fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases:
         try cases.append(arena, .{
             .name = try std.fmt.allocPrint(arena, "golden/{s}", .{name}),
             .dir = dir,
-            .sources = sources,
+            .sources = try goldenSources(io, arena, root, dir),
             .entry = "sources/main.circom",
             .mode = if (std.mem.endsWith(u8, name, "_o0")) .O0 else .O1,
             .golden = true,
@@ -226,6 +236,35 @@ fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases:
             .reference = if (outcome.@"error" == null and recorded_outcome == null) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null,
             .reference_sha256 = if (recorded_outcome) |entry| entry.wtns_sha256 else null,
         });
+    }
+}
+
+/// The feature lanes' witness goldens (`tests/features/<suite>/witness/<case>`, laid out as the goldens
+/// are), named `<suite>/<dir>/<case>`. Only BN128 has a reference witness.
+fn featureGoldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases: *std.ArrayList(Case)) !void {
+    const Outcome = struct { mode: []const u8, @"error": ?[]const u8 };
+    for (try sortedChildren(io, arena, root, "tests/features", .directory)) |suite| {
+        for (feature_dirs) |sub| {
+            const parent = try std.fs.path.join(arena, &.{ "tests/features", suite, sub });
+            for (try sortedChildren(io, arena, root, parent, .directory)) |name| {
+                const dir = try std.fs.path.join(arena, &.{ parent, name });
+                const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
+                const mode: harness.Mode = if (std.mem.eql(u8, outcome.mode, "O0")) .O0 else if (std.mem.eql(u8, outcome.mode, "O1")) .O1 else return error.InvalidManifest;
+                const inputs = try arena.alloc([]const u8, 1);
+                inputs[0] = try read(io, arena, root, &.{ dir, "input.json" });
+                try cases.append(arena, .{
+                    .name = try std.fmt.allocPrint(arena, "{s}/{s}/{s}", .{ suite, sub, name }),
+                    .dir = dir,
+                    .sources = try goldenSources(io, arena, root, dir),
+                    .entry = "sources/main.circom",
+                    .mode = mode,
+                    .golden = true,
+                    .feature = true,
+                    .inputs = inputs,
+                    .reference = if (outcome.@"error" == null and prime == .bn128) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null,
+                });
+            }
+        }
     }
 }
 
@@ -296,7 +335,7 @@ fn withO2(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases: 
         twin.mode = .O2;
         twin.reference = null;
         twin.reference_sha256 = null;
-        if (!case.golden or prime != .bn128) {
+        if (!case.golden or case.feature or prime != .bn128) {
             try all.append(arena, twin);
             continue;
         }
@@ -371,6 +410,7 @@ pub fn main(init: std.process.Init) !void {
     defer root.close(io);
     var all: std.ArrayList(Case) = .empty;
     try goldens(io, arena, root, config.prime, &all);
+    try featureGoldens(io, arena, root, config.prime, &all);
     try captures(io, arena, root, &all);
     try withO2(io, arena, root, config.prime, &all);
     var cases: std.ArrayList(*Case) = .empty;
