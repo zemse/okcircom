@@ -151,6 +151,13 @@ pub fn build(b: *std.Build) void {
         all.addImport(lane.name, mod);
     }
     integration.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = all })).step);
+    // The console goldens run on their own test binary, beside `all.zig` rather than after it.
+    const console = b.createModule(.{ .root_source_file = b.path("tests/console.zig"), .target = target, .optimize = optimize });
+    console.addImport("circom", core);
+    console.addImport("manifest", manifest);
+    console.addOptions("build_options", build_options);
+    const run_console = b.addRunArtifact(b.addTest(.{ .root_module = console }));
+    integration.dependOn(&run_console.step);
     // Compiles a 6000-component circuit 15 times per flag set, so it stays out of `test`.
     const threads = b.createModule(.{ .root_source_file = b.path("tests/integration/threads.zig"), .target = target, .optimize = optimize });
     threads.addOptions("build_options", build_options);

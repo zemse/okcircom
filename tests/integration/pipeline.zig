@@ -9,6 +9,7 @@ const core = @import("circom");
 const manifest = @import("manifest");
 const artifact_diff = @import("artifact_diff");
 const build_options = @import("build_options");
+const parallel = @import("parallel.zig");
 
 const testing = std.testing;
 const Dir = std.Io.Dir;
@@ -219,21 +220,45 @@ test "the built executable publishes exactly the goldens or nothing" {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
     const exe = try executable(arena);
-    for (cases) |case| {
-        var tmp = testing.tmpDir(.{});
+    try parallel.checkAll(arena, cases.len, Run{ .arena = arena, .exe = exe }, Run.once);
+}
+
+/// The executable over the cases, on `parallel.forEach`'s threads.
+const Run = struct {
+    arena: std.mem.Allocator,
+    exe: []const u8,
+
+    fn once(run: Run, index: usize) anyerror!void {
+        const case = cases[index];
+        var tmp = testing.tmpDir(.{ .iterate = true });
         defer tmp.cleanup();
         try stage(tmp.dir, case);
-        const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, try arguments(arena, case) });
-        const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+        const argv = try std.mem.concat(run.arena, []const u8, &.{ &.{run.exe}, try arguments(run.arena, case) });
+        const result = try std.process.run(run.arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
         const expected: std.process.Child.Term = .{ .exited = if (case.expect == .exact) 0 else core.exit_failure };
         if (!std.meta.eql(expected, result.term)) {
             std.debug.print("{s}: {any}\n{s}", .{ case.id, result.term, result.stderr });
             return error.TestUnexpectedResult;
         }
         if (case.expect == .exact) try testing.expectEqual(@as(usize, 0), result.stderr.len);
-        try expectOutput(arena, tmp.dir, case);
+        try expectOutput(run.arena, tmp.dir, case);
     }
-}
+
+    /// Two more separate processes for an exact case.
+    fn twice(run: Run, index: usize) anyerror!void {
+        const case = cases[index];
+        if (case.expect != .exact) return;
+        for (0..2) |_| {
+            var tmp = testing.tmpDir(.{ .iterate = true });
+            defer tmp.cleanup();
+            try stage(tmp.dir, case);
+            const argv = try std.mem.concat(run.arena, []const u8, &.{ &.{run.exe}, try arguments(run.arena, case) });
+            const result = try std.process.run(run.arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+            try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, result.term);
+            try expectOutput(run.arena, tmp.dir, case);
+        }
+    }
+};
 
 test "repeated executable runs publish identical bytes" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
@@ -241,18 +266,7 @@ test "repeated executable runs publish identical bytes" {
     const arena = arena_state.allocator();
     const exe = try executable(arena);
     // The single run above already matched the goldens; two more separate processes per exact case.
-    for (cases) |case| {
-        if (case.expect != .exact) continue;
-        for (0..2) |_| {
-            var tmp = testing.tmpDir(.{ .iterate = true });
-            defer tmp.cleanup();
-            try stage(tmp.dir, case);
-            const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, try arguments(arena, case) });
-            const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
-            try testing.expectEqual(std.process.Child.Term{ .exited = 0 }, result.term);
-            try expectOutput(arena, tmp.dir, case);
-        }
-    }
+    try parallel.checkAll(arena, cases.len, Run{ .arena = arena, .exe = exe }, Run.twice);
 }
 
 test "a rejected compilation leaves prior output untouched" {

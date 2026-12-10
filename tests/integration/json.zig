@@ -20,6 +20,7 @@
 const std = @import("std");
 const reference = @import("reference");
 const build_options = @import("build_options");
+const parallel = @import("parallel.zig");
 
 const testing = std.testing;
 const Dir = std.Io.Dir;
@@ -156,90 +157,139 @@ test "an O2 log whose entry set the reference varies matches one of the sets it 
 }
 
 test "--json, the substitution log and O2 match the reference's records at every other prime" {
-    // One thread per prime: each case waits on its own okcircom process.
-    for ([_]struct { []const u8, u32 }{ .{ "json", 60 }, .{ "o2", 200 }, .{ "o2/variants", 5 } }) |set| {
-        var results: [other_primes.len]anyerror!void = undefined;
-        var threads: [other_primes.len]std.Thread = undefined;
-        for (other_primes, &threads, &results) |prime, *thread, *result| {
-            thread.* = try std.Thread.spawn(.{}, checkRecord, .{ set[0], prime, set[1], result });
-        }
-        for (threads) |thread| thread.join();
-        for (results) |result| try result;
-    }
-}
-
-fn checkRecord(set: []const u8, prime: []const u8, minimum: u32, result: *anyerror!void) void {
-    result.* = record: {
-        var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
-        defer arena_state.deinit();
-        const arena = arena_state.allocator();
-        const path = std.fmt.allocPrint(arena, "tests/corpus/{s}/primes/{s}.json", .{ set, prime }) catch |err| break :record err;
-        const bytes = Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 26)) catch |err| break :record err;
-        const label = std.fmt.allocPrint(arena, "{s} {s}", .{ set, prime }) catch |err| break :record err;
-        break :record checkGoldensAt(label, path, bytes, prime, minimum);
-    };
-}
-
-fn checkGoldens(label: []const u8, comptime path: []const u8, minimum: u32) !void {
-    try checkGoldensAt(label, "tests/" ++ path, @embedFile("../" ++ path), "bn128", minimum);
-}
-
-fn checkGoldensAt(label: []const u8, path: []const u8, golden_bytes: []const u8, prime: []const u8, minimum: u32) !void {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, golden_bytes, .{});
-    try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
-    try testing.expectEqualStrings(prime, goldens.prime);
-    var seen: std.StringHashMapUnmanaged(void) = .empty;
-    for (goldens.cases) |case| if (try seen.fetchPut(arena, case.id, {}) != null) {
-        std.debug.print("{s}: two cases have the ID {s}\n", .{ path, case.id });
-        return error.DuplicateCaseId;
-    };
-    const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
-    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, files: u32 = 0, reordered: u32 = 0, rows: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
-    for (goldens.cases) |case| {
-        var case_arena: std.heap.ArenaAllocator = .init(testing.allocator);
-        defer case_arena.deinit();
-        const scratch = case_arena.allocator();
-        var tmp = testing.tmpDir(.{ .iterate = true });
-        defer tmp.cleanup();
-        try stage(scratch, tmp.dir, case);
-        const argv = try std.mem.concat(scratch, []const u8, &.{ &.{exe}, case.args });
-        const result = try std.process.run(scratch, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir }, .stdout_limit = .limited(1 << 26), .stderr_limit = .limited(1 << 26) });
-        const exit: u8 = switch (result.term) {
-            .exited => |code| code,
-            else => 255,
-        };
-        const files = try created(scratch, tmp.dir, case);
-        const gap = for (gaps) |entry| {
-            if (std.mem.eql(u8, entry[0], case.id)) break entry;
-        } else null;
-        const problem: ?[]const u8 = problem: {
-            if (exit != case.exit) {
-                if (gap != null and gap.?[1] == .outcome) break :problem null;
-                break :problem try std.fmt.allocPrint(scratch, "exit {d}, the reference exited {d}", .{ exit, case.exit });
-            }
-            if (gap != null and gap.?[1] == .outcome) break :problem "the outcome now matches; remove it from gaps";
-            if (!sameText(result.stdout, case.stdout, case.stdout_sha256)) break :problem try std.fmt.allocPrint(scratch, "stdout:\n{s}\nreference stdout:\n{s}", .{ result.stdout, case.stdout orelse "(by digest)" });
-            if (case.exit != 0) {
-                // Circom's own rejections end with its trailer; clap's usage errors match byte for byte.
-                if (!(std.mem.endsWith(u8, result.stderr, trailer) or sameText(result.stderr, case.stderr, case.stderr_sha256)) or files.len != 0) break :problem try std.fmt.allocPrint(scratch, "rejection wrote {d} files; stderr:\n{s}", .{ files.len, result.stderr });
-                break :problem null;
-            }
-            const same_stderr = sameText(result.stderr, case.stderr, case.stderr_sha256);
-            if (gap != null and same_stderr) break :problem "stderr now matches; remove it from gaps";
-            if (gap == null and !same_stderr) break :problem try std.fmt.allocPrint(scratch, "stderr:\n{s}\nreference stderr:\n{s}", .{ result.stderr, case.stderr orelse "(by digest)" });
-            break :problem try compareOutputs(scratch, case.args, case.row_order_varies, files, case.outputs, &totals.reordered, &totals.rows);
-        };
-        if (gap != null) totals.gaps += 1 else if (case.exit == 0) totals.accepted += 1 else totals.rejected += 1;
-        if (gap == null and case.exit == 0) totals.files += @intCast(case.outputs.len);
-        if (problem) |why| {
-            totals.failures += 1;
-            std.debug.print("{s} [{s}]: {s}\n", .{ case.id, try std.mem.join(scratch, " ", case.args), why });
+    var records: std.ArrayList(Record) = .empty;
+    for ([_]struct { []const u8, u32 }{ .{ "json", 60 }, .{ "o2", 200 }, .{ "o2/variants", 5 } }) |set| {
+        for (other_primes) |prime| {
+            const path = try std.fmt.allocPrint(arena, "tests/corpus/{s}/primes/{s}.json", .{ set[0], prime });
+            try records.append(arena, .{
+                .label = try std.fmt.allocPrint(arena, "{s} {s}", .{ set[0], prime }),
+                .path = path,
+                .bytes = try Dir.cwd().readFileAlloc(testing.io, path, arena, .limited(1 << 26)),
+                .prime = prime,
+                .minimum = set[1],
+            });
         }
     }
-    errdefer std.debug.print("{s}: accepted={d} rejected={d} files={d} (substitution logs in another order: {d}, rows in another order: {d}) gaps={d} failures={d}\n", .{ label, totals.accepted, totals.rejected, totals.files, totals.reordered, totals.rows, totals.gaps, totals.failures });
+    try checkRecords(records.items);
+}
+
+fn checkGoldens(label: []const u8, comptime path: []const u8, minimum: u32) !void {
+    try checkRecords(&.{.{ .label = label, .path = "tests/" ++ path, .bytes = @embedFile("../" ++ path), .prime = "bn128", .minimum = minimum }});
+}
+
+/// A goldens file and the accepted cases it must hold at least.
+const Record = struct { label: []const u8, path: []const u8, bytes: []const u8, prime: []const u8, minimum: u32 };
+
+/// Runs the cases of every record together, so one record's slow case overlaps the others', then checks each
+/// record in turn; every record is checked, so one failing does not hide another.
+fn checkRecords(records: []const Record) !void {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const parsed = try arena.alloc(Goldens, records.len);
+    var cases: std.ArrayList(Case) = .empty;
+    for (records, parsed) |record, *goldens| {
+        goldens.* = try std.json.parseFromSliceLeaky(Goldens, arena, record.bytes, .{});
+        try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
+        try testing.expectEqualStrings(record.prime, goldens.prime);
+        var seen: std.StringHashMapUnmanaged(void) = .empty;
+        for (goldens.cases) |case| if (try seen.fetchPut(arena, case.id, {}) != null) {
+            std.debug.print("{s}: two cases have the ID {s}\n", .{ record.path, case.id });
+            return error.DuplicateCaseId;
+        };
+        try cases.appendSlice(arena, goldens.cases);
+    }
+    const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
+    const outcomes = try arena.alloc(anyerror!Outcome, cases.items.len);
+    const run: Run = .{ .arena = arena, .exe = exe, .cases = cases.items, .outcomes = outcomes };
+    parallel.forEach(outcomes.len, &run, Run.one);
+    var failure: anyerror!void = {};
+    var offset: usize = 0;
+    for (records, parsed) |record, goldens| {
+        tally(arena, record, goldens.cases, outcomes[offset..][0..goldens.cases.len]) catch |err| {
+            failure = err;
+        };
+        offset += goldens.cases.len;
+    }
+    return failure;
+}
+
+/// Reports the failed cases of `record` and its totals, and fails if any case failed or too few were accepted.
+fn tally(arena: std.mem.Allocator, record: Record, cases: []const Case, outcomes: []const anyerror!Outcome) !void {
+    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, files: u32 = 0, reordered: u32 = 0, rows: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
+    for (cases, outcomes) |case, result| {
+        const outcome = result catch |err| {
+            std.debug.print("{s} [{s}]: {t}\n", .{ case.id, try std.mem.join(arena, " ", case.args), err });
+            return err;
+        };
+        if (outcome.gap) totals.gaps += 1 else if (case.exit == 0) totals.accepted += 1 else totals.rejected += 1;
+        if (!outcome.gap and case.exit == 0) totals.files += @intCast(case.outputs.len);
+        totals.reordered += outcome.reordered;
+        totals.rows += outcome.rows;
+        if (outcome.problem) |why| {
+            totals.failures += 1;
+            std.debug.print("{s} [{s}]: {s}\n", .{ case.id, try std.mem.join(arena, " ", case.args), why });
+        }
+    }
+    errdefer std.debug.print("{s}: accepted={d} rejected={d} files={d} (substitution logs in another order: {d}, rows in another order: {d}) gaps={d} failures={d}\n", .{ record.label, totals.accepted, totals.rejected, totals.files, totals.reordered, totals.rows, totals.gaps, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
-    try testing.expect(totals.accepted >= minimum);
+    try testing.expect(totals.accepted >= record.minimum);
+}
+
+/// One case's result: why it differs, if it does, and its counts.
+const Outcome = struct { problem: ?[]const u8, gap: bool, reordered: u32 = 0, rows: u32 = 0 };
+
+/// The cases of one record, run on `parallel.forEach`'s threads.
+const Run = struct {
+    arena: std.mem.Allocator,
+    exe: []const u8,
+    cases: []const Case,
+    outcomes: []anyerror!Outcome,
+
+    fn one(run: *const Run, index: usize) void {
+        run.outcomes[index] = checkCase(run.arena, run.exe, run.cases[index]);
+    }
+};
+
+/// Runs `case` in a scratch directory and compares it with its golden; the problem lives in `arena`.
+fn checkCase(arena: std.mem.Allocator, exe: []const u8, case: Case) !Outcome {
+    var case_arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer case_arena.deinit();
+    const scratch = case_arena.allocator();
+    var tmp = testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    try stage(scratch, tmp.dir, case);
+    const argv = try std.mem.concat(scratch, []const u8, &.{ &.{exe}, case.args });
+    const result = try std.process.run(scratch, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir }, .stdout_limit = .limited(1 << 26), .stderr_limit = .limited(1 << 26) });
+    const exit: u8 = switch (result.term) {
+        .exited => |code| code,
+        else => 255,
+    };
+    const files = try created(scratch, tmp.dir, case);
+    const gap = for (gaps) |entry| {
+        if (std.mem.eql(u8, entry[0], case.id)) break entry;
+    } else null;
+    var outcome: Outcome = .{ .problem = null, .gap = gap != null };
+    const problem: ?[]const u8 = problem: {
+        if (exit != case.exit) {
+            if (gap != null and gap.?[1] == .outcome) break :problem null;
+            break :problem try std.fmt.allocPrint(scratch, "exit {d}, the reference exited {d}", .{ exit, case.exit });
+        }
+        if (gap != null and gap.?[1] == .outcome) break :problem "the outcome now matches; remove it from gaps";
+        if (!sameText(result.stdout, case.stdout, case.stdout_sha256)) break :problem try std.fmt.allocPrint(scratch, "stdout:\n{s}\nreference stdout:\n{s}", .{ result.stdout, case.stdout orelse "(by digest)" });
+        if (case.exit != 0) {
+            // Circom's own rejections end with its trailer; clap's usage errors match byte for byte.
+            if (!(std.mem.endsWith(u8, result.stderr, trailer) or sameText(result.stderr, case.stderr, case.stderr_sha256)) or files.len != 0) break :problem try std.fmt.allocPrint(scratch, "rejection wrote {d} files; stderr:\n{s}", .{ files.len, result.stderr });
+            break :problem null;
+        }
+        const same_stderr = sameText(result.stderr, case.stderr, case.stderr_sha256);
+        if (gap != null and same_stderr) break :problem "stderr now matches; remove it from gaps";
+        if (gap == null and !same_stderr) break :problem try std.fmt.allocPrint(scratch, "stderr:\n{s}\nreference stderr:\n{s}", .{ result.stderr, case.stderr orelse "(by digest)" });
+        break :problem try compareOutputs(scratch, case.args, case.row_order_varies, files, case.outputs, &outcome.reordered, &outcome.rows);
+    };
+    if (problem) |why| outcome.problem = try arena.dupe(u8, why);
+    return outcome;
 }

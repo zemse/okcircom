@@ -17,6 +17,7 @@ const core = @import("circom");
 const field = @import("field");
 const witness_io = @import("witness_io");
 const build_options = @import("build_options");
+const parallel = @import("parallel.zig");
 
 const testing = std.testing;
 const Io = std.Io;
@@ -691,6 +692,40 @@ fn check(gpa: std.mem.Allocator, arena: std.mem.Allocator, exe: []const u8, case
     }
 }
 
+/// Checks `cases` on `parallel.forEach`'s threads, each with its own tally, then adds the tallies into
+/// `tally` and names each failed case in order. Returns the number of failed cases.
+fn checkAll(arena: std.mem.Allocator, exe: []const u8, label: []const u8, cases: []const Case, tally: *Tally) !usize {
+    const Run = struct {
+        arena: std.mem.Allocator,
+        exe: []const u8,
+        cases: []const Case,
+        tallies: []Tally,
+        results: []anyerror!void,
+
+        fn one(run: *const @This(), index: usize) void {
+            run.results[index] = check(testing.allocator, run.arena, run.exe, run.cases[index], &run.tallies[index]);
+        }
+    };
+    const tallies = try arena.alloc(Tally, cases.len);
+    @memset(tallies, .{});
+    const run: Run = .{ .arena = arena, .exe = exe, .cases = cases, .tallies = tallies, .results = try arena.alloc(anyerror!void, cases.len) };
+    parallel.forEach(cases.len, &run, Run.one);
+    var problems: usize = 0;
+    for (cases, tallies, run.results) |case, one, result| {
+        result catch |err| {
+            std.debug.print("{s} {s}: {t}\n", .{ label, case.name, err });
+            problems += 1;
+        };
+        for (std.enums.values(Kind)) |kind| tally.kinds.getPtr(kind).* += one.kinds.get(kind);
+        tally.cross += one.cross;
+        tally.rows += one.rows;
+        tally.tampered += one.tampered;
+        tally.free += one.free;
+        tally.free_witness += one.free_witness;
+    }
+    return problems;
+}
+
 test "okcircom --wtns reproduces every reference witness golden and both witnesses satisfy both systems" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
@@ -699,14 +734,10 @@ test "okcircom --wtns reproduces every reference witness golden and both witness
     defer root.close(testing.io);
     const exe = try executable(arena);
     const references = try std.json.parseFromSliceLeaky(References, arena, @embedFile("witness_reference.json"), .{});
+    var cases: std.ArrayList(Case) = .empty;
+    for (try children(arena, root, golden_root, .directory)) |name| try cases.append(arena, try goldenCase(arena, root, references.cases, name));
     var tally: Tally = .{};
-    var problems: usize = 0;
-    for (try children(arena, root, golden_root, .directory)) |name| {
-        check(testing.allocator, arena, exe, try goldenCase(arena, root, references.cases, name), &tally) catch |err| {
-            std.debug.print("witness golden {s}: {t}\n", .{ name, err });
-            problems += 1;
-        };
-    }
+    const problems = try checkAll(arena, exe, "witness golden", cases.items, &tally);
     errdefer std.debug.print("witness goldens: cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
     try testing.expectEqual(0, problems);
     // As tests/witness/io/golden.zig: 112 identical, 28 input rejections, 10 run-time failures, 1 divergence.
@@ -729,19 +760,14 @@ test "okcircom --wtns reproduces sampled circomlib witness goldens and both witn
         return error.SkipZigTest;
     };
     const exe = try executable(arena);
-    var tally: Tally = .{};
-    var problems: usize = 0;
-    var total: usize = 0;
+    var cases: std.ArrayList(Case) = .empty;
     for (circomlib_sample) |base| for ([_]struct { []const u8, bool }{ .{ "_o0", false }, .{ "_o1", false }, .{ "_o1", true } }) |mode| {
         const fixture = try std.mem.concat(arena, u8, &.{ base, mode[0] });
-        for (try circomlibCases(arena, root, library, fixture, mode[1])) |case| {
-            total += 1;
-            check(testing.allocator, arena, exe, case, &tally) catch |err| {
-                std.debug.print("circomlib witness {s}: {t}\n", .{ case.name, err });
-                problems += 1;
-            };
-        }
+        try cases.appendSlice(arena, try circomlibCases(arena, root, library, fixture, mode[1]));
     };
+    const total = cases.items.len;
+    var tally: Tally = .{};
+    const problems = try checkAll(arena, exe, "circomlib witness", cases.items, &tally);
     errdefer std.debug.print("circomlib sample: cases {d}, accepted {d}, rejected {d}, cross-satisfied {d} ({d} rows), tampered wires {d}, free {d} ({d} set by <--)\n", .{ total, tally.kinds.get(.identical), tally.kinds.get(.input_rejection) + tally.kinds.get(.runtime_rejection), tally.cross, tally.rows, tally.tampered, tally.free, tally.free_witness });
     try testing.expectEqual(0, problems);
     try testing.expectEqual(total, tally.kinds.get(.identical) + tally.kinds.get(.input_rejection) + tally.kinds.get(.runtime_rejection));
