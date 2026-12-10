@@ -757,6 +757,7 @@ fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
         .signal => |index| {
             const wire = state.wire(frame.signals.items[index].dims) orelse return null;
             const access = try tagAccess(ex, state, segments, 1, wire.instance) orelse return null;
+            if (frame.speculative != 0) return tags_lane.armTag(ex, span);
             var tags = try tags_lane.busTags(ex, frame, index) orelse return ex.unsupported(span, "tags of buses in a template the tags lane does not run are not supported");
             for (access.fields) |name| tags = tags_lane.fieldTags(tags, name) orelse return ex.malformed(span);
             return try tags_lane.tagValue(ex, tags.state, access.tag, span);
@@ -766,6 +767,7 @@ fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
             // Only a tag evaluates the component's indexes here, which must then be known.
             const probe = rootWire(ex, frame, state, .{ .name = segments[0].name, .member = segments[1].name }) orelse return null;
             if (try tagAccess(ex, state, segments, 2, probe.instance) == null) return null;
+            if (frame.speculative != 0) return tags_lane.armTag(ex, span);
             const owner = try ownerOf(ex, frame, component, segments[0], span);
             if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
             const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
@@ -852,8 +854,44 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
     if (item.data == .member) if (try readTag(ex, frame, state, segments, item.span)) |value| return try ex.scalar(.{ .number = value }, try ex.constant(frame, value));
     const items = try evaluated(ex, frame, segments, item.span);
     if (moves(items)) return try readMoving(ex, frame, state, segments, items.?, false, item.span);
+    if (try later(ex, frame, segments, items, item.span)) |value| return value;
     return try read(ex, frame, state, try resolve(ex, frame, state, segments, items, item.span), item.span);
 }
+
+/// A bus field of a component not created yet, or waiting for its tagged inputs, read in an arm of an inline
+/// switch with an unknown condition, which the reference never evaluates: an `Executor.pendingRead` whose
+/// offset `Later.offset` finds once the component is created.
+fn later(ex: *Executor, frame: *Frame, segments: []const Segment, items: ?[]const []const Index, span: api.Span) api.Failure!?Value {
+    if (frame.speculative == 0) return null;
+    const symbol = frame.find(segments[0].name) orelse return null;
+    if (symbol.data != .component or segments.len < 2) return null;
+    const component = symbol.data.component;
+    const owner = try ownerAt(ex, component, try segmentAt(ex, frame, segments, items, 0, span), span);
+    if (owner.cell.node != null and try tags_lane.waitingCell(ex, frame, component, owner.offset) == null) return null;
+    const known_items = try ex.scratch.alloc([]const Index, segments.len);
+    for (known_items, 0..) |*slot, position| {
+        const at = try segmentAt(ex, frame, segments, items, position, span);
+        const indexes = try ex.scratch.alloc(Index, at.len);
+        for (indexes, at) |*index, value| index.* = .{ .value = value, .register = undefined };
+        slot.* = indexes;
+    }
+    const context = try ex.scratch.create(Later);
+    context.* = .{ .segments = try ex.scratch.dupe(Segment, segments), .items = known_items };
+    return try ex.pendingRead(frame, owner.cell, .{ .lane = .{ .context = context, .offset = Later.offset } }, span);
+}
+
+const Later = struct {
+    segments: []const Segment,
+    items: []const []const Index,
+
+    fn offset(context: *const anyopaque, ex: *Executor, frame: *Frame, _: *execute.ComponentCell, span: api.Span) api.Failure!u32 {
+        const self: *const Later = @ptrCast(@alignCast(context));
+        const state = try stateOf(ex);
+        const place = try resolve(ex, frame, state, self.segments, self.items, span);
+        if (try place.cells(ex, state, span) != 1) return ex.unsupported(span, Executor.arm_arrays);
+        return std.math.cast(u32, place.first) orelse error.CapacityExceeded;
+    }
+};
 
 /// Whether `id` is a chain designating whole bus elements, or an inline array whose first element is one,
 /// decided without evaluating it.

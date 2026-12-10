@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_call_signal_array_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of inline switches with an unknown condition reading components created later or waiting for tagged inputs, and of call arms stored into signal arrays"
+}

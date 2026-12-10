@@ -1,0 +1,10 @@
+{
+  "case_id": "arm_tagged_component_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "b259823b3b1766058218d6bb111a69642890bc6a6851f9102b2afc594b090ead",
+  "wtns_sha256": "40d56b4017f26ad5152de8eb23af5fb9d993427fc62211dcc6b9d35f162479b1",
+  "wtns_bytes": 460
+}

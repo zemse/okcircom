@@ -324,7 +324,7 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
                     .signal => {},
                 },
                 // A bus signal (`layout` set) is the buses lane's, which stores whole bus elements by field.
-                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and frame.signals.items[symbol.data.signal].layout == null and access.member == null and (access.before.len > 0 or try foldable(ex, frame, assignment.value))) {
+                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and frame.signals.items[symbol.data.signal].layout == null and access.member == null and (access.before.len > 0 or try foldable(ex, frame, assignment.value) or try rowSwitch(ex, frame.signals.items[symbol.data.signal].dims, assignment.value))) {
                     const origin: ir.Origin = if (assignment.kind == .witness_left or assignment.kind == .witness_right) .witness else .constrained;
                     try assignSignal(ex, frame, symbol.data.signal, access, assignment.value, origin, item.span);
                     return true;
@@ -969,6 +969,11 @@ const Target = union(enum) {
     }
 };
 
+/// Whether `id` is an inline switch stored whole into an array signal, whatever its arms' forms (`storeFolded`).
+fn rowSwitch(ex: *Executor, dims: []const usize, id: api.NodeId) api.Failure!bool {
+    return dims.len > 0 and (try ex.get(id)).data == .conditional;
+}
+
 /// Whether `id` has a form `storeFolded` may fold: an array-valued inline switch, a read that may leave
 /// dimensions, or an inline array with such an element.
 fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
@@ -1341,7 +1346,10 @@ fn readComponent(ex: *Executor, frame: *Frame, component: *Component, member: ap
     const tail = try numbers(ex, after);
     if (at == null or tail == null) return try readUnknownComponent(ex, frame, component, member, before, after, span);
     const cell = try ex.componentCell(component, at.?, span);
-    const child_index = cell.node orelse return ex.fail(.uninitialized_component, span);
+    const child_index = cell.node orelse {
+        if (frame.speculative == 0) return ex.fail(.uninitialized_component, span);
+        return ex.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try ex.scratch.dupe(usize, tail.?) } }, span);
+    };
     const child = ex.nodes.items[child_index];
     const declared = child.find(member) orelse return ex.malformed(span);
     if (declared.kind == .intermediate) return ex.malformed(span);

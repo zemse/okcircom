@@ -425,12 +425,13 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
             if (chain.members.len == 1 and chain.before.len == component.dims.len) {
                 // A signal of a component still waiting for tagged inputs (`check_initialized_inputs`).
                 const tags = try frameOf(lane, ex, frame) orelse return null;
-                if (try pendingCell(ex, tags, component, chain.before)) |pending| if (!pending.initialized) return missingTags(ex, item.span);
+                if (try pendingCell(ex, tags, component, chain.before)) |pending| if (!pending.initialized and frame.speculative == 0) return missingTags(ex, item.span);
             }
             if (chain.members.len < 2 or try busWire(lane, ex, frame, component, chain.members[0].name)) return null;
         },
         .variable => return null,
     }
+    if (frame.speculative != 0) return armTag(ex, item.span);
     const tags = try frameOf(lane, ex, frame) orelse return ex.unsupported(item.span, "tags in a template the tags lane does not run are not supported");
     const value = switch (symbol.data) {
         .signal => |index| try readTag(ex, tags, index, chain.members[0].name, item.span),
@@ -1299,6 +1300,7 @@ fn create(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Component, a
         const child_index = try executed;
         try reserve(ex, frame, component, at, offset, span);
         try bind(ex, &component.cells[offset], child_index);
+        try ex.resolveReads(frame, &component.cells[offset]);
         return;
     }
     const inputs = try ex.scratch.alloc(InputTags, info.inputs.len);
@@ -1600,6 +1602,7 @@ fn initialize(lane: *Lane, ex: *Executor, tags: *FrameTags, pending: *CellTags, 
     const cell = &pending.component.cells[pending.offset];
     try bind(ex, cell, child_index);
     pending.initialized = true;
+    try ex.resolveReads(frame, cell);
     // `initialize_component`: signals, then whole buses, then bus fields.
     for (pending.queue.items) |entry| _ = try storeInput(ex, frame, cell, child_index, entry, span);
     for (pending.buses.items) |entry| try entry.replay(entry.context, ex, frame, cell, child_index, span);
@@ -1647,6 +1650,12 @@ fn pendingCell(ex: *Executor, tags: *FrameTags, component: *Component, before: [
     for (before, at) |index, *slot| slot.* = std.math.cast(usize, try known(ex, tags.frame, index) orelse return null) orelse return null;
     const offset, _ = execute.locate(component.dims, at) orelse return null;
     return tags.cells.get(.{ .component = component, .offset = offset });
+}
+
+/// A tag read in an arm of an inline switch that constraint generation does not evaluate: the reference's
+/// `run_preprocessing` finds no type for it and panics (`merger.rs:668` and `merger.rs:676`) after `template instances`.
+pub fn armTag(ex: *Executor, span: api.Span) api.Failure {
+    return ex.unsupported(span, "a tag read in an arm of an inline switch with an unknown condition, which the reference panics on, is not supported");
 }
 
 /// `MissingInputTags`: a signal of a component read before each of its tagged inputs is assigned.

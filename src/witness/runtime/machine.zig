@@ -170,8 +170,10 @@ pub const Machine = struct {
         return self.top().owner.instance;
     }
 
-    /// The original signal a body-local reference addresses, with its index checked against the extent.
-    fn resolve(self: *Machine, ref: ir.SignalRef, span: api.Span) Failure!struct { signal: api.SignalId, child: ?api.InstanceId } {
+    /// The original signal a body-local reference addresses, with its index checked against the extent. A
+    /// `load` may read a component not created yet: the reference creates a component at its declaration,
+    /// so an inline switch arm read before `c = T()` reads the signal's current value.
+    fn resolve(self: *Machine, ref: ir.SignalRef, load: bool, span: api.Span) Failure!struct { signal: api.SignalId, child: ?api.InstanceId } {
         var offset: u64 = ref.offset;
         if (ref.index) |index| {
             const position = residue(try self.read(index));
@@ -183,7 +185,7 @@ pub const Machine = struct {
             .self => return .{ .signal = instance.signals[@intCast(offset)], .child = null },
             .component => |slot| {
                 const child = instance.components[slot.index()];
-                if (!self.components[child.index()].created) return self.fail(.component_not_created, span, null);
+                if (!load and !self.components[child.index()].created) return self.fail(.component_not_created, span, null);
                 return .{ .signal = self.plan.instances[child.index()].signals[@intCast(offset)], .child = child };
             },
         }
@@ -255,7 +257,7 @@ pub const Machine = struct {
                 self.defined.items[cell] = true;
             },
             .load_signal => |op| {
-                const target = try self.resolve(op.signal, op.span);
+                const target = try self.resolve(op.signal, true, op.span);
                 if (self.options.strict and !self.assigned[target.signal.index()]) return self.fail(.uninitialized_signal, op.span, target.signal);
                 try self.write(op.result, self.signals[target.signal.index()]);
             },
@@ -314,7 +316,7 @@ pub const Machine = struct {
     }
 
     fn storeSignal(self: *Machine, ref: ir.SignalRef, value: api.FieldElement, trigger: ir.Trigger, span: api.Span) Failure!void {
-        const target = try self.resolve(ref, span);
+        const target = try self.resolve(ref, false, span);
         const id = target.signal.index();
         if (self.options.strict and self.assigned[id]) return self.fail(.signal_reassigned, span, target.signal);
         self.signals[id] = value;

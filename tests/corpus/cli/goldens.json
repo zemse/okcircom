@@ -12947,6 +12947,436 @@
         "ex27_array_nested_call_arms_o1.r1cs",
         "ex27_array_nested_call_arms_o1.sym"
       ]
+    },
+    {
+      "args": [
+        "ua01_arm_component_created_later_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua01_arm_component_created_later_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c; o <-- a > 1 ? c.q : 0; c = S(); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./ua01_arm_component_created_later_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua01_arm_component_created_later_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua01_arm_component_created_later_o1.circom",
+        "ua01_arm_component_created_later_o1.r1cs",
+        "ua01_arm_component_created_later_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua02_arm_component_array_created_later_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua02_arm_component_array_created_later_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; for (var k = 0; k < n; k++) q[k] <== i * k; }\ntemplate M(){ signal input a; signal output o; signal output p; component c[2]; o <-- a > 1 ? c[1].q[2] : a; p <-- a > 2 ? c[0].q[1] + 7 : c[1].q[0]; for (var k = 0; k < 2; k++) { c[k] = S(3 + k); c[k].i <== a + k; } }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 8\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./ua02_arm_component_array_created_later_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua02_arm_component_array_created_later_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua02_arm_component_array_created_later_o1.circom",
+        "ua02_arm_component_array_created_later_o1.r1cs",
+        "ua02_arm_component_array_created_later_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua03_arm_component_created_in_branch_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua03_arm_component_created_in_branch_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c; o <-- a > 1 ? c.q : 0; if (1 == 1) { c = S(); } else { c = S(); } c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./ua03_arm_component_created_in_branch_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua03_arm_component_created_in_branch_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua03_arm_component_created_in_branch_o1.circom",
+        "ua03_arm_component_created_in_branch_o1.r1cs",
+        "ua03_arm_component_created_in_branch_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua04_arm_component_created_in_loop_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua04_arm_component_created_in_loop_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i + 1; }\ntemplate M(){ signal input a; signal output o[3]; component c[3]; for (var k = 0; k < 3; k++) { o[k] <-- a > k ? c[k].q + k : 7; c[k] = S(); c[k].i <== a + k; } }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 3\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 10\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m ./ua04_arm_component_created_in_loop_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua04_arm_component_created_in_loop_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua04_arm_component_created_in_loop_o1.circom",
+        "ua04_arm_component_created_in_loop_o1.r1cs",
+        "ua04_arm_component_created_in_loop_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua05_arm_later_component_call_argument_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua05_arm_later_component_call_argument_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i + 1; }\nfunction f(x){ return x * 3; }\ntemplate M(){ signal input a; signal output o; component c; o <-- a > 1 ? f(c.q) + (a > 2 ? c.q : 4) : 0; c = S(); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./ua05_arm_later_component_call_argument_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua05_arm_later_component_call_argument_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua05_arm_later_component_call_argument_o1.circom",
+        "ua05_arm_later_component_call_argument_o1.r1cs",
+        "ua05_arm_later_component_call_argument_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua06_arm_later_component_unknown_index_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua06_arm_later_component_unknown_index_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i + 1; }\ntemplate M(){ signal input a; signal output o; component c[2]; o <-- a > 1 ? c[a - 2].q : 0; c[0] = S(); c[1] = S(); c[0].i <== a; c[1].i <== a + 1; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 2\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 6\nlabels: 7\n\u001b[32mWritten successfully:\u001b[0m ./ua06_arm_later_component_unknown_index_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua06_arm_later_component_unknown_index_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua06_arm_later_component_unknown_index_o1.circom",
+        "ua06_arm_later_component_unknown_index_o1.r1cs",
+        "ua06_arm_later_component_unknown_index_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua07_arm_later_component_variable_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua07_arm_later_component_variable_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i + 1; }\ntemplate M(){ signal input a; signal output o; component c; var v = a > 1 ? c.q : 3; o <-- v * 2; c = S(); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./ua07_arm_later_component_variable_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua07_arm_later_component_variable_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua07_arm_later_component_variable_o1.circom",
+        "ua07_arm_later_component_variable_o1.r1cs",
+        "ua07_arm_later_component_variable_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua08_arm_later_component_input_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua08_arm_later_component_input_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output q; q <== i * i + 1; }\ntemplate M(){ signal input a; signal output o; component c; o <-- a > 1 ? c.i : 0; c = S(); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./ua08_arm_later_component_input_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua08_arm_later_component_input_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua08_arm_later_component_input_o1.circom",
+        "ua08_arm_later_component_input_o1.r1cs",
+        "ua08_arm_later_component_input_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua09_arm_tagged_component_output_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua09_arm_tagged_component_output_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal input {binary} t; signal output q[2]; q[0] <== i * t; q[1] <== q[0] * i; }\ntemplate M(){ signal input a; signal {binary} b; b <== 1; signal output o; component c = S(); o <-- a > 1 ? c.q[1] : 0; c.i <== a; c.t <== b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 5\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m ./ua09_arm_tagged_component_output_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua09_arm_tagged_component_output_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua09_arm_tagged_component_output_o1.circom",
+        "ua09_arm_tagged_component_output_o1.r1cs",
+        "ua09_arm_tagged_component_output_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua10_arm_tagged_component_bus_field_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua10_arm_tagged_component_bus_field_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal x; signal y[2]; }\ntemplate S(){ signal input i; signal input {binary} t; output B q[2]; q[0].x <== i * t; q[0].y[0] <== i; q[0].y[1] <== i + 1; q[1].x <== i + 2; q[1].y[0] <== 3; q[1].y[1] <== i * i; }\ntemplate M(){ signal input a; signal {binary} b; b <== 1; signal output o; component c = S(); o <-- a > 1 ? c.q[1].y[1] + c.q[0].x : 5; c.i <== a; c.t <== b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 7\nlabels: 12\n\u001b[32mWritten successfully:\u001b[0m ./ua10_arm_tagged_component_bus_field_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua10_arm_tagged_component_bus_field_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua10_arm_tagged_component_bus_field_o1.circom",
+        "ua10_arm_tagged_component_bus_field_o1.r1cs",
+        "ua10_arm_tagged_component_bus_field_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua11_arm_tagged_component_bus_field_scalar_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua11_arm_tagged_component_bus_field_scalar_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {max} x; signal y; }\ntemplate S(){ signal input i; signal input {binary} t; output B q; q.x.max = 5; q.x <== i * t; q.y <== i; }\ntemplate M(){ signal input a; signal {binary} b; b <== 1; signal output o; component c = S(); o <-- a > 1 ? c.q.y + c.q.x : 0; c.i <== a; c.t <== b; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 4\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m ./ua11_arm_tagged_component_bus_field_scalar_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua11_arm_tagged_component_bus_field_scalar_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua11_arm_tagged_component_bus_field_scalar_o1.circom",
+        "ua11_arm_tagged_component_bus_field_scalar_o1.r1cs",
+        "ua11_arm_tagged_component_bus_field_scalar_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua12_signal_array_call_arms_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua12_signal_array_call_arms_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nfunction g(k){ var r[3]; for (var j = 0; j < 3; j++) r[j] = k + j * 7; return r; }\ntemplate M(){ signal input a; signal output o[3]; o <-- a > 1 ? g(1) : g(a); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 3\nwires: 4\nlabels: 5\n\u001b[32mWritten successfully:\u001b[0m ./ua12_signal_array_call_arms_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua12_signal_array_call_arms_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua12_signal_array_call_arms_o1.circom",
+        "ua12_signal_array_call_arms_o1.r1cs",
+        "ua12_signal_array_call_arms_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua13_signal_array_call_arms_rows_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua13_signal_array_call_arms_rows_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nfunction g(k){ var r[3]; for (var j = 0; j < 3; j++) r[j] = k + j * 7; return r; }\ntemplate M(){ signal input a; signal output o[3]; o <-- 1 > 0 ? g(1) : g(a); signal output p[2][3]; p[1] <-- a > 2 ? g(a) : g(4); p[0] <-- a > 0 ? [a, 2, 3] : g(a + 1); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 9\nwires: 10\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m ./ua13_signal_array_call_arms_rows_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua13_signal_array_call_arms_rows_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua13_signal_array_call_arms_rows_o1.circom",
+        "ua13_signal_array_call_arms_rows_o1.r1cs",
+        "ua13_signal_array_call_arms_rows_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua14_signal_array_call_arms_2d_loop_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua14_signal_array_call_arms_2d_loop_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nfunction g(k){ var r[3]; for (var j = 0; j < 3; j++) r[j] = k + j * 7; return r; }\nfunction h(k){ var r[2][3]; r[0] = g(k); r[1] = g(k + 1); return r; }\ntemplate M(){ signal input a; signal output o[2][3]; o <-- a > 1 ? h(1) : h(a); signal output p[4][3]; for (var i = 0; i < 4; i++) p[i] <-- a > i ? g(i) : g(a * i); }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 18\nwires: 19\nlabels: 20\n\u001b[32mWritten successfully:\u001b[0m ./ua14_signal_array_call_arms_2d_loop_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./ua14_signal_array_call_arms_2d_loop_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "ua14_signal_array_call_arms_2d_loop_o1.circom",
+        "ua14_signal_array_call_arms_2d_loop_o1.r1cs",
+        "ua14_signal_array_call_arms_2d_loop_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "ua15_arm_component_output_tag_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua15_arm_component_output_tag_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\ntemplate M(){ signal input a; signal output o; component c = S(); o <-- a > 1 ? c.q.max : 0; c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "a tag of a component output read in an arm of an inline switch with an unknown condition: Circom panics (compiler/src/hir/merger.rs:676, run_preprocessing finds no type for the tag access) after template instances, exit 101 with its thread id in the message; okcircom refuses it at elaboration, exit 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/merger.rs:676:63:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "ua15_arm_component_output_tag_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "ua16_arm_own_signal_tag_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "ua16_arm_own_signal_tag_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate M(){ signal input a; signal {max} x; x.max = 5; x <== a; signal output o; o <-- a > 1 ? x.max : 0; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "a tag of an own signal read in an arm of an inline switch with an unknown condition: Circom panics (compiler/src/hir/merger.rs:668, run_preprocessing finds no type for the tag access) after template instances, exit 101 with its thread id in the message; okcircom refuses it at elaboration, exit 1",
+      "exit": 101,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/hir/merger.rs:668:81:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "ua16_arm_own_signal_tag_o1.circom"
+      ]
     }
   ]
 }

@@ -275,6 +275,17 @@ pub const Symbol = struct {
     },
 };
 
+/// A signal of a component cell not created yet, read in an arm of an inline switch with an unknown condition:
+/// its loads name slot `marker` until the cell is created (`Executor.resolveReads`).
+pub const PendingRead = struct { cell: *ComponentCell, signal: Lookup, span: api.Span, marker: u32, resolved: bool = false };
+
+/// How a `PendingRead` finds its signal once the cell is created: a member at known indexes, or a lane's
+/// `offset`, which gives the child local of one cell.
+pub const Lookup = union(enum) {
+    member: struct { name: api.NameId, after: []const usize },
+    lane: struct { context: *const anyopaque, offset: *const fn (*const anyopaque, *Executor, *Frame, *ComponentCell, api.Span) api.Failure!u32 },
+};
+
 /// `Connexion`: one initialized component cell.
 pub const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
 
@@ -587,6 +598,8 @@ pub const Frame = struct {
     /// Main's arguments per parameter of the original template, for the arrays lane's copy of main's template
     /// once the declarations of its array parameters ran.
     arguments: ?[]const []const u256 = null,
+    /// Reads of components created later, in arms of inline switches with an unknown condition.
+    reads: std.ArrayList(PendingRead) = .empty,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;
@@ -1040,6 +1053,7 @@ pub const Executor = struct {
         }
         try self.statements(&frame, items);
         try self.offerFinish(&frame);
+        for (frame.reads.items) |pending| if (!pending.resolved) return self.fail(.uninitialized_component, pending.span);
         // `environment_check_all_components_assigned`, in declaration order.
         for (frame.components.items) |component| {
             for (component.cells) |cell| {
@@ -1304,6 +1318,7 @@ pub const Executor = struct {
         const slot = frame.emitter.slots;
         frame.emitter.slots += 1;
         cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
+        try self.resolveReads(frame, cell);
         try frame.slots.append(self.scratch, @intCast(frame.links.items.len));
         try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = try self.scratch.dupe(usize, at), .cell = @intCast(offset) });
         try frame.emitter.emit(self.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
@@ -1516,6 +1531,45 @@ pub const Executor = struct {
         return &component.cells[offset];
     }
 
+    /// A signal of `cell`, not created yet, read in an arm the reference never evaluates: one cell whose load
+    /// names a marker slot until `resolveReads` gives it the cell's slot and the signal's offset.
+    pub fn pendingRead(self: *Executor, frame: *Frame, cell: *ComponentCell, signal: Lookup, span: api.Span) api.Failure!Value {
+        const marker = std.math.sub(u32, std.math.maxInt(u32), std.math.cast(u32, frame.reads.items.len) orelse return error.CapacityExceeded) catch return error.CapacityExceeded;
+        try frame.reads.append(self.scratch, .{ .cell = cell, .signal = signal, .span = span, .marker = marker });
+        const out = try frame.emitter.register();
+        try frame.emitter.emit(self.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(marker) }, .offset = 0 }, .span = span } });
+        return self.scalar(.non_quadratic, out);
+    }
+
+    /// Gives the loads `pendingRead` emitted for `cell`, now created, its slot and their signals' offsets.
+    pub fn resolveReads(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
+        for (frame.reads.items) |*pending| {
+            if (pending.cell != cell or pending.resolved) continue;
+            pending.resolved = true;
+            const local: u32 = switch (pending.signal) {
+                .member => |member| local: {
+                    const child = self.nodes.items[cell.node orelse return self.malformed(pending.span)];
+                    const declared = child.find(member.name) orelse return self.malformed(pending.span);
+                    if (declared.kind == .intermediate) return self.malformed(pending.span);
+                    const offset, const rest = locate(declared.dims, member.after) orelse return self.fail(.out_of_bounds, pending.span);
+                    if (rest.len != 0) return self.unsupported(pending.span, arm_arrays);
+                    break :local declared.first + @as(u32, @intCast(offset));
+                },
+                .lane => |lane| try lane.offset(lane.context, self, frame, cell, pending.span),
+            };
+            const marker: ir.Slot = @fromBackingInt(pending.marker);
+            for (frame.emitter.blocks.items) |list| for (list.items) |*instruction| switch (instruction.*) {
+                .load_signal => |*op| if (op.signal.owner == .component and op.signal.owner.component == marker) {
+                    op.signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local };
+                },
+                else => {},
+            };
+        }
+    }
+
+    /// The refusal of a `pendingRead` whose signal turns out to have several cells.
+    pub const arm_arrays = "arrays of a component created later read in an inline switch with an unknown condition are not supported";
+
     pub fn componentKey(frame: *Frame, cell: *ComponentCell, local: u32) api.Failure!u32 {
         if (cell.keys[local] == 0) cell.keys[local] = try frame.key(1);
         return cell.keys[local];
@@ -1716,7 +1770,10 @@ pub const Executor = struct {
                 const at = try self.requireKnown(try self.indexes(frame, access.before, span), span);
                 const after = try self.requireKnown(try self.indexes(frame, access.after, span), span);
                 const cell = try self.componentCell(component, at, span);
-                const child_index = cell.node orelse return self.fail(.uninitialized_component, span);
+                const child_index = cell.node orelse {
+                    if (frame.speculative == 0) return self.fail(.uninitialized_component, span);
+                    return self.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try self.scratch.dupe(usize, after) } }, span);
+                };
                 const child = self.nodes.items[child_index];
                 const declared = child.find(member) orelse return self.malformed(span);
                 if (declared.kind == .intermediate) return self.malformed(span);
