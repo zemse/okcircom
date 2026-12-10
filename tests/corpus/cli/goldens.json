@@ -11222,6 +11222,206 @@
       "files": [
         "c3_ord_uninit_then_twice.circom"
       ]
+    },
+    {
+      "args": [
+        "l1t_ord_tags_twice_then_input_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_tags_twice_then_input_o0.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input {binary} a;\n    signal input b;\n    signal output o;\n    o <== a * b;\n}\n\ntemplate T() {\n    signal input x;\n    signal input z;\n    signal {binary} y;\n    y <== z;\n    component c = P();\n    c.b <== 1;\n    c.b <== 2;\n    c.a <== y;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_tags_twice_then_input_o0.circom\":16:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m16\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     c.b <== 1;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[34m---------\u001b[0m \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n\u001b[0m\u001b[34m17\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     c.b <== 2;\n\u001b[0m\u001b[34m18\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc.a <== y\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_tags_twice_then_input_o0.circom"
+      ]
+    },
+    {
+      "args": [
+        "l1t_ord_tags_twice_then_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_tags_twice_then_input.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input {binary} a;\n    signal input b;\n    signal output o;\n    o <== a * b;\n}\n\ntemplate T() {\n    signal input x;\n    signal input z;\n    signal {binary} y;\n    y <== z;\n    component c = P();\n    c.b <== 1;\n    c.b <== 2;\n    c.a <== y;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_tags_twice_then_input.circom\":16:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m16\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     c.b <== 1;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[34m---------\u001b[0m \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n\u001b[0m\u001b[34m17\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     c.b <== 2;\n\u001b[0m\u001b[34m18\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc.a <== y\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_tags_twice_then_input.circom"
+      ]
+    },
+    {
+      "args": [
+        "l1t_ord_tags_before_create_then_input_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_tags_before_create_then_input_o0.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input {binary} a;\n    signal input b;\n    signal output o;\n    o <== a * b;\n}\n\ntemplate T() {\n    signal input x;\n    signal input z;\n    signal {binary} y;\n    y <== z;\n    component c;\n    c.b <== 1;\n    c = P();\n    c.a <== y;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to a signal of a component that has not been initialized\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_tags_before_create_then_input_o0.circom\":16:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m16\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc.b <== 1\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_tags_before_create_then_input_o0.circom"
+      ]
+    },
+    {
+      "args": [
+        "l1t_ord_tags_before_create_then_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_tags_before_create_then_input.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input {binary} a;\n    signal input b;\n    signal output o;\n    o <== a * b;\n}\n\ntemplate T() {\n    signal input x;\n    signal input z;\n    signal {binary} y;\n    y <== z;\n    component c;\n    c.b <== 1;\n    c = P();\n    c.a <== y;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment: trying to assign a value to a signal of a component that has not been initialized\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_tags_before_create_then_input.circom\":16:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m16\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mc.b <== 1\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_tags_before_create_then_input.circom"
+      ]
+    },
+    {
+      "args": [
+        "l1t_ord_tags_bounds_then_input_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_tags_bounds_then_input_o0.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input {binary} a;\n    signal input b;\n    signal output o;\n    o <== a * b;\n}\n\ntemplate T() {\n    signal input x;\n    signal input z;\n    signal {binary} y;\n    signal a[2];\n    y <== z;\n    component c = P();\n    c.b <== z;\n    c.a <== y;\n    var k = 2;\n    a[k] <== 1;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_tags_bounds_then_input_o0.circom\":20:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m20\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ma[k] <== 1\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_tags_bounds_then_input_o0.circom"
+      ]
+    },
+    {
+      "args": [
+        "l1t_ord_tags_bounds_then_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_tags_bounds_then_input.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input {binary} a;\n    signal input b;\n    signal output o;\n    o <== a * b;\n}\n\ntemplate T() {\n    signal input x;\n    signal input z;\n    signal {binary} y;\n    signal a[2];\n    y <== z;\n    component c = P();\n    c.b <== z;\n    c.a <== y;\n    var k = 2;\n    a[k] <== 1;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_tags_bounds_then_input.circom\":20:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m20\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ma[k] <== 1\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_tags_bounds_then_input.circom"
+      ]
+    },
+    {
+      "args": [
+        "l1t_ord_bounds_then_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_bounds_then_input.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate T() {\n    signal input x;\n    signal a[2];\n    var k = 2;\n    a[k] <== 1;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_bounds_then_input.circom\":7:5\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m7\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31ma[k] <== 1\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_bounds_then_input.circom"
+      ]
+    },
+    {
+      "args": [
+        "l1t_ord_tags_twice_unfinished_then_input.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "l1t_ord_tags_twice_unfinished_then_input.circom",
+            "bytes": "pragma circom 2.2.3;\n\ntemplate P() {\n    signal input {binary} a;\n    signal input b;\n    signal output o;\n    o <== a * b;\n}\n\ntemplate T() {\n    signal input x;\n    signal input z;\n    signal {binary} y;\n    y <== z;\n    component c = P();\n    c.b <== 1;\n    c.b <== 2;\n    x <== 3;\n}\n\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Invalid assignment: input signals of a template already have a value when the template is executed and cannot be re-assigned. \n Problematic input signal: x\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"l1t_ord_tags_twice_unfinished_then_input.circom\":18:5\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m18\u001b[0m \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31mx <== 3\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m     \u001b[0m\u001b[31m^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->T\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "l1t_ord_tags_twice_unfinished_then_input.circom"
+      ]
     }
   ]
 }
