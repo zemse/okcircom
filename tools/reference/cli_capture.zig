@@ -5,6 +5,10 @@
 //! then files, after the fixture, such as an entry blocking an output; a setup file still there afterwards is
 //! listed among the created files and must keep its bytes, except those the case `replaces`, whose SHA-256
 //! afterwards is recorded in `after`. Never builds the reference.
+//! Each case runs `runs` times (`--runs N` sets another count), each in its own stage `OUT_DIR/stage/<n>/<run>`,
+//! and fails when the exit code, stdout or files vary between runs. A Rust panic message names the thread's OS
+//! id, `thread 'main' (16493894) panicked at`, new on every run, so the id is written `{thread}`. `stderr` is
+//! the first of the distinct stderr texts in byte order and `variants` the others (omitted when there are none).
 const std = @import("std");
 const Dir = std.Io.Dir;
 
@@ -27,9 +31,12 @@ pub const Captured = struct {
     exit: u8,
     stdout: []const u8,
     stderr: []const u8,
+    variants: ?[]const []const u8 = null,
     files: []const []const u8,
     after: ?[]const After = null,
 };
+/// Reference runs per case unless `--runs` gives another count.
+pub const runs = 8;
 pub const Goldens = struct { binary_sha256: []const u8, version: []const u8, fixture: Fixture, cases: []const Captured };
 
 /// Writes the fixture files and directories into `dir`.
@@ -96,14 +103,46 @@ pub fn created(arena: std.mem.Allocator, io: std.Io, dir: Dir, fixture: Fixture)
     return list.items;
 }
 
+/// `stderr` with the OS thread id of each Rust panic message, `thread 'main' (16493894) panicked at`, written
+/// `{thread}`.
+pub fn threadless(arena: std.mem.Allocator, stderr: []const u8) ![]const u8 {
+    const marker = ") panicked at ";
+    var out: std.ArrayList(u8) = .empty;
+    var rest = stderr;
+    while (std.mem.indexOf(u8, rest, marker)) |end| {
+        var start = end;
+        while (start > 0 and std.ascii.isDigit(rest[start - 1])) start -= 1;
+        const id = start < end and start >= 3 and std.mem.eql(u8, rest[start - 3 .. start], "' (");
+        try out.appendSlice(arena, if (id) rest[0..start] else rest[0 .. end + marker.len]);
+        if (id) try out.appendSlice(arena, "{thread}" ++ marker);
+        rest = rest[end + marker.len ..];
+    }
+    try out.appendSlice(arena, rest);
+    return out.items;
+}
+
+test threadless {
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectEqualStrings("\nthread 'main' ({thread}) panicked at a.rs:1:2:\nboom\n", try threadless(arena.allocator(), "\nthread 'main' (16493894) panicked at a.rs:1:2:\nboom\n"));
+    try std.testing.expectEqualStrings("thread 'main' panicked at a.rs:1:2:\n(7) panicked at x", try threadless(arena.allocator(), "thread 'main' panicked at a.rs:1:2:\n(7) panicked at x"));
+}
+
+fn usage(program: []const u8) noreturn {
+    std.log.err("usage: {s} CIRCOM CASES_JSON OUT_DIR [--runs N]", .{program});
+    std.process.exit(2);
+}
+
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const io = init.io;
     const args = try init.minimal.args.toSlice(arena);
-    if (args.len != 4) {
-        std.log.err("usage: {s} CIRCOM CASES_JSON OUT_DIR", .{if (args.len > 0) args[0] else "cli-capture"});
-        std.process.exit(2);
-    }
+    const program = if (args.len > 0) args[0] else "cli-capture";
+    var count: usize = runs;
+    if (args.len == 6 and std.mem.eql(u8, args[4], "--runs")) {
+        count = std.fmt.parseUnsigned(usize, args[5], 10) catch usage(program);
+        if (count == 0) usage(program);
+    } else if (args.len != 4) usage(program);
     const cwd = Dir.cwd();
     const circom = try cwd.realPathFileAlloc(io, args[1], arena);
     const plan = try std.json.parseFromSliceLeaky(Cases, arena, try cwd.readFileAlloc(io, args[2], arena, .limited(1 << 20)), .{});
@@ -121,34 +160,54 @@ pub fn main(init: std.process.Init) !void {
 
     const captured = try arena.alloc(Captured, plan.cases.len);
     for (plan.cases, captured, 0..) |case, *entry, index| {
-        const name = try std.fmt.allocPrint(arena, "stage/{d}", .{index});
-        try out.createDirPath(io, name);
-        var dir = try out.openDir(io, name, .{ .iterate = true });
-        defer dir.close(io);
-        try stage(io, dir, plan.fixture);
-        if (case.setup) |setup| try stageSetup(io, dir, setup);
-        try dir.symLink(io, circom, "okcircom", .{});
-        // The link's own path, not its target, so the reference sees `okcircom` as its name.
-        const program = try std.fs.path.join(arena, &.{ try dir.realPathFileAlloc(io, ".", arena), "okcircom" });
-        const argv = try std.mem.concat(arena, []const u8, &.{ &.{program}, case.args });
-        const result = try std.process.run(arena, io, .{ .argv = argv, .cwd = .{ .dir = dir } });
-        const exit: u8 = switch (result.term) {
-            .exited => |code| code,
-            else => return error.ReferenceCrashed,
-        };
-        const replaces = case.replaces orelse &.{};
-        var after: ?[]const After = null;
-        if (case.setup) |setup| {
-            if (!try setupKept(arena, io, dir, setup, replaces)) {
-                std.log.err("case {d}: the reference rewrote a setup file", .{index});
-                return error.SetupChanged;
-            }
-            if (replaces.len > 0) after = replaced(arena, io, dir, setup, replaces) catch |err| {
-                std.log.err("case {d}: the reference did not rewrite a file the case replaces", .{index});
-                return err;
+        var texts: std.ArrayList([]const u8) = .empty;
+        for (0..count) |run| {
+            const name = try std.fmt.allocPrint(arena, "stage/{d}/{d}", .{ index, run });
+            try out.createDirPath(io, name);
+            var dir = try out.openDir(io, name, .{ .iterate = true });
+            defer dir.close(io);
+            try stage(io, dir, plan.fixture);
+            if (case.setup) |setup| try stageSetup(io, dir, setup);
+            try dir.symLink(io, circom, "okcircom", .{});
+            // The link's own path, not its target, so the reference sees `okcircom` as its name.
+            const linked = try std.fs.path.join(arena, &.{ try dir.realPathFileAlloc(io, ".", arena), "okcircom" });
+            const argv = try std.mem.concat(arena, []const u8, &.{ &.{linked}, case.args });
+            const result = try std.process.run(arena, io, .{ .argv = argv, .cwd = .{ .dir = dir } });
+            const exit: u8 = switch (result.term) {
+                .exited => |code| code,
+                else => return error.ReferenceCrashed,
             };
-        } else if (replaces.len > 0) return error.SetupChanged;
-        entry.* = .{ .args = case.args, .expect = case.expect, .bucket = case.bucket, .setup = case.setup, .reason = case.reason, .replaces = case.replaces, .exit = exit, .stdout = result.stdout, .stderr = result.stderr, .files = try created(arena, io, dir, plan.fixture), .after = after };
+            const replaces = case.replaces orelse &.{};
+            var after: ?[]const After = null;
+            if (case.setup) |setup| {
+                if (!try setupKept(arena, io, dir, setup, replaces)) {
+                    std.log.err("case {d}: the reference rewrote a setup file", .{index});
+                    return error.SetupChanged;
+                }
+                if (replaces.len > 0) after = replaced(arena, io, dir, setup, replaces) catch |err| {
+                    std.log.err("case {d}: the reference did not rewrite a file the case replaces", .{index});
+                    return err;
+                };
+            } else if (replaces.len > 0) return error.SetupChanged;
+            const stderr = try threadless(arena, result.stderr);
+            const files = try created(arena, io, dir, plan.fixture);
+            if (run == 0) {
+                entry.* = .{ .args = case.args, .expect = case.expect, .bucket = case.bucket, .setup = case.setup, .reason = case.reason, .replaces = case.replaces, .exit = exit, .stdout = result.stdout, .stderr = stderr, .files = files, .after = after };
+            } else if (exit != entry.exit or !std.mem.eql(u8, result.stdout, entry.stdout) or !std.mem.eql(u8, try std.json.Stringify.valueAlloc(arena, .{ files, after }, .{}), try std.json.Stringify.valueAlloc(arena, .{ entry.files, entry.after }, .{}))) {
+                std.log.err("case {d}: the reference's exit code, stdout or files vary between runs", .{index});
+                return error.ReferenceVaries;
+            }
+            for (texts.items) |text| {
+                if (std.mem.eql(u8, text, stderr)) break;
+            } else try texts.append(arena, stderr);
+        }
+        std.mem.sort([]const u8, texts.items, {}, struct {
+            fn less(_: void, a: []const u8, b: []const u8) bool {
+                return std.mem.lessThan(u8, a, b);
+            }
+        }.less);
+        entry.stderr = texts.items[0];
+        if (texts.items.len > 1) entry.variants = texts.items[1..];
     }
     const goldens: Goldens = .{
         .binary_sha256 = &std.fmt.bytesToHex(digest, .lower),

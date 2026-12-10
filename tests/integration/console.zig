@@ -6,7 +6,8 @@
 //! `setup` (directories, then files) is staged after the fixture, and a setup file left in place must keep its
 //! bytes, except one the case `replaces`, whose bytes must have the SHA-256 the reference left (`after`). A
 //! `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and
-//! still differ, so it fails once it matches.
+//! still differ, so it fails once it matches. A stderr may also match one of the case's `variants`, the other
+//! texts the reference printed over the capture's runs.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
 //! `report_gaps`, which must still differ.
 const std = @import("std");
@@ -31,6 +32,7 @@ const Captured = struct {
     exit: u8,
     stdout: []const u8,
     stderr: []const u8,
+    variants: []const []const u8 = &.{},
     files: []const []const u8,
     after: ?[]const struct { path: []const u8, sha256: []const u8 } = null,
 };
@@ -120,11 +122,14 @@ test "the command line matches the reference's goldens through the executable" {
         };
         const files = try created(arena, tmp.dir, goldens.fixture);
         const kept = if (case.setup) |setup| try setupKept(arena, tmp.dir, setup, case) else true;
-        const same = kept and exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and equalLists(files, case.files);
+        const same_stderr = std.mem.eql(u8, result.stderr, case.stderr) or for (case.variants) |variant| {
+            if (std.mem.eql(u8, result.stderr, variant)) break true;
+        } else false;
+        const same = kept and exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and same_stderr and equalLists(files, case.files);
         const matched = kept and switch (case.expect) {
             .exact => same,
             .help => exit == case.exit and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout, core.driver.cli.extensions_help })) and result.stderr.len == 0,
-            .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and std.mem.eql(u8, result.stderr, case.stderr) and files.len == 0,
+            .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and same_stderr and files.len == 0,
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
             .listed => !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer),
         };

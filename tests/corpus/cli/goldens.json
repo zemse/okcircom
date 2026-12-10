@@ -3720,7 +3720,7 @@
       "reason": "a directory where the substitution log goes: Circom panics (constraint_list/src/constraint_simplification.rs:450, SubstitutionJSON::new(..).unwrap() at the start of simplification) after template instances, exit 101 with its thread id in the message; okcircom writes nothing and says the reference panics there, exit 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-      "stderr": "\nthread 'main' (16493894) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": []
     },
     {
@@ -3742,7 +3742,7 @@
       "reason": "a directory where the substitution log goes: Circom panics (constraint_generation/src/lib.rs:66, SubstitutionJSON::new(..).unwrap() when --O0 skips simplification) after template instances, exit 101 with its thread id in the message; okcircom writes nothing and says the reference panics there, exit 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-      "stderr": "\nthread 'main' (16493895) panicked at constraint_generation/src/lib.rs:66:86:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/lib.rs:66:86:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": []
     },
     {
@@ -3973,7 +3973,7 @@
       "reason": "a directory where the substitution log goes: Circom panics (constraint_list/src/constraint_simplification.rs:450, SubstitutionJSON::new(..).unwrap() at the start of simplification) after template instances, exit 101 with its thread id in the message; okcircom writes nothing and says the reference panics there, exit 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-      "stderr": "\nthread 'main' (16494071) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_list/src/constraint_simplification.rs:450:65:\ncalled `Result::unwrap()` on an `Err` value: ()\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": []
     },
     {
@@ -3992,10 +3992,10 @@
           "log_input_signals.txt"
         ]
       },
-      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "reason": "a directory where the --inputs log goes: Circom panics (compiler/src/circuit_design/build.rs:579, File::create(INPUT_LOG).unwrap() in write_main_inputs_log_old) at the start of build_circuit after template instances, exit 101 with its thread id in the message; okcircom fails on log_input_signals.txt and exits 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-      "stderr": "\nthread 'main' (16494072) panicked at compiler/src/circuit_design/build.rs:579:61:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 21, kind: IsADirectory, message: \"Is a directory\" }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/circuit_design/build.rs:579:61:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 21, kind: IsADirectory, message: \"Is a directory\" }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": []
     },
     {
@@ -4014,10 +4014,10 @@
           "log_input_signals_new.txt"
         ]
       },
-      "reason": "Circom panics on File::create(...).unwrap() with its thread id in the message",
+      "reason": "a directory where the --inputs log goes: Circom panics (compiler/src/circuit_design/build.rs:557, File::create(INPUT_LOG).unwrap() in write_main_inputs_log_new, after write_main_inputs_log_old wrote log_input_signals.txt) at the start of build_circuit after template instances, exit 101 with its thread id in the message; okcircom writes log_input_signals.txt, fails on log_input_signals_new.txt and exits 1",
       "exit": 101,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
-      "stderr": "\nthread 'main' (16494085) panicked at compiler/src/circuit_design/build.rs:557:61:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 21, kind: IsADirectory, message: \"Is a directory\" }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/circuit_design/build.rs:557:61:\ncalled `Result::unwrap()` on an `Err` value: Os { code: 21, kind: IsADirectory, message: \"Is a directory\" }\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "log_input_signals.txt"
       ]
@@ -4360,7 +4360,7 @@
       "reason": "class C: Circom panics (execute.rs:1032, index out of bounds) on an inline array whose folded first row is narrower than the next; okcircom refuses at arrays/elaborate.zig:665",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18309812) panicked at constraint_generation/src/execute.rs:1032:56:\nindex out of bounds: the len is 1 but the index is 1\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:1032:56:\nindex out of bounds: the len is 1 but the index is 1\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "a0347_folded_switch_in_inline.circom"
       ]
@@ -4413,7 +4413,7 @@
       "reason": "class C: Circom panics (execute.rs:1032, index out of bounds) on an inline array whose first row is read through an unknown index; okcircom refuses at arrays/elaborate.zig:665",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18309826) panicked at constraint_generation/src/execute.rs:1032:56:\nindex out of bounds: the len is 1 but the index is 1\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:1032:56:\nindex out of bounds: the len is 1 but the index is 1\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "a0347c_unknown_index_in_inline.circom"
       ]
@@ -4780,7 +4780,7 @@
       "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a component's whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18309937) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "b0568b_component_bus_unknown_index_witness.circom"
       ]
@@ -4806,7 +4806,7 @@
       "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a whole bus of a component array element chosen by an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18309938) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "b0568c_component_array_bus_unknown_index.circom"
       ]
@@ -4886,7 +4886,7 @@
       "reason": "class C: Circom panics (execute.rs:2404, unreachable) on a bus chosen under a condition unknown at compile time; okcircom refuses it in the buses lane (busValue)",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18309965) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "b0880_bus_value_switch.circom"
       ]
@@ -5153,7 +5153,7 @@
       "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- a whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18310071) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "b0890_whole_bus_unknown_index.circom"
       ]
@@ -5304,7 +5304,7 @@
       "reason": "class C: Circom panics (type_check.rs:1101, unwrap on None) on a tag of a component no template is assigned to; okcircom refuses at tags/semantic.zig:285",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18310078) panicked at type_analysis/src/analyzers/type_check.rs:1101:34:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at type_analysis/src/analyzers/type_check.rs:1101:34:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "bs756_bus_tag_unassigned_component.circom"
       ]
@@ -5511,7 +5511,7 @@
       "reason": "class C: Circom panics (type_check.rs:986, anonymous calls unreachable) on an anonymous component in main's arguments; okcircom refuses at semantic/analysis.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18310122) panicked at type_analysis/src/analyzers/type_check.rs:986:15:\ninternal error: entered unreachable code: Anonymous calls should not be reachable at this point.\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at type_analysis/src/analyzers/type_check.rs:986:15:\ninternal error: entered unreachable code: Anonymous calls should not be reachable at this point.\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "c1039b_anon_in_main.circom"
       ]
@@ -5562,7 +5562,7 @@
       "reason": "class C: Circom panics (type_check.rs:986, anonymous calls unreachable) on an anonymous component inside main's arguments; okcircom refuses at semantic/analysis.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18310124) panicked at type_analysis/src/analyzers/type_check.rs:986:15:\ninternal error: entered unreachable code: Anonymous calls should not be reachable at this point.\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at type_analysis/src/analyzers/type_check.rs:986:15:\ninternal error: entered unreachable code: Anonymous calls should not be reachable at this point.\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "c1039d_anon_in_main_args_nested.circom"
       ]
@@ -5588,7 +5588,7 @@
       "reason": "class C: Circom panics (ast.rs:437, reduces_to not initialized) on parallel over an expression; okcircom refuses at semantic/analysis.zig:1377",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18310125) panicked at program_structure/src/abstract_syntax_tree/ast.rs:437:13:\nreduces_to knowledge is been look at without being initialized\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at program_structure/src/abstract_syntax_tree/ast.rs:437:13:\nreduces_to knowledge is been look at without being initialized\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "c1377_parallel_over_expression.circom"
       ]
@@ -5614,7 +5614,7 @@
       "reason": "class C: Circom panics (ast.rs:437, reduces_to not initialized) on parallel over a number; okcircom refuses at semantic/analysis.zig:1377",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18310126) panicked at program_structure/src/abstract_syntax_tree/ast.rs:437:13:\nreduces_to knowledge is been look at without being initialized\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at program_structure/src/abstract_syntax_tree/ast.rs:437:13:\nreduces_to knowledge is been look at without being initialized\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "c1377b_parallel_number.circom"
       ]
@@ -7121,7 +7121,7 @@
       "reason": "class C: Circom panics (type_check.rs:1101, unwrap on None) on a tag of a component no template is assigned to; okcircom refuses at tags/semantic.zig:285",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (18310521) panicked at type_analysis/src/analyzers/type_check.rs:1101:34:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at type_analysis/src/analyzers/type_check.rs:1101:34:\ncalled `Option::unwrap()` on a `None` value\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "t0285_tag_unassigned_component.circom"
       ]
@@ -7538,7 +7538,7 @@
       "reason": "class C: Circom panics (bus_representation.rs:286, unreachable) storing with <-- a whole bus read through an unknown index into a field of a component's input bus; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (32932220) panicked at constraint_generation/src/environment_utils/bus_representation.rs:286:34:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/environment_utils/bus_representation.rs:286:34:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "b0890f_component_bus_field_unknown_index.circom"
       ]
@@ -8692,7 +8692,7 @@
       "reason": "class C: Circom panics (execute.rs:2404, unreachable) storing with <-- an inline array of buses holding a whole bus read through an unknown index; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (40771403) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:2404:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "l2_p13b_unknown_index_witness.circom"
       ]
@@ -8851,7 +8851,7 @@
       "reason": "class C: Circom panics (memory_slice.rs:378, index out of bounds) comparing the first buses of an inline array of bus arrays of no elements; okcircom refuses at buses/elaborate.zig, saying the reference crashes",
       "exit": 101,
       "stdout": "",
-      "stderr": "\nthread 'main' (40771457) panicked at program_structure/src/utils/memory_slice.rs:378:46:\nindex out of bounds: the len is 0 but the index is 0\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "stderr": "\nthread 'main' ({thread}) panicked at program_structure/src/utils/memory_slice.rs:378:46:\nindex out of bounds: the len is 0 but the index is 0\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
       "files": [
         "l2_p19_empty_bus_array.circom"
       ]
