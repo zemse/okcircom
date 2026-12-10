@@ -186,7 +186,8 @@ fn unindented(line: []const u8, indent: usize) bool {
 /// circom could print for that component in `source`: a single-line codespan block whose `┌─` line and gutter name
 /// the same line and column, whose excerpt is that line of `source`, and whose underline starts at that column and
 /// is `component X ...` or `X[...] = ...` (circom's span is the component's declaration or its `X[i] = T()`
-/// assignment), and, for a declaration, the source does not plainly wire every input of X (`fullyWired`).
+/// assignment), and the source does not plainly wire every input of X, or of the element `X[k]` an assignment with a
+/// literal index makes (`fullyWired`), since circom gives the span of the first cell left partly wired.
 pub fn unassignedFits(source: []const u8, text: []const u8) bool {
     const report = Unassigned.parse(text) orelse return false;
     var lines = std.mem.splitScalar(u8, report.span, '\n');
@@ -230,22 +231,32 @@ pub fn unassignedFits(source: []const u8, text: []const u8) bool {
     }
     if (!std.mem.startsWith(u8, underlined, report.name)) return false;
     var rest = underlined[report.name.len..];
-    while (std.mem.startsWith(u8, rest, "[")) rest = rest[(std.mem.indexOfScalar(u8, rest, ']') orelse return false) + 1 ..];
-    rest = std.mem.trimStart(u8, rest, " ");
-    return std.mem.startsWith(u8, rest, "=") and !std.mem.startsWith(u8, rest, "==");
+    var indexes: usize = 0;
+    while (std.mem.startsWith(u8, rest, "[")) : (indexes += 1) rest = rest[(std.mem.indexOfScalar(u8, rest, ']') orelse return false) + 1 ..];
+    const element = underlined[0 .. underlined.len - rest.len];
+    const trimmed = std.mem.trimStart(u8, rest, " ");
+    if (!std.mem.startsWith(u8, trimmed, "=") or std.mem.startsWith(u8, trimmed, "==")) return false;
+    if (indexes != 1) return true;
+    const index = element[report.name.len + 1 .. element.len - 1];
+    if (index.len == 0 or std.mem.indexOfNone(u8, index, "0123456789") != null) return true;
+    return !fullyWired(source, row, element, rest);
 }
 
-/// Whether `source` plainly wires every input of the component `name` declared on line `row` as `component name =
-/// T(...)`, `after` being the declaration past the name: `T`'s inputs are all scalar `signal input`s, and each is
-/// assigned as `name.input <==` (or `<--`, `==> name.input`, `--> name.input`) in the template holding `row`. Circom
-/// never reports such a component, but a component array, an array or bus input, or anything not written so, is
-/// never taken as wired.
+/// Whether `source` plainly wires every input of the component `name` (or the element `name`, `X[k]`) made on line
+/// `row` as `name = T(...)`, `after` being that statement past the name: `T`'s inputs are all `signal input`s, scalar
+/// or of one dimension that is a literal or a parameter `T(...)` passes a literal, and each input, or each element
+/// `input[i]` of an array input, is assigned as `name.input <==` (or `<--`, `==> name.input`, `--> name.input`) in
+/// the template holding `row`. Circom never reports such a component, but a bus input, an element of a component
+/// array made in a loop, or anything not written so, is never taken as wired.
 fn fullyWired(source: []const u8, row: usize, name: []const u8, after: []const u8) bool {
     var rest = std.mem.trimStart(u8, after, " ");
     if (!std.mem.startsWith(u8, rest, "=") or std.mem.startsWith(u8, rest, "==")) return false;
     rest = std.mem.trimStart(u8, rest[1..], " ");
     const template = rest[0..identifier(rest)];
     if (template.len == 0 or !std.mem.startsWith(u8, rest[template.len..], "(")) return false;
+    const arguments = rest[template.len + 1 .. std.mem.indexOfScalar(u8, rest, ')') orelse return false];
+    if (std.mem.indexOfScalar(u8, arguments, '(') != null) return false;
+    const parameters = templateParameters(source, template) orelse return false;
     const inputs = templateLines(source, template) orelse return false;
     const scope = scopeLines(source, row) orelse return false;
     var lines = std.mem.splitScalar(u8, inputs, '\n');
@@ -259,11 +270,53 @@ fn fullyWired(source: []const u8, row: usize, name: []const u8, after: []const u
             declared = std.mem.trimStart(u8, declared[(std.mem.indexOfScalar(u8, declared, '}') orelse return false) + 1 ..], " ");
         }
         const input = declared[0..identifier(declared)];
-        if (input.len == 0 or !std.mem.eql(u8, std.mem.trim(u8, declared[input.len..], " "), ";")) return false;
+        if (input.len == 0) return false;
+        const tail = std.mem.trim(u8, declared[input.len..], " ");
+        if (std.mem.startsWith(u8, tail, "[")) {
+            const close = std.mem.indexOfScalar(u8, tail, ']') orelse return false;
+            if (!std.mem.eql(u8, std.mem.trim(u8, tail[close + 1 ..], " "), ";")) return false;
+            const length = dimension(std.mem.trim(u8, tail[1..close], " "), parameters, arguments) orelse return false;
+            if (length == 0 or length > 64) return false;
+            for (0..length) |item| {
+                var buffer: [96]u8 = undefined;
+                const cell = std.fmt.bufPrint(&buffer, "{s}[{d}]", .{ input, item }) catch return false;
+                if (!assigned(scope, name, cell)) return false;
+            }
+            count += 1;
+            continue;
+        }
+        if (!std.mem.eql(u8, tail, ";")) return false;
         if (!assigned(scope, name, input)) return false;
         count += 1;
     }
     return count > 0;
+}
+
+/// The length a dimension `text` gives: a decimal literal, or a parameter named in `parameters` whose argument in
+/// `arguments` (both comma separated, in order) is one.
+fn dimension(text: []const u8, parameters: []const u8, arguments: []const u8) ?usize {
+    if (std.fmt.parseUnsigned(usize, text, 10)) |length| return length else |_| {}
+    if (text.len == 0 or identifier(text) != text.len) return null;
+    var names = std.mem.splitScalar(u8, parameters, ',');
+    var values = std.mem.splitScalar(u8, arguments, ',');
+    while (names.next()) |parameter| {
+        const value = values.next() orelse return null;
+        if (std.mem.eql(u8, std.mem.trim(u8, parameter, " "), text)) return std.fmt.parseUnsigned(usize, std.mem.trim(u8, value, " "), 10) catch null;
+    }
+    return null;
+}
+
+/// The parameter list of `template name(...) {`, if `source` declares it so.
+fn templateParameters(source: []const u8, name: []const u8) ?[]const u8 {
+    var lines = std.mem.splitScalar(u8, source, '\n');
+    while (lines.next()) |line| {
+        if (!std.mem.startsWith(u8, line, "template ")) continue;
+        const declared = std.mem.trimStart(u8, line["template ".len..], " ");
+        if (!std.mem.startsWith(u8, declared, name) or !std.mem.startsWith(u8, declared[name.len..], "(")) continue;
+        const close = std.mem.indexOfScalar(u8, declared, ')') orelse return null;
+        return declared[name.len + 1 .. close];
+    }
+    return null;
 }
 
 /// The body of `template name(...) {`, up to its closing `}` line, if `source` declares it so.
@@ -409,7 +462,25 @@ test "unassignedFits refuses a component whose inputs the source all wires" {
     try std.testing.expect(!unassignedFits(source, unassignedReport("w", "26", "5", "   ", "    ", "component w = T()", ";", trace)));
     // `vv.a` is not `v.a`, and `Other`'s `v` is wired in another scope.
     try std.testing.expect(unassignedFits(source, unassignedReport("v", "27", "5", "   ", "    ", "component v = T()", ";", trace)));
-    // Array inputs are never taken as wired.
-    try std.testing.expect(unassignedFits(source, unassignedReport("u", "28", "5", "   ", "    ", "component u = U()", ";", trace)));
+    // `u`'s array input has both elements wired.
+    try std.testing.expect(!unassignedFits(source, unassignedReport("u", "28", "5", "   ", "    ", "component u = U()", ";", trace)));
     try std.testing.expect(!unassignedFits(source, unassignedReport("v", "18", "5", "   ", "    ", "component v = T()", ";", "     ->Other\n")));
+}
+
+test "unassignedFits refuses a wired element of a component array and a component whose array input is wired" {
+    const source = "pragma circom 2.0.0;\n\ntemplate H(p) {\n    signal input x;\n    signal input y;\n    signal output z;\n    z <== (x + p) * y;\n}\n\ntemplate G(m) {\n    signal input x[m];\n    signal output y;\n    y <== x[0] * x[m - 1];\n}\n\ntemplate Main() {\n    signal input a;\n    component m0[2];\n    m0[0] = H(1);\n    m0[0].x <== a;\n    m0[0].y <== a;\n    m0[1] = H(2);\n    m0[1].x <== a;\n    component g = G(2);\n    g.x[0] <== a;\n    g.x[1] <== a;\n    component h = G(3);\n    h.x[0] <== a;\n    h.x[1] <== a;\n    component k[2];\n    for (var i = 0; i < 2; i++) {\n        k[i] = H(i);\n        k[i].x <== a;\n        k[i].y <== a;\n    }\n}\n\ncomponent main = Main();\n";
+    const trace = "     ->Main\n";
+    // Circom gives the span of the first cell left partly wired, `m0[1]`, never the wired `m0[0]`.
+    try std.testing.expect(!unassignedFits(source, unassignedReport("m0", "19", "5", "   ", "    ", "m0[0] = H(1)", ";", trace)));
+    try std.testing.expect(unassignedFits(source, unassignedReport("m0", "22", "5", "   ", "    ", "m0[1] = H(2)", ";", trace)));
+    // `G(2)` has both elements of `x` wired, `G(3)` only two of three.
+    try std.testing.expect(!unassignedFits(source, unassignedReport("g", "24", "5", "   ", "    ", "component g = G(2)", ";", trace)));
+    try std.testing.expect(unassignedFits(source, unassignedReport("h", "27", "5", "   ", "    ", "component h = G(3)", ";", trace)));
+    // An element made in a loop is never taken as wired.
+    try std.testing.expect(unassignedFits(source, unassignedReport("k", "32", "9", "   ", "        ", "k[i] = H(i)", ";", trace)));
+    try std.testing.expectEqual(@as(?usize, 3), dimension("3", "", ""));
+    try std.testing.expectEqual(@as(?usize, 4), dimension("m", "a, m", "1, 4"));
+    try std.testing.expectEqual(@as(?usize, null), dimension("m", "m", "n"));
+    try std.testing.expectEqual(@as(?usize, null), dimension("q", "m", "2"));
+    try std.testing.expectEqual(@as(?usize, null), dimension("m - 1", "m", "2"));
 }
