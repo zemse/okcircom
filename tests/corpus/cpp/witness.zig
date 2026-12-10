@@ -17,8 +17,8 @@
 //! `--version`, the Makefile, their sources and headers, and `gmp.h` and `nlohmann/json.hpp` under PREFIX,
 //! so a case compiles only its own circuit.
 //!
-//! At BN128 the real-world corpora's cases with an input (`tests/corpus/real/projects.json`) run last when the
-//! circomlib clone exists, each through its `cpp` run (`projects.zig`): the `--c --no_asm` output by digest, then
+//! At every prime the real-world corpora's cases with an input (`tests/corpus/real/projects.json`) run last when
+//! the circomlib clone exists, each through its `cpp` run (`projects.zig`): the `--c --no_asm` output by digest, then
 //! this build of it and the program, whose exit code and `.wtns` must be those of the pinned circom's own
 //! program. Their GPL-3.0 sources come from the clones under REAL_SRC (default `real-src` beside the clone).
 //!
@@ -58,7 +58,7 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
     .{ "vesta", 151 },
 };
 
-/// The fewest real-world corpus cases whose program and witness match the reference's.
+/// The fewest real-world corpus cases whose program and witness match the reference's, at every prime.
 const minimum_real_exact = 31;
 
 /// `--quick`'s cases: each witness corpus, accepted and rejected inputs, and each kind of `reference_cpp` entry.
@@ -368,7 +368,7 @@ fn shardSum(arena: std.mem.Allocator, io: std.Io, path: []const u8, prime: []con
         std.process.exit(1);
     }
     if (sum.failures != 0 or sum.real_failures != 0) std.process.exit(1);
-    if (std.mem.eql(u8, prime, "bn128") and (sum.real != count or sum.real_exact < minimum_real_exact)) {
+    if (sum.real != count or sum.real_exact < minimum_real_exact) {
         std.debug.print("cpp-witness: real corpora exact={d} over {d} of {d} shards is below the floor {d}\n", .{ sum.real_exact, sum.real, count, minimum_real_exact });
         std.process.exit(1);
     }
@@ -620,7 +620,7 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     work.deleteTree(io, stage_name) catch {};
-    const real_ran = bn128 and library != null;
+    const real_ran = library != null;
     const real: projects.Totals = if (!real_ran) .{} else real: {
         var corpus = try repo.openDir(io, "tests/corpus/real", .{});
         defer corpus.close(io);
@@ -634,6 +634,7 @@ pub fn main(init: std.process.Init) !void {
             .real_src = init.environ_map.get("REAL_SRC") orelse try std.fs.path.join(arena, &.{ std.fs.path.dirname(args[3]) orelse ".", "real-src" }),
             .only = if (quick) quick_real else filter orelse "",
             .timeout_ms = run_seconds * 1000,
+            .prime = prime,
             .pass = .cpp,
             .build = .{ .context = &builder, .build = Builder.build },
             .shard = shard,

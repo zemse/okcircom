@@ -20,7 +20,10 @@
 //! wasm` runs each case's `wat` (its argv plus `--wat`) as the ceremony runs. `zig build cpp-witness` runs each
 //! case with an input through its `cpp` argv (`--c --no_asm`, its mode and -l): exit code, stdout, stderr and
 //! every file under `out`, then the gate's build of `<stem>_cpp/` and the program on the input, whose exit code
-//! and `.wtns` must be those of the pinned circom's own program (`real_corpora.py cpp`).
+//! and `.wtns` must be those of the pinned circom's own program (`real_corpora.py cpp`); at another prime (`zig
+//! build cpp-witness -- --prime NAME`) its `cpp` argv plus `--prime NAME`, against `projects-primes/NAME-cpp.json`
+//! (`real_corpora.py cpp SCRATCH --prime NAME`). A case id given twice in `projects.json` or a prime record fails
+//! before any case runs.
 const std = @import("std");
 const reference = @import("reference");
 
@@ -76,6 +79,8 @@ const Case = struct {
 };
 const PrimeCase = struct { id: []const u8, argv: []const []const u8, reference: Reference };
 const PrimeRecord = struct { record_version: u32, prime: []const u8, oracle_binary_sha256: []const u8, cases: []const PrimeCase };
+const PrimeCpp = struct { id: []const u8, argv: []const []const u8, reference: CppReference };
+const PrimeCppRecord = struct { record_version: u32, prime: []const u8, oracle_binary_sha256: []const u8, cases: []const PrimeCpp };
 const File = struct { path: []const u8, sha256: []const u8, byte_length: u64, committed: bool };
 const Mount = struct { prefix: []const u8, repo: ?[]const u8, directory: []const u8 };
 const Record = struct {
@@ -160,11 +165,14 @@ fn readOptional(io: Io, stage: Dir, path: []const u8, scratch: std.mem.Allocator
     };
 }
 
+/// The case's argv and reference at another prime, from its record.
+const Primed = union(enum) { run: PrimeCase, cpp: PrimeCpp };
+
 /// What differs from the reference first, or null.
-fn compare(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, case: Case, prime: ?PrimeCase, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
+fn compare(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, case: Case, prime: ?Primed, scratch: std.mem.Allocator, totals: *Totals) !?[]const u8 {
     switch (config.pass) {
         .run => {
-            if (prime) |entry| return compareRun(io, stage, config, case, entry.argv, entry.reference, scratch, totals);
+            if (prime) |primed| return compareRun(io, stage, config, case, primed.run.argv, primed.run.reference, scratch, totals);
             const expected = case.reference orelse return error.InvalidManifest;
             if (try compareRun(io, stage, config, case, case.argv, expected, scratch, totals)) |problem| return problem;
             const ceremony = case.ceremony.reference orelse return error.InvalidManifest;
@@ -174,6 +182,7 @@ fn compare(gpa: std.mem.Allocator, io: Io, stage: Dir, config: Config, case: Cas
         },
         .wat => return compareOutputs(gpa, io, stage, config, "wat", case.wat.argv, case.wat.reference orelse return error.InvalidManifest, scratch, totals),
         .cpp => {
+            if (prime) |primed| return compareCpp(gpa, io, stage, config, case, primed.cpp.argv, primed.cpp.reference, scratch, totals);
             const cpp = case.cpp orelse return error.InvalidManifest;
             return compareCpp(gpa, io, stage, config, case, cpp.argv, cpp.reference orelse return error.InvalidManifest, scratch, totals);
         },
@@ -319,6 +328,18 @@ fn compareRun(io: Io, stage: Dir, config: Config, case: Case, case_argv: []const
     return null;
 }
 
+/// A case id given twice: fails loudly before any case runs.
+fn duplicate(id: []const u8, path: []const u8) noreturn {
+    std.debug.print("FAIL duplicate case id {s} in {s}\n", .{ id, path });
+    std.process.exit(1);
+}
+
+/// A prime record's case that `projects.json` lacks: fails loudly before any case runs.
+fn unknown(id: []const u8, path: []const u8) noreturn {
+    std.debug.print("FAIL case id {s} in {s} is not in projects.json\n", .{ id, path });
+    std.process.exit(1);
+}
+
 pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []const u8, config: Config) !Totals {
     var record_arena: std.heap.ArenaAllocator = .init(gpa);
     defer record_arena.deinit();
@@ -326,18 +347,29 @@ pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []c
     const record = try std.json.parseFromSliceLeaky(Record, arena, try corpus.readFileAlloc(io, "projects.json", arena, .limited(1 << 26)), .{ .ignore_unknown_fields = true });
     if (record.record_version != 2) return error.InvalidManifest;
     const bn128 = std.mem.eql(u8, config.prime, "bn128");
-    if (!bn128 and config.pass != .run) return error.InvalidManifest;
+    if (!bn128 and config.pass == .wat) return error.InvalidManifest;
+    var ids: std.StringHashMapUnmanaged(void) = .empty;
+    for (record.cases) |case| if (try ids.fetchPut(arena, case.id, {})) |_| duplicate(case.id, "projects.json");
     // At another prime each case's argv and reference come from its record.
-    var primes: std.StringHashMapUnmanaged(PrimeCase) = .empty;
+    var primes: std.StringHashMapUnmanaged(Primed) = .empty;
     if (!bn128) {
-        const path = try std.fmt.allocPrint(arena, "projects-primes/{s}.json", .{config.prime});
+        const cpp = config.pass == .cpp;
+        const path = try std.fmt.allocPrint(arena, "projects-primes/{s}{s}.json", .{ config.prime, if (cpp) "-cpp" else "" });
         const bytes = corpus.readFileAlloc(io, path, arena, .limited(1 << 26)) catch |err| {
-            std.debug.print("real corpora: no {s} ({t}); capture it with tools/reference/real_corpora.py primes SCRATCH {s}\n", .{ path, err, config.prime });
+            std.debug.print("real corpora: no {s} ({t}); capture it with tools/reference/real_corpora.py {s}\n", .{ path, err, if (cpp) try std.fmt.allocPrint(arena, "cpp SCRATCH --prime {s}", .{config.prime}) else try std.fmt.allocPrint(arena, "primes SCRATCH {s}", .{config.prime}) });
             std.process.exit(2);
         };
-        const prime_record = try std.json.parseFromSliceLeaky(PrimeRecord, arena, bytes, .{ .ignore_unknown_fields = true });
-        if (!std.mem.eql(u8, prime_record.prime, config.prime) or !std.mem.eql(u8, prime_record.oracle_binary_sha256, record.oracle_binary_sha256)) return error.InvalidManifest;
-        for (prime_record.cases) |entry| try primes.put(arena, entry.id, entry);
+        if (cpp) {
+            const prime_record = try std.json.parseFromSliceLeaky(PrimeCppRecord, arena, bytes, .{ .ignore_unknown_fields = true });
+            if (!std.mem.eql(u8, prime_record.prime, config.prime) or !std.mem.eql(u8, prime_record.oracle_binary_sha256, record.oracle_binary_sha256)) return error.InvalidManifest;
+            for (prime_record.cases) |entry| if (try primes.fetchPut(arena, entry.id, .{ .cpp = entry })) |_| duplicate(entry.id, path);
+            for (prime_record.cases) |entry| if (!ids.contains(entry.id)) unknown(entry.id, path);
+        } else {
+            const prime_record = try std.json.parseFromSliceLeaky(PrimeRecord, arena, bytes, .{ .ignore_unknown_fields = true });
+            if (!std.mem.eql(u8, prime_record.prime, config.prime) or !std.mem.eql(u8, prime_record.oracle_binary_sha256, record.oracle_binary_sha256)) return error.InvalidManifest;
+            for (prime_record.cases) |entry| if (try primes.fetchPut(arena, entry.id, .{ .run = entry })) |_| duplicate(entry.id, path);
+            for (prime_record.cases) |entry| if (!ids.contains(entry.id)) unknown(entry.id, path);
+        }
     }
 
     var files: std.StringHashMapUnmanaged(File) = .empty;
@@ -373,8 +405,8 @@ pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []c
         var case_arena: std.heap.ArenaAllocator = .init(gpa);
         defer case_arena.deinit();
         const scratch = case_arena.allocator();
-        const prime: ?PrimeCase = if (bn128) null else primes.get(case.id) orelse {
-            std.debug.print("real corpora: {s} is not in projects-primes/{s}.json\n", .{ case.id, config.prime });
+        const prime: ?Primed = if (bn128) null else primes.get(case.id) orelse {
+            std.debug.print("real corpora: {s} is not in projects-primes/{s}{s}.json\n", .{ case.id, config.prime, if (config.pass == .cpp) "-cpp" else "" });
             return error.InvalidManifest;
         };
 
@@ -399,7 +431,7 @@ pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []c
             totals.recorded += 1;
         } else totals.exact += 1;
         const note = if (recorded) |entry| (if (problem == null) "; recorded problem now matches, update projects.json" else entry.follow_up) else "";
-        std.debug.print("real/{s}{s}{s} {s}{s}{s}{s}\n", .{ case.id, if (bn128 and config.pass == .run) "" else " ", if (!bn128) config.prime else if (config.pass == .run) "" else @tagName(config.pass), if (problem) |what| what else "exact", if (failed) " FAIL" else "", if (note.len > 0) "; " else "", note });
+        std.debug.print("real/{s}{s}{s}{s}{s} {s}{s}{s}{s}\n", .{ case.id, if (config.pass == .run) "" else " ", if (config.pass == .run) "" else @tagName(config.pass), if (bn128) "" else " ", if (bn128) "" else config.prime, if (problem) |what| what else "exact", if (failed) " FAIL" else "", if (note.len > 0) "; " else "", note });
         if (failed) {
             std.debug.print("  {s}/work/real/{s}\n", .{ out_path, case.id });
         } else real.deleteTree(io, case.id) catch {};
@@ -410,7 +442,7 @@ pub fn run(gpa: std.mem.Allocator, io: Io, corpus: Dir, work: Dir, out_path: []c
         else
             std.debug.print("real corpora {s}: cases={d} exact={d} failures={d} witnesses={d} okcircom_ms={d}\n", .{ config.prime, totals.cases, totals.exact, totals.failures, totals.witnesses, totals.okcircom_ms }),
         .wat => std.debug.print("real corpora wat: cases={d} exact={d} failures={d} okcircom_ms={d}\n", .{ totals.cases, totals.exact, totals.failures, totals.ceremony_ms }),
-        .cpp => std.debug.print("real corpora cpp: cases={d} exact={d} failures={d} built={d} witness_exact={d} okcircom_ms={d}\n", .{ totals.cases, totals.exact, totals.failures, totals.built, totals.witnesses, totals.ceremony_ms }),
+        .cpp => std.debug.print("real corpora cpp{s}{s}: cases={d} exact={d} failures={d} built={d} witness_exact={d} okcircom_ms={d}\n", .{ if (bn128) "" else " ", if (bn128) "" else config.prime, totals.cases, totals.exact, totals.failures, totals.built, totals.witnesses, totals.ceremony_ms }),
     }
     return totals;
 }

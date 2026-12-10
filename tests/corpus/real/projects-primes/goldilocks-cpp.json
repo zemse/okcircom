@@ -1,0 +1,2075 @@
+{
+ "record_version": 1,
+ "prime": "goldilocks",
+ "oracle_binary_sha256": "96b5c2212613a59cfaefb6971d7899c3f1b9c835769263ce7f13b9c9bffa3574",
+ "cases": [
+  {
+   "id": "ml_dense_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Dense_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test_cpp/Dense_test.cpp and out/Dense_test_cpp/Dense_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Dense_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Dense_test_cpp/Dense_test.cpp",
+      "sha256": "ecb6f2ccf97cf22ce468477e46af0b3a512ddf7d2c102561e81ffcc3ef427e6c",
+      "byte_length": 15160
+     },
+     {
+      "path": "out/Dense_test_cpp/Dense_test.dat",
+      "sha256": "913ce9352225c9a0511d4cd67e507f6b8766c5a29f4b122810d57b02d2b1e12b",
+      "byte_length": 9672
+     },
+     {
+      "path": "out/Dense_test_cpp/Makefile",
+      "sha256": "3c520e59fcf9bcf4d48f7712f1e0a3453f3a43adb2005f3154442d5c75dddba0",
+      "byte_length": 416
+     },
+     {
+      "path": "out/Dense_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Dense_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Dense_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Dense_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Dense_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Dense_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_conv1d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv1D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test_cpp/Conv1D_test.cpp and out/Conv1D_test_cpp/Conv1D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Conv1D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Conv1D_test_cpp/Conv1D_test.cpp",
+      "sha256": "7857cba95f2a2fd404a999552869a272d4b861cf264c7149c59caacf49060655",
+      "byte_length": 16950
+     },
+     {
+      "path": "out/Conv1D_test_cpp/Conv1D_test.dat",
+      "sha256": "c5a4e801e755043a56654727bcc5a0786ab99444d83b20691b17c35557076e39",
+      "byte_length": 8064
+     },
+     {
+      "path": "out/Conv1D_test_cpp/Makefile",
+      "sha256": "8c5d1d3fe00a6f4f22395168700f7adcdf978f1e74c7d856e9c2c34764b998f1",
+      "byte_length": 420
+     },
+     {
+      "path": "out/Conv1D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Conv1D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Conv1D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Conv1D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Conv1D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Conv1D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_conv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test_cpp/Conv2D_test.cpp and out/Conv2D_test_cpp/Conv2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Conv2D_test_cpp/Conv2D_test.cpp",
+      "sha256": "6af08b0089771649615b462fbbb439bab9dbe5348cf0ea2fca9ba7ba84766688",
+      "byte_length": 18373
+     },
+     {
+      "path": "out/Conv2D_test_cpp/Conv2D_test.dat",
+      "sha256": "f848d69f6a29f7d70df9493e903ccc20a36452011190e5310809b6b128640c80",
+      "byte_length": 11232
+     },
+     {
+      "path": "out/Conv2D_test_cpp/Makefile",
+      "sha256": "8e13ef721ce617ccf87667a3d7f638e89a258431fefb3c449d5e927cd94f1e26",
+      "byte_length": 420
+     },
+     {
+      "path": "out/Conv2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Conv2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Conv2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Conv2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Conv2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Conv2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_conv2d_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2D_stride_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test_cpp/Conv2D_stride_test.cpp and out/Conv2D_stride_test_cpp/Conv2D_stride_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Conv2D_stride_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Conv2D_stride_test_cpp/Conv2D_stride_test.cpp",
+      "sha256": "4ad062c3ac9d587b7268649433ac598a54b79d522e49ca86af85696925f09976",
+      "byte_length": 18380
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/Conv2D_stride_test.dat",
+      "sha256": "9d59d0093f36eb0213cbff4a2d93f49b95adefc0a2777f29b3c7d6352dc176a4",
+      "byte_length": 16232
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/Makefile",
+      "sha256": "1eca680d91cf6b48ec17831486d2031ab8b45c63448d383bd9a3a42a65799ff1",
+      "byte_length": 448
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Conv2D_stride_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_conv2dsame_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2Dsame_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test_cpp/Conv2Dsame_test.cpp and out/Conv2Dsame_test_cpp/Conv2Dsame_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Conv2Dsame_test_cpp/Conv2Dsame_test.cpp",
+      "sha256": "e4093103ab9df7128a2689993cb3f3fcf91ed93330dddb041ce8edd7488d6a3e",
+      "byte_length": 28148
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/Conv2Dsame_test.dat",
+      "sha256": "76f7828547e795e7df78474e0cd8c893d3ae36cd6005513ea5dc8d4e98a0ad95",
+      "byte_length": 15296
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/Makefile",
+      "sha256": "59b45399d0f098ae06e38133496ffec825302ce4ecfe07c52aa596ec3ba86768",
+      "byte_length": 436
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Conv2Dsame_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_conv2dsame_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Conv2Dsame_stride_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test_cpp/Conv2Dsame_stride_test.cpp and out/Conv2Dsame_stride_test_cpp/Conv2Dsame_stride_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Conv2Dsame_stride_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/Conv2Dsame_stride_test.cpp",
+      "sha256": "61380b4de26ad23b653233c3e155aafdea30568636ce8066e3aecff739483dab",
+      "byte_length": 28220
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/Conv2Dsame_stride_test.dat",
+      "sha256": "786a44527bf978254f3f99777e6985ee69340389cb70b49823ee86988e64b947",
+      "byte_length": 17432
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/Makefile",
+      "sha256": "f331b6ebc3d84e811d1f621c2c6f7285f8de6363f4298393aa8cfb84fe85bb58",
+      "byte_length": 464
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Conv2Dsame_stride_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_depthwiseconv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/DepthwiseConv2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 4\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test_cpp/DepthwiseConv2D_test.cpp and out/DepthwiseConv2D_test_cpp/DepthwiseConv2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/DepthwiseConv2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/DepthwiseConv2D_test.cpp",
+      "sha256": "6c952881e4af72a8f9de976496790f0db3bb9d25d9fd7366240619fcfd6e2bc4",
+      "byte_length": 17692
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/DepthwiseConv2D_test.dat",
+      "sha256": "4bde1bcb4b456265a22e273c35cf05f81de8c35f50d0b3ac06f009265a25cdb4",
+      "byte_length": 13568
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/Makefile",
+      "sha256": "28bc80acd0e57f47fb01746a61a4ebd734adc41b6e71855bf9acfbc1f6afbebd",
+      "byte_length": 456
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/DepthwiseConv2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_pointwiseconv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/PointwiseConv2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test_cpp/PointwiseConv2D_test.cpp and out/PointwiseConv2D_test_cpp/PointwiseConv2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/PointwiseConv2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/PointwiseConv2D_test_cpp/Makefile",
+      "sha256": "c5e7fd50f59b4dcc682cc3e2aa7eb931b24531b1142f1a94ef774b80ceff1278",
+      "byte_length": 456
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/PointwiseConv2D_test.cpp",
+      "sha256": "806432d5aa6526bf220030e7e6d2e739097f50b5d663853950f0cabdbc62bb9a",
+      "byte_length": 8708
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/PointwiseConv2D_test.dat",
+      "sha256": "0981cfffa2ff5d43a0ce23fbff461f33d5baabb5b35141f216dd5fcb55261a89",
+      "byte_length": 11744
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/PointwiseConv2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_separableconv2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/SeparableConv2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test_cpp/SeparableConv2D_test.cpp and out/SeparableConv2D_test_cpp/SeparableConv2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/SeparableConv2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/SeparableConv2D_test_cpp/Makefile",
+      "sha256": "8068310b72f76053a432a7d08a51c57fe94aa9782d5b935a06e491c1a11bd7c9",
+      "byte_length": 456
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/SeparableConv2D_test.cpp",
+      "sha256": "33d448024d2fe7b9e42d9b96b9bc050970b70b3ac3d6549c43a5eb367a84cefe",
+      "byte_length": 34578
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/SeparableConv2D_test.dat",
+      "sha256": "a6ae2efe54635f782c39df63602e80268a448e10f8928e1acf3edb7ad238c81e",
+      "byte_length": 18560
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/SeparableConv2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_batchnorm_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/BatchNormalization_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test_cpp/BatchNormalization_test.cpp and out/BatchNormalization_test_cpp/BatchNormalization_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/BatchNormalization_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/BatchNormalization_test_cpp/BatchNormalization_test.cpp",
+      "sha256": "60e47700863a08bc3a52f7bf75f45d4c2817b935c1d8b39bfcfcba474d25af9c",
+      "byte_length": 5544
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/BatchNormalization_test.dat",
+      "sha256": "ed874cc1121f27d1c40cee6178960879b862005e59b9c784207458f4a7d7cabc",
+      "byte_length": 8000
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/Makefile",
+      "sha256": "77fd13c887f7a2cacbee23ca901bf4f76b7b9dd2dacf3b93740efd4ecd127476",
+      "byte_length": 468
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/BatchNormalization_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_averagepooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/AveragePooling2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test_cpp/AveragePooling2D_test.cpp and out/AveragePooling2D_test_cpp/AveragePooling2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/AveragePooling2D_test_cpp/AveragePooling2D_test.cpp",
+      "sha256": "327697824644d71f77907753f30be9948097d057deb9a171ea82be59eb9377b3",
+      "byte_length": 13253
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/AveragePooling2D_test.dat",
+      "sha256": "8cbb6c3da5ec125889a18cf1b76e5fe821faeff9fd72426877badc6a3e098499",
+      "byte_length": 6152
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/Makefile",
+      "sha256": "d62c13e7c69c270799e8f0e20cd34504403817ad9503dbee16013779a56e0bb9",
+      "byte_length": 460
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/AveragePooling2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "e70c94670098b4bce9aec9352f13783f8f7ff4901bacf017d25bf1e75cd3d29a",
+      "byte_length": 60
+     }
+    }
+   }
+  },
+  {
+   "id": "ml_averagepooling2d_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/AveragePooling2D_stride_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test_cpp/AveragePooling2D_stride_test.cpp and out/AveragePooling2D_stride_test_cpp/AveragePooling2D_stride_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/AveragePooling2D_stride_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/AveragePooling2D_stride_test.cpp",
+      "sha256": "a68eb8c49995d22494749a2893287868d0c3fa8d3a52abe6522667ee6daf9773",
+      "byte_length": 13289
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/AveragePooling2D_stride_test.dat",
+      "sha256": "4e516c03f855a6edde955696751621f6feda3e5466839c89660d8efebe6c6c10",
+      "byte_length": 6152
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/Makefile",
+      "sha256": "e924904d55157111312b6ad35a184305b6559b6c16a3368fbe23041b57fd9c81",
+      "byte_length": 488
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/AveragePooling2D_stride_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "e70c94670098b4bce9aec9352f13783f8f7ff4901bacf017d25bf1e75cd3d29a",
+      "byte_length": 60
+     }
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test_cpp/MaxPooling2D_test.cpp and out/MaxPooling2D_test_cpp/MaxPooling2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/MaxPooling2D_test_cpp/Makefile",
+      "sha256": "26631ca53abd12461ba9f00be479b379875bda56cf560f1d1dd1f2f41ff13223",
+      "byte_length": 444
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/MaxPooling2D_test.cpp",
+      "sha256": "3a290cdd49e5b49e9f11cb6963c3afd9d71deec282f189e2c7776f616cb61d87",
+      "byte_length": 22098
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/MaxPooling2D_test.dat",
+      "sha256": "4da461edadfca8b012b3370ac0cc3d2311e845eea65d7b46483eec06ab79cb6b",
+      "byte_length": 103592
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/MaxPooling2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2d_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2D_stride_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test_cpp/MaxPooling2D_stride_test.cpp and out/MaxPooling2D_stride_test_cpp/MaxPooling2D_stride_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2D_stride_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/Makefile",
+      "sha256": "180f17e073a2f92c873523bc00f11fd08f031fa6cef895f8f997af0b78e0bdfc",
+      "byte_length": 472
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/MaxPooling2D_stride_test.cpp",
+      "sha256": "5811d276ea639dfb3d699c28d6bc34d79ec46b1d8387939e6f0eb83643a209dd",
+      "byte_length": 22105
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/MaxPooling2D_stride_test.dat",
+      "sha256": "c6517e5764784b6e07d838985d252653e5cd131e1b2fe8954e10ed71d9a7b500",
+      "byte_length": 225392
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/MaxPooling2D_stride_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2dsame_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2Dsame_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test_cpp/MaxPooling2Dsame_test.cpp and out/MaxPooling2Dsame_test_cpp/MaxPooling2Dsame_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/Makefile",
+      "sha256": "cc65642a05f6f5cd098e3a2d051ec1a9fbbb88172fb6436957983ca6d88eac77",
+      "byte_length": 460
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/MaxPooling2Dsame_test.cpp",
+      "sha256": "edd9effa87d49b1d9f3c8946f523d291df8dc5adb108249983566f6fe260a247",
+      "byte_length": 28136
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/MaxPooling2Dsame_test.dat",
+      "sha256": "ba43eb6cca193a3b0bb4064a6575e29d955d47e28ac813ab11680d5aa9052b83",
+      "byte_length": 225128
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/MaxPooling2Dsame_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_maxpooling2dsame_stride_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/MaxPooling2Dsame_stride_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 7\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test_cpp/MaxPooling2Dsame_stride_test.cpp and out/MaxPooling2Dsame_stride_test_cpp/MaxPooling2Dsame_stride_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/MaxPooling2Dsame_stride_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/Makefile",
+      "sha256": "8f4f3d2c21c790241be254064c41118e7069b110c70d8e97a2b0df186efcbcde",
+      "byte_length": 488
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/MaxPooling2Dsame_stride_test.cpp",
+      "sha256": "f13d2319b1201767f6253e2a60e271501e3a2fc32ea4001fef2836cc39c2bc1e",
+      "byte_length": 28162
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/MaxPooling2Dsame_stride_test.dat",
+      "sha256": "919178d2cb7bd8f88748cf2f1ac587cc1934b2c53d78469024f4d230a2b261ee",
+      "byte_length": 395552
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/MaxPooling2Dsame_stride_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_globalaveragepooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/GlobalAveragePooling2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test_cpp/GlobalAveragePooling2D_test.cpp and out/GlobalAveragePooling2D_test_cpp/GlobalAveragePooling2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/GlobalAveragePooling2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/GlobalAveragePooling2D_test.cpp",
+      "sha256": "c1286a1d20a0e9c112c83ab2141d8b2ec2c9e1208c1a0cd434194500e5b33a1b",
+      "byte_length": 11812
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/GlobalAveragePooling2D_test.dat",
+      "sha256": "4a5b65ac7c18c6f0ae34182328b3343e3f9cc987e66a9d443c5bbfbcb5a65224",
+      "byte_length": 6152
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/Makefile",
+      "sha256": "eba09469060bfe50601ddca816c846dffe724f278e4772545724c18176fc96b2",
+      "byte_length": 484
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/GlobalAveragePooling2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "e70c94670098b4bce9aec9352f13783f8f7ff4901bacf017d25bf1e75cd3d29a",
+      "byte_length": 60
+     }
+    }
+   }
+  },
+  {
+   "id": "ml_globalmaxpooling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/GlobalMaxPooling2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 6\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test_cpp/GlobalMaxPooling2D_test.cpp and out/GlobalMaxPooling2D_test_cpp/GlobalMaxPooling2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/GlobalMaxPooling2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/GlobalMaxPooling2D_test.cpp",
+      "sha256": "a403be93faa4019f7624a4549dafe1a6b4a5b571cded749b89efffd3d8fd4c8a",
+      "byte_length": 21393
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/GlobalMaxPooling2D_test.dat",
+      "sha256": "97f67dd96ffd156b2fc4b5ee4305001079a0133cab84729762750478dcb13051",
+      "byte_length": 158528
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/Makefile",
+      "sha256": "1a02ba16166cb57d0cf1ea78fbc7dc3f4d8b34eadd1720548c436e0acb535cf7",
+      "byte_length": 468
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/GlobalMaxPooling2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_flatten2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Flatten2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test_cpp/Flatten2D_test.cpp and out/Flatten2D_test_cpp/Flatten2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Flatten2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Flatten2D_test_cpp/Flatten2D_test.cpp",
+      "sha256": "793e83376793e0c54093b1ce3a88dffd89f47b68c352f444e8e7b3517334a065",
+      "byte_length": 4292
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/Flatten2D_test.dat",
+      "sha256": "b79fe70eda25cdc9bb6d242e49601a142e9130b0ffdd249a466fa5b403ab0c2d",
+      "byte_length": 6152
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/Makefile",
+      "sha256": "251a22c8ce64d12e1069c108975b031301fe60f0d29467fb6dc9395f5375479d",
+      "byte_length": 432
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Flatten2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "e70c94670098b4bce9aec9352f13783f8f7ff4901bacf017d25bf1e75cd3d29a",
+      "byte_length": 60
+     }
+    }
+   }
+  },
+  {
+   "id": "ml_reshape2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/Reshape2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test_cpp/Reshape2D_test.cpp and out/Reshape2D_test_cpp/Reshape2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/Reshape2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/Reshape2D_test_cpp/Makefile",
+      "sha256": "5303a50119f169fd5071415b9d4f559cefa3eeb1511d48d68a171c80f886b118",
+      "byte_length": 432
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/Reshape2D_test.cpp",
+      "sha256": "1d46239d8ac5d185a64a49a6813a643498896ad16956bf55282bdc7b9ea51fe5",
+      "byte_length": 4312
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/Reshape2D_test.dat",
+      "sha256": "b79fe70eda25cdc9bb6d242e49601a142e9130b0ffdd249a466fa5b403ab0c2d",
+      "byte_length": 6152
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/Reshape2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "e70c94670098b4bce9aec9352f13783f8f7ff4901bacf017d25bf1e75cd3d29a",
+      "byte_length": 60
+     }
+    }
+   }
+  },
+  {
+   "id": "ml_upsampling2d_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/UpSampling2D_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test_cpp/UpSampling2D_test.cpp and out/UpSampling2D_test_cpp/UpSampling2D_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/UpSampling2D_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/UpSampling2D_test_cpp/Makefile",
+      "sha256": "f075c7dd31736636e2193188b21312e95f9b7e9fe26aa4a952dccf1bb37bb6b7",
+      "byte_length": 444
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/UpSampling2D_test.cpp",
+      "sha256": "ca07511018f0c6174fec676b7e6dd815731be9a8a381eab06a5495dfe1ee791e",
+      "byte_length": 4661
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/UpSampling2D_test.dat",
+      "sha256": "46d9326f6b7fd6fcd6eaecd311bcbb992dadd8df1ea6aea041954c72393629e9",
+      "byte_length": 6152
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/UpSampling2D_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "e70c94670098b4bce9aec9352f13783f8f7ff4901bacf017d25bf1e75cd3d29a",
+      "byte_length": 60
+     }
+    }
+   }
+  },
+  {
+   "id": "ml_model1_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/model1_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 15\n\u001b[32mWritten successfully:\u001b[0m out/model1_test_cpp/model1_test.cpp and out/model1_test_cpp/model1_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/model1_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/model1_test_cpp/Makefile",
+      "sha256": "39bf4de647612b830e11c0343101f6e6c601b69376090610829d0a5999144e73",
+      "byte_length": 420
+     },
+     {
+      "path": "out/model1_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/model1_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/model1_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/model1_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/model1_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/model1_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     },
+     {
+      "path": "out/model1_test_cpp/model1_test.cpp",
+      "sha256": "b1b30f4b8ec84444dff0292546e7bb1d59aef5446c076297744bee238926217c",
+      "byte_length": 55918
+     },
+     {
+      "path": "out/model1_test_cpp/model1_test.dat",
+      "sha256": "5bcbf31dc6a42c4530baff4ed312eb88c3de5e907a1a09e12a66058b3cfbabed",
+      "byte_length": 14568
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ml_mnist_o2",
+   "argv": [
+    "circomlib-ml/test/circuits/mnist_test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 30\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test_cpp/mnist_test.cpp and out/mnist_test_cpp/mnist_test.dat\n\u001b[32mWritten successfully:\u001b[0m out/mnist_test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/mnist_test_cpp/Makefile",
+      "sha256": "8860472028d3244ac571222b14f4ec8ffd2699b21afbd71e29b79b0565966a5c",
+      "byte_length": 416
+     },
+     {
+      "path": "out/mnist_test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/mnist_test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/mnist_test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/mnist_test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/mnist_test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/mnist_test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     },
+     {
+      "path": "out/mnist_test_cpp/mnist_test.cpp",
+      "sha256": "1421b4855a83cd3814584de1953b006945812acda2c3c6ef078f35cf12ca5682",
+      "byte_length": 143682
+     },
+     {
+      "path": "out/mnist_test_cpp/mnist_test.dat",
+      "sha256": "552e01a0bbc9eb83dd086dd4acf897f90a2b631fa4c454eae4de1c37478fae03",
+      "byte_length": 15764928
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": -6,
+     "wtns": null
+    }
+   }
+  },
+  {
+   "id": "ze_base64_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/base64-test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\n\u001b[32mWritten successfully:\u001b[0m out/base64-test_cpp/base64-test.cpp and out/base64-test_cpp/base64-test.dat\n\u001b[32mWritten successfully:\u001b[0m out/base64-test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/base64-test_cpp/Makefile",
+      "sha256": "f1fc59ac735b30b3db06753008e12b90987b0d68b7edda17ca0017ee5defb9f4",
+      "byte_length": 420
+     },
+     {
+      "path": "out/base64-test_cpp/base64-test.cpp",
+      "sha256": "c4ffed397f8bf2d8c1d7b2eced17f286c78575e137e728fab4e33bbb0d09d923",
+      "byte_length": 24439
+     },
+     {
+      "path": "out/base64-test_cpp/base64-test.dat",
+      "sha256": "787cb8601733c21c458912fd94b2c01c9856d43965218cf964866a26883ba524",
+      "byte_length": 6648
+     },
+     {
+      "path": "out/base64-test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/base64-test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/base64-test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/base64-test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/base64-test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/base64-test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "441fe387e7e948550c9094aaf1679c64a832e79754891bb0f37dec00d19e6eec",
+      "byte_length": 556
+     }
+    }
+   }
+  },
+  {
+   "id": "ze_byte_mask_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/byte-mask-test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test_cpp/byte-mask-test.cpp and out/byte-mask-test_cpp/byte-mask-test.dat\n\u001b[32mWritten successfully:\u001b[0m out/byte-mask-test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/byte-mask-test_cpp/Makefile",
+      "sha256": "e95e04b6b7384e4023df68b2d3b57d11dfc85da718a24b919809f2fea49dbe2b",
+      "byte_length": 432
+     },
+     {
+      "path": "out/byte-mask-test_cpp/byte-mask-test.cpp",
+      "sha256": "f2b8b5c1d1227bb19e6a213a8f9523d482a89ad59a29ac98eee9b277ce56b3d3",
+      "byte_length": 6303
+     },
+     {
+      "path": "out/byte-mask-test_cpp/byte-mask-test.dat",
+      "sha256": "eca4df39ae437157489e4c859845a98e1080aa4e50e67f88bf92727468b9c79f",
+      "byte_length": 6392
+     },
+     {
+      "path": "out/byte-mask-test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/byte-mask-test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/byte-mask-test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/byte-mask-test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/byte-mask-test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/byte-mask-test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "cfb8847cbe62ace305bbddfcb029ffcbd77263d457e383ffd66113db3dbc77dd",
+      "byte_length": 300
+     }
+    }
+   }
+  },
+  {
+   "id": "ze_pack_bits_10_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/pack-bits-10.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10_cpp/pack-bits-10.cpp and out/pack-bits-10_cpp/pack-bits-10.dat\n\u001b[32mWritten successfully:\u001b[0m out/pack-bits-10_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/pack-bits-10_cpp/Makefile",
+      "sha256": "a9b20af1477e1ebd7fcbc29412d886f4615cfb1a493d058e2ab2a8263ee94318",
+      "byte_length": 424
+     },
+     {
+      "path": "out/pack-bits-10_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/pack-bits-10_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/pack-bits-10_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/pack-bits-10_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/pack-bits-10_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/pack-bits-10_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     },
+     {
+      "path": "out/pack-bits-10_cpp/pack-bits-10.cpp",
+      "sha256": "d05bf263592b581ef8359702b88cf82eff800d3349c83842f492740a92e7de8f",
+      "byte_length": 3878
+     },
+     {
+      "path": "out/pack-bits-10_cpp/pack-bits-10.dat",
+      "sha256": "1ebb1624947c1c4aaef62bc85bca4f1fb6125e030a9d2ac056303ffe1de3c1b2",
+      "byte_length": 6184
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "eae80d49b1bdd277d93a76ad7c2abc295fceb2b94fdc43dca9612e5deebdd8e5",
+      "byte_length": 92
+     }
+    }
+   }
+  },
+  {
+   "id": "ze_rsa_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/rsa-test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Division by zero\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"{root}/zk-email-verify/packages/circuits/lib/bigint.circom\":83:26\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m83\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m             carry[i] <-- \u001b[0m\u001b[31min[i] / (1<<n)\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m                          \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->RSAVerifier65537\n      ->FpPow65537Mod\n       ->FpMul\n        ->CheckCarryToZero\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+    "outputs": []
+   }
+  },
+  {
+   "id": "ze_sha_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/sha-test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 108\n\u001b[32mWritten successfully:\u001b[0m out/sha-test_cpp/sha-test.cpp and out/sha-test_cpp/sha-test.dat\n\u001b[32mWritten successfully:\u001b[0m out/sha-test_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/sha-test_cpp/Makefile",
+      "sha256": "779c420fcb110694a3340b51fd0aa7646364e23c3a457e4ded9a9de62cbad4d2",
+      "byte_length": 408
+     },
+     {
+      "path": "out/sha-test_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/sha-test_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/sha-test_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/sha-test_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/sha-test_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/sha-test_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     },
+     {
+      "path": "out/sha-test_cpp/sha-test.cpp",
+      "sha256": "cef593e9986cef9140dc8d1a78b5731efb22eb09b22a8be53f08400eb8da4f9c",
+      "byte_length": 771708
+     },
+     {
+      "path": "out/sha-test_cpp/sha-test.dat",
+      "sha256": "b998f07d1c0f037cab339d329ca0b67beeff59b0228245d4353bb7d89c3d150a",
+      "byte_length": 2506608
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "ee0a724fad449348d95a3a48f2d06870d00ad2f505a34c281ef6d2d9314f2325",
+      "byte_length": 2498980
+     }
+    }
+   }
+  },
+  {
+   "id": "ze_email_verifier_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Division by zero\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"{root}/zk-email-verify/packages/circuits/lib/bigint.circom\":83:26\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m83\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m             carry[i] <-- \u001b[0m\u001b[31min[i] / (1<<n)\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m                          \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->EmailVerifier\n      ->RSAVerifier65537\n       ->FpPow65537Mod\n        ->FpMul\n         ->CheckCarryToZero\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+    "outputs": []
+   }
+  },
+  {
+   "id": "ze_email_verifier_no_body_o2",
+   "argv": [
+    "zk-email-verify/packages/circuits/tests/test-circuits/email-verifier-no-body-test.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    ".",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 1,
+    "stdout": "",
+    "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Division by zero\u001b[0m\n   \u001b[0m\u001b[34m\u250c\u2500\u001b[0m \"{root}/zk-email-verify/packages/circuits/lib/bigint.circom\":83:26\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n\u001b[0m\u001b[34m83\u001b[0m \u001b[0m\u001b[34m\u2502\u001b[0m             carry[i] <-- \u001b[0m\u001b[31min[i] / (1<<n)\u001b[0m;\n   \u001b[0m\u001b[34m\u2502\u001b[0m                          \u001b[0m\u001b[31m^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m\u2502\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->EmailVerifier\n      ->RSAVerifier65537\n       ->FpPow65537Mod\n        ->FpMul\n         ->CheckCarryToZero\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+    "outputs": []
+   }
+  },
+  {
+   "id": "semaphore_10_o2",
+   "argv": [
+    "local/semaphore_10.circom",
+    "--c",
+    "--no_asm",
+    "--O2",
+    "-l",
+    "circomlib/circuits",
+    "-l",
+    "zk-kit",
+    "--prime",
+    "goldilocks",
+    "-o",
+    "out"
+   ],
+   "reference": {
+    "exit_code": 0,
+    "stdout": "\u001b[32mtemplate instances\u001b[0m: 91\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10_cpp/semaphore_10.cpp and out/semaphore_10_cpp/semaphore_10.dat\n\u001b[32mWritten successfully:\u001b[0m out/semaphore_10_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp and Makefile\n\u001b[32mEverything went okay\u001b[0m\n",
+    "stderr": "",
+    "outputs": [
+     {
+      "path": "out/semaphore_10_cpp/Makefile",
+      "sha256": "aca565ff2537a0bbd6f059eed78094270f712cce5623cda6eae8d4803ef982e2",
+      "byte_length": 424
+     },
+     {
+      "path": "out/semaphore_10_cpp/calcwit.cpp",
+      "sha256": "524fd9f25b3c0efebd9dad5d644c996ab52b4c5a5e7ec59f5789872c1355c91e",
+      "byte_length": 3489
+     },
+     {
+      "path": "out/semaphore_10_cpp/calcwit.hpp",
+      "sha256": "a4dd198c7a4a7a29061970ca852f903e8b90566631ce31c1548dede21c10b6ce",
+      "byte_length": 1493
+     },
+     {
+      "path": "out/semaphore_10_cpp/circom.hpp",
+      "sha256": "c5b70da1a289f92bee04afc0632a686688450b3c8f50d97cc38ee6de4fd6ecd1",
+      "byte_length": 1825
+     },
+     {
+      "path": "out/semaphore_10_cpp/fr.hpp",
+      "sha256": "43bc3258339d0302a9fc0148ffe4d120a0a718c678b1b5123be4f74be984d938",
+      "byte_length": 6947
+     },
+     {
+      "path": "out/semaphore_10_cpp/json2bin64.cpp",
+      "sha256": "824bd649ab4b4500dc783cac8f44c7c8238fc00ccfbf3a2bb967bf67efecdf2f",
+      "byte_length": 7844
+     },
+     {
+      "path": "out/semaphore_10_cpp/main.cpp",
+      "sha256": "5cfe7210036f9b10769fdaa38d6efabfd6c73477e2efbd90f3272748aad2d9eb",
+      "byte_length": 11972
+     },
+     {
+      "path": "out/semaphore_10_cpp/semaphore_10.cpp",
+      "sha256": "252fca201e36b7b03fd1b84125f399c8040707f274ef510ef42d060e4432201f",
+      "byte_length": 3034132
+     },
+     {
+      "path": "out/semaphore_10_cpp/semaphore_10.dat",
+      "sha256": "3f6f153ef4285130320ac8ddb22db2d96b2d38fd04e96c7154019b2c756f394d",
+      "byte_length": 40840
+     }
+    ],
+    "built": true,
+    "run": {
+     "exit_code": 0,
+     "wtns": {
+      "sha256": "89a4a22de434ab6c62bb3827a24c2f12aac5a89dbf132fb70fc815a5647d593c",
+      "byte_length": 31924
+     }
+    }
+   }
+  }
+ ]
+}

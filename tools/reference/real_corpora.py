@@ -4,7 +4,7 @@
     tools/reference/real_corpora.py plan
     tools/reference/real_corpora.py capture SCRATCH [CASE...]
     tools/reference/real_corpora.py wat SCRATCH [CASE...]
-    tools/reference/real_corpora.py cpp SCRATCH [CASE...]
+    tools/reference/real_corpora.py cpp SCRATCH [--prime PRIME] [CASE...]
     tools/reference/real_corpora.py primes SCRATCH PRIME [CASE...]
 
 Each corpus is a shallow clone under REAL_SRC (default tools/local/real-src), taken with hooks disabled
@@ -36,7 +36,8 @@ circomlib` runs every case with okcircom (`tests/corpus/real/projects.zig`).
 records every file of out/ by digest, builds `<stem>_cpp/` with its Makefile (`CC=CXX -D_LONG_LONG_LIMB`, CPATH
 and LIBRARY_PATH under PREFIX, default c++ and /opt/homebrew, as `zig build cpp-witness` builds it) and runs the
 program twice on the input, which must agree: the case's `cpp` keeps the build's success, the program's exit code
-and the .wtns digest. `primes` runs every case twice at PRIME (its argv plus `--prime PRIME`) as `capture` runs it
+and the .wtns digest. With `--prime PRIME` the same runs take the `cpp` argv plus `--prime PRIME` into
+tests/corpus/real/projects-primes/PRIME-cpp.json (`zig build cpp-witness -- --prime PRIME`). `primes` runs every case twice at PRIME (its argv plus `--prime PRIME`) as `capture` runs it
 at BN128, witness included, into tests/corpus/real/projects-primes/PRIME.json (`zig build circomlib -- --prime
 PRIME`). Whatever the reference does is recorded, a rejection (a constant that does not fit, say) included.
 """
@@ -240,8 +241,8 @@ def cpp_argv(case):
     return args + ["-o", "out"]
 
 
-def prime_argv(case, prime):
-    args = list(case["argv"])
+def prime_argv(case, prime, args=None):
+    args = list(args or case["argv"])
     at = args.index("-o")
     return args[:at] + ["--prime", prime] + args[at:]
 
@@ -468,10 +469,10 @@ def capture_wat(scratch, only):
         save(record)
 
 
-def run_cpp(case, stage):
-    """The pinned circom's `--c --no_asm` program, built and run twice on the case's input."""
+def run_cpp(case, stage, args):
+    """The pinned circom's `--c --no_asm` program (`args`), built and run twice on the case's input."""
     root = staged(case, stage)
-    compiled = subprocess.run([CIRCOM] + case["cpp"]["argv"], cwd=stage, capture_output=True, timeout=1800)
+    compiled = subprocess.run([CIRCOM] + args, cwd=stage, capture_output=True, timeout=1800)
     stem = os.path.splitext(os.path.basename(case["entry"]))[0]
     outputs = []
     for directory, _, names in os.walk(f"{stage}/out"):
@@ -508,11 +509,36 @@ def capture_cpp(scratch, only):
     for case in record["cases"]:
         if "cpp" not in case or (only and not any(name in case["id"] for name in only)):
             continue
-        result = run_cpp(case, f"{scratch}/{case['id']}")
+        result = run_cpp(case, f"{scratch}/{case['id']}", case["cpp"]["argv"])
         shutil.rmtree(f"{scratch}/{case['id']}")
         case["cpp"]["reference"] = result
         print(case["id"], result["exit_code"], result.get("built"), result.get("run"), flush=True)
         save(record)
+
+
+def capture_cpp_prime(scratch, prime, only):
+    """`cpp` at PRIME into projects-primes/PRIME-cpp.json, keeping the entries of cases not selected."""
+    pinned()
+    if prime not in PRIMES:
+        sys.exit(f"{prime}: not one of {' '.join(PRIMES)}")
+    record = json.load(open(RECORD))
+    path = f"{CORPUS}/projects-primes/{prime}-cpp.json"
+    old = json.load(open(path)) if os.path.exists(path) else {"cases": []}
+    kept = {case["id"]: case for case in old["cases"]}
+    out = {"record_version": 1, "prime": prime, "oracle_binary_sha256": ORACLE_SHA256, "cases": []}
+    for case in record["cases"]:
+        if "cpp" not in case:
+            continue
+        args = prime_argv(case, prime, case["cpp"]["argv"])
+        entry = kept.get(case["id"])
+        if not (only and not any(name in case["id"] for name in only)):
+            result = run_cpp(case, f"{scratch}/{case['id']}", args)
+            shutil.rmtree(f"{scratch}/{case['id']}")
+            entry = {"id": case["id"], "argv": args, "reference": result}
+            print(case["id"], prime, result["exit_code"], result.get("built"), result.get("run"), flush=True)
+        if entry is not None and entry["argv"] == args:
+            out["cases"].append(entry)
+        save(out, path)
 
 
 def capture_prime(scratch, prime, only):
@@ -547,6 +573,8 @@ def main():
         capture(sys.argv[2], sys.argv[3:])
     elif len(sys.argv) >= 3 and sys.argv[1] == "wat":
         capture_wat(sys.argv[2], sys.argv[3:])
+    elif len(sys.argv) >= 5 and sys.argv[1] == "cpp" and sys.argv[3] == "--prime":
+        capture_cpp_prime(sys.argv[2], sys.argv[4], sys.argv[5:])
     elif len(sys.argv) >= 3 and sys.argv[1] == "cpp":
         capture_cpp(sys.argv[2], sys.argv[3:])
     elif len(sys.argv) >= 4 and sys.argv[1] == "primes":
