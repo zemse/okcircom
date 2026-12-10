@@ -1,0 +1,10 @@
+{
+  "case_id": "arm_later_shrink_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "0f9b7e3b1877506f7bc6a44ec8eb36f6e37803182049570c2fbf15b7b87868f8",
+  "wtns_sha256": "3997d4845f52ac088295144b76490adf369dc4da19087e19d8f240cbf0fe6795",
+  "wtns_bytes": 364
+}

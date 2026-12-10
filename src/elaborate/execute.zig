@@ -56,13 +56,15 @@ pub const Code = enum {
     tag_not_initialized,
     multiple_sizes_inline_buses,
     different_buses_inline,
+    /// T2033 of `compute_vct`, after constraint generation; `Report.lengths` holds the reports.
+    invalid_array_size,
 
     pub const Stage = enum { none, constraint_generation };
 
     /// The reference report code, or "" when the reference has no matching report.
     pub fn reference(self: Code) []const u8 {
         return switch (self) {
-            .unsupported_feature, .capacity, .malformed_program, .remainder_by_zero => "",
+            .unsupported_feature, .capacity, .malformed_program, .remainder_by_zero, .invalid_array_size => "",
             else => "T3001",
         };
     }
@@ -110,6 +112,7 @@ pub const Code = enum {
             .tag_not_initialized => "Tag value has not been previously initialized",
             .multiple_sizes_inline_buses => "Arrays inlines of buses must have the same dimensions. Unexpected mistmached dimensions.",
             .different_buses_inline => "Arrays inlines of buses must have the same bus instance.",
+            .invalid_array_size => "Invalid array size",
         };
     }
 };
@@ -129,6 +132,8 @@ pub const Report = struct {
     inspect: bool = false,
     /// `--wasm`/`--wat` (B39): sees every template body circom's `Analysis` records.
     observer: ?Observer = null,
+    /// With `arena`, the T2033 errors `compute_vct` reports once constraint generation succeeded, in node order.
+    lengths: std.ArrayList(api.Reference) = .empty,
 };
 
 /// What circom's `Analysis` records while it executes a template body (execute.rs `Analysis::reached` and
@@ -277,7 +282,8 @@ pub const Symbol = struct {
 
 /// A signal of a component cell not created yet, read in an arm of an inline switch with an unknown condition:
 /// its loads, one per cell of `dims`, name slot `marker` until the cell is created (`Executor.resolveReads`).
-pub const PendingRead = struct { cell: *ComponentCell, signal: Lookup, dims: []const usize, span: api.Span, marker: u32, resolved: bool = false };
+/// With `fit`, a signal of fewer cells fills only the first cells of the variable row its loads are stored to.
+pub const PendingRead = struct { cell: *ComponentCell, signal: Lookup, dims: []const usize, span: api.Span, marker: u32, fit: bool = false, resolved: bool = false };
 
 /// How a `PendingRead` finds its signal once the cell is created: a member at known indexes, or a lane's
 /// `offset`, which gives the child local of the first cell and the number of cells.
@@ -285,6 +291,10 @@ pub const Lookup = union(enum) {
     member: struct { name: api.NameId, after: []const usize },
     lane: struct { context: *const anyopaque, offset: *const fn (*const anyopaque, *Executor, *Frame, *ComponentCell, api.Span) api.Failure!struct { u32, usize } },
 };
+
+/// An array length `Frame.lengths` records: its value, null once runs differ, the declaration's span, and
+/// whether `split_declaration_into_single_nodes` also zeroes the variable with a uniform array of that length.
+pub const Length = struct { value: ?u256, span: api.Span, uniform: bool };
 
 /// What `Executor.laterWire` finds of a wire declaration: its dimension nodes, and whether it is a bus.
 pub const LaterWire = struct { dimensions: []const api.NodeId, bus: bool };
@@ -608,6 +618,13 @@ pub const Frame = struct {
     /// The dimensions the value of such an arm takes where its store gives them, for a `PendingRead` of an
     /// array whose lengths the template call shows only once it runs.
     shape: ?[]const usize = null,
+    /// Whether `shape` is a variable row the arm's value is stored to, which a shorter value fills in part.
+    fit: bool = false,
+    /// A template body's frame (`Executor.adopt`), not a function's or a bus's.
+    body: bool = false,
+    /// Per array length of a declaration run in this template body, the value every run computed, or null
+    /// when runs differ (`Executor.recordLength`).
+    lengths: std.AutoArrayHashMapUnmanaged(api.NodeId, Length) = .empty,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;
@@ -673,6 +690,8 @@ pub const Executor = struct {
     custom_gates: bool = false,
     /// The code of the last `fail`, for a lane that turns the failure into run-time code.
     failed: Code = .malformed_program,
+    /// The first declaration `invalidLengths` reports.
+    invalid_length: ?api.Span = null,
 
     // ------------------------------------------------------------------ support
 
@@ -963,6 +982,7 @@ pub const Executor = struct {
     }
 
     pub fn adopt(self: *Executor, frame: *Frame) void {
+        frame.body = true;
         frame.conditions = self.inherited;
         self.inherited = .empty;
     }
@@ -1156,6 +1176,40 @@ pub const Executor = struct {
         return dims;
     }
 
+    /// Records the lengths `dims` of `declaration` in a template body's `Frame.lengths`. A length that is not a
+    /// number literal becomes one in the instance's code when every run computed it alike (`apply_computed`);
+    /// one that runs computed differently stays an expression, which `compute_vct` reports (`invalidLengths`).
+    pub fn recordLengths(self: *Executor, frame: *Frame, declaration: @FieldType(Data, "declaration"), dims: []const usize, span: api.Span) api.Failure!void {
+        if (!frame.body) return;
+        for (declaration.dimensions, dims) |dimension, value| {
+            if ((try self.get(dimension)).data == .number) continue;
+            const entry = try frame.lengths.getOrPut(self.scratch, dimension);
+            if (!entry.found_existing) {
+                entry.value_ptr.* = .{ .value = value, .span = span, .uniform = declaration.kind == .variable and declaration.zeroed };
+            } else if (entry.value_ptr.value != value) entry.value_ptr.value = null;
+        }
+    }
+
+    /// `compute_vct` (compute_constants.rs): a T2033 report per length `recordLengths` saw vary, at its
+    /// declaration, in the template's code order, and again for the uniform array zeroing a variable. Reports
+    /// go to `Report.lengths`, the first span to `invalid_length` without an arena.
+    fn invalidLengths(self: *Executor, frame: *Frame) api.Failure!void {
+        var varied: std.ArrayList(Length) = .empty;
+        for (frame.lengths.values()) |length| if (length.value == null) try varied.append(self.scratch, length);
+        if (varied.items.len == 0) return;
+        std.mem.sort(Length, varied.items, {}, struct {
+            fn less(_: void, a: Length, b: Length) bool {
+                return a.span.start < b.span.start;
+            }
+        }.less);
+        if (self.invalid_length == null) self.invalid_length = varied.items[0].span;
+        const out = self.report orelse return;
+        const arena = out.arena orelse return;
+        for (varied.items) |length| for (0..@as(usize, if (length.uniform) 2 else 1)) |_| {
+            try out.lengths.append(arena, .{ .code = "T2033", .message = "Invalid array size", .first = .{ .span = length.span, .message = "This expression can not be used as an array size" } });
+        };
+    }
+
     pub fn declare(self: *Executor, frame: *Frame, declaration: @FieldType(Data, "declaration"), span: api.Span) api.Failure!void {
         const name = try self.canon(declaration.name, span);
         if (declaration.anonymous) {
@@ -1169,6 +1223,7 @@ pub const Executor = struct {
             return;
         }
         const dims = try self.dimensions(frame, declaration.dimensions, span);
+        try self.recordLengths(frame, declaration, dims, span);
         const count = try cellCount(dims);
         switch (declaration.kind) {
             .variable => {
@@ -1544,7 +1599,7 @@ pub const Executor = struct {
     pub fn pendingRead(self: *Executor, frame: *Frame, cell: *ComponentCell, signal: Lookup, dims: []const usize, span: api.Span) api.Failure!Value {
         const marker = std.math.sub(u32, std.math.maxInt(u32), std.math.cast(u32, frame.reads.items.len) orelse return error.CapacityExceeded) catch return error.CapacityExceeded;
         const shape = try self.scratch.dupe(usize, dims);
-        try frame.reads.append(self.scratch, .{ .cell = cell, .signal = signal, .dims = shape, .span = span, .marker = marker });
+        try frame.reads.append(self.scratch, .{ .cell = cell, .signal = signal, .dims = shape, .span = span, .marker = marker, .fit = frame.fit });
         const cells = try self.transient().alloc(Cell, try cellCount(shape));
         for (cells, 0..) |*item, position| {
             const out = try frame.emitter.register();
@@ -1564,33 +1619,65 @@ pub const Executor = struct {
         return self.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try self.scratch.dupe(usize, after) } }, dims, span);
     }
 
-    /// Gives the loads `pendingRead` emitted for `cell`, now created, its slot and their signals' offsets.
+    /// Gives the loads `pendingRead` emitted for `cell`, now created, its slot and their signals' offsets. A
+    /// signal of fewer cells than the loads, stored to a variable row (`PendingRead.fit`), fills its first
+    /// cells: the reference's code copies the signal's length, so a load past it reads back the cell its store
+    /// writes. Indexes out of bounds fail when the witness reaches the loads, as in `speculate`.
     pub fn resolveReads(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
         for (frame.reads.items) |*pending| {
             if (pending.cell != cell or pending.resolved) continue;
             pending.resolved = true;
-            const local: u32 = switch (pending.signal) {
+            const marker: ir.Slot = @fromBackingInt(pending.marker);
+            const wanted = try cellCount(pending.dims);
+            const local: u32, const cells: usize = switch (pending.signal) {
                 .member => |member| local: {
                     const child = self.nodes.items[cell.node orelse return self.malformed(pending.span)];
                     const declared = child.find(member.name) orelse return self.malformed(pending.span);
                     if (declared.kind == .intermediate) return self.malformed(pending.span);
-                    const offset, const rest = locate(declared.dims, member.after) orelse return self.fail(.out_of_bounds, pending.span);
-                    if (!std.mem.eql(usize, rest, pending.dims)) return self.unsupported(pending.span, arm_arrays);
-                    break :local declared.first + @as(u32, @intCast(offset));
+                    const offset, const rest = locate(declared.dims, member.after) orelse {
+                        try self.failReads(frame, marker);
+                        continue;
+                    };
+                    const cells = try cellCount(rest);
+                    if (!std.mem.eql(usize, rest, pending.dims) and !(pending.fit and cells < wanted)) return self.unsupported(pending.span, arm_arrays);
+                    break :local .{ declared.first + @as(u32, @intCast(offset)), cells };
                 },
                 .lane => |lane| local: {
                     const first, const cells = try lane.offset(lane.context, self, frame, cell, pending.span);
-                    if (cells != try cellCount(pending.dims)) return self.unsupported(pending.span, arm_arrays);
-                    break :local first;
+                    if (cells != wanted and !(pending.fit and cells < wanted)) return self.unsupported(pending.span, arm_arrays);
+                    break :local .{ first, cells };
                 },
             };
-            const marker: ir.Slot = @fromBackingInt(pending.marker);
-            for (frame.emitter.blocks.items) |list| for (list.items) |*instruction| switch (instruction.*) {
+            for (frame.emitter.blocks.items) |list| for (list.items, 0..) |*instruction, index| switch (instruction.*) {
                 .load_signal => |*op| if (op.signal.owner == .component and op.signal.owner.component == marker) {
-                    op.signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local + op.signal.offset };
+                    if (op.signal.offset < cells) {
+                        op.signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local + op.signal.offset };
+                        continue;
+                    }
+                    const stored = for (list.items[index + 1 ..]) |later| {
+                        if (later == .store_local and later.store_local.value == op.result) break later.store_local.local;
+                    } else return self.unsupported(pending.span, arm_arrays);
+                    instruction.* = .{ .load_local = .{ .result = op.result, .local = stored } };
                 },
                 else => {},
             };
+        }
+    }
+
+    /// Turns the loads naming `marker` into a zero and a failing `assert`, for a `pendingRead` whose indexes turn
+    /// out to be out of bounds.
+    fn failReads(self: *Executor, frame: *Frame, marker: ir.Slot) api.Failure!void {
+        for (frame.emitter.blocks.items) |*list| {
+            var index: usize = 0;
+            while (index < list.items.len) : (index += 1) {
+                const instruction = list.items[index];
+                if (instruction != .load_signal) continue;
+                const op = instruction.load_signal;
+                if (op.signal.owner != .component or op.signal.owner.component != marker) continue;
+                list.items[index] = .{ .constant = .{ .result = op.result, .value = element(0) } };
+                index += 1;
+                try list.insert(self.scratch, index, .{ .assert = .{ .condition = op.result, .span = op.span } });
+            }
         }
     }
 
@@ -1957,6 +2044,7 @@ pub const Executor = struct {
     /// applies `clean_constraints` (dag/src/constraint_correctness_analysis.rs): zero entries go, then
     /// empty rows.
     pub fn finish(self: *Executor, frame: *Frame) api.Failure!u32 {
+        try self.invalidLengths(frame);
         const definition = self.templates.items[frame.template];
         // Temporary key to node-local ID (constant one stays zero).
         const correspondence = try self.scratch.alloc(u32, frame.next_key);

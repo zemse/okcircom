@@ -727,17 +727,34 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
         if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
         return tracker.failAfter(.elaborate, err, @tagName(executed.code), executed.diagnostic, executed.warnings.items);
     };
+    // A function length panics first (`manage_functions`), then `compute_vct` reports the template lengths
+    // runs computed differently, before the panics of `run_preprocessing`.
     const panic: ?struct { []const u8, api.Span } = if (lengths) |span|
         .{ "an array length of a function that reads a variable once its constants are expanded", span }
-    else if (watch.found) |found| .{ found.construct, found.span } else null;
-    if (panic) |found| {
+    else if (executed.lengths.items.len > 0) null else if (watch.found) |found| .{ found.construct, found.span } else null;
+    if (panic != null or executed.lengths.items.len > 0) {
         const instances = elaborated.value.witness.bodies.len;
         elaborated.deinit();
+        const found = panic orelse return errorsAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, executed.lengths.items);
         return panicAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, found[0], found[1]);
     }
     if (printed) |out| out.* = .{ .warnings = executed.warnings.items, .logs = executed.logs.items };
     tracker.end(.elaborate);
     return elaborated;
+}
+
+/// Errors circom reports after it printed the `log` lines, `template instances` and its warnings.
+fn errorsAfterInstances(tracker: *const Tracker, instances: usize, warnings: []const api.Reference, logs: []const u8, errors: []const api.Reference) api.Failure {
+    const first = errors[0].first orelse return error.InvalidSource;
+    const err = tracker.fail(.elaborate, error.InvalidSource, "invalid_array_size", .{ .kind = .invalid_source, .span = first.span, .message = errors[0].message });
+    const out = tracker.report orelse return err;
+    const arena = out.arena orelse return err;
+    var stdout: std.Io.Writer.Allocating = .init(arena);
+    stdout.writer.writeAll(logs) catch return err;
+    console.templateInstances(&stdout.writer, instances) catch return err;
+    out.stdout = stdout.written();
+    out.console = renderReports(arena, tracker.sources, &.{ tracker.prelude, warnings, errors }) catch return err;
+    return err;
 }
 
 /// A construct the reference panics on (exit 101, which okcircom does not reproduce) after it printed the

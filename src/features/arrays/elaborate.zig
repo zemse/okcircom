@@ -884,6 +884,9 @@ fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, c
     var first: u32 = 0;
     const shape = frame.shape;
     defer frame.shape = shape;
+    const fit = frame.fit;
+    defer frame.fit = fit;
+    frame.fit = false;
     for ([_]api.NodeId{ yes, no }, &arms, &values, 0..) |arm, *slot, *value, index| {
         slot.* = try frame.emitter.block(ex.scratch);
         frame.emitter.current = slot.index();
@@ -1024,6 +1027,9 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             const shape = frame.shape;
             defer frame.shape = shape;
             frame.shape = if (slot) |found| found[1] else null;
+            const fit = frame.fit;
+            defer frame.fit = fit;
+            frame.fit = target == .variable;
             var arms: [2]ir.BlockId = undefined;
             for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *block| {
                 block.* = try frame.emitter.block(ex.scratch);
@@ -1157,6 +1163,7 @@ fn dimensions(ex: *Executor, frame: *Frame, nodes: []const api.NodeId, span: api
 fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Span) api.Failure!void {
     const name = try ex.canon(declaration.name, span);
     const dims = try dimensions(ex, frame, declaration.dimensions, span);
+    try ex.recordLengths(frame, declaration, dims, span);
     const cells = try count(ex, dims, span);
     switch (declaration.kind) {
         .variable => {

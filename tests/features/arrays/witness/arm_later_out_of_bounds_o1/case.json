@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_later_out_of_bounds_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of inline switches with an unknown condition reading constant indexes past a signal of a component created later, at an input that never takes those arms"
+}

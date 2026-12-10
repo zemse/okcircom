@@ -72,7 +72,11 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .program = program.program, .report = report, .extensions = extensions };
     const main = try executor.prepare();
     const root = try executor.run(main);
-    if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
+    // `compute_vct`'s errors: with an arena the caller reports them after `template instances`, which leaves
+    // out the warnings of `--inspect`.
+    if (executor.invalid_length) |span| {
+        if (report == null or report.?.arena == null) return executor.fail(.invalid_array_size, span);
+    } else if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
     // The rows and their terms get an arena of their own, so the compilation can free them once O2 read them.
     const rows = try owned.arena.allocator().create(std.heap.ArenaAllocator);
     rows.* = .init(allocator);
