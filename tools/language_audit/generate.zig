@@ -45,8 +45,15 @@ pub const Mutation = enum {
     output_read_before_inputs,
     /// Two or more sibling components of the main body with an input left unwired, which circom reports in its hash
     /// map order (`reruns.unassigned_variants`). Drawn from a stream of its own (`invalid_percent / 6` of seeds), so
-    /// every other seed gives the bytes it gave before; keep it last, out of the main draw.
+    /// every other seed gives the bytes it gave before; keep it and the two below last, out of the main draw.
     partly_wired_components,
+    /// `partly_wired_components` with five to twenty-four partly wired siblings, so the reference runs often miss the
+    /// one okcircom names and the differential's `someUnassigned` fallback decides. A third of that stream's seeds.
+    many_partly_wired_components,
+    /// A component of `W`, a template of twelve to twenty-four scalar inputs, whose output is read with at most three
+    /// of them wired, so circom's `Missing input` names one of many and the differential's `someMissing` fallback
+    /// decides. A third of `partly_wired_components`'s stream.
+    many_missing_inputs,
 };
 
 /// A deliberate bus or tag error, drawn only for a seed with buses and no other mutation.
@@ -143,6 +150,8 @@ const Generator = struct {
     /// Draws for the `Options.feature_percent` statements alone.
     feature_random: std.Random,
     features: bool = false,
+    /// Scalar inputs of the template `W`, declared only for `many_missing_inputs`.
+    wide: u8 = 0,
 
     fn chance(self: *Generator, percent: u8) bool {
         return self.random.uintLessThan(u8, 100) < percent;
@@ -800,9 +809,17 @@ const Generator = struct {
             .false_assert => try w.writeAll("    assert(n == n + 1);\n"),
             .unknown_template_parameter => try w.print("    var m1 = 0;\n    if (in0 == 1) {{ m1 = 1; }}\n    component m0 = H(m1);\n    m0.x <== {s};\n    m0.y <== {s};\n", .{ a, b }),
             .output_read_before_inputs => try w.print("    component m0 = H(1);\n    signal m1 <== m0.z;\n    m0.x <== {s};\n    m0.y <== {s};\n", .{ a, b }),
-            .partly_wired_components => {
-                // Two or three components with an unwired input, and sometimes a fully wired one among them.
-                const partial = self.random.intRangeAtMost(u8, 2, 3);
+            .many_missing_inputs => {
+                const wired = self.random.uintAtMost(u8, 3);
+                try w.writeAll("    component m0 = W();\n");
+                for (0..wired) |input| try w.print("    m0.w{d} <== {s};\n", .{ input, self.signal() });
+                try w.writeAll("    signal m1 <== m0.z;\n");
+                for (wired..self.wide) |input| try w.print("    m0.w{d} <== {s};\n", .{ input, self.signal() });
+            },
+            .partly_wired_components, .many_partly_wired_components => {
+                // Two or three components (five to twenty-four for the many) with an unwired input, and sometimes a
+                // fully wired one among them.
+                const partial = if (self.mutation == .many_partly_wired_components) self.random.intRangeAtMost(u8, 5, 24) else self.random.intRangeAtMost(u8, 2, 3);
                 const full_at: ?u8 = if (self.chance(40)) self.random.uintAtMost(u8, partial) else null;
                 var k: u8 = 0;
                 for (0..partial + 1) |slot| {
@@ -928,6 +945,13 @@ const Generator = struct {
         try w.writeAll("template H(p) {\n    signal input x;\n    signal input y;\n    signal output z;\n    z <== (x + p) * y;\n}\n\n");
         try w.writeAll("template G(m) {\n    signal input x[m];\n    signal output y;\n    signal acc[m + 1];\n    acc[0] <== m;\n");
         try w.writeAll("    for (var i = 0; i < m; i++) { acc[i + 1] <== acc[i] * x[i] + i; }\n    y <== acc[m];\n}\n\n");
+        if (self.wide > 0) {
+            try w.writeAll("template W() {\n");
+            for (0..self.wide) |input| try w.print("    signal input w{d};\n", .{input});
+            try w.writeAll("    signal output z;\n    z <== w0 * w1");
+            for (2..self.wide) |input| try w.print(" + w{d}", .{input});
+            try w.writeAll(";\n}\n\n");
+        }
         if (self.buses) try self.busDeclarations();
         if (self.features) {
             try w.writeAll("function fw(a, b) {\n    if (a == 0) { return b ** 2; }\n    var r = a ** b;\n    return r + a;\n}\n\n");
@@ -1041,10 +1065,19 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     var unwired_prng: std.Random.DefaultPrng = .init(seed ^ 0x1f83d9abfb41bd6b);
     var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .feature_random = feature_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
-        const mutations = std.enums.values(Mutation)[0 .. std.enums.values(Mutation).len - 1];
+        const mutations = std.enums.values(Mutation)[0..@backingInt(Mutation.partly_wired_components)];
         generator.mutation = mutations[1 + generator.random.uintLessThan(usize, mutations.len - 1)];
     }
-    if (unwired_prng.random().uintLessThan(u8, 100) < options.invalid_percent / 6) generator.mutation = .partly_wired_components;
+    const unwired = unwired_prng.random();
+    if (unwired.uintLessThan(u8, 100) < options.invalid_percent / 6) {
+        // Later draws of the stream, so a seed keeping two or three partly wired components gives the bytes it gave.
+        generator.mutation = switch (unwired.uintLessThan(u8, 3)) {
+            0 => .partly_wired_components,
+            1 => .many_partly_wired_components,
+            else => .many_missing_inputs,
+        };
+        if (generator.mutation == .many_missing_inputs) generator.wide = unwired.intRangeAtMost(u8, 12, 24);
+    }
     generator.buses = generator.bus_random.uintLessThan(u8, 100) < options.bus_percent;
     if (generator.buses and generator.mutation == .none and generator.bus_random.uintLessThan(u8, 100) < options.invalid_percent) {
         const mutations = std.enums.values(BusMutation);
@@ -1228,4 +1261,33 @@ test "feature statements only appear with feature_percent and leave the other se
         try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.features) featured.source else plain.source));
     }
     try std.testing.expectEqual(1000, with);
+}
+
+test "the many partly wired shapes write five or more partly wired siblings or a wide component read early" {
+    const allocator = std.testing.allocator;
+    var seen: std.EnumSet(Mutation) = .empty;
+    for (0..600) |seed| {
+        const program = try generate(allocator, seed, .{ .invalid_percent = 100 });
+        defer allocator.free(program.source);
+        seen.insert(program.mutation);
+        const wide = std.mem.indexOf(u8, program.source, "template W() {") != null;
+        try std.testing.expectEqual(program.mutation == .many_missing_inputs, wide);
+        switch (program.mutation) {
+            .many_partly_wired_components => {
+                var count: usize = 0;
+                for (0..25) |k| {
+                    var buffer: [32]u8 = undefined;
+                    if (std.mem.indexOf(u8, program.source, try std.fmt.bufPrint(&buffer, "component m{d}", .{k})) != null) count += 1;
+                }
+                try std.testing.expect(count >= 5);
+            },
+            .many_missing_inputs => {
+                try std.testing.expect(std.mem.indexOf(u8, program.source, "    signal input w11;\n") != null);
+                const read = std.mem.indexOf(u8, program.source, "    signal m1 <== m0.z;\n").?;
+                try std.testing.expect(std.mem.count(u8, program.source[0..read], "    m0.w") <= 3);
+            },
+            else => {},
+        }
+    }
+    try std.testing.expect(seen.contains(.many_partly_wired_components) and seen.contains(.many_missing_inputs) and seen.contains(.partly_wired_components));
 }
