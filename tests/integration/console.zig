@@ -14,6 +14,7 @@ const std = @import("std");
 const core = @import("circom");
 const manifest = @import("manifest");
 const build_options = @import("build_options");
+const parallel = @import("parallel.zig");
 
 const testing = std.testing;
 const Dir = std.Io.Dir;
@@ -100,9 +101,31 @@ test "the command line matches the reference's goldens through the executable" {
     }
     const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/cli/goldens.json"), .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
-    const exe = try executable(arena);
+    const run: Golden = .{ .arena = arena, .exe = try executable(arena), .goldens = goldens, .reports = try arena.alloc(anyerror!?[]const u8, goldens.cases.len) };
+    parallel.forEach(goldens.cases.len, &run, Golden.one);
     var mismatches: usize = 0;
-    for (goldens.cases) |case| {
+    for (run.reports) |report| if (try report) |text| {
+        mismatches += 1;
+        std.debug.print("{s}", .{text});
+    };
+    try testing.expectEqual(@as(usize, 0), mismatches);
+}
+
+/// The CLI goldens on `parallel.forEach`'s threads, each case's mismatch report (null when it matches) kept at
+/// its index.
+const Golden = struct {
+    arena: std.mem.Allocator,
+    exe: []const u8,
+    goldens: Goldens,
+    reports: []anyerror!?[]const u8,
+
+    fn one(run: *const Golden, index: usize) void {
+        run.reports[index] = run.check(run.goldens.cases[index]);
+    }
+
+    fn check(run: *const Golden, case: Captured) !?[]const u8 {
+        const arena = run.arena;
+        const goldens = run.goldens;
         var tmp = testing.tmpDir(.{ .iterate = true });
         defer tmp.cleanup();
         for (goldens.fixture.files) |file| try tmp.dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
@@ -114,7 +137,7 @@ test "the command line matches the reference's goldens through the executable" {
                 try tmp.dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
             }
         }
-        const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, case.args });
+        const argv = try std.mem.concat(arena, []const u8, &.{ &.{run.exe}, case.args });
         const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
         const exit: u8 = switch (result.term) {
             .exited => |code| code,
@@ -133,14 +156,11 @@ test "the command line matches the reference's goldens through the executable" {
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
             .listed => !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer),
         };
-        if (!matched) {
-            mismatches += 1;
-            if (case.expect == .listed and same) std.debug.print("listed case now matches, make it exact: ", .{});
-            std.debug.print("{t} {any}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ case.expect, case.args, exit, case.exit, result.stdout, case.stdout, result.stderr, case.stderr });
-        }
+        if (matched) return null;
+        const now_matches = if (case.expect == .listed and same) "listed case now matches, make it exact: " else "";
+        return try std.fmt.allocPrint(arena, "{s}{t} {any}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ now_matches, case.expect, case.args, exit, case.exit, result.stdout, case.stdout, result.stderr, case.stderr });
     }
-    try testing.expectEqual(@as(usize, 0), mismatches);
-}
+};
 
 test "the in-process run prints the reference's lines" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
@@ -165,13 +185,12 @@ test "every corpus capture prints the reference's console output where the outco
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const exe = try executable(arena);
-    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, outcome: u32 = 0, failures: u32 = 0 }{};
+    var captures: std.ArrayList(Capture) = .empty;
     for (corpora) |corpus| {
-        var captures = try Dir.cwd().openDir(testing.io, corpus, .{ .iterate = true });
-        defer captures.close(testing.io);
+        var dir = try Dir.cwd().openDir(testing.io, corpus, .{ .iterate = true });
+        defer dir.close(testing.io);
         var names: std.ArrayList([]const u8) = .empty;
-        var iterator = captures.iterate();
+        var iterator = dir.iterate();
         while (try iterator.next(testing.io)) |entry| {
             if (entry.kind == .directory) try names.append(arena, try arena.dupe(u8, entry.name));
         }
@@ -180,64 +199,87 @@ test "every corpus capture prints the reference's console output where the outco
                 return std.mem.lessThan(u8, a, b);
             }
         }.less);
-        for (names.items) |name| {
-            var capture = try captures.openDir(testing.io, name, .{});
-            defer capture.close(testing.io);
-            const parsed = try manifest.parse(arena, try capture.readFileAlloc(testing.io, "manifest.json", arena, .limited(1 << 22)));
-            const plan = parsed.value;
-            const recorded = plan.capture orelse continue;
-            if (recorded.exit_code == null) {
-                // The reference timed out: an outcome difference whatever okcircom does, so it is not run.
-                totals.outcome += 1;
-                continue;
-            }
-            var tmp = testing.tmpDir(.{});
-            defer tmp.cleanup();
-            for (plan.sources) |src| {
-                if (std.fs.path.dirname(src.file.path)) |parent| try tmp.dir.createDirPath(testing.io, parent);
-                try tmp.dir.writeFile(testing.io, .{ .sub_path = src.file.path, .data = try capture.readFileAlloc(testing.io, src.file.path, arena, .limited(1 << 24)) });
-            }
-            try tmp.dir.createDirPath(testing.io, "out");
-            const stdout = try capture.readFileAlloc(testing.io, recorded.stdout.path, arena, .limited(1 << 24));
-            const stderr = try capture.readFileAlloc(testing.io, recorded.stderr.path, arena, .limited(1 << 24));
-            const argv = try std.mem.concat(arena, []const u8, &.{ &.{exe}, plan.argv[1..] });
-            const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
-            const exit: ?i32 = switch (result.term) {
-                .exited => |code| code,
-                else => null,
-            };
-            if (exit == null or exit.? != recorded.exit_code.?) {
-                // An outcome difference is an artifact defect, recorded and gated by its corpus test.
-                totals.outcome += 1;
-                continue;
-            }
-            if (recorded.classification == .accepted) {
-                totals.accepted += 1;
-                if (!std.mem.eql(u8, result.stdout, stdout) or !std.mem.eql(u8, result.stderr, stderr)) {
-                    totals.failures += 1;
-                    std.debug.print("{s}/{s}: console differs\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ corpus, name, result.stdout, stdout, result.stderr, stderr });
-                }
-            } else {
-                totals.rejected += 1;
-                if (!std.mem.eql(u8, result.stdout, stdout) or !std.mem.endsWith(u8, result.stderr, trailer) or !std.mem.endsWith(u8, stderr, trailer)) {
-                    totals.failures += 1;
-                    std.debug.print("{s}/{s}: rejection console differs\nstdout:\n{s}\nstderr:\n{s}\n", .{ corpus, name, result.stdout, result.stderr });
-                } else {
-                    const gap = for (report_gaps) |entry| {
-                        if (std.mem.eql(u8, entry[0], name)) break true;
-                    } else false;
-                    const same = std.mem.eql(u8, result.stderr, stderr);
-                    if (gap and !same) {
-                        totals.gaps += 1;
-                    } else if (gap or !same) {
-                        totals.failures += 1;
-                        std.debug.print("{s}/{s}: {s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ corpus, name, if (gap) "report now matches, remove it from report_gaps" else "report differs", result.stderr, stderr });
-                    }
-                }
-            }
+        for (names.items) |name| try captures.append(arena, .{ .corpus = corpus, .name = name });
+    }
+    const run: Corpus = .{ .arena = arena, .exe = try executable(arena), .captures = captures.items, .verdicts = try arena.alloc(anyerror!Verdict, captures.items.len) };
+    parallel.forEach(captures.items.len, &run, Corpus.one);
+    var totals = struct { accepted: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, outcome: u32 = 0, failures: u32 = 0 }{};
+    for (run.verdicts) |result| {
+        const verdict = try result;
+        switch (verdict.kind) {
+            .uncaptured => {},
+            .outcome => totals.outcome += 1,
+            .accepted => totals.accepted += 1,
+            .rejected => totals.rejected += 1,
+        }
+        if (verdict.gap) totals.gaps += 1;
+        if (verdict.failure) |text| {
+            totals.failures += 1;
+            std.debug.print("{s}", .{text});
         }
     }
     errdefer std.debug.print("console: accepted={d} exact, rejected={d} ({d} report gaps), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.gaps, totals.outcome, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
     try testing.expect(totals.accepted > 0 and totals.rejected > 0);
 }
+
+const Capture = struct { corpus: []const u8, name: []const u8 };
+
+/// What one capture counts as, a report gap, and the report of its failure.
+const Verdict = struct { kind: enum { uncaptured, outcome, accepted, rejected }, gap: bool = false, failure: ?[]const u8 = null };
+
+/// The corpus captures on `parallel.forEach`'s threads, each verdict kept at its index.
+const Corpus = struct {
+    arena: std.mem.Allocator,
+    exe: []const u8,
+    captures: []const Capture,
+    verdicts: []anyerror!Verdict,
+
+    fn one(run: *const Corpus, index: usize) void {
+        run.verdicts[index] = run.check(run.captures[index]);
+    }
+
+    fn check(run: *const Corpus, entry: Capture) !Verdict {
+        const arena = run.arena;
+        const corpus = entry.corpus;
+        const name = entry.name;
+        var capture = try Dir.cwd().openDir(testing.io, try std.fs.path.join(arena, &.{ corpus, name }), .{});
+        defer capture.close(testing.io);
+        const parsed = try manifest.parse(arena, try capture.readFileAlloc(testing.io, "manifest.json", arena, .limited(1 << 22)));
+        const plan = parsed.value;
+        const recorded = plan.capture orelse return .{ .kind = .uncaptured };
+        // The reference timed out: an outcome difference whatever okcircom does, so it is not run.
+        if (recorded.exit_code == null) return .{ .kind = .outcome };
+        var tmp = testing.tmpDir(.{});
+        defer tmp.cleanup();
+        for (plan.sources) |src| {
+            if (std.fs.path.dirname(src.file.path)) |parent| try tmp.dir.createDirPath(testing.io, parent);
+            try tmp.dir.writeFile(testing.io, .{ .sub_path = src.file.path, .data = try capture.readFileAlloc(testing.io, src.file.path, arena, .limited(1 << 24)) });
+        }
+        try tmp.dir.createDirPath(testing.io, "out");
+        const stdout = try capture.readFileAlloc(testing.io, recorded.stdout.path, arena, .limited(1 << 24));
+        const stderr = try capture.readFileAlloc(testing.io, recorded.stderr.path, arena, .limited(1 << 24));
+        const argv = try std.mem.concat(arena, []const u8, &.{ &.{run.exe}, plan.argv[1..] });
+        const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = tmp.dir } });
+        const exit: ?i32 = switch (result.term) {
+            .exited => |code| code,
+            else => null,
+        };
+        // An outcome difference is an artifact defect, recorded and gated by its corpus test.
+        if (exit == null or exit.? != recorded.exit_code.?) return .{ .kind = .outcome };
+        if (recorded.classification == .accepted) {
+            if (std.mem.eql(u8, result.stdout, stdout) and std.mem.eql(u8, result.stderr, stderr)) return .{ .kind = .accepted };
+            return .{ .kind = .accepted, .failure = try std.fmt.allocPrint(arena, "{s}/{s}: console differs\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ corpus, name, result.stdout, stdout, result.stderr, stderr }) };
+        }
+        if (!std.mem.eql(u8, result.stdout, stdout) or !std.mem.endsWith(u8, result.stderr, trailer) or !std.mem.endsWith(u8, stderr, trailer)) {
+            return .{ .kind = .rejected, .failure = try std.fmt.allocPrint(arena, "{s}/{s}: rejection console differs\nstdout:\n{s}\nstderr:\n{s}\n", .{ corpus, name, result.stdout, result.stderr }) };
+        }
+        const gap = for (report_gaps) |listed| {
+            if (std.mem.eql(u8, listed[0], name)) break true;
+        } else false;
+        const same = std.mem.eql(u8, result.stderr, stderr);
+        if (gap and !same) return .{ .kind = .rejected, .gap = true };
+        if (gap or !same) return .{ .kind = .rejected, .failure = try std.fmt.allocPrint(arena, "{s}/{s}: {s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ corpus, name, if (gap) "report now matches, remove it from report_gaps" else "report differs", result.stderr, stderr }) };
+        return .{ .kind = .rejected };
+    }
+};
