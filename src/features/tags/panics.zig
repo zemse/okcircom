@@ -5,7 +5,8 @@
 //! `if` that never ran), and an expression survives unless it or an expression around it computed one
 //! known number in every run. In that code a tag read finds no type (`merger.rs:668`, `merger.rs:676`), and
 //! a call of a function with `_ = value` in its body, or in a function it calls, panics in type inference
-//! (`type_inference.rs:44`).
+//! (`type_inference.rs:44`); a call whose body runs a `log` or an `assert` over an unknown value is kept
+//! whatever it computed.
 const std = @import("std");
 const api = @import("api");
 const elaborate = @import("elaborate");
@@ -96,6 +97,14 @@ pub const Watch = struct {
     frames: std.AutoHashMapUnmanaged(*Frame, *State) = .empty,
     /// What each name the body being scanned declares is.
     declared: Names = .empty,
+    /// `assert` arguments, to tell an `assert` over an unknown value.
+    asserted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    /// Template-frame calls under evaluation, innermost last.
+    calls: std.ArrayList(Call) = .empty,
+
+    /// `can_be_simplified` of a call (execute.rs `execute_function_call`): false once its body itself, not
+    /// a function it calls, runs a `log` or an `assert` over an unknown value, as `wasm/generate.zig` tells.
+    const Call = struct { body: ?*Frame = null, dirty: bool = false };
 
     pub fn observer(self: *Watch) Observer {
         return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
@@ -127,9 +136,25 @@ pub const Watch = struct {
         try self.frames.put(self.arena, frame, state);
     }
 
+    /// The innermost template-frame call whose body `frame` runs, if any.
+    fn ownCall(self: *Watch, frame: *Frame) ?*Call {
+        if (self.frames.contains(frame) or self.calls.items.len == 0) return null;
+        const call = &self.calls.items[self.calls.items.len - 1];
+        if (call.body == null) call.body = frame;
+        return if (call.body == frame) call else null;
+    }
+
     fn statement(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
         const self: *Watch = @ptrCast(@alignCast(raw));
         if (self.inner) |o| try o.statement(o.context, frame, id);
+        const own = self.ownCall(frame);
+        if (self.program) |program| switch (program.nodes[id.index()].data) {
+            .log_statement => if (own) |call| {
+                call.dirty = true;
+            },
+            .assert_statement => |argument| try self.asserted.put(self.arena, argument, {}),
+            else => {},
+        };
         const state = self.frames.get(frame) orelse return;
         try state.reached.put(self.arena, id, {});
     }
@@ -137,15 +162,26 @@ pub const Watch = struct {
     fn enter(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
         const self: *Watch = @ptrCast(@alignCast(raw));
         if (self.inner) |o| try o.enter(o.context, frame, id);
+        const program = self.program orelse return;
+        if (program.nodes[id.index()].data == .call and self.frames.contains(frame)) try self.calls.append(self.arena, .{});
     }
 
     /// `Analysis::computed`: one known number in every run, or top.
     fn expression(raw: *anyopaque, frame: *Frame, id: api.NodeId, value: Value) error{OutOfMemory}!void {
         const self: *Watch = @ptrCast(@alignCast(raw));
         if (self.inner) |o| try o.expression(o.context, frame, id, value);
+        if (self.asserted.contains(id) and (value.cells.len != 1 or value.cells[0].value != .number)) if (self.ownCall(frame)) |call| {
+            call.dirty = true;
+        };
+        const program = self.program orelse return;
+        var simplifiable = true;
+        if (program.nodes[id.index()].data == .call and self.frames.contains(frame)) {
+            const call = self.calls.pop() orelse return;
+            simplifiable = !call.dirty;
+        }
         if (!self.watched.contains(id)) return;
         const state = self.frames.get(frame) orelse return;
-        const new: Computed = if (value.dims.len == 0 and value.cells.len == 1 and value.cells[0].value == .number) .{ .value = value.cells[0].value.number } else .top;
+        const new: Computed = if (simplifiable and value.dims.len == 0 and value.cells.len == 1 and value.cells[0].value == .number) .{ .value = value.cells[0].value.number } else .top;
         const entry = try state.computed.getOrPut(self.arena, id);
         if (!entry.found_existing) {
             entry.value_ptr.* = new;

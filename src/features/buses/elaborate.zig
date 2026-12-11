@@ -689,8 +689,9 @@ fn claimed(ex: *Executor, frame: *Frame, state: *State, id: api.NodeId) api.Fail
         const symbol = frame.find(root.name) orelse return null;
         if (symbol.data != .component) return null;
         const member = root.member orelse return null;
-        // A bus of a component created later, read in an arm of an inline switch with an unknown condition.
-        const later_bus = frame.speculative != 0 and if (try ex.laterWire(frame, symbol.data.component.name, &.{member})) |wire| wire.bus else false;
+        // A bus of a component created later: read in an arm of an inline switch with an unknown condition,
+        // or before it is created (`resolve` fails).
+        const later_bus = if (try ex.laterWire(frame, symbol.data.component.name, &.{member})) |wire| wire.bus else false;
         if (!later_bus and !try tags_lane.busMember(ex, frame, symbol.data.component, member)) return null;
     }
     return try chainOf(ex, id);
