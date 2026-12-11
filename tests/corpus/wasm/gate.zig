@@ -4,8 +4,9 @@
 //! B39 is a gap and must write nothing; a reference rejection must be rejected too and write nothing (its
 //! report is the console gates' concern); a case okcircom refuses because the reference panics on it is
 //! listed when the reference did panic, once okcircom wrote the files and stdout the reference wrote first.
-//! Anything else that differs is a failure. Two cases with one ID, in one record or two, fail the gate before any
-//! case runs.
+//! Anything else that differs is a failure. The files must match one captured repetition of the reference, the
+//! first or one of its `output_variants`, since circom writes some outputs in a HashSet order that varies between
+//! runs. Two cases with one ID, in one record or two, fail the gate before any case runs.
 //!
 //! `--prime NAME` checks the records captured at another prime instead (`tests/corpus/wasm/primes/NAME*.json`,
 //! `PRIME=NAME tools/reference/json_capture.sh`, console by digest, of stderr with staged paths unstaged);
@@ -39,6 +40,8 @@ const Case = struct {
     stderr_sha256: ?[]const u8 = null,
     console_stable: bool,
     outputs: []const Output,
+    /// The outputs' digests of the other repetitions whose files differed from the first's, in output order.
+    output_variants: []const []const []const u8 = &.{},
 };
 const Goldens = struct { binary_sha256: []const u8, version: []const u8, prime: []const u8 = "bn128", repetitions: u32, cases: []const Case };
 const Manifest = struct { sources: []const struct { file: struct { path: []const u8 } } };
@@ -160,6 +163,33 @@ fn created(arena: std.mem.Allocator, io: std.Io, dir: Dir, known: std.StringHash
     return list.items;
 }
 
+/// Whether every file has the digest the reference wrote in one repetition: the first's, or one of
+/// `output_variants` where the reference's output varies between runs (a HashSet order). `--json` and the
+/// substitution log have their own gates.
+fn sameRepetition(case: Case, files: []const File) bool {
+    if (sameDigests(case, files, null)) return true;
+    for (case.output_variants) |variant| if (sameDigests(case, files, variant)) return true;
+    return false;
+}
+
+fn sameDigests(case: Case, files: []const File, variant: ?[]const []const u8) bool {
+    if (variant) |digests| if (digests.len != case.outputs.len) return false;
+    for (files, case.outputs, 0..) |file, output, index| {
+        if (output.entries_sha256 != null) continue;
+        if (!std.mem.eql(u8, &hexDigest(file.bytes), if (variant) |digests| digests[index] else output.sha256)) return false;
+    }
+    return true;
+}
+
+/// The first file differing from the reference's first repetition, when no repetition matches.
+fn differing(case: Case, files: []const File) ?struct { File, Output } {
+    if (sameRepetition(case, files)) return null;
+    for (files, case.outputs) |file, output| {
+        if (output.entries_sha256 == null and !std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) return .{ file, output };
+    }
+    return .{ files[0], case.outputs[0] };
+}
+
 const Verdict = union(enum) { exact, rejected, gap, crash, failure: []const u8 };
 
 /// A refusal of a construct the reference panics on (exit 101): okcircom must first write every file the
@@ -170,11 +200,8 @@ fn crashVerdict(arena: std.mem.Allocator, case: Case, stdout: []const u8, files:
     if (files.len != case.outputs.len) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {d} files, the reference wrote {d} before it panicked", .{ files.len, case.outputs.len }) };
     for (files, case.outputs) |file, output| {
         if (!std.mem.eql(u8, file.path, output.path)) return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s}, the reference wrote {s}", .{ file.path, output.path }) };
-        if (std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) continue;
-        // `--json` and the substitution log have their own gates.
-        if (output.entries_sha256 != null) continue;
-        return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s} differing from the reference's", .{file.path}) };
     }
+    if (differing(case, files)) |pair| return .{ .failure = try std.fmt.allocPrint(arena, "a reference-panic refusal wrote {s} differing from the reference's", .{pair[0].path}) };
     return .crash;
 }
 
@@ -198,11 +225,8 @@ fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, std
     if (files.len != case.outputs.len) return .{ .failure = try std.fmt.allocPrint(arena, "{d} files written, the reference wrote {d}", .{ files.len, case.outputs.len }) };
     for (files, case.outputs) |file, output| {
         if (!std.mem.eql(u8, file.path, output.path)) return .{ .failure = try std.fmt.allocPrint(arena, "wrote {s}, the reference wrote {s}", .{ file.path, output.path }) };
-        if (std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) continue;
-        // `--json` and the substitution log have their own gates; here only wasm outputs must match.
-        if (output.entries_sha256 != null) continue;
-        return .{ .failure = try std.fmt.allocPrint(arena, "{s} differs ({d} bytes, the reference wrote {d})", .{ file.path, file.bytes.len, output.byte_length }) };
     }
+    if (differing(case, files)) |pair| return .{ .failure = try std.fmt.allocPrint(arena, "{s} differs ({d} bytes, the reference wrote {d})", .{ pair[0].path, pair[0].bytes.len, pair[1].byte_length }) };
     return .exact;
 }
 

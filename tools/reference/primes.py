@@ -2,6 +2,7 @@
 """Digests per-prime reference captures into the committed record the B36 corpus test replays.
 
     tools/reference/primes.py [--merge] PRIME RECORD.json OUT_DIR SUITE[=STAGED]...
+    tools/reference/primes.py --merge RECORD.json CAPTURE.json
 
 OUT_DIR is a `PRIME=<prime> tools/reference/capture.sh OUT_DIR N -- SUITE/fixtures/*...` run over the
 fixtures of every SUITE (a corpus directory), or of STAGED/fixtures where the cases were staged
@@ -11,6 +12,13 @@ a stderr that differs between repetitions is recorded as null. The runner digest
 its thread id written `{thread}`, so a reference crash keeps its digest. RECORD.json keeps each case's agreed outcome by digest only, grouped by suite.
 With --merge, RECORD.json keeps its other suites, which must come from the same oracle, timeout and repetition
 count; the suites are written in name order.
+
+The second form merges a `json_capture.zig` capture (OUT_JSON, e.g. a plan of the cases added since RECORD.json
+was captured, or of cases recaptured with more repetitions to sample a run-varying order into
+`output_variants`) into a record of the same oracle and prime: the wasm, cpp and irout goldens at bn128
+(`json.dumps(indent=1, ensure_ascii=False)`, no trailing newline) or a per-prime record (one case per line).
+A case replaces the one with its ID in place, any other is appended in the capture's order; when the capture
+ran another number of repetitions than RECORD.json, each case it adds records its own `repetitions`.
 """
 import json
 import re
@@ -50,11 +58,40 @@ def digest(out_dir):
     return cases
 
 
+def merge_cases(record_path, capture_path):
+    record = json.loads(Path(record_path).read_text(encoding="utf-8"))
+    capture = json.loads(Path(capture_path).read_text(encoding="utf-8"))
+    for key in ("binary_sha256", "version", "prime"):
+        if record.get(key, "bn128") != capture.get(key, "bn128"):
+            sys.exit(f"{capture_path} differs from {record_path} in {key}")
+    at = {case["id"]: index for index, case in enumerate(record["cases"])}
+    if len(at) != len(record["cases"]):
+        sys.exit(f"{record_path} names a case twice")
+    for case in capture["cases"]:
+        if capture["repetitions"] != record["repetitions"]:
+            case["repetitions"] = capture["repetitions"]
+        if case["id"] in at:
+            record["cases"][at[case["id"]]] = case
+        else:
+            at[case["id"]] = len(record["cases"])
+            record["cases"].append(case)
+    if "prime" not in record:
+        Path(record_path).write_text(json.dumps(record, indent=1, ensure_ascii=False), encoding="utf-8")
+        return
+    header = {key: value for key, value in record.items() if key != "cases"}
+    lines = [json.dumps(case, separators=(",", ":"), ensure_ascii=False) for case in record["cases"]]
+    text = json.dumps(header, separators=(",", ":"), ensure_ascii=False)[:-1] + ',"cases":[\n' + ",\n".join(lines) + "\n]}\n"
+    Path(record_path).write_text(text, encoding="utf-8")
+
+
 def main():
     argv = sys.argv[1:]
     merge = argv[:1] == ["--merge"]
     if merge:
         argv = argv[1:]
+        if len(argv) == 2 and argv[1].endswith(".json"):
+            merge_cases(*argv)
+            return
     if len(argv) < 4:
         sys.exit(__doc__)
     prime, record_path, out_dir = argv[:3]

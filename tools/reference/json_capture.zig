@@ -5,7 +5,8 @@
 //! For every case of the plan (schema `Plan`, e.g. `tests/corpus/json/cases.json`) runs the pinned reference
 //! REPETITIONS times, each in a fresh staging directory, and writes OUT_JSON: per case its arguments, exit
 //! code, stdout, stderr and every file the run created, by SHA-256 and length, with whether the repetitions
-//! agreed byte for byte. A substitution log also records `entries_sha256` and, below O2, `constants_sha256`
+//! agreed byte for byte; the outputs' digests of each repetition whose files differed from the first's go to
+//! `output_variants`, so a gate can accept any order the reference wrote. A substitution log also records `entries_sha256` and, below O2, `constants_sha256`
 //! (`json_log`), and under O2 `.r1cs` and `_constraints.json` record `rows_sha256`; repetitions must agree on
 //! these even where the reference's order varies, except that an O2 log's entry set may vary from round 3 on
 //! (COMPATIBILITY.md §9), so the other sets seen go to `entries_variants`. An inline case may declare
@@ -73,18 +74,21 @@ pub const Output = struct {
 
     /// The default layout without an empty `entries_variants`, so goldens without variants keep their bytes.
     pub fn jsonStringify(self: Output, jw: anytype) !void {
-        try stringifyWithout(self, jw, "entries_variants", self.entries_variants.len == 0);
+        try stringifyWithout(self, jw, &.{"entries_variants"}, &.{self.entries_variants.len == 0});
     }
 };
 
-/// `value`'s default layout, without field `skipped` when `skip`.
-fn stringifyWithout(value: anytype, jw: anytype, comptime skipped: []const u8, skip: bool) !void {
+/// `value`'s default layout, without each field of `skipped` whose `skip` is set.
+fn stringifyWithout(value: anytype, jw: anytype, comptime skipped: []const []const u8, skip: []const bool) !void {
     try jw.beginObject();
     const info = @typeInfo(@TypeOf(value)).@"struct";
     inline for (info.field_names, info.field_types) |name, field_type| {
         const item = @field(value, name);
-        const omit = if (comptime std.mem.eql(u8, name, skipped))
-            skip
+        const at: ?usize = comptime for (skipped, 0..) |entry, index| {
+            if (std.mem.eql(u8, entry, name)) break index;
+        } else null;
+        const omit = if (at) |index|
+            skip[index]
         else if (@typeInfo(field_type) == .optional)
             item == null and !jw.options.emit_null_optional_fields
         else
@@ -111,12 +115,16 @@ pub const Case = struct {
     /// Every repetition printed the same stdout and stderr.
     console_stable: bool,
     outputs: []const Output,
+    /// The outputs' digests of each other repetition whose files differed from the first's, in output order, one
+    /// list per distinct repetition in the order first seen; omitted when none.
+    output_variants: []const []const []const u8 = &.{},
     /// The plan's `row_order_varies`.
     row_order_varies: bool = false,
 
-    /// The default layout without a false `row_order_varies`, so goldens without it keep their bytes.
+    /// The default layout without empty `output_variants` or a false `row_order_varies`, so goldens without them
+    /// keep their bytes.
     pub fn jsonStringify(self: Case, jw: anytype) !void {
-        try stringifyWithout(self, jw, "row_order_varies", !self.row_order_varies);
+        try stringifyWithout(self, jw, &.{ "output_variants", "row_order_varies" }, &.{ self.output_variants.len == 0, !self.row_order_varies });
     }
 };
 
@@ -136,10 +144,11 @@ pub const PrimeCase = struct {
     stderr_sha256: []const u8,
     console_stable: bool,
     outputs: []const Output,
+    output_variants: []const []const []const u8 = &.{},
     row_order_varies: bool = false,
 
     pub fn jsonStringify(self: PrimeCase, jw: anytype) !void {
-        try stringifyWithout(self, jw, "row_order_varies", !self.row_order_varies);
+        try stringifyWithout(self, jw, &.{ "output_variants", "row_order_varies" }, &.{ self.output_variants.len == 0, !self.row_order_varies });
     }
 };
 
@@ -182,6 +191,7 @@ fn primeRecord(arena: std.mem.Allocator, goldens: Goldens, prime: []const u8) ![
             .stderr_sha256 = &stderr_digest,
             .console_stable = case.console_stable,
             .outputs = outputs,
+            .output_variants = case.output_variants,
             .row_order_varies = case.row_order_varies,
         };
         try std.json.Stringify.value(entry, .{ .emit_null_optional_fields = false }, writer);
@@ -250,12 +260,13 @@ fn runOnce(arena: std.mem.Allocator, io: std.Io, work: Dir, circom: []const u8, 
     return .{ .exit = exit, .stdout = result.stdout, .stderr = try cli_capture.threadless(arena, result.stderr), .files = try created(arena, io, dir, staged) };
 }
 
-fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: Dir, circom: []const u8, repetitions: u32, staged: Staged, args: []const []const u8) !struct { Run, bool, []const Output } {
+fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: Dir, circom: []const u8, repetitions: u32, staged: Staged, args: []const []const u8) !struct { Run, bool, []const Output, []const []const []const u8 } {
     const o2 = json_log.level(args) == .O2;
     var first: ?Run = null;
     var console_stable = true;
     var outputs: []Output = &.{};
     var variants: []std.ArrayList([]const u8) = &.{};
+    var output_variants: std.ArrayList([]const []const u8) = .empty;
     for (0..repetitions) |_| {
         var scratch: std.heap.ArenaAllocator = .init(gpa);
         defer scratch.deinit();
@@ -263,9 +274,11 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
         if (first) |reference| {
             if (run.exit != reference.exit or !std.mem.eql(u8, run.stdout, reference.stdout) or !std.mem.eql(u8, run.stderr, reference.stderr)) console_stable = false;
             if (run.files.len != outputs.len) return error.UnstableOutputs;
-            for (run.files, outputs, variants) |file, *output, *seen| {
+            const digests = try arena.alloc([]const u8, outputs.len);
+            for (run.files, outputs, variants, digests) |file, *output, *seen, *file_digest| {
                 if (!std.mem.eql(u8, file.path, output.path)) return error.UnstableOutputs;
-                if (!std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) output.stable = false;
+                file_digest.* = try arena.dupe(u8, &hexDigest(file.bytes));
+                if (!std.mem.eql(u8, file_digest.*, output.sha256)) output.stable = false;
                 if (output.entries_sha256) |expected| {
                     const digest = (try json_log.entriesDigest(scratch.allocator(), file.bytes)) orelse return error.MalformedLog;
                     if (!std.mem.eql(u8, &digest, expected)) {
@@ -277,10 +290,17 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
                     }
                 }
                 if (output.rows_sha256) |expected| {
-                    const digest = (try json_log.rowsDigest(scratch.allocator(), file.path, file.bytes)) orelse return error.MalformedRows;
-                    if (!std.mem.eql(u8, &digest, expected)) return error.UnstableRows;
+                    const rows = (try json_log.rowsDigest(scratch.allocator(), file.path, file.bytes)) orelse return error.MalformedRows;
+                    if (!std.mem.eql(u8, &rows, expected)) return error.UnstableRows;
                 }
             }
+            const first_digests = for (outputs, digests) |output, digest| {
+                if (!std.mem.eql(u8, output.sha256, digest)) break false;
+            } else true;
+            const known = first_digests or for (output_variants.items) |variant| {
+                if (equalDigests(variant, digests)) break true;
+            } else false;
+            if (!known) try output_variants.append(arena, digests);
         } else {
             first = .{ .exit = run.exit, .stdout = try arena.dupe(u8, run.stdout), .stderr = try arena.dupe(u8, run.stderr), .files = &.{} };
             outputs = try arena.alloc(Output, run.files.len);
@@ -313,7 +333,12 @@ fn capture(gpa: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, work: D
         }.less);
         output.entries_variants = seen.items;
     }
-    return .{ first.?, console_stable, outputs };
+    return .{ first.?, console_stable, outputs, output_variants.items };
+}
+
+fn equalDigests(left: []const []const u8, right: []const []const u8) bool {
+    for (left, right) |a, b| if (!std.mem.eql(u8, a, b)) return false;
+    return true;
 }
 
 fn contains(list: []const []const u8, item: []const u8) bool {
@@ -409,7 +434,7 @@ pub fn main(init: std.process.Init) !void {
     var unstable: u32 = 0;
     for (pending.items) |entry| {
         const run_args = if (prime) |value| try withPrime(arena, entry.args, value) else entry.args;
-        const run, const console_stable, const outputs = try capture(gpa, arena, io, work, circom, repetitions, entry.staged, run_args);
+        const run, const console_stable, const outputs, const output_variants = try capture(gpa, arena, io, work, circom, repetitions, entry.staged, run_args);
         for (outputs) |output| if (!output.stable) {
             unstable += 1;
         };
@@ -425,9 +450,10 @@ pub fn main(init: std.process.Init) !void {
             .stderr = run.stderr,
             .console_stable = console_stable,
             .outputs = outputs,
+            .output_variants = output_variants,
             .row_order_varies = entry.row_order_varies,
         });
-        std.debug.print("{s} exit={d} outputs={d}{s}\n", .{ entry.id, run.exit, outputs.len, if (console_stable) "" else " console-unstable" });
+        std.debug.print("{s} exit={d} outputs={d} variants={d}{s}\n", .{ entry.id, run.exit, outputs.len, output_variants.len, if (console_stable) "" else " console-unstable" });
     }
     cwd.deleteTree(io, work_path) catch {};
     const goldens: Goldens = .{
