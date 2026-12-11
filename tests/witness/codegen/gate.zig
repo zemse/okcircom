@@ -25,7 +25,9 @@
 //! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches; the O2
 //! twins are counted apart from the other cases, so each shard gets a like share of them.
 //!
-//! The floors (`floors`) hold an unsharded unfiltered BN128 run. `--totals DIR` also writes a run's totals to
+//! The floors (`floorOf`) hold an unsharded unfiltered BN128 run. At another prime no case is counted against a
+//! floor, as feature goldens and O2 twins compare with the interpreter only there: such a run or shard sum holds
+//! `failures=0` only, and says so. `--totals DIR` also writes a run's totals to
 //! `DIR/<backend>-<prime>-<K>-of-<N>.json`, and `--shard-sum DIR [--prime NAME]` runs nothing: it checks that DIR
 //! holds every shard of one N of this backend from this okcircom, none failing, and their summed `cases` and
 //! `golden_identical` against the floors.
@@ -511,9 +513,12 @@ fn shardSum(io: Io, arena: std.mem.Allocator, config: Config, path: []const u8, 
     try checkFloor(config, sum.cases, sum.golden);
 }
 
-/// Fails a BN128 run below the floors.
+/// Fails a BN128 run below the floors; at another prime only says that none applies.
 fn checkFloor(config: Config, cases: usize, golden: usize) !void {
-    if (config.prime != .bn128) return;
+    if (config.prime != .bn128) {
+        std.debug.print("codegen-{t}: no case floor at {t}, which holds failures=0 only\n", .{ config.backend, config.prime });
+        return;
+    }
     const floor = floorOf(config.backend);
     if (cases < floor.cases or golden < floor.golden_identical) {
         std.debug.print("codegen-{t}: cases={d} golden_identical={d} is below the floor cases={d} golden_identical={d}\n", .{ config.backend, cases, golden, floor.cases, floor.golden_identical });
