@@ -187,6 +187,13 @@ pub fn build(b: *std.Build) void {
         "tests/corpus/real/circomlib/witness",
         "tests/corpus/real/o2.json",
     }) |path| addInputs(b, run_all, root_path, path);
+    // The circomlib witness sample includes the clone's circuits, so an edited clone reruns it too.
+    const clone_circuits = std.fs.path.join(b.graph.arena, &.{ circomlib_clone, "circuits" }) catch @panic("OOM");
+    if (dependOnDirectory(b, clone_circuits)) {
+        addInputs(b, run_all, "", clone_circuits);
+    } else if (!dependOnDirectory(b, circomlib_clone)) {
+        if (std.fs.path.dirname(circomlib_clone)) |parent| _ = dependOnDirectory(b, parent);
+    }
     integration.dependOn(&run_all.step);
     // The console goldens run on their own test binary, beside `all.zig` rather than after it.
     const console = b.createModule(.{ .root_source_file = b.path("tests/console.zig"), .target = target, .optimize = optimize });
@@ -462,27 +469,32 @@ pub fn build(b: *std.Build) void {
     b.step("fmt", "Check Zig formatting").dependOn(&fmt.step);
 }
 
-/// Makes `run` rerun when the file at `path` (relative to the build root `root`), or any file under it, changes,
-/// and the configure phase rerun when a file under it is added or removed.
+/// Makes `run` rerun when the file at `path` (relative to the build root `root`, or absolute), or any file under
+/// it, changes, and the configure phase rerun when a file under it is added or removed.
 fn addInputs(b: *std.Build, run: *std.Build.Step.Run, root: []const u8, path: []const u8) void {
     const io = b.graph.io;
     const full = std.fs.path.join(b.graph.arena, &.{ root, path }) catch @panic("OOM");
     var dir = std.Io.Dir.cwd().openDir(io, full, .{ .iterate = true }) catch |err| switch (err) {
-        error.NotDir => return run.addFileInput(b.path(path)),
+        error.NotDir => return run.addFileInput(inputPath(b, path)),
         else => std.debug.panic("cannot open the test input {s}: {t}", .{ full, err }),
     };
     defer dir.close(io);
-    b.dependOnDirectoryContents(b.path(path));
+    b.dependOnDirectoryContents(inputPath(b, path));
     var walker = dir.walk(b.graph.arena) catch @panic("OOM");
     defer walker.deinit();
     while (walker.next(io) catch |err| std.debug.panic("cannot list the test input {s}: {t}", .{ full, err })) |entry| {
         const sub_path = b.pathJoin(&.{ path, entry.path });
         switch (entry.kind) {
-            .directory => b.dependOnDirectoryContents(b.path(sub_path)),
-            .file => run.addFileInput(b.path(sub_path)),
+            .directory => b.dependOnDirectoryContents(inputPath(b, sub_path)),
+            .file => run.addFileInput(inputPath(b, sub_path)),
             else => {},
         }
     }
+}
+
+/// `path` under the build root, or as given when absolute (an external clone).
+fn inputPath(b: *std.Build, path: []const u8) std.Build.LazyPath {
+    return if (std.fs.path.isAbsolute(path)) .{ .cwd_relative = path } else b.path(path);
 }
 
 /// The checkout that holds `tools/local`: for a linked git worktree anywhere (`.git` is a file naming
