@@ -515,6 +515,7 @@ pub const Translator = struct {
         const saved = self.origin;
         defer self.origin = saved;
         self.origin = try self.here(n.span);
+        try self.produceVcf(id);
         try self.extract(id, out);
         switch (n.data) {
             .block => |items| try self.block(items, out),
@@ -559,6 +560,7 @@ pub const Translator = struct {
                 const saved_symbols = self.symbols.items.len;
                 if (self.reached(loop.initializer)) try self.statement(loop.initializer, out);
                 if (!try self.forLoopEmpty(loop.body, loop.step)) {
+                    try self.discover(loop.condition);
                     var pending: std.ArrayList(Pending) = .empty;
                     try self.extendFiltered(loop.condition, &pending);
                     try self.emitPending(pending.items, out);
@@ -1330,6 +1332,50 @@ pub const Translator = struct {
                 try self.discover(ix.index);
             },
             .member => |m| try self.discover(m.base),
+            .parallel => |value| try self.discover(value),
+            else => {},
+        }
+    }
+
+    /// `produce_vcf_stmt` of one statement's own expressions, before `sugar_cleaner` moves any call out: a
+    /// substitution's value before its target's indexes, a condition before the bodies, which come as statements.
+    fn produceVcf(self: *Translator, id: api.NodeId) Error!void {
+        const n = try self.node(id);
+        switch (n.data) {
+            .declaration => |d| {
+                for (d.dimensions) |dim| try self.discover(dim);
+                if (d.initializer) |value| try self.discover(value);
+            },
+            .assignment => |a| {
+                if ((try self.node(a.target)).data == .underscore) return;
+                try self.discover(a.value);
+                try self.discoverIndexes(a.target);
+            },
+            .constraint => |c| {
+                try self.discover(c.left);
+                try self.discover(c.right);
+            },
+            // `apply_unused` left only the branch taken of a known condition.
+            .if_statement => |b| if (self.knownValue(b.condition) == null) try self.discover(b.condition),
+            .while_statement => |l| try self.discover(l.condition),
+            .return_statement => |value| if (value) |v| try self.discover(v),
+            .assert_statement => |argument| try self.discover(argument),
+            .log_statement => |arguments| for (arguments) |argument| {
+                if ((try self.node(argument)).data != .string) try self.discover(argument);
+            },
+            else => {},
+        }
+    }
+
+    /// `produce_vcf_substitution`'s walk of the target's `ArrayAccess`es, in source order.
+    fn discoverIndexes(self: *Translator, id: api.NodeId) Error!void {
+        const n = try self.node(id);
+        switch (n.data) {
+            .index => |ix| {
+                try self.discoverIndexes(ix.base);
+                try self.discover(ix.index);
+            },
+            .member => |m| try self.discoverIndexes(m.base),
             else => {},
         }
     }
