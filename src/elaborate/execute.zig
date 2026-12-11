@@ -686,6 +686,9 @@ pub const Frame = struct {
     /// A function body run only for its witness code: lanes leave unknown the cells whose witness value may
     /// differ from their known one (`Stale`), so the code branches on the run-time values.
     runtime: bool = false,
+    /// A call argument whose witness value is wanted whole: an inline switch with an unknown condition, or a
+    /// read leaving dimensions through an unknown index, gives the array its witness selects, not one cell.
+    whole: ?api.NodeId = null,
     /// Main's arguments per parameter of the original template, for the arrays lane's copy of main's template
     /// once the declarations of its array parameters ran.
     arguments: ?[]const []const u256 = null,
@@ -1965,7 +1968,13 @@ pub const Executor = struct {
             .conditional => |choice| {
                 const condition = try self.single(try self.eval(frame, choice.condition), node.span);
                 if (condition.value == .number) {
-                    const value = try self.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+                    const chosen = if (field.language.truth(condition.value.number)) choice.yes else choice.no;
+                    const whole_id = frame.whole;
+                    if (whole_id == id) frame.whole = chosen;
+                    const value = blk: {
+                        defer frame.whole = whole_id;
+                        break :blk try self.eval(frame, chosen);
+                    };
                     // `apply_computed` replaces a switch that computed one value every time by it, the calls of
                     // its arms with it.
                     if (frame.stale) |stale| if (value.dims.len == 0 and value.cells.len == 1)
@@ -1985,12 +1994,16 @@ pub const Executor = struct {
                 var arms: [2]ir.BlockId = undefined;
                 var folded = false;
                 var whole: ?struct { first: u32, dims: []const usize, cells: usize, stored: usize } = null;
+                const keep = frame.runtime or frame.whole == id;
+                const whole_id = frame.whole;
+                defer frame.whole = whole_id;
                 for ([_]api.NodeId{ choice.yes, choice.no }, &arms, 0..) |arm, *slot, index| {
                     slot.* = try frame.emitter.block(self.scratch);
                     frame.emitter.current = slot.index();
+                    if (keep) frame.whole = arm;
                     const value = try self.speculate(frame, arm, slot.*);
                     folded = folded or value.dims.len != 0;
-                    if (index == 0 and frame.runtime and value.dims.len != 0)
+                    if (index == 0 and keep and value.dims.len != 0)
                         whole = .{ .first = try frame.emitter.local(value.cells.len), .dims = value.dims, .cells = value.cells.len, .stored = value.cells.len };
                     if (whole) |*array| {
                         array.stored = @min(array.stored, value.cells.len);

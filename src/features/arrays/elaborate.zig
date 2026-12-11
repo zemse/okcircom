@@ -358,7 +358,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
         .conditional => |choice| {
             if (!try arrayValued(ex, frame, choice.yes) and !try arrayValued(ex, frame, choice.no)) return null;
             const result = try element(ex, frame, id);
-            return if (frame.runtime) result.witness orelse result.value else result.value;
+            return if (frame.runtime or frame.whole == id) result.witness orelse result.value else result.value;
         },
         .index, .member => {
             const access = try accessOf(ex, id) orelse return null;
@@ -875,7 +875,7 @@ fn partial(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbol
             const before = try indexes(ex, frame, access.before, span);
             const after = try indexes(ex, frame, access.after, span);
             if (try numbers(ex, before) != null and try numbers(ex, after) != null) return .{ .value = try readComponent(ex, frame, component, access.member.?, before, after, span) };
-            return try oneCell(ex, frame, try componentRows(ex, frame, component, access.member.?, before, after, span));
+            return try oneCell(ex, frame, try componentRows(ex, frame, component, access.member.?, before, after, false, span));
         },
     }
 }
@@ -927,8 +927,10 @@ fn selectRows(ex: *Executor, frame: *Frame, source: Source, dims: []const usize,
 }
 
 /// The array a component signal read with an unknown index leaves: of each created cell the run-time
-/// indexes may select, the member array `after` selects.
-fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, span: api.Span) api.Failure!Value {
+/// indexes may select, the member array `after` selects. With `past`, a call argument's, an instance of
+/// fewer cells gives the signals that follow its own up to the array's length, as circom's copy of the
+/// argument reads the instance's signal memory.
+fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, past: bool, span: api.Span) api.Failure!Value {
     if (before.len != component.dims.len) return ex.malformed(span);
     const dims = memberDims(ex, component, member) orelse try greatestDims(ex, component, member, span);
     if (after.len > dims.len) return ex.malformed(span);
@@ -948,7 +950,8 @@ fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: ap
         var row: usize = 0;
         while (own > 0 and row < total) : (row += own) {
             const branch = try open(ex, frame, try selects(ex, frame, inner, 0, row, span));
-            for (0..@min(own, stride)) |offset| {
+            const width = if (past) @min(stride, cell.inputs.len - @min(cell.inputs.len, declared.first + row)) else @min(own, stride);
+            for (0..width) |offset| {
                 const out = try frame.emitter.register();
                 try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = declared.first + @as(u32, @intCast(row + offset)) }, .span = span } });
                 try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(offset))), .value = out } });
@@ -1452,7 +1455,7 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
                 if (items.len < variable.dims.len) {
                     const rows = try oneCell(ex, frame, try selectRows(ex, frame, .{ .local = variable.first_local }, variable.dims, items, span));
                     if (fold) |state| try state.recordOne(ex, frame, id, .non_quadratic, null);
-                    return rows.value;
+                    return if (frame.whole == id) rows.witness.? else rows.value;
                 }
                 const flat = try flatIndex(ex, frame, variable.dims, items, span);
                 const out = try selectLocal(ex, frame, flat, variable.first_local, variable.cells.len, span);
@@ -1483,7 +1486,10 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
             const signal = frame.signals.items[index];
             if (access.member != null or signal.layout != null) return null;
             const at = (try numbers(ex, items)) orelse {
-                if (items.len < signal.dims.len) return (try oneCell(ex, frame, try selectRows(ex, frame, .{ .signal = signal.first_key }, signal.dims, items, span))).value;
+                if (items.len < signal.dims.len) {
+                    const rows = try oneCell(ex, frame, try selectRows(ex, frame, .{ .signal = signal.first_key }, signal.dims, items, span));
+                    return if (frame.whole == id) rows.witness.? else rows.value;
+                }
                 const flat = try flatIndex(ex, frame, signal.dims, items, span);
                 const local = try zeroLocal(ex, frame);
                 for (0..signal.states.len) |cell| {
@@ -1510,6 +1516,7 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
             const member = access.member orelse return null;
             const before = try indexes(ex, frame, access.before, span);
             const after = try indexes(ex, frame, access.after, span);
+            if (frame.whole == id and (try numbers(ex, before) == null or try numbers(ex, after) == null)) return try readUnknownComponent(ex, frame, component, member, before, after, true, span);
             return try readComponent(ex, frame, component, member, before, after, span);
         },
     }
@@ -1519,7 +1526,7 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
 fn readComponent(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, span: api.Span) api.Failure!Value {
     const at = try numbers(ex, before);
     const tail = try numbers(ex, after);
-    if (at == null or tail == null) return try readUnknownComponent(ex, frame, component, member, before, after, span);
+    if (at == null or tail == null) return try readUnknownComponent(ex, frame, component, member, before, after, false, span);
     const cell = try ex.componentCell(component, at.?, span);
     const child_index = cell.node orelse {
         if (frame.speculative == 0) return ex.fail(.uninitialized_component, span);
@@ -1568,8 +1575,9 @@ fn selectLocal(ex: *Executor, frame: *Frame, flat: ir.Register, first: u32, cell
 }
 
 /// A component signal read through an unknown index: `NonQuadratic` with no check. The witness reads the
-/// selected signal of each created component cell the run-time indexes may select.
-fn readUnknownComponent(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, span: api.Span) api.Failure!Value {
+/// selected signal of each created component cell the run-time indexes may select; with `whole`, a read
+/// leaving dimensions gives the array it selects (`Frame.whole`).
+fn readUnknownComponent(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, whole: bool, span: api.Span) api.Failure!Value {
     if (before.len != component.dims.len) return ex.malformed(span);
     const flat = try flatIndex(ex, frame, component.dims, before, span);
     const local = try zeroLocal(ex, frame);
@@ -1577,7 +1585,10 @@ fn readUnknownComponent(ex: *Executor, frame: *Frame, component: *Component, mem
         const child_index = cell.node orelse continue;
         const declared = ex.nodes.items[child_index].find(member) orelse return ex.malformed(span);
         if (declared.kind == .intermediate) return ex.malformed(span);
-        if (after.len != declared.dims.len) return (try oneCell(ex, frame, try componentRows(ex, frame, component, member, before, after, span))).value;
+        if (after.len != declared.dims.len) {
+            const rows = try oneCell(ex, frame, try componentRows(ex, frame, component, member, before, after, whole, span));
+            return if (whole) rows.witness.? else rows.value;
+        }
         const parent = try open(ex, frame, try selects(ex, frame, flat, 0, position, span));
         const inner = try flatIndex(ex, frame, declared.dims, after, span);
         var cells: usize = 1;

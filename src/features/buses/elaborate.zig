@@ -879,7 +879,11 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
     const segments = try claimed(ex, frame, state, id) orelse return null;
     if (item.data == .member) if (try readTag(ex, frame, state, segments, id, item.span)) |value| return value;
     const items = try evaluated(ex, frame, segments, item.span);
-    if (moves(items)) return try readMoving(ex, frame, state, segments, items.?, false, item.span);
+    if (moves(items)) {
+        // A call argument's witness (`Frame.whole`) takes every cell an own signal's read selects.
+        const own = if (frame.find(segments[0].name)) |symbol| symbol.data == .signal else false;
+        return try readMoving(ex, frame, state, segments, items.?, own and frame.whole == id, item.span);
+    }
     if (try later(ex, frame, segments, items, item.span)) |value| return value;
     return try read(ex, frame, state, try resolve(ex, frame, state, segments, items, item.span), item.span);
 }

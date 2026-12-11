@@ -1,0 +1,5 @@
+{
+  "case_id": "array_arguments_o0",
+  "mode": "O0",
+  "provenance": "Written for the functions lane: call arguments read from arrays through unknown indexes (variable, signal, component output, bus field and nested rows, inline switches over arrays, a call in an unknown arm, recursion, a call in a function and in a loop), which the witness passes whole"
+}

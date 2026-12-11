@@ -1248,7 +1248,80 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
         entry.hits += 1;
         return try reread(executor, frame, id, entry, function, arguments, item.span);
     }
-    return try callOver(executor, frame, id, function, arguments, item.span);
+    const whole = try wholeArguments(executor, frame, call.arguments, arguments) orelse return try callOver(executor, frame, id, function, arguments, item.span);
+    if (frame.runtime or witnessOnly(frame)) return try callOver(executor, frame, id, function, whole, item.span);
+    const known = try invoke(executor, frame, id, function, arguments, item.span, .values, false);
+    // A body whose result takes its length from such an argument keeps the call over the single cells.
+    const shaped = try invoke(executor, frame, id, function, whole, item.span, .runtime, false);
+    if (shaped.value.cells.len != known.value.cells.len) return try callOver(executor, frame, id, function, arguments, item.span);
+    return try witnessed(executor, frame, id, function, whole, item.span, known);
+}
+
+/// The arguments a call's witness runs with, where one of `values` is the single `NonQuadratic` cell of a
+/// folded array: a read leaving dimensions through an unknown index, or an inline switch over arrays with an
+/// unknown condition. Constraint generation passes that cell, the reference's witness code the whole array it
+/// selects at run time. Null when no argument is folded so.
+fn wholeArguments(executor: *Executor, frame: *Frame, nodes: []const api.NodeId, values: []const Value) api.Failure!?[]const Value {
+    var out: ?[]Value = null;
+    for (nodes, values, 0..) |node, value, position| {
+        if (value.dims.len != 0 or value.cells.len != 1 or value.cells[0].value != .non_quadratic) continue;
+        if (!try leavesDims(executor, frame, node)) continue;
+        const previous = frame.whole;
+        frame.whole = node;
+        defer frame.whole = previous;
+        const array = try executor.eval(frame, node);
+        if (array.dims.len == 0) continue;
+        const arguments = out orelse blk: {
+            const copy = try executor.scratch.dupe(Value, values);
+            out = copy;
+            break :blk copy;
+        };
+        arguments[position] = array;
+    }
+    return out;
+}
+
+/// Whether expression `id` is by its form an array: an access leaving dimensions of a variable, signal or
+/// component signal, or an inline switch with such an arm.
+fn leavesDims(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
+    var before: usize = 0;
+    var after: usize = 0;
+    var member: ?api.NameId = null;
+    var current = id;
+    while (true) {
+        const item = try executor.get(current);
+        switch (item.data) {
+            .conditional => |choice| return current == id and (try leavesDims(executor, frame, choice.yes) or try leavesDims(executor, frame, choice.no)),
+            .index => |index| {
+                if (member == null) after += 1 else before += 1;
+                current = index.base;
+            },
+            .member => |access| {
+                // A bus field path: a read the buses lane folds.
+                if (member != null) return true;
+                member = try executor.canon(access.name, item.span);
+                current = access.base;
+            },
+            .name => |name| {
+                // Indexes seen before any member belong to the base.
+                if (member == null) {
+                    before = after;
+                    after = 0;
+                }
+                const symbol = frame.find(try executor.canon(name, item.span)) orelse return false;
+                return switch (symbol.data) {
+                    .variable => |variable| member == null and before < variable.dims.len,
+                    .signal => |index| member != null or before < frame.signals.items[index].dims.len,
+                    .component => |component| for (component.cells) |cell| {
+                        const node = cell.node orelse continue;
+                        const declared = executor.nodes.items[node].find(member orelse return false) orelse continue;
+                        if (after < declared.dims.len) break true;
+                    } else false,
+                };
+            },
+            else => return false,
+        }
+    }
 }
 
 /// Call `id` of `function` over evaluated `arguments`.
