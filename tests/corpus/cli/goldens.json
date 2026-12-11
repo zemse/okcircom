@@ -17314,6 +17314,384 @@
         "al24_arm_later_nested_switch_signal_o1.r1cs",
         "al24_arm_later_nested_switch_signal_o1.sym"
       ]
+    },
+    {
+      "args": [
+        "tm01_waiting_bus_field_tag_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm01_waiting_bus_field_tag_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input i; output B q; q.x.maxbit = 3; q.x <== i; q.y[0] <== i; q.y[1] <== 2; }\ntemplate S2(){ signal input {binary} i; output B q; q.x.maxbit = 3; q.x <== i; q.y[0] <== i; q.y[1] <== 2; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S2(); var w = c.q.x.maxbit; c.i <== t; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm01_waiting_bus_field_tag_read_o1.circom\":5:104\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S2(); var w = \u001b[0m\u001b[31mc.q.x.maxbit\u001b[0m; c.i <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                        \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm01_waiting_bus_field_tag_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm02_waiting_bus_field_tag_read_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm02_waiting_bus_field_tag_read_o0.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input i; output B q; q.x.maxbit = 3; q.x <== i; q.y[0] <== i; q.y[1] <== 2; }\ntemplate S2(){ signal input {binary} i; output B q; q.x.maxbit = 3; q.x <== i; q.y[0] <== i; q.y[1] <== 2; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S2(); var w = c.q.x.maxbit; c.i <== t; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm02_waiting_bus_field_tag_read_o0.circom\":5:104\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m5\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S2(); var w = \u001b[0m\u001b[31mc.q.x.maxbit\u001b[0m; c.i <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                        \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm02_waiting_bus_field_tag_read_o0.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm03_waiting_signal_tag_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm03_waiting_signal_tag_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; signal output {maxbit} q; q.maxbit = 3; q <== i; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); var w = c.q.maxbit; c.i <== t; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm03_waiting_signal_tag_read_o1.circom\":4:103\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); var w = \u001b[0m\u001b[31mc.q.maxbit\u001b[0m; c.i <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                       \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm03_waiting_signal_tag_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm04_waiting_component_array_bus_field_tag_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm04_waiting_component_array_bus_field_tag_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; output B q; q.x.maxbit = 3; q.x <== i; q.y[0] <== i; q.y[1] <== 2; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c[2]; c[0] = S(); c[1] = S(); c[0].i <== t; var w = c[1].q.x.maxbit; c[1].i <== t; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm04_waiting_component_array_bus_field_tag_read_o1.circom\":4:138\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c[2]; c[0] = S(); c[1] = S(); c[0].i <== t; var w = \u001b[0m\u001b[31mc[1].q.x.maxbit\u001b[0m; c[1].i <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                          \u001b[0m\u001b[31m^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm04_waiting_component_array_bus_field_tag_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm05_waiting_one_of_two_tagged_inputs_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm05_waiting_one_of_two_tagged_inputs_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; signal input {binary} j; signal output {maxbit} q; q.maxbit = 3; q <== i + j; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.i <== t; var w = c.q.maxbit; c.j <== t; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): j\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm05_waiting_one_of_two_tagged_inputs_o1.circom\":4:114\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.i <== t; var w = \u001b[0m\u001b[31mc.q.maxbit\u001b[0m; c.j <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                  \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm05_waiting_one_of_two_tagged_inputs_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm06_waiting_two_tagged_inputs_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm06_waiting_two_tagged_inputs_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; signal input {binary} j; signal output {maxbit} q; q.maxbit = 3; q <== i + j; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); var w = c.q.maxbit; c.i <== t; c.j <== t; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm06_waiting_two_tagged_inputs_o1.circom\":4:103\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); var w = \u001b[0m\u001b[31mc.q.maxbit\u001b[0m; c.i <== t; c.j <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                       \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "variants": [
+        "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): j\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm06_waiting_two_tagged_inputs_o1.circom\":4:103\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); var w = \u001b[0m\u001b[31mc.q.maxbit\u001b[0m; c.i <== t; c.j <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                       \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n"
+      ],
+      "files": [
+        "tm06_waiting_two_tagged_inputs_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm07_waiting_bus_input_field_tag_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm07_waiting_bus_input_field_tag_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input u; input B b; signal output {maxbit} q; q.maxbit = 3; q <== b.x + u; }\ntemplate M(){ signal input a; B v; v.x.maxbit = 2; v.x <== a; v.y[0] <== a; v.y[1] <== a; signal output o; component c = S(); c.u <== a; var w = c.q.maxbit; c.b <== v; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): b\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm07_waiting_bus_input_field_tag_read_o1.circom\":4:146\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; B v; v.x.maxbit = 2; v.x <== a; v.y[0] <== a; v.y[1] <== a; signal output o; component c = S(); c.u <== a; var w = \u001b[0m\u001b[31mc.q.maxbit\u001b[0m; c.b <== v; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                                  \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm07_waiting_bus_input_field_tag_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm08_waiting_bus_input_field_bus_field_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm08_waiting_bus_input_field_bus_field_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input u; input B b; output B q; q.x.maxbit = 3; q.x <== b.x + u; q.y[0] <== u; q.y[1] <== u; }\ntemplate M(){ signal input a; B v; v.x.maxbit = 2; v.x <== a; v.y[0] <== a; v.y[1] <== a; signal output o; component c = S(); c.u <== a; o <== c.q.x; c.b <== v; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): b\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm08_waiting_bus_input_field_bus_field_read_o1.circom\":4:144\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; B v; v.x.maxbit = 2; v.x <== a; v.y[0] <== a; v.y[1] <== a; signal output o; component c = S(); c.u <== a; o <== \u001b[0m\u001b[31mc.q.x\u001b[0m; c.b <== v; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                                \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm08_waiting_bus_input_field_bus_field_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm09_tagged_input_array_partly_assigned_tag_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm09_tagged_input_array_partly_assigned_tag_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i[2]; signal output {maxbit} q; q.maxbit = 3; q <== i[0] + i[1]; }\ntemplate M(){ signal input a; signal {binary} t[2]; t[0] <-- a; t[1] <-- a; signal output o; component c = S(); c.i[0] <== t[0]; var w = c.q.maxbit; c.i[1] <== t[1]; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.\n Missing input: i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm09_tagged_input_array_partly_assigned_tag_read_o1.circom\":4:138\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t[2]; t[0] <-- a; t[1] <-- a; signal output o; component c = S(); c.i[0] <== t[0]; var w = \u001b[0m\u001b[31mc.q.maxbit\u001b[0m; c.i[1] <== t[1]; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                          \u001b[0m\u001b[31m^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm09_tagged_input_array_partly_assigned_tag_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm10_waiting_signal_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm10_waiting_signal_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; signal input u; signal output q; q <== i + u; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.u <== a; o <== c.q; c.i <== t; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm10_waiting_signal_read_o1.circom\":4:112\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.u <== a; o <== \u001b[0m\u001b[31mc.q\u001b[0m; c.i <== t; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm10_waiting_signal_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm11_waiting_nested_component_array_tag_read_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm11_waiting_nested_component_array_tag_read_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; signal output {maxbit} q; q.maxbit = 3; q <== i; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c[2][2]; for (var k = 0; k < 2; k++) { c[k][0] = S(); c[k][1] = S(); } c[0][0].i <== t; c[0][1].i <== t; c[1][0].i <== t; var w = c[1][1].q.maxbit; c[1][1].i <== t; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.\n Missing input (with tags): i\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm11_waiting_nested_component_array_tag_read_o1.circom\":4:216\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c[2][2]; for (var k = 0; k < 2; k++) { c[k][0] = S(); c[k][1] = S(); } c[0][0].i <== t; c[0][1].i <== t; c[1][0].i <== t; var w = \u001b[0m\u001b[31mc[1][1].q.maxbit\u001b[0m; c[1][1].i <== t; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                                                                                                                        \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm11_waiting_nested_component_array_tag_read_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm12_tagged_inputs_done_bus_field_read_untagged_missing_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm12_tagged_inputs_done_bus_field_read_untagged_missing_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; signal input u; output B q; q.x.maxbit = 3; q.x <== i + u; q.y[0] <== u; q.y[1] <== u; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.i <== t; o <== c.q.x; c.u <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.\n Missing input: u\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm12_tagged_inputs_done_bus_field_read_untagged_missing_o1.circom\":4:112\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.i <== t; o <== \u001b[0m\u001b[31mc.q.x\u001b[0m; c.u <== a; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                \u001b[0m\u001b[31m^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm12_tagged_inputs_done_bus_field_read_untagged_missing_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm13_tagged_inputs_done_bus_field_tag_read_untagged_missing_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm13_tagged_inputs_done_bus_field_tag_read_untagged_missing_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input {binary} i; signal input u; output B q; q.x.maxbit = 3; q.x <== i + u; q.y[0] <== u; q.y[1] <== u; }\ntemplate M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.i <== t; var w = c.q.x.maxbit; c.u <== a; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.\n Missing input: u\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm13_tagged_inputs_done_bus_field_tag_read_untagged_missing_o1.circom\":4:114\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal {binary} t; t <-- a; signal output o; component c = S(); c.i <== t; var w = \u001b[0m\u001b[31mc.q.x.maxbit\u001b[0m; c.u <== a; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                                  \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm13_tagged_inputs_done_bus_field_tag_read_untagged_missing_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm14_bus_field_tag_read_missing_input_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm14_bus_field_tag_read_missing_input_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input i; signal input u; output B q; q.x.maxbit = 3; q.x <== i + u; q.y[0] <== u; q.y[1] <== u; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; var w = c.q.x.maxbit; c.u <== a; o <== a + w; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.\n Missing input: u\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm14_bus_field_tag_read_missing_input_o1.circom\":4:86\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal output o; component c = S(); c.i <== a; var w = \u001b[0m\u001b[31mc.q.x.maxbit\u001b[0m; c.u <== a; o <== a + w; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                      \u001b[0m\u001b[31m^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm14_bus_field_tag_read_missing_input_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "tm15_bus_field_array_read_missing_input_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "tm15_bus_field_array_read_missing_input_o1.circom",
+            "bytes": "pragma circom 2.1.0;\nbus B(){ signal {maxbit} x; signal y[2]; }\ntemplate S(){ signal input i; signal input u; output B q; q.x.maxbit = 3; q.x <== i + u; q.y[0] <== u; q.y[1] <== u; }\ntemplate M(){ signal input a; signal output o; component c = S(); c.i <== a; o <== c.q.y[1]; c.u <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.\n Missing input: u\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"tm15_bus_field_array_read_missing_input_o1.circom\":4:84\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m4\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal output o; component c = S(); c.i <== a; o <== \u001b[0m\u001b[31mc.q.y[1]\u001b[0m; c.u <== a; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                    \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "tm15_bus_field_array_read_missing_input_o1.circom"
+      ]
     }
   ]
 }
