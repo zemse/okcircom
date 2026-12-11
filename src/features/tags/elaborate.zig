@@ -1669,7 +1669,7 @@ pub fn armTag(ex: *Executor, span: api.Span) api.Failure {
 /// watches the read. Until then it reads as an unknown value.
 pub fn armRead(ex: *Executor, frame: *Frame, id: api.NodeId, span: api.Span) api.Failure!Value {
     const watch = if (ex.observer()) |o| panics.Watch.of(o) else null;
-    if (watch == null or !watch.?.watches(id)) return armTag(ex, span);
+    if (watch == null or !try watch.?.watches(id)) return armTag(ex, span);
     return try ex.scalar(.non_quadratic, try ex.constant(frame, 0));
 }
 

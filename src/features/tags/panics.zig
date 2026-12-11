@@ -41,9 +41,11 @@ pub fn needed(allocator: std.mem.Allocator, program: api.Program) error{OutOfMem
 
 const Relation = enum { block, initialization, branch, loop };
 const Parent = struct { statement: api.NodeId, relation: Relation };
-const Candidate = struct { node: api.NodeId, statement: api.NodeId, path: []const api.NodeId, construct: []const u8 };
+/// A `confirm` candidate counts only once elaboration read it as a tag (`Watch.watches`).
+const Candidate = struct { node: api.NodeId, statement: api.NodeId, path: []const api.NodeId, construct: []const u8, confirm: bool = false };
 const Computed = union(enum) { value: u256, top };
-const Declared = union(enum) { plain, bus: []const u8, other };
+/// A plain signal, a bus or a component (by its bus or template), or anything else.
+const Declared = union(enum) { plain, bus: []const u8, component: []const u8, other };
 const Names = std.StringHashMapUnmanaged(Declared);
 
 fn same(a: Declared, b: Declared) bool {
@@ -51,6 +53,7 @@ fn same(a: Declared, b: Declared) bool {
         .plain => b == .plain,
         .other => b == .other,
         .bus => |name| b == .bus and std.mem.eql(u8, name, b.bus),
+        .component => |name| b == .component and std.mem.eql(u8, name, b.component),
     };
 }
 
@@ -75,8 +78,14 @@ pub const Watch = struct {
     shared: std.StringHashMapUnmanaged(void) = .empty,
     /// Per bus, what each name its body declares is.
     fields: std.StringHashMapUnmanaged(Names) = .empty,
+    /// Per template, what each name its body declares is.
+    wires: std.StringHashMapUnmanaged(Names) = .empty,
     /// The member nodes read as tags: every candidate tag read.
     reads: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    /// Member nodes named like a tag and a signal or bus field whose base this watch cannot type (a
+    /// component's wire), and those of them elaboration read as tags.
+    unsure: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    confirmed: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     /// Functions whose body, or a function their body calls, assigns `_`.
     underscored: std.StringHashMapUnmanaged(void) = .empty,
     parents: std.AutoHashMapUnmanaged(api.NodeId, Parent) = .empty,
@@ -98,9 +107,13 @@ pub const Watch = struct {
         return @ptrCast(@alignCast(o.context));
     }
 
-    /// Whether member node `id` is a tag read this watch refuses when it is left in an instance's code.
-    pub fn watches(self: *const Watch, id: api.NodeId) bool {
-        return self.reads.contains(id);
+    /// Whether member node `id`, which elaboration reads as a tag, is one this watch refuses when it is left
+    /// in an instance's code.
+    pub fn watches(self: *Watch, id: api.NodeId) error{OutOfMemory}!bool {
+        if (self.reads.contains(id)) return true;
+        if (!self.unsure.contains(id)) return false;
+        try self.confirmed.put(self.arena, id, {});
+        return true;
     }
 
     fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
@@ -148,6 +161,7 @@ pub const Watch = struct {
         _ = self.frames.remove(frame);
         if (self.found != null) return;
         for (self.bodies.get(state.body) orelse &.{}) |candidate| {
+            if (candidate.confirm and !self.confirmed.contains(candidate.node)) continue;
             if (!self.survives(state, candidate.statement, 0)) continue;
             const replaced = for (candidate.path) |id| {
                 if (state.computed.get(id)) |computed| if (computed == .value) break true;
@@ -185,10 +199,17 @@ pub const Watch = struct {
         var it = others.keyIterator();
         while (it.next()) |name| if (self.tags.remove(name.*)) try self.shared.put(self.arena, name.*, {});
         var walk: std.ArrayList(api.NodeId) = .empty;
-        for (program.nodes) |node| if (node.data == .bus_definition) {
-            var names: Names = .empty;
-            try self.declarations(node.data.bus_definition.body, &names);
-            try self.fields.put(self.arena, program.names[node.data.bus_definition.name.index()], names);
+        for (program.nodes) |node| switch (node.data) {
+            .bus_definition => |definition| {
+                var names: Names = .empty;
+                try self.declarations(definition.body, &names);
+                try self.fields.put(self.arena, program.names[definition.name.index()], names);
+            },
+            .template => |definition| try self.wires.put(self.arena, program.names[definition.name.index()], .empty),
+            else => {},
+        };
+        for (program.nodes) |node| if (node.data == .template) {
+            try self.declarations(node.data.template.body, self.wires.getPtr(program.names[node.data.template.name.index()]).?);
         };
         // Functions assigning `_`, then every function calling one, until none is added.
         var functions: std.ArrayList(struct { name: []const u8, body: api.NodeId }) = .empty;
@@ -237,30 +258,61 @@ pub const Watch = struct {
         try walk.append(self.arena, body);
         while (walk.pop()) |id| {
             const node = program.nodes[id.index()];
-            if (node.data == .declaration) {
-                const d = node.data.declaration;
-                const kind: Declared = if (d.kind == .variable or d.kind == .component) .other else if (d.bus) |bus| switch (program.nodes[bus.index()].data) {
-                    .name => |name| .{ .bus = program.names[name.index()] },
-                    .call => |c| if (program.nodes[c.callee.index()].data == .name) .{ .bus = program.names[program.nodes[c.callee.index()].data.name.index()] } else .other,
-                    else => .other,
-                } else .plain;
-                const entry = try names.getOrPut(self.arena, program.names[d.name.index()]);
+            const named: ?struct { api.NameId, Declared } = switch (node.data) {
+                .declaration => |d| switch (d.kind) {
+                    .variable => .{ d.name, .other },
+                    // A component's template comes from the calls that create it.
+                    .component => if (d.initializer) |value| .{ d.name, self.created(value) } else null,
+                    else => .{ d.name, if (d.bus) |bus| switch (program.nodes[bus.index()].data) {
+                        .name => |name| .{ .bus = program.names[name.index()] },
+                        .call => |c| if (program.nodes[c.callee.index()].data == .name) .{ .bus = program.names[program.nodes[c.callee.index()].data.name.index()] } else .other,
+                        else => .other,
+                    } else .plain },
+                },
+                .assignment => |a| assigned: {
+                    if (a.kind != .variable) break :assigned null;
+                    var target = a.target;
+                    while (program.nodes[target.index()].data == .index) target = program.nodes[target.index()].data.index.base;
+                    if (program.nodes[target.index()].data != .name) break :assigned null;
+                    const kind = self.created(a.value);
+                    break :assigned if (kind == .component) .{ program.nodes[target.index()].data.name, kind } else null;
+                },
+                else => null,
+            };
+            if (named) |entry_of| {
+                const name, const kind = entry_of;
+                const entry = try names.getOrPut(self.arena, program.names[name.index()]);
                 entry.value_ptr.* = if (entry.found_existing and !same(entry.value_ptr.*, kind)) .other else kind;
             }
             try children(&walk, self.arena, node);
         }
     }
 
+    /// The template `value` creates a component of, as a `component`, else `other`.
+    fn created(self: *Watch, value: api.NodeId) Declared {
+        const program = self.program.?;
+        var call = value;
+        if (program.nodes[call.index()].data == .parallel) call = program.nodes[call.index()].data.parallel;
+        if (program.nodes[call.index()].data != .call) return .other;
+        const callee = program.nodes[program.nodes[call.index()].data.call.callee.index()];
+        if (callee.data != .name) return .other;
+        const name = program.names[callee.data.name.index()];
+        return if (self.wires.contains(name)) .{ .component = name } else .other;
+    }
+
     /// Whether `member` reads a tag: its name only ever names a tag, or no field of its base (a plain
-    /// signal, or a bus or bus field of the body being scanned) has its name.
-    fn tagRead(self: *Watch, member: @FieldType(@FieldType(api.Node, "data"), "member")) bool {
+    /// signal, or a bus or bus field of the body being scanned) has its name; `unsure` for a name shared
+    /// with a signal or bus field on a base not typed here.
+    fn tagRead(self: *Watch, member: @FieldType(@FieldType(api.Node, "data"), "member")) enum { yes, no, unsure } {
         const name = self.program.?.names[member.name.index()];
-        if (self.tags.contains(name)) return true;
-        if (!self.shared.contains(name)) return false;
-        return switch (self.resolve(member.base) orelse return false) {
-            .plain => true,
-            .bus => |bus| if (self.fields.get(bus)) |fields| !fields.contains(name) else false,
-            .other => false,
+        if (self.tags.contains(name)) return .yes;
+        if (!self.shared.contains(name)) return .no;
+        return switch (self.resolve(member.base) orelse return .unsure) {
+            .plain => .yes,
+            .bus => |bus| if (self.fields.get(bus)) |fields| (if (fields.contains(name)) .no else .yes) else .unsure,
+            // A component has no tags of its own: its member is a wire, or a name its template does not declare.
+            .component => |template| if (self.wires.get(template).?.contains(name)) .no else .unsure,
+            .other => .unsure,
         };
     }
 
@@ -272,6 +324,10 @@ pub const Watch = struct {
             .index => |ix| self.resolve(ix.base),
             .member => |m| switch (self.resolve(m.base) orelse return null) {
                 .bus => |bus| (self.fields.get(bus) orelse return null).get(program.names[m.name.index()]),
+                .component => |template| wire: {
+                    const wire = self.wires.get(template).?.get(program.names[m.name.index()]) orelse return null;
+                    break :wire if (wire == .plain or wire == .bus) wire else null;
+                },
                 .plain, .other => null,
             },
             else => null,
@@ -334,14 +390,22 @@ pub const Watch = struct {
         const node = program.nodes[id.index()];
         try path.append(self.arena, id);
         defer _ = path.pop();
+        var confirm = false;
         const construct: ?[]const u8 = switch (node.data) {
-            .member => |m| if (self.tagRead(m)) tag_read else null,
+            .member => |m| switch (self.tagRead(m)) {
+                .yes => tag_read,
+                .no => null,
+                .unsure => unsure: {
+                    confirm = true;
+                    break :unsure tag_read;
+                },
+            },
             .call => |c| if (program.nodes[c.callee.index()].data == .name and self.underscored.contains(program.names[program.nodes[c.callee.index()].data.name.index()])) underscore else null,
             else => null,
         };
         if (construct) |text| {
-            if (node.data == .member) try self.reads.put(self.arena, id, {});
-            try found.append(self.arena, .{ .node = id, .statement = statement_id, .path = try self.arena.dupe(api.NodeId, path.items), .construct = text });
+            if (node.data == .member) try (if (confirm) &self.unsure else &self.reads).put(self.arena, id, {});
+            try found.append(self.arena, .{ .node = id, .statement = statement_id, .path = try self.arena.dupe(api.NodeId, path.items), .construct = text, .confirm = confirm });
             for (path.items) |on| try self.watched.put(self.arena, on, {});
         }
         var list: std.ArrayList(api.NodeId) = .empty;
