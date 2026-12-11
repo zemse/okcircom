@@ -316,6 +316,77 @@ fn expectArgv(expected: []const []const u8, actual: []const []const u8) !void {
 /// The other primes `real_corpora.py primes` records the real-world corpora at.
 const real_primes = [_][]const u8{ "bls12377", "bls12381", "goldilocks", "grumpkin", "pallas", "secq256r1", "vesta" };
 
+/// Checks a `projects-primes/NAME-cpp.json` record against `cases` (the `projects.json` cases): every case with a
+/// C++ program, in order, with its `cpp` argv and `--prime NAME` and a capture, and nothing else. Prints nothing,
+/// so a test can feed it a bad record; `why` names the first problem.
+fn checkCppRecord(arena: std.mem.Allocator, projects: anytype, oracle_binary_sha256: []const u8, prime: []const u8, bytes: []const u8, why: *[]const u8) !void {
+    const Digest = struct { sha256: []const u8, byte_length: u64 };
+    const CppRecord = struct { record_version: u32, prime: []const u8, oracle_binary_sha256: []const u8, cases: []const struct { id: []const u8, argv: []const []const u8, reference: struct { exit_code: i32, outputs: []const struct { path: []const u8 }, built: ?bool = null, run: ?struct { exit_code: i32, wtns: ?Digest } = null } } };
+    why.* = "not a C++ record";
+    const cpp_record = try std.json.parseFromSliceLeaky(CppRecord, arena, bytes, .{ .ignore_unknown_fields = true });
+    why.* = "another prime";
+    if (!std.mem.eql(u8, prime, cpp_record.prime)) return error.TestUnexpectedResult;
+    why.* = "another oracle binary";
+    if (!std.mem.eql(u8, oracle_binary_sha256, cpp_record.oracle_binary_sha256)) return error.TestUnexpectedResult;
+    var next: usize = 0;
+    for (projects) |case| {
+        const cpp = case.cpp orelse continue;
+        why.* = try std.fmt.allocPrint(arena, "case {s} missing", .{case.id});
+        if (next == cpp_record.cases.len) return error.TestUnexpectedResult;
+        const entry = cpp_record.cases[next];
+        next += 1;
+        why.* = try std.fmt.allocPrint(arena, "case {s} where {s} belongs", .{ entry.id, case.id });
+        if (!std.mem.eql(u8, case.id, entry.id)) return error.TestUnexpectedResult;
+        why.* = try std.fmt.allocPrint(arena, "case {s}: argv is not the C++ argv with --prime {s}", .{ case.id, prime });
+        const argv = try spliced(arena, cpp.argv, "-o", false, &.{ "--prime", prime });
+        if (argv.len != entry.argv.len) return error.TestUnexpectedResult;
+        for (argv, entry.argv) |want, got| if (!std.mem.eql(u8, want, got)) return error.TestUnexpectedResult;
+        why.* = try std.fmt.allocPrint(arena, "case {s}: accepted without a build or outputs", .{case.id});
+        if (entry.reference.exit_code == 0 and (entry.reference.built == null or entry.reference.outputs.len == 0)) return error.TestUnexpectedResult;
+        why.* = try std.fmt.allocPrint(arena, "case {s}: built without a run", .{case.id});
+        if ((entry.reference.built orelse false) and entry.reference.run == null) return error.TestUnexpectedResult;
+    }
+    why.* = try std.fmt.allocPrint(arena, "{d} cases beyond projects.json's", .{cpp_record.cases.len - next});
+    if (next != cpp_record.cases.len) return error.TestUnexpectedResult;
+}
+
+test "a projects-primes C++ record out of step with projects.json fails the check" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Project = struct { id: []const u8, cpp: ?struct { argv: []const []const u8 } };
+    const projects = [_]Project{
+        .{ .id = "a", .cpp = .{ .argv = &.{ "a.circom", "--c", "--no_asm", "--O1", "-o", "out" } } },
+        .{ .id = "b", .cpp = null },
+        .{ .id = "c", .cpp = .{ .argv = &.{ "c.circom", "--c", "--no_asm", "--O2", "-o", "out" } } },
+    };
+    const entry_a = "{\"id\":\"a\",\"argv\":[\"a.circom\",\"--c\",\"--no_asm\",\"--O1\",\"--prime\",\"vesta\",\"-o\",\"out\"],\"reference\":{\"exit_code\":0,\"outputs\":[{\"path\":\"x\"}],\"built\":true,\"run\":{\"exit_code\":0,\"wtns\":null}}}";
+    const entry_c = "{\"id\":\"c\",\"argv\":[\"c.circom\",\"--c\",\"--no_asm\",\"--O2\",\"--prime\",\"vesta\",\"-o\",\"out\"],\"reference\":{\"exit_code\":1,\"outputs\":[]}}";
+    const record = struct {
+        fn of(gpa: std.mem.Allocator, prime: []const u8, entries: []const []const u8) ![]const u8 {
+            return std.fmt.allocPrint(gpa, "{{\"record_version\":1,\"prime\":\"{s}\",\"oracle_binary_sha256\":\"ab\",\"cases\":[{s}]}}", .{ prime, try std.mem.join(gpa, ",", entries) });
+        }
+    }.of;
+    var why: []const u8 = "";
+    try checkCppRecord(arena, &projects, "ab", "vesta", try record(arena, "vesta", &.{ entry_a, entry_c }), &why);
+    const bad = [_]struct { []const u8, []const u8, []const u8 }{
+        .{ "another prime", "vesta", try record(arena, "pallas", &.{ entry_a, entry_c }) },
+        .{ "another oracle binary", "vesta", try std.mem.replaceOwned(u8, arena, try record(arena, "vesta", &.{ entry_a, entry_c }), "\"ab\"", "\"cd\"") },
+        .{ "case c missing", "vesta", try record(arena, "vesta", &.{entry_a}) },
+        .{ "case c where a belongs", "vesta", try record(arena, "vesta", &.{ entry_c, entry_a }) },
+        .{ "1 cases beyond projects.json's", "vesta", try record(arena, "vesta", &.{ entry_a, entry_c, entry_c }) },
+        .{ "case a: argv is not the C++ argv with --prime vesta", "vesta", try record(arena, "vesta", &.{ try std.mem.replaceOwned(u8, arena, entry_a, "\"--prime\",\"vesta\",", ""), entry_c }) },
+        .{ "case a: built without a run", "vesta", try record(arena, "vesta", &.{ try std.mem.replaceOwned(u8, arena, entry_a, ",\"run\":{\"exit_code\":0,\"wtns\":null}", ""), entry_c }) },
+        .{ "case a: accepted without a build or outputs", "vesta", try record(arena, "vesta", &.{ try std.mem.replaceOwned(u8, arena, entry_a, "[{\"path\":\"x\"}]", "[]"), entry_c }) },
+        .{ "not a C++ record", "vesta", "{\"cases\":[]}" },
+    };
+    for (bad) |case| {
+        const want, const prime, const bytes = case;
+        if (checkCppRecord(arena, &projects, "ab", prime, bytes, &why)) |_| return error.TestUnexpectedResult else |_| {}
+        try testing.expectEqualStrings(want, why);
+    }
+}
+
 test "every real-world corpus case names recorded files, a reference capture and an argv for its entry" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
@@ -411,26 +482,12 @@ test "every real-world corpus case names recorded files, a reference capture and
             if (entry.reference.exit_code == 0) try testing.expect(entry.reference.r1cs != null and entry.reference.sym != null and entry.reference.wasm != null);
         }
 
-        // Every case with a C++ program at this prime, in order: its `cpp` argv with `--prime NAME`, captured.
-        const CppRecord = struct { record_version: u32, prime: []const u8, oracle_binary_sha256: []const u8, cases: []const struct { id: []const u8, argv: []const []const u8, reference: struct { exit_code: i32, outputs: []const struct { path: []const u8 }, built: ?bool = null, run: ?struct { exit_code: i32, wtns: ?Digest } = null } } };
         const cpp_path = try std.fmt.allocPrint(arena, "tests/corpus/real/projects-primes/{s}-cpp.json", .{prime});
-        errdefer std.debug.print("real corpus C++ record {s}\n", .{cpp_path});
         const cpp_bytes = try root.readFileAlloc(testing.io, cpp_path, arena, .limited(1 << 26));
-        const cpp_record = try std.json.parseFromSliceLeaky(CppRecord, arena, cpp_bytes, .{ .ignore_unknown_fields = true });
-        try testing.expectEqualStrings(prime, cpp_record.prime);
-        try testing.expectEqualStrings(record.oracle_binary_sha256, cpp_record.oracle_binary_sha256);
-        var next: usize = 0;
-        for (record.cases) |case| {
-            const cpp = case.cpp orelse continue;
-            errdefer std.debug.print("real corpus C++ case {s}\n", .{case.id});
-            try testing.expect(next < cpp_record.cases.len);
-            const entry = cpp_record.cases[next];
-            next += 1;
-            try testing.expectEqualStrings(case.id, entry.id);
-            try expectArgv(try spliced(arena, cpp.argv, "-o", false, &.{ "--prime", prime }), entry.argv);
-            if (entry.reference.exit_code == 0) try testing.expect(entry.reference.built != null and entry.reference.outputs.len > 0);
-            if (entry.reference.built orelse false) try testing.expect(entry.reference.run != null);
-        }
-        try testing.expectEqual(next, cpp_record.cases.len);
+        var why: []const u8 = "";
+        checkCppRecord(arena, record.cases, record.oracle_binary_sha256, prime, cpp_bytes, &why) catch |err| {
+            std.debug.print("real corpus C++ record {s}: {s}\n", .{ cpp_path, why });
+            return err;
+        };
     }
 }
