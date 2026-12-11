@@ -51,13 +51,13 @@ const Floor = struct { []const u8, u32 };
 
 /// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
 const minimum_exact_at = [_]Floor{
-    .{ "bls12377", 652 },
-    .{ "bls12381", 652 },
-    .{ "goldilocks", 652 },
-    .{ "grumpkin", 652 },
-    .{ "pallas", 652 },
-    .{ "secq256r1", 652 },
-    .{ "vesta", 652 },
+    .{ "bls12377", 875 },
+    .{ "bls12381", 875 },
+    .{ "goldilocks", 875 },
+    .{ "grumpkin", 875 },
+    .{ "pallas", 875 },
+    .{ "secq256r1", 875 },
+    .{ "vesta", 875 },
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
@@ -71,13 +71,13 @@ const minimum_exact_irout = 714;
 
 /// The fewest exact `--irout` cases at each other prime (`--irout --prime`).
 const minimum_exact_irout_at = [_]Floor{
-    .{ "bls12377", 616 },
-    .{ "bls12381", 616 },
-    .{ "goldilocks", 616 },
-    .{ "grumpkin", 616 },
-    .{ "pallas", 616 },
-    .{ "secq256r1", 616 },
-    .{ "vesta", 616 },
+    .{ "bls12377", 711 },
+    .{ "bls12381", 711 },
+    .{ "goldilocks", 711 },
+    .{ "grumpkin", 711 },
+    .{ "pallas", 711 },
+    .{ "secq256r1", 711 },
+    .{ "vesta", 711 },
 };
 
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
