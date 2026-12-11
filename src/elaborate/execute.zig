@@ -282,7 +282,7 @@ pub const Symbol = struct {
 
 /// A signal of a component cell not created yet, read in an arm of an inline switch with an unknown condition:
 /// its loads, one per cell of `dims`, name slot `marker` until the cell is created (`Executor.resolveReads`).
-/// With `fit`, a signal of fewer cells fills only the first cells of the variable row its loads are stored to.
+/// With `fit`, a signal of other length fills as many first cells of the row its loads are stored to as both have.
 pub const PendingRead = struct { cell: *ComponentCell, signal: Lookup, dims: []const usize, span: api.Span, marker: u32, fit: bool = false, resolved: bool = false };
 
 /// How a `PendingRead` finds its signal once the cell is created: a member at known indexes, or a lane's
@@ -618,7 +618,7 @@ pub const Frame = struct {
     /// The dimensions the value of such an arm takes where its store gives them, for a `PendingRead` of an
     /// array whose lengths the template call shows only once it runs.
     shape: ?[]const usize = null,
-    /// Whether `shape` is a variable row the arm's value is stored to, which a shorter value fills in part.
+    /// Whether `shape` is a row the arm's value is stored to, which a value of other length fills in part.
     fit: bool = false,
     /// A template body's frame (`Executor.adopt`), not a function's or a bus's.
     body: bool = false,
@@ -1620,9 +1620,10 @@ pub const Executor = struct {
     }
 
     /// Gives the loads `pendingRead` emitted for `cell`, now created, its slot and their signals' offsets. A
-    /// signal of fewer cells than the loads, stored to a variable row (`PendingRead.fit`), fills its first
-    /// cells: the reference's code copies the signal's length, so a load past it reads back the cell its store
-    /// writes. Indexes out of bounds fail when the witness reaches the loads, as in `speculate`.
+    /// signal of fewer cells than the loads, stored to a row (`PendingRead.fit`), fills its first cells: the
+    /// reference's code copies the signal's length, so a load past it reads back the cell its store writes, or
+    /// zero for a signal row. One of more cells fails when the witness reaches it. Indexes out of bounds fail
+    /// when the witness reaches the loads, as in `speculate`.
     pub fn resolveReads(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
         for (frame.reads.items) |*pending| {
             if (pending.cell != cell or pending.resolved) continue;
