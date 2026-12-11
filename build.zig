@@ -90,6 +90,9 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{.{ .name = "circom", .module = core }},
     }) });
+    const main_options = b.addOptions();
+    main_options.addOption(usize, "alloc_trace_frames", b.option(usize, "alloc_trace_frames", "stack frames a Debug okcircom records per allocation for its leak reports (default 0: leaks are reported without traces)") orelse 0);
+    exe.root_module.addOptions("main_options", main_options);
     b.installArtifact(exe);
 
     const unit = b.step("unit", "Run core and all registered lane unit tests");
