@@ -376,6 +376,7 @@ fn unreached(executor: *Executor, frame: *Frame, call: *Call, id: api.NodeId, it
     const warnings = if (executor.report) |out| out.warnings.items.len else 0;
     defer if (executor.report) |out| out.warnings.shrinkRetainingCapacity(warnings);
     const mark = try Mark.take(executor, frame);
+    defer mark.release(frame);
     const moved = hoisted(executor, frame, id) catch |err| return trap(executor, frame, call, mark, err, item);
     if (!moved) _ = dispatch(executor, frame, call, id, item, true) catch |err| return trap(executor, frame, call, mark, err, item);
     return true;
@@ -387,7 +388,8 @@ const Mark = struct {
     block: usize,
     emitted: usize,
     virtuals: u32,
-    stores: @FieldType(execute.Emitter, "stores"),
+    /// The emitter's journal from here on puts its pending stores back.
+    stores: usize,
     last: usize,
     unknown: bool,
     /// A known loop pops the condition states of the statements around it, so the states are copied whole.
@@ -398,29 +400,34 @@ const Mark = struct {
 
     fn take(executor: *Executor, frame: *Frame) api.Failure!Mark {
         const emitter = &frame.emitter;
+        const conditions = try frame.conditions.clone(executor.scratch);
         return .{
             .blocks = emitter.blocks.items.len,
             .block = emitter.current,
             .emitted = emitter.blocks.items[emitter.current].items.len,
             .virtuals = emitter.virtuals,
-            .stores = try emitter.stores.clone(executor.scratch),
+            .stores = emitter.markStores(executor.scratch),
             .last = emitter.last,
             .unknown = frame.unknown,
-            .conditions = try frame.conditions.clone(executor.scratch),
+            .conditions = conditions,
             .symbols = frame.symbols.items.len,
             .marks = frame.marks.items.len,
             .report = if (executor.report) |out| out.* else null,
         };
     }
 
-    fn restore(self: Mark, executor: *Executor, frame: *Frame) void {
+    fn release(_: Mark, frame: *Frame) void {
+        frame.emitter.releaseStores();
+    }
+
+    fn restore(self: Mark, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
         const emitter = &frame.emitter;
         emitter.blocks.shrinkRetainingCapacity(self.blocks);
-        emitter.discard(self.blocks);
+        try emitter.discard(self.blocks);
         emitter.current = self.block;
         emitter.blocks.items[self.block].shrinkRetainingCapacity(self.emitted);
         emitter.forget(self.virtuals);
-        emitter.stores = self.stores;
+        try emitter.restoreStores(self.stores);
         emitter.last = self.last;
         frame.unknown = self.unknown;
         frame.conditions = self.conditions;
@@ -441,12 +448,14 @@ fn trap(executor: *Executor, frame: *Frame, call: *Call, mark: Mark, err: api.Fa
     if (err == error.CapacityExceeded) if (stateOf(executor)) |state| if (state.overrun) |condition| {
         state.overrun = null;
         if (loopCondition(item) == condition) {
-            mark.restore(executor, frame);
+            try mark.restore(executor, frame);
             const again = try Mark.take(executor, frame);
+            defer again.release(frame);
             loopStatement(executor, frame, call, item, .runtime) catch |failure| {
                 if (failure == error.OutOfMemory) return failure;
-                again.restore(executor, frame);
+                try again.restore(executor, frame);
                 const retry = try Mark.take(executor, frame);
+                defer retry.release(frame);
                 loopStatement(executor, frame, call, item, .unbounded) catch |late| return trap(executor, frame, call, retry, late, item);
             };
             return true;
@@ -456,7 +465,7 @@ fn trap(executor: *Executor, frame: *Frame, call: *Call, mark: Mark, err: api.Fa
     const at = if (executor.report) |out| out.diagnostic.span orelse item.span else item.span;
     // A variable whose initializer failed stays declared for the code after it, which the `assert` guards.
     const declared = if (item.data == .declaration and frame.symbols.items.len > mark.symbols) frame.symbols.items[mark.symbols] else null;
-    mark.restore(executor, frame);
+    try mark.restore(executor, frame);
     const scratch = executor.scratch;
     if (declared) |symbol| if (symbol.data == .variable) {
         const variable = symbol.data.variable;
@@ -718,7 +727,8 @@ fn rerunLoop(executor: *Executor, frame: *Frame, moved: *Moved, id: api.NodeId, 
     const block = emitter.current;
     const emitted = emitter.blocks.items[block].items.len;
     const virtuals = emitter.virtuals;
-    const stores = try emitter.stores.clone(executor.scratch);
+    const stores = emitter.markStores(executor.scratch);
+    defer emitter.releaseStores();
     const last = emitter.last;
     const drops = moved.drops.items.len;
     const before = try snapshot(executor, frame);
@@ -736,12 +746,12 @@ fn rerunLoop(executor: *Executor, frame: *Frame, moved: *Moved, id: api.NodeId, 
     const stale = frame.stale orelse return executor.unsupported(item.span, "a loop whose moved calls compute other values in later iterations is not supported here");
     const after = try snapshot(executor, frame);
     emitter.blocks.shrinkRetainingCapacity(blocks);
-    emitter.discard(blocks);
+    try emitter.discard(blocks);
     moved.drops.shrinkRetainingCapacity(drops);
     emitter.current = block;
     emitter.blocks.items[block].shrinkRetainingCapacity(emitted);
     emitter.forget(virtuals);
-    emitter.stores = stores;
+    try emitter.restoreStores(stores);
     emitter.last = last;
     restore(before);
     {
@@ -1130,7 +1140,7 @@ fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, con
     try unknownPass(executor, frame, call, loop, reached);
     emitter.blocks.shrinkRetainingCapacity(mark);
     emitter.current = parent;
-    emitter.discard(mark);
+    try emitter.discard(mark);
 
     const header = try emitter.block(scratch);
     emitter.current = header.index();

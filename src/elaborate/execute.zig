@@ -360,6 +360,73 @@ pub const Emitter = struct {
     last: usize = 0,
     /// Whether constants and stores wait as above; `Executor.deferring` for the frames it builds.
     deferring: bool = false,
+    /// What undoes each change of `stores` while a mark is held (`markStores`), so a lane can put the stores of
+    /// a mark back without copying them at every mark.
+    journal: Journal = .{},
+
+    pub const Journal = struct {
+        gpa: ?std.mem.Allocator = null,
+        undo: std.ArrayList(Undo) = .empty,
+        /// Marks held; nothing is recorded while there is none.
+        marks: u32 = 0,
+    };
+
+    const Undo = union(enum) {
+        /// A store to a local with none pending, appended last.
+        added,
+        /// A store replacing the one pending at `index`.
+        replaced: struct { index: usize, previous: Store },
+        /// The store pending at `index` placed, the last one moved there.
+        removed: struct { index: usize, local: ir.Local, pending: Store },
+        /// Every store placed or dropped: the stores as they were.
+        cleared: std.AutoArrayHashMapUnmanaged(ir.Local, Store),
+    };
+
+    /// Starts recording the changes of `stores`, returning where `restoreStores` puts them back to.
+    pub fn markStores(self: *Emitter, gpa: std.mem.Allocator) usize {
+        if (self.journal.marks == 0) self.journal.gpa = gpa;
+        self.journal.marks += 1;
+        return self.journal.undo.items.len;
+    }
+
+    /// Ends a mark; the changes are forgotten once no mark is held.
+    pub fn releaseStores(self: *Emitter) void {
+        self.journal.marks -= 1;
+        if (self.journal.marks == 0) self.journal.undo.clearRetainingCapacity();
+    }
+
+    /// Puts `stores` back as they were at mark `at`, which is still held.
+    pub fn restoreStores(self: *Emitter, at: usize) error{OutOfMemory}!void {
+        const gpa = self.journal.gpa.?;
+        const undo = &self.journal.undo;
+        while (undo.items.len > at) switch (undo.pop().?) {
+            .added => self.stores.entries.len -= 1,
+            .replaced => |change| self.stores.values()[change.index] = change.previous,
+            .removed => |change| {
+                // The entry moved into its place goes back last.
+                const end = try self.stores.entries.addOne(gpa);
+                const keys = self.stores.keys();
+                const values = self.stores.values();
+                keys[end] = keys[change.index];
+                values[end] = values[change.index];
+                keys[change.index] = change.local;
+                values[change.index] = change.pending;
+            },
+            .cleared => |stores| self.stores = stores,
+        };
+        try self.stores.reIndex(gpa);
+    }
+
+    fn record(self: *Emitter, change: Undo) error{OutOfMemory}!void {
+        if (self.journal.marks != 0) try self.journal.undo.append(self.journal.gpa.?, change);
+    }
+
+    /// Empties `stores`, keeping them for `restoreStores` while a mark is held.
+    fn clearStores(self: *Emitter) error{OutOfMemory}!void {
+        if (self.journal.marks == 0 or self.stores.count() == 0) return self.stores.clearRetainingCapacity();
+        try self.record(.{ .cleared = self.stores });
+        self.stores = .empty;
+    }
 
     /// Emits `instruction`, replacing each virtual register it reads with its constant's register.
     pub fn emit(self: *Emitter, gpa: std.mem.Allocator, instruction: ir.Instruction) error{ OutOfMemory, CapacityExceeded }!void {
@@ -372,10 +439,16 @@ pub const Emitter = struct {
         var copy = instruction;
         switch (copy) {
             .constant => {},
-            .load_local => |op| if (self.stores.fetchSwapRemove(op.local)) |entry| try self.store(gpa, self.current, entry.key, entry.value),
+            .load_local => |op| if (self.stores.getIndex(op.local)) |index| {
+                const pending = self.stores.values()[index];
+                try self.record(.{ .removed = .{ .index = index, .local = op.local, .pending = pending } });
+                self.stores.swapRemoveAt(index);
+                try self.store(gpa, self.current, op.local, pending);
+            },
             .load_signal, .create_component => {},
             .store_local => |*op| if (self.deferring) {
                 const entry = try self.stores.getOrPut(gpa, op.local);
+                try self.record(if (entry.found_existing) .{ .replaced = .{ .index = entry.index, .previous = entry.value_ptr.* } } else .added);
                 const pending = self.find(op.value);
                 entry.value_ptr.* = if (pending) |known| if (self.isPlaced(known.*))
                     .{ .register = known.real.?, .value = null }
@@ -483,7 +556,7 @@ pub const Emitter = struct {
         if (self.last < self.blocks.items.len) {
             for (self.stores.keys(), self.stores.values()) |target, pending| try self.store(gpa, self.last, target, pending);
         }
-        self.stores.clearRetainingCapacity();
+        try self.clearStores();
     }
 
     /// Drops the deferred constants of virtual registers from `first` on: their statement has ended, so
@@ -496,12 +569,12 @@ pub const Emitter = struct {
     }
 
     /// Drops what is pending for blocks from `first` on, which the caller removes.
-    pub fn discard(self: *Emitter, first: usize) void {
+    pub fn discard(self: *Emitter, first: usize) error{OutOfMemory}!void {
         for (self.deferred.items[self.flushed..]) |*entry| {
             if (entry.block >= first) entry.block = std.math.maxInt(usize);
         }
         if (self.last >= first) {
-            self.stores.clearRetainingCapacity();
+            try self.clearStores();
             self.last = self.current;
         }
     }
@@ -1964,7 +2037,7 @@ pub const Executor = struct {
             const first = arm.index() + 1;
             emitter.blocks.shrinkRetainingCapacity(first);
             emitter.current = arm.index();
-            emitter.discard(arm.index());
+            try emitter.discard(arm.index());
             emitter.blocks.items[arm.index()].clearRetainingCapacity();
             emitter.forget(virtuals);
             const zero = try self.constant(frame, 0);
