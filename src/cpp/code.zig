@@ -165,6 +165,9 @@ const Producer = struct {
     circuit: *const Circuit,
     /// The body being produced is a `_run_parallel`.
     parallel: bool = false,
+    /// A `log` argument is being produced: `set_arena_size::visit_log` sizes a clone, so its calls keep
+    /// `translate.rs`'s arena of 200.
+    in_log: bool = false,
 
     /// A parallel run announces `size` outputs from `index` on (a single one without `+i`).
     fn announce(self: *Producer, out: *Lines, index: []const u8, each: bool) Error!void {
@@ -201,6 +204,7 @@ const Producer = struct {
     }
 
     fn arenaSize(self: *Producer, symbol: []const u8) usize {
+        if (self.in_log) return 200;
         for (self.circuit.functions) |f| if (std.mem.eql(u8, f.header, symbol)) return f.var_stack_depth;
         return 0;
     }
@@ -265,7 +269,12 @@ const Producer = struct {
                 for (l.args, 0..) |arg, k| {
                     switch (arg) {
                         .exp => |e| {
-                            const value = try self.produce(out, e);
+                            const value = blk: {
+                                const saved = self.in_log;
+                                self.in_log = true;
+                                defer self.in_log = saved;
+                                break :blk try self.produce(out, e);
+                            };
                             try self.push(out, "{");
                             try self.print(out, "char* temp = Fr_element2str({s});", .{value});
                             try self.push(out, "printf(\"%s\",temp);");
