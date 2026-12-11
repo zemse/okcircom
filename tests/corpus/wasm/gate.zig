@@ -51,13 +51,13 @@ const Floor = struct { []const u8, u32 };
 
 /// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
 const minimum_exact_at = [_]Floor{
-    .{ "bls12377", 875 },
-    .{ "bls12381", 875 },
-    .{ "goldilocks", 875 },
-    .{ "grumpkin", 875 },
-    .{ "pallas", 875 },
-    .{ "secq256r1", 875 },
-    .{ "vesta", 875 },
+    .{ "bls12377", 885 },
+    .{ "bls12381", 885 },
+    .{ "goldilocks", 885 },
+    .{ "grumpkin", 885 },
+    .{ "pallas", 885 },
+    .{ "secq256r1", 885 },
+    .{ "vesta", 885 },
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
