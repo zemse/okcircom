@@ -160,6 +160,43 @@ test "generation is deterministic and lays out the project" {
     try testing.expect(std.mem.indexOf(u8, circuit, "0x") != null);
 }
 
+test "codegen elaborates under --no_init and refuses what the reference rejects" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    // The diagnostics golden `no_init_unset`: under `--no_init` the unset `x` makes `a * x` unknown, so the
+    // reference rejects it with T3001; without the flag `x` is 0.
+    const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = "pragma circom 2.0.0;\ntemplate T() { signal input a; signal output c; var x; c <== a * x; }\ncomponent main = T();\n" }};
+    _ = try circom.elaborateSourcesOptions(arena, &sources, .{}, null, &circom.registered_features);
+    var report: circom.Report = .{ .arena = arena };
+    try testing.expectError(error.InvalidSource, circom.elaborateSourcesOptions(arena, &sources, .{ .no_init = true }, &report, &circom.registered_features));
+    try testing.expect(std.mem.indexOf(u8, report.console, "error[T3001]") != null);
+    try testing.expect(std.mem.indexOf(u8, report.console, "Non quadratic constraints are not allowed!") != null);
+
+    // `generateZig` and `generateRust` elaborate under the request's options too.
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "main.circom", .data = sources[0].bytes });
+    const entry = try tmp.dir.realPathFileAlloc(io, "main.circom", arena);
+    for ([_]bool{ false, true }) |no_init| {
+        const request: circom.Request = .{ .entry = entry, .options = .{ .no_init = no_init } };
+        var zig_report: circom.Report = .{ .arena = arena };
+        const zig_project = circom.generateZig(arena, io, request, &zig_report, null);
+        var rust_report: circom.Report = .{ .arena = arena };
+        const rust_project = circom.generateRust(arena, io, request, &rust_report, null);
+        if (!no_init) {
+            _ = try zig_project;
+            _ = try rust_project;
+            continue;
+        }
+        try testing.expectError(error.InvalidSource, zig_project);
+        try testing.expectError(error.InvalidSource, rust_project);
+        try testing.expect(std.mem.indexOf(u8, zig_report.console, "error[T3001]") != null);
+        try testing.expect(std.mem.indexOf(u8, rust_report.console, "error[T3001]") != null);
+    }
+}
+
 test "requests the generator cannot represent fail closed" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

@@ -36,8 +36,8 @@ const golden_root = "tests/witness/io/golden";
 const o2_root = "tests/witness/io/o2";
 /// The feature lanes' witness goldens live in these directories of each `tests/features/<suite>`.
 const feature_dirs = [_][]const u8{ "witness", "moved" };
-/// The reference's `--no_init` witnesses, run as feature goldens without the flag: the generated code reads an
-/// unset variable as zero, as the reference's fresh frames do.
+/// The reference's `--no_init` witnesses, run as feature goldens compiled and generated under `--no_init`: the
+/// generated code reads an unset variable as zero, as the reference's fresh frames do.
 const no_init_root = "tests/witness/io/no_init";
 
 /// Accepted goldens whose witness differs from the reference's in the interpreter too (see
@@ -154,6 +154,8 @@ const Case = struct {
     /// `--O2round N` and the old heuristics, for an O2 twin.
     rounds: usize = std.math.maxInt(usize),
     old_heuristics: bool = false,
+    /// Compiled, elaborated and generated under `--no_init`.
+    no_init: bool = false,
     golden: bool,
     /// A feature golden, which has no reference O2 outcome.
     feature: bool = false,
@@ -263,7 +265,10 @@ fn featureGoldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime,
             for (try sortedChildren(io, arena, root, parent, .directory)) |name| try featureGolden(io, arena, root, prime, parent, try std.fmt.allocPrint(arena, "{s}/{s}/{s}", .{ suite, sub, name }), name, cases);
         }
     }
-    for (try sortedChildren(io, arena, root, no_init_root, .directory)) |name| try featureGolden(io, arena, root, prime, no_init_root, try std.fmt.allocPrint(arena, "no_init/{s}", .{name}), name, cases);
+    for (try sortedChildren(io, arena, root, no_init_root, .directory)) |name| {
+        try featureGolden(io, arena, root, prime, no_init_root, try std.fmt.allocPrint(arena, "no_init/{s}", .{name}), name, cases);
+        cases.items[cases.items.len - 1].no_init = true;
+    }
 }
 
 fn featureGolden(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, parent: []const u8, case_name: []const u8, name: []const u8, cases: *std.ArrayList(Case)) !void {
@@ -403,6 +408,7 @@ fn checkCli(io: Io, arena: std.mem.Allocator, config: Config, case: *Case, work:
     } });
     if (case.rounds != std.math.maxInt(usize)) try argv.appendSlice(arena, &.{ "--O2round", try std.fmt.allocPrint(arena, "{d}", .{case.rounds}) });
     if (case.old_heuristics) try argv.append(arena, "--use_old_simplification_heuristics");
+    if (case.no_init) try argv.append(arena, "--no_init");
     try argv.appendSlice(arena, &.{ "--prime", @tagName(config.prime), "-o", out });
     var child = try std.process.spawn(io, .{
         .argv = argv.items,
@@ -452,7 +458,7 @@ pub fn main(init: std.process.Init) !void {
         const work = try std.fs.path.join(arena, &.{ work_root, case.name });
         Dir.cwd().deleteTree(io, work) catch {};
         try Dir.cwd().createDirPath(io, work);
-        case.prepared = harness.prepareWith(arena, case.sources, .{ .optimization = case.mode, .field = config.prime, .rounds = case.rounds, .old_heuristics = case.old_heuristics }, "main", config.backend) catch |err| {
+        case.prepared = harness.prepareWith(arena, case.sources, .{ .optimization = case.mode, .field = config.prime, .rounds = case.rounds, .old_heuristics = case.old_heuristics, .no_init = case.no_init }, "main", config.backend) catch |err| {
             if (listedUncompiled(case.name)) {
                 case.skipped = true;
                 totals.uncompiled += 1;

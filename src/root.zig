@@ -232,7 +232,7 @@ fn generateWitness(allocator: std.mem.Allocator, io: std.Io, request: Request, r
     var compiled = try compileSources(allocator, sources.value, request.options, request.clock, report);
     defer compiled.deinit();
     tracker.sources = sources.value;
-    var elaborated = try elaborateSourcesWith(allocator, sources.value, report, &registered_features);
+    var elaborated = try elaborateSourcesOptions(allocator, sources.value, request.options, report, &registered_features);
     defer elaborated.deinit();
     tracker.begin(.witness);
     var failed: witness_codegen.Rejection = .{ .reason = .invalid_plan };
@@ -469,7 +469,15 @@ fn consoleFacts(arena: std.mem.Allocator, program: api.Program) error{OutOfMemor
 /// The pipeline up to elaboration with `features`, for tests that inspect the raw circuit or the witness
 /// plan: sources, parsing, lane lowerings, semantic analysis and elaboration, failing as `compileSourcesWith`.
 pub fn elaborateSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, report: ?*Report, features: *const Features) api.Failure!api.Owned(api.Elaborated) {
-    var tracker: Tracker = try .init(.{}, null, report);
+    return elaborateSourcesOptions(allocator, sources, .{}, report, features);
+}
+
+/// `elaborateSourcesWith` under `options`, so `--no_init` leaves variables unset as `compileSources` does.
+/// The observer is not called.
+pub fn elaborateSourcesOptions(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, report: ?*Report, features: *const Features) api.Failure!api.Owned(api.Elaborated) {
+    var unobserved = options;
+    unobserved.observer = null;
+    var tracker: Tracker = try .init(unobserved, null, report);
     tracker.sources = sources;
     var program = try parse(allocator, &tracker, sources);
     defer program.deinit();
