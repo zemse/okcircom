@@ -472,8 +472,11 @@ fn moveBy(ex: *Executor, frame: *Frame, offset: ir.Register, dims: []const usize
     var total = offset;
     for (items, 0..) |item, position| {
         if (item.value == null or item.value.? >= dims[position]) {
-            const in_range = try binary(ex, frame, .lt, item.register, try ex.constant(frame, dims[position]), span);
-            try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = in_range, .span = span } });
+            // A residue above p/2 compares as negative, so `p - 1 < length` holds without the `>= 0` check.
+            const above = try binary(ex, frame, .ge, item.register, try ex.constant(frame, 0), span);
+            try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = above, .span = span } });
+            const below = try binary(ex, frame, .lt, item.register, try ex.constant(frame, dims[position]), span);
+            try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = below, .span = span } });
         }
         var stride: usize = size;
         for (dims[position + 1 ..]) |rest| stride = std.math.mul(usize, stride, rest) catch return ex.fail(.capacity, span);

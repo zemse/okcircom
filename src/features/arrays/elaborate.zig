@@ -566,16 +566,22 @@ fn flatIndex(ex: *Executor, frame: *Frame, dims: []const usize, items: []const I
     var total: ?ir.Register = null;
     for (items, 0..) |item, position| {
         const length = dims[position];
-        if (item.value == null or item.value.? >= length) {
-            const in_range = try binary(ex, frame, .lt, item.register, try ex.constant(frame, length), span);
-            try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = in_range, .span = span } });
-        }
+        if (item.value == null or item.value.? >= length) try assertInRange(ex, frame, item.register, length, span);
         var stride: usize = 1;
         for (dims[position + 1 ..]) |rest| stride = std.math.mul(usize, stride, rest) catch return ex.fail(.capacity, span);
         const term = if (stride == 1) item.register else try binary(ex, frame, .mul, item.register, try ex.constant(frame, stride), span);
         total = if (total) |sum| try binary(ex, frame, .add, sum, term, span) else term;
     }
     return total orelse return ex.constant(frame, 0);
+}
+
+/// Asserts at run time that `index` is below `length` as an unsigned residue: field comparisons read a
+/// residue above p/2 as negative, so `p - 1 < length` holds and needs the `>= 0` check too.
+fn assertInRange(ex: *Executor, frame: *Frame, index: ir.Register, length: usize, span: api.Span) api.Failure!void {
+    const above = try binary(ex, frame, .ge, index, try ex.constant(frame, 0), span);
+    try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = above, .span = span } });
+    const below = try binary(ex, frame, .lt, index, try ex.constant(frame, length), span);
+    try frame.emitter.emit(ex.scratch, .{ .assert = .{ .condition = below, .span = span } });
 }
 
 /// The register equal to one exactly when `flat + shift` is `cell`.

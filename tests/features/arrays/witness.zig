@@ -91,3 +91,39 @@ test "a constant index past a signal of a component created later fails when the
     try testing.expectError(error.InvalidCircuit, witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, "{\"a\": 2}", .{}, &failed));
     try testing.expectEqual(.assert_failed, failed.runtime.reason);
 }
+
+test "a run-time index that wraps past p/2 fails when the witness reaches it" {
+    // Field comparisons read such an index as negative; the reference's witness reads adjacent memory there
+    // (COMPATIBILITY.md section 8, deliberate deviations).
+    const programs = [_][]const u8{
+        "pragma circom 2.0.0; template T() { signal input a; signal output o; var v[3] = [7, 8, 9]; o <-- v[a]; } component main = T();",
+        "pragma circom 2.0.0; template T() { signal input a; signal output o; var v[3] = [7, 8, 9]; v[a] = 5; o <-- v[0] + v[1] + v[2]; } component main = T();",
+        "pragma circom 2.0.0; template T() { signal input a; signal s[2][3]; signal output o; for (var i = 0; i < 2; i++) for (var j = 0; j < 3; j++) s[i][j] <-- i * 3 + j; o <-- s[1][a]; } component main = T();",
+        "pragma circom 2.0.0; template S(k) { signal output o; o <-- k; } template T() { signal input a; signal output o; component c[3]; for (var i = 0; i < 3; i++) c[i] = S(i); o <-- c[a].o; } component main = T();",
+        "pragma circom 2.2.0; bus P() { signal x; signal y; } template T() { signal input a; P p[3]; signal output o; for (var i = 0; i < 3; i++) { p[i].x <-- i; p[i].y <-- i; } o <-- p[a].y; } component main = T();",
+    };
+    const wrapped = [_][]const u8{
+        "21888242871839275222246405745257275088548364400416034343698204186575808495616",
+        "21888242871839275222246405745257275088548364400416034343698204186575808495615",
+        "4294967296",
+        "18446744073709551617",
+    };
+    for (programs) |program| {
+        errdefer std.debug.print("program {s}\n", .{program});
+        const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = program }};
+        var compiled = try circom.compileSources(testing.allocator, &sources, .{ .optimization = .O1 }, null, null);
+        defer compiled.deinit();
+        var elaborated = try circom.elaborateSourcesWith(testing.allocator, &sources, null, &circom.registered_features);
+        defer elaborated.deinit();
+        var accepted = try witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, "{\"a\": 2}", .{}, null);
+        accepted.deinit();
+        for (wrapped) |value| {
+            errdefer std.debug.print("a = {s}\n", .{value});
+            const input = try std.fmt.allocPrint(testing.allocator, "{{\"a\": \"{s}\"}}", .{value});
+            defer testing.allocator.free(input);
+            var failed: witness_io.Failed = undefined;
+            try testing.expectError(error.InvalidCircuit, witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, input, .{}, &failed));
+            try testing.expectEqual(.assert_failed, failed.runtime.reason);
+        }
+    }
+}
