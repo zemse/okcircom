@@ -399,6 +399,7 @@ pub const Emitter = struct {
     pub fn restoreStores(self: *Emitter, at: usize) error{OutOfMemory}!void {
         const gpa = self.journal.gpa.?;
         const undo = &self.journal.undo;
+        if (undo.items.len == at) return;
         while (undo.items.len > at) switch (undo.pop().?) {
             .added => self.stores.entries.len -= 1,
             .replaced => |change| self.stores.values()[change.index] = change.previous,
