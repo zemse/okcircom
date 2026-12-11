@@ -80,7 +80,9 @@ test "functions run as the reference expands their constants and moves their cal
     var results: [all.len]anyerror!void = undefined;
     parallel.forEach(all.len, &results, struct {
         fn one(slots: *[all.len]anyerror!void, index: usize) void {
-            slots[index] = check(all[index]);
+            var untraced: parallel.Untraced = .init();
+            const result = check(untraced.allocator(), all[index]);
+            slots[index] = if (untraced.deinit()) |_| result else |err| err;
         }
     }.one);
     for (all, results) |case, result| result catch |err| {
@@ -89,8 +91,8 @@ test "functions run as the reference expands their constants and moves their cal
     };
 }
 
-fn check(case: Case) !void {
-    const outcome = try std.json.parseFromSlice(Outcome, testing.allocator, case.outcome, .{ .ignore_unknown_fields = true });
+fn check(gpa: std.mem.Allocator, case: Case) !void {
+    const outcome = try std.json.parseFromSlice(Outcome, gpa, case.outcome, .{ .ignore_unknown_fields = true });
     defer outcome.deinit();
     try testing.expectEqualStrings(case.id, outcome.value.case_id);
     var digest: [32]u8 = undefined;
@@ -99,15 +101,15 @@ fn check(case: Case) !void {
 
     const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source }};
     const optimization: @FieldType(api.CompileOptions, "optimization") = if (std.mem.eql(u8, outcome.value.mode, "O0")) .O0 else .O1;
-    var compiled = try circom.compileSources(testing.allocator, &sources, .{ .optimization = optimization }, null, null);
+    var compiled = try circom.compileSources(gpa, &sources, .{ .optimization = optimization }, null, null);
     defer compiled.deinit();
     try testing.expectEqualSlices(u8, case.r1cs, compiled.value.r1cs);
     try testing.expectEqualSlices(u8, case.sym, compiled.value.sym);
-    var elaborated = try circom.elaborateSourcesWith(testing.allocator, &sources, null, &circom.registered_features);
+    var elaborated = try circom.elaborateSourcesWith(gpa, &sources, null, &circom.registered_features);
     defer elaborated.deinit();
-    var log: std.Io.Writer.Allocating = .init(testing.allocator);
+    var log: std.Io.Writer.Allocating = .init(gpa);
     defer log.deinit();
-    var generated = try witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, case.input, .{ .log = &log.writer }, null);
+    var generated = try witness_io.generate(gpa, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, case.input, .{ .log = &log.writer }, null);
     defer generated.deinit();
     try testing.expectEqualSlices(u8, case.wtns, generated.value);
     try testing.expectEqualStrings(case.stdout, log.written());

@@ -4,6 +4,7 @@
 //! (a false `assert`, a non-quadratic product of folded signals). One statement per line, so a line-based
 //! reducer keeps the syntax intact as long as it removes whole statements.
 const std = @import("std");
+const parallel = @import("parallel");
 
 pub const Options = struct {
     /// Share of seeds, in percent, that carry one deliberate mutation.
@@ -1136,131 +1137,171 @@ test "some seeds instantiate a family of templates that call a function" {
     try std.testing.expect(with > 10 and with < 100);
 }
 
+/// Runs `check(context, allocator, seed)` for every seed below `count` on `parallel.checkAll`'s threads, each seed
+/// on a `parallel.Untraced` allocator of its own.
+fn eachSeed(count: usize, context: anytype, comptime check: fn (@TypeOf(context), std.mem.Allocator, usize) anyerror!void) !void {
+    const Seeds = struct {
+        context: @TypeOf(context),
+
+        fn one(seeds: @This(), seed: usize) anyerror!void {
+            var untraced: parallel.Untraced = .init();
+            const result = check(seeds.context, untraced.allocator(), seed);
+            try untraced.deinit();
+            return result;
+        }
+    };
+    try parallel.checkAll(std.testing.allocator, count, Seeds{ .context = context }, Seeds.one);
+}
+
 test "every mutation is reachable and none appears with invalid_percent zero" {
-    const allocator = std.testing.allocator;
+    var mutations: [2000]Mutation = undefined;
+    try eachSeed(mutations.len, &mutations, struct {
+        fn check(seen: *[2000]Mutation, allocator: std.mem.Allocator, seed: usize) anyerror!void {
+            const program = try generate(allocator, seed, .{ .invalid_percent = 100 });
+            defer allocator.free(program.source);
+            seen[seed] = program.mutation;
+            const valid = try generate(allocator, seed, .{ .invalid_percent = 0 });
+            defer allocator.free(valid.source);
+            try std.testing.expectEqual(Mutation.none, valid.mutation);
+        }
+    }.check);
     var seen: std.EnumSet(Mutation) = .empty;
-    for (0..2000) |seed| {
-        const program = try generate(allocator, seed, .{ .invalid_percent = 100 });
-        defer allocator.free(program.source);
-        seen.insert(program.mutation);
-        const valid = try generate(allocator, seed, .{ .invalid_percent = 0 });
-        defer allocator.free(valid.source);
-        try std.testing.expectEqual(Mutation.none, valid.mutation);
-    }
+    for (mutations) |mutation| seen.insert(mutation);
     try std.testing.expect(!seen.contains(.none));
     try std.testing.expectEqual(std.enums.values(Mutation).len - 1, seen.count());
 }
 
 test "buses and their mutations only appear with bus_percent, and every bus mutation is reachable" {
-    const allocator = std.testing.allocator;
+    const Seed = struct { bus_mutation: BusMutation, with: bool };
+    var seeds: [2000]Seed = undefined;
+    try eachSeed(seeds.len, &seeds, struct {
+        fn check(all: *[2000]Seed, allocator: std.mem.Allocator, seed: usize) anyerror!void {
+            const plain = try generate(allocator, seed, .{});
+            defer allocator.free(plain.source);
+            try std.testing.expect(std.mem.indexOf(u8, plain.source, "bus Pt()") == null);
+            try std.testing.expectEqual(BusMutation.none, plain.bus_mutation);
+            const program = try generate(allocator, seed, .{ .bus_percent = 100 });
+            defer allocator.free(program.source);
+            try std.testing.expect(std.mem.indexOf(u8, program.source, "bus Pt()") != null);
+            const again = try generate(allocator, seed, .{ .bus_percent = 100 });
+            defer allocator.free(again.source);
+            try std.testing.expectEqualStrings(program.source, again.source);
+            try std.testing.expectEqual(plain.mutation, program.mutation);
+            if (program.bus_mutation != .none) try std.testing.expectEqual(Mutation.none, program.mutation);
+            all[seed] = .{
+                .bus_mutation = program.bus_mutation,
+                .with = std.mem.indexOf(u8, program.source, "Seg(") != null and std.mem.indexOf(u8, program.source, "{mx}") != null,
+            };
+        }
+    }.check);
     var seen: std.EnumSet(BusMutation) = .empty;
     var with: usize = 0;
-    for (0..2000) |seed| {
-        const plain = try generate(allocator, seed, .{});
-        defer allocator.free(plain.source);
-        try std.testing.expect(std.mem.indexOf(u8, plain.source, "bus Pt()") == null);
-        try std.testing.expectEqual(BusMutation.none, plain.bus_mutation);
-        const program = try generate(allocator, seed, .{ .bus_percent = 100 });
-        defer allocator.free(program.source);
-        try std.testing.expect(std.mem.indexOf(u8, program.source, "bus Pt()") != null);
-        const again = try generate(allocator, seed, .{ .bus_percent = 100 });
-        defer allocator.free(again.source);
-        try std.testing.expectEqualStrings(program.source, again.source);
-        try std.testing.expectEqual(plain.mutation, program.mutation);
-        if (program.bus_mutation != .none) try std.testing.expectEqual(Mutation.none, program.mutation);
-        seen.insert(program.bus_mutation);
-        if (std.mem.indexOf(u8, program.source, "Seg(") != null and std.mem.indexOf(u8, program.source, "{mx}") != null) with += 1;
+    for (seeds) |seed| {
+        seen.insert(seed.bus_mutation);
+        if (seed.with) with += 1;
     }
     try std.testing.expectEqual(std.enums.values(BusMutation).len, seen.count());
     try std.testing.expect(with > 200);
 }
 
 test "extra failing definitions only appear with multi_error_percent and leave the rest of the program unchanged" {
-    const allocator = std.testing.allocator;
+    const Seed = struct { extra_errors: std.EnumSet(ExtraError), partial: bool };
+    var seeds: [2000]Seed = undefined;
+    try eachSeed(seeds.len, &seeds, struct {
+        fn check(all: *[2000]Seed, allocator: std.mem.Allocator, seed: usize) anyerror!void {
+            const options: Options = .{ .bus_percent = 20 };
+            const plain = try generate(allocator, seed, options);
+            defer allocator.free(plain.source);
+            try std.testing.expectEqual(@as(u8, 0), plain.extra_count);
+            var multi_options = options;
+            multi_options.multi_error_percent = 100;
+            const multi = try generate(allocator, seed, multi_options);
+            defer allocator.free(multi.source);
+            try std.testing.expect(multi.extra_count >= 2 and multi.extra_count <= 4);
+            try std.testing.expectEqual(plain.mutation, multi.mutation);
+            try std.testing.expectEqual(plain.bus_mutation, multi.bus_mutation);
+            // The extra definitions sit as one block right before the main template.
+            const plain_at = std.mem.indexOf(u8, plain.source, "template Main(n) {").?;
+            const multi_at = std.mem.indexOf(u8, multi.source, "template Main(n) {").?;
+            try std.testing.expectEqualStrings(plain.source[0..plain_at], multi.source[0..plain_at]);
+            try std.testing.expectEqualStrings(plain.source[plain_at..], multi.source[multi_at..]);
+            var partial_options = options;
+            partial_options.multi_error_percent = 10;
+            const partial = try generate(allocator, seed, partial_options);
+            defer allocator.free(partial.source);
+            all[seed] = .{ .extra_errors = multi.extra_errors, .partial = partial.extra_count > 0 };
+        }
+    }.check);
     var seen: std.EnumSet(ExtraError) = .empty;
     var with: usize = 0;
-    for (0..2000) |seed| {
-        const options: Options = .{ .bus_percent = 20 };
-        const plain = try generate(allocator, seed, options);
-        defer allocator.free(plain.source);
-        try std.testing.expectEqual(@as(u8, 0), plain.extra_count);
-        var multi_options = options;
-        multi_options.multi_error_percent = 100;
-        const multi = try generate(allocator, seed, multi_options);
-        defer allocator.free(multi.source);
-        try std.testing.expect(multi.extra_count >= 2 and multi.extra_count <= 4);
-        try std.testing.expectEqual(plain.mutation, multi.mutation);
-        try std.testing.expectEqual(plain.bus_mutation, multi.bus_mutation);
-        // The extra definitions sit as one block right before the main template.
-        const plain_at = std.mem.indexOf(u8, plain.source, "template Main(n) {").?;
-        const multi_at = std.mem.indexOf(u8, multi.source, "template Main(n) {").?;
-        try std.testing.expectEqualStrings(plain.source[0..plain_at], multi.source[0..plain_at]);
-        try std.testing.expectEqualStrings(plain.source[plain_at..], multi.source[multi_at..]);
-        seen.setUnion(multi.extra_errors);
-        var partial_options = options;
-        partial_options.multi_error_percent = 10;
-        const partial = try generate(allocator, seed, partial_options);
-        defer allocator.free(partial.source);
-        if (partial.extra_count > 0) with += 1;
+    for (seeds) |seed| {
+        seen.setUnion(seed.extra_errors);
+        if (seed.partial) with += 1;
     }
     try std.testing.expectEqual(std.enums.values(ExtraError).len, seen.count());
     try std.testing.expect(with > 100 and with < 300);
 }
 
 test "satisfiable checks only appear with satisfiable_percent and keep the program's shape" {
-    const allocator = std.testing.allocator;
-    var with: usize = 0;
-    for (0..2000) |seed| {
-        const plain = try generate(allocator, seed, .{ .bus_percent = 20 });
-        defer allocator.free(plain.source);
-        try std.testing.expect(!plain.satisfiable);
-        const checked = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 100 });
-        defer allocator.free(checked.source);
-        try std.testing.expect(checked.satisfiable);
-        try std.testing.expectEqual(plain.mutation, checked.mutation);
-        try std.testing.expectEqual(std.mem.count(u8, plain.source, "\n"), std.mem.count(u8, checked.source, "\n"));
-        try std.testing.expectEqual(std.mem.count(u8, plain.source, "==="), std.mem.count(u8, checked.source, "==="));
-        // The linear check repeats its hint, and the quadratic one cancels its operands.
-        var lines = std.mem.splitScalar(u8, checked.source, '\n');
-        var hint: ?[]const u8 = null;
-        while (lines.next()) |line| {
-            if (std.mem.indexOf(u8, line, " <-- ")) |at| {
-                hint = line[at + " <-- ".len .. line.len - 1];
-            } else if (std.mem.indexOf(u8, line, " === ")) |at| {
-                const left = std.mem.trim(u8, line[0..at], " ");
-                if (std.mem.indexOf(u8, left, " * (") != null) continue;
-                if (std.mem.indexOfScalar(u8, left, ' ') != null) continue;
-                if (hint) |text| {
-                    if (std.mem.eql(u8, line[at + " === ".len .. line.len - 1], text)) with += 1;
+    var repeated: [2000]usize = undefined;
+    try eachSeed(repeated.len, &repeated, struct {
+        fn check(all: *[2000]usize, allocator: std.mem.Allocator, seed: usize) anyerror!void {
+            const plain = try generate(allocator, seed, .{ .bus_percent = 20 });
+            defer allocator.free(plain.source);
+            try std.testing.expect(!plain.satisfiable);
+            const checked = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 100 });
+            defer allocator.free(checked.source);
+            try std.testing.expect(checked.satisfiable);
+            try std.testing.expectEqual(plain.mutation, checked.mutation);
+            try std.testing.expectEqual(std.mem.count(u8, plain.source, "\n"), std.mem.count(u8, checked.source, "\n"));
+            try std.testing.expectEqual(std.mem.count(u8, plain.source, "==="), std.mem.count(u8, checked.source, "==="));
+            // The linear check repeats its hint, and the quadratic one cancels its operands.
+            var with: usize = 0;
+            var lines = std.mem.splitScalar(u8, checked.source, '\n');
+            var hint: ?[]const u8 = null;
+            while (lines.next()) |line| {
+                if (std.mem.indexOf(u8, line, " <-- ")) |at| {
+                    hint = line[at + " <-- ".len .. line.len - 1];
+                } else if (std.mem.indexOf(u8, line, " === ")) |at| {
+                    const left = std.mem.trim(u8, line[0..at], " ");
+                    if (std.mem.indexOf(u8, left, " * (") != null) continue;
+                    if (std.mem.indexOfScalar(u8, left, ' ') != null) continue;
+                    if (hint) |text| {
+                        if (std.mem.eql(u8, line[at + " === ".len .. line.len - 1], text)) with += 1;
+                    }
                 }
             }
+            all[seed] = with;
+            const partial = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 50 });
+            defer allocator.free(partial.source);
+            try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.satisfiable) checked.source else plain.source));
         }
-        const partial = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 50 });
-        defer allocator.free(partial.source);
-        try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.satisfiable) checked.source else plain.source));
-    }
+    }.check);
+    var with: usize = 0;
+    for (repeated) |count| with += count;
     try std.testing.expect(with > 100);
 }
 
 test "feature statements only appear with feature_percent and leave the other seeds unchanged" {
-    const allocator = std.testing.allocator;
-    var with: usize = 0;
-    for (0..1000) |seed| {
-        const plain = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75 });
-        defer allocator.free(plain.source);
-        try std.testing.expect(!plain.features);
-        const featured = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 100 });
-        defer allocator.free(featured.source);
-        try std.testing.expect(featured.features);
-        try std.testing.expectEqual(plain.mutation, featured.mutation);
-        if (std.mem.indexOf(u8, featured.source, "function fw(") != null) with += 1;
-        try std.testing.expect(std.mem.indexOf(u8, featured.source, "function fe(a, b) {") != null);
-        try std.testing.expect(std.mem.indexOf(u8, featured.source, "function fr(n, x) {") != null);
-        const partial = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 40 });
-        defer allocator.free(partial.source);
-        try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.features) featured.source else plain.source));
-    }
-    try std.testing.expectEqual(1000, with);
+    var withs: [1000]bool = undefined;
+    try eachSeed(withs.len, &withs, struct {
+        fn check(all: *[1000]bool, allocator: std.mem.Allocator, seed: usize) anyerror!void {
+            const plain = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75 });
+            defer allocator.free(plain.source);
+            try std.testing.expect(!plain.features);
+            const featured = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 100 });
+            defer allocator.free(featured.source);
+            try std.testing.expect(featured.features);
+            try std.testing.expectEqual(plain.mutation, featured.mutation);
+            all[seed] = std.mem.indexOf(u8, featured.source, "function fw(") != null;
+            try std.testing.expect(std.mem.indexOf(u8, featured.source, "function fe(a, b) {") != null);
+            try std.testing.expect(std.mem.indexOf(u8, featured.source, "function fr(n, x) {") != null);
+            const partial = try generate(allocator, seed, .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 40 });
+            defer allocator.free(partial.source);
+            try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.features) featured.source else plain.source));
+        }
+    }.check);
+    try std.testing.expectEqual(withs.len, std.mem.count(bool, &withs, &.{true}));
 }
 
 test "the many partly wired shapes write five or more partly wired siblings or a wide component read early" {

@@ -7,6 +7,7 @@ const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
 const manifest = @import("manifest");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Io = std.Io;
@@ -55,7 +56,7 @@ fn hexDigest(bytes: []const u8) [64]u8 {
 const Counts = struct { exact: usize = 0, rejected: usize = 0, skipped: usize = 0 };
 
 /// Compiles one fixture at `prime` and compares it with its record; returns a problem or null.
-fn check(arena: std.mem.Allocator, root: Io.Dir, prime: api.Prime, suite: []const u8, entry: Entry, counts: *Counts) !?[]const u8 {
+fn check(gpa: std.mem.Allocator, arena: std.mem.Allocator, root: Io.Dir, prime: api.Prime, suite: []const u8, entry: Entry, counts: *Counts) !?[]const u8 {
     if (std.mem.eql(u8, entry.classification, "reference_timeout")) {
         counts.skipped += 1;
         return null;
@@ -72,7 +73,7 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, prime: api.Prime, suite: []cons
     const includes = try arena.alloc([]const u8, plan.include_dirs.len);
     for (includes, plan.include_dirs) |*include, dir| include.* = try std.fs.path.join(arena, &.{ base, dir });
     var report: circom.Report = .{};
-    const result = circom.compileFiles(testing.allocator, testing.io, .{
+    const result = circom.compileFiles(gpa, testing.io, .{
         .entry = try std.fs.path.join(arena, &.{ base, plan.entry }),
         .include_dirs = includes,
         .options = .{ .optimization = if (plan.mode == .O0) .O0 else .O1, .field = prime },
@@ -103,6 +104,7 @@ test "every other prime reproduces the reference corpus records" {
     defer root.close(testing.io);
     const previous = api.prime;
     defer api.prime = previous;
+    var untraced: parallel.Untraced = .init();
     var problems: usize = 0;
     var total: Counts = .{};
     for (std.enums.values(api.Prime)) |prime| {
@@ -114,7 +116,7 @@ test "every other prime reproduces the reference corpus records" {
         var counts: Counts = .{};
         var suites = record.suites.map.iterator();
         while (suites.next()) |suite| for (suite.value_ptr.*) |entry| {
-            if (try check(arena, root, prime, suite.key_ptr.*, entry, &counts)) |problem| {
+            if (try check(untraced.allocator(), arena, root, prime, suite.key_ptr.*, entry, &counts)) |problem| {
                 std.debug.print("{t} {s}/{s}: {s}\n", .{ prime, suite.key_ptr.*, entry.case, problem });
                 problems += 1;
             }
@@ -123,6 +125,7 @@ test "every other prime reproduces the reference corpus records" {
         total.rejected += counts.rejected;
         total.skipped += counts.skipped;
     }
+    try untraced.deinit();
     try testing.expectEqual(0, problems);
     try testing.expect(total.exact > 0);
 }

@@ -10,6 +10,7 @@ const circom = @import("circom");
 const manifest = @import("manifest");
 const field = @import("field");
 const lane = @import("lane");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Io = std.Io;
@@ -365,8 +366,9 @@ test "every accepted capture's plan satisfies its produced R1CS" {
     var counts: std.EnumArray(Kind, usize) = .initFill(0);
     var rows: usize = 0;
     var problems: usize = 0;
+    var untraced: parallel.Untraced = .init();
     for (directories) |directory| {
-        const result = (try sweepCase(testing.allocator, arena, root, directory)) orelse continue;
+        const result = (try sweepCase(untraced.allocator(), arena, root, directory)) orelse continue;
         if (result.problem) |problem| {
             std.debug.print("sweep: {s} {s}\n", .{ std.fs.path.basename(directory), problem });
             problems += 1;
@@ -375,6 +377,7 @@ test "every accepted capture's plan satisfies its produced R1CS" {
         counts.getPtr(result.kind).* += 1;
         rows += result.rows;
     }
+    try untraced.deinit();
     try testing.expectEqual(0, problems);
     // Every listed case is present in both modes.
     var listed: std.EnumArray(Kind, usize) = .initFill(0);

@@ -14,6 +14,7 @@ const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
 const lane = @import("lane");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Io = std.Io;
@@ -145,7 +146,7 @@ fn read(arena: std.mem.Allocator, root: Io.Dir, parts: []const []const u8) ![]co
 
 /// Checks one case at `prime`; returns how it matched, or a description of the mismatch. Without `recorded`
 /// the outcome is the golden's own (BN128) files.
-fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8, prime: api.Prime, recorded: ?Recorded) !union(enum) { matched: Kind, problem: []const u8 } {
+fn check(gpa: std.mem.Allocator, arena: std.mem.Allocator, root: Io.Dir, name: []const u8, prime: api.Prime, recorded: ?Recorded) !union(enum) { matched: Kind, problem: []const u8 } {
     const dir = try std.fs.path.join(arena, &.{ golden_root, name });
     const case = try std.json.parseFromSliceLeaky(CaseFile, arena, try read(arena, root, &.{ dir, "case.json" }), .{});
     const outcome: Outcome = if (recorded) |entry| .{
@@ -175,7 +176,6 @@ fn check(arena: std.mem.Allocator, root: Io.Dir, name: []const u8, prime: api.Pr
         .bytes = try read(arena, root, &.{ dir, "sources", file }),
     };
 
-    const gpa = testing.allocator;
     var compiled = try circom.compileSources(gpa, sources, .{ .optimization = if (std.mem.eql(u8, case.mode, "O0")) .O0 else .O1, .field = prime }, null, null);
     defer compiled.deinit();
     var elaborated = try circom.elaborateSourcesWith(gpa, sources, null, &circom.registered_features);
@@ -274,6 +274,7 @@ test "okcircom reproduces every reference witness golden" {
     const arena = arena_state.allocator();
     var root = try repositoryRoot(arena);
     defer root.close(testing.io);
+    var untraced: parallel.Untraced = .init();
     var counts: std.EnumArray(Kind, usize) = .initFill(0);
     var problems: usize = 0;
     const names = try sortedChildren(arena, root, golden_root, .directory);
@@ -286,7 +287,7 @@ test "okcircom reproduces every reference witness golden" {
         }
     }
     for (names) |name| {
-        switch (try check(arena, root, name, .bn128, null)) {
+        switch (try check(untraced.allocator(), arena, root, name, .bn128, null)) {
             .matched => |kind| counts.getPtr(kind).* += 1,
             .problem => |problem| for (divergences) |known| {
                 if (std.mem.eql(u8, known.name, name) and std.mem.eql(u8, known.problem, problem)) {
@@ -299,6 +300,7 @@ test "okcircom reproduces every reference witness golden" {
             },
         }
     }
+    try untraced.deinit();
     try testing.expectEqual(0, problems);
     // 151 goldens: 112 byte-identical witnesses (13 of B42's custom templates), 28 input rejections matching
     // the reference's error line, 10 run-time check failures or divisions by zero and the listed divergences.
@@ -314,6 +316,7 @@ test "every other prime reproduces the reference witness records" {
     const arena = arena_state.allocator();
     var root = try repositoryRoot(arena);
     defer root.close(testing.io);
+    var untraced: parallel.Untraced = .init();
     const previous = api.prime;
     defer api.prime = previous;
     const names = try sortedChildren(arena, root, golden_root, .directory);
@@ -328,7 +331,7 @@ test "every other prime reproduces the reference witness records" {
         try testing.expectEqual(names.len, record.cases.len);
         for (names, record.cases) |name, entry| {
             try testing.expectEqualStrings(name, entry.case_id);
-            switch (try check(arena, root, name, prime, entry)) {
+            switch (try check(untraced.allocator(), arena, root, name, prime, entry)) {
                 .matched => |kind| identical += @intFromBool(kind == .identical),
                 .problem => |problem| for (divergences) |known| {
                     if (std.mem.eql(u8, known.name, name) and std.mem.eql(u8, known.problem, problem)) break;
@@ -339,6 +342,7 @@ test "every other prime reproduces the reference witness records" {
             }
         }
     }
+    try untraced.deinit();
     try testing.expectEqual(0, problems);
     try testing.expect(identical > 0);
 }

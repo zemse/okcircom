@@ -1,6 +1,7 @@
 const std = @import("std");
 const api = @import("api");
 const lane = @import("lane");
+const parallel = @import("parallel");
 
 test {
     _ = @import("primes.zig");
@@ -508,10 +509,12 @@ test "every other prime agrees with the big-integer oracle" {
     defer api.prime = previous;
     var prng = std.Random.DefaultPrng.init(seed ^ 3);
     const random = prng.random();
+    var untraced: parallel.Untraced = .init();
+    const gpa = untraced.allocator();
     for (other_primes) |entry| {
         const prime, const decimal = entry;
         api.prime = prime;
-        var oracle = try Oracle.initPrime(std.testing.allocator, decimal);
+        var oracle = try Oracle.initPrime(gpa, decimal);
         defer oracle.deinit();
         const q = oracle.modulus;
         try std.testing.expectEqual(prime.modulus(), q);
@@ -531,11 +534,12 @@ test "every other prime agrees with the big-integer oracle" {
         for (0..100) |_| {
             const spelling = buffer[0 .. 1 + random.uintLessThan(usize, buffer.len)];
             for (spelling) |*byte| byte.* = std.fmt.digitToChar(random.uintLessThan(u8, 16), .lower);
-            var expected = try Big.init(std.testing.allocator);
+            var expected = try Big.init(gpa);
             defer expected.deinit();
             try expected.setString(16, spelling);
             try oracle.reduce(&expected);
             try std.testing.expectEqual(try expected.toInt(u256), residue(try lane.parse(spelling, 16)));
         }
     }
+    try untraced.deinit();
 }

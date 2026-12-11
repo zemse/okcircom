@@ -34,6 +34,26 @@ pub fn forEach(count: usize, context: anytype, comptime work: fn (@TypeOf(contex
 
 const max_threads = 64;
 
+/// A leak-checked allocator that records no stack traces. In Debug `std.testing.allocator` unwinds one on every
+/// allocation, taking a process-wide lock for each frame (`std.debug.SelfInfo`), so in-process compiles spend most
+/// of their time there and threads sharing it run no faster than a loop.
+pub const Untraced = struct {
+    safe: std.heap.SafeAllocator,
+
+    pub fn init() Untraced {
+        return .{ .safe = .init(std.heap.smp_allocator, .{ .stack_trace_frames = 0 }) };
+    }
+
+    pub fn allocator(untraced: *Untraced) std.mem.Allocator {
+        return untraced.safe.allocator();
+    }
+
+    /// Frees and logs what leaked, failing when anything did.
+    pub fn deinit(untraced: *Untraced) error{MemoryLeak}!void {
+        if (untraced.safe.deinit() != 0) return error.MemoryLeak;
+    }
+};
+
 /// Calls `check(context, index)` for every `index < count` as `forEach` does, then returns the error of the
 /// first index that failed, if any.
 pub fn checkAll(gpa: std.mem.Allocator, count: usize, context: anytype, comptime check: fn (@TypeOf(context), usize) anyerror!void) !void {
