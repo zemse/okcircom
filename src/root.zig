@@ -736,7 +736,8 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
         const instances = elaborated.value.witness.bodies.len;
         elaborated.deinit();
         const found = panic orelse return errorsAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, executed.lengths.items);
-        return panicAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, found[0], found[1]);
+        // Circom panics in `export`, before it prints the CA01 and CA02 warnings of `--inspect`.
+        return panicAfterInstances(tracker, instances, elaborate.inspect.beforeAnalysis(executed.warnings.items), executed.logs.items, found[0], found[1]);
     }
     if (printed) |out| out.* = .{ .warnings = executed.warnings.items, .logs = executed.logs.items };
     tracker.end(.elaborate);

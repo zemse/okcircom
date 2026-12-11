@@ -120,6 +120,15 @@ fn visitNode(arena: std.mem.Allocator, nodes: []const Node, node: Node, template
     }
 }
 
+/// The warnings before the analysis' own, which `analyse` appends last: what circom prints before `export`,
+/// where it panics on the constructs okcircom refuses after `template instances`.
+pub fn beforeAnalysis(warnings: []const api.Reference) []const api.Reference {
+    for (warnings, 0..) |warning, at| {
+        if (std.mem.eql(u8, warning.code, "CA01") or std.mem.eql(u8, warning.code, "CA02")) return warnings[0..at];
+    }
+    return warnings;
+}
+
 /// `split_signal_name_index`: the components of a dotted name, the last without its array indexes.
 fn baseName(name: []const u8) []const u8 {
     const dot = if (std.mem.lastIndexOfScalar(u8, name, '.')) |at| at + 1 else 0;
@@ -131,4 +140,14 @@ test "base names drop the last component's indexes" {
     try std.testing.expectEqualStrings("c[1].a", baseName("c[1].a[0][2]"));
     try std.testing.expectEqualStrings("x", baseName("x[3]"));
     try std.testing.expectEqualStrings("y", baseName("y"));
+}
+
+test "the warnings before the analysis drop CA01 and CA02" {
+    const warnings = [_]api.Reference{
+        .{ .severity = .warning, .code = "T3002", .message = "" },
+        .{ .severity = .warning, .code = "CA01", .message = "" },
+        .{ .severity = .warning, .code = "CA02", .message = "" },
+    };
+    try std.testing.expectEqual(@as(usize, 1), beforeAnalysis(&warnings).len);
+    try std.testing.expectEqual(@as(usize, 1), beforeAnalysis(warnings[0..1]).len);
 }
