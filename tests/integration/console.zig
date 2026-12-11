@@ -5,10 +5,10 @@
 //! followed by the okcircom extensions; `unsupported` fails naming the owning bucket and writes nothing. A case's
 //! `setup` (directories, then files) is staged after the fixture, and a setup file left in place must keep its
 //! bytes, except one the case `replaces`, whose bytes must have the SHA-256 the reference left (`after`). A
-//! `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and
-//! still differ, so it fails once it matches. Where the reference panics (exit 101), okcircom's refusal must also
-//! print its stdout, create its files and start its stderr with what the reference printed before the panic. A stderr may also match one of the case's `variants`, the other
-//! texts the reference printed over the capture's runs.
+//! `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and still differ,
+//! so it fails once it matches. Where the reference panics (exit 101), okcircom's refusal must also print its
+//! stdout, create its files and start its stderr with what the reference printed before the panic. A stderr may
+//! also match one of the case's `variants`, the other texts the reference printed over the capture's runs.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
 //! `report_gaps`, which must still differ.
 const std = @import("std");

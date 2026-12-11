@@ -6,10 +6,11 @@
 //! REPETITIONS times, each in a fresh staging directory, and writes OUT_JSON: per case its arguments, exit
 //! code, stdout, stderr and every file the run created, by SHA-256 and length, with whether the repetitions
 //! agreed byte for byte; the outputs' digests of each repetition whose files differed from the first's go to
-//! `output_variants`, so a gate can accept any order the reference wrote. A substitution log also records `entries_sha256` and, below O2, `constants_sha256`
-//! (`json_log`), and under O2 `.r1cs` and `_constraints.json` record `rows_sha256`; repetitions must agree on
-//! these even where the reference's order varies, except that an O2 log's entry set may vary from round 3 on
-//! (COMPATIBILITY.md §9), so the other sets seen go to `entries_variants`. An inline case may declare
+//! `output_variants`, so a gate can accept any order the reference wrote. A substitution log also records
+//! `entries_sha256` and, below O2, `constants_sha256` (`json_log`), and under O2 `.r1cs` and `_constraints.json`
+//! record `rows_sha256`; repetitions must agree on these even where the reference's order varies, except that an O2
+//! log's entry set may vary from round 3 on (COMPATIBILITY.md §9), so the other sets seen go to
+//! `entries_variants`. An inline case may declare
 //! `row_order_varies` where the reference's unbounded O2 row order is a race its runs need not show; its
 //! golden carries the flag. Small files are inlined. A corpus case
 //! takes a committed manifest's argv, without `drop`, plus `extra`; its sources come from the case directory,
