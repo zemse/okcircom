@@ -1,7 +1,7 @@
-//! B33/B34 backend gates: every reference witness golden (`tests/witness/io/golden`, and the feature lanes'
-//! `tests/features/*/witness` and `tests/features/*/moved`) and every accepted capture
-//! (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its Zig or
-//! cargo project generated twice (byte-identical), checked against `okcircom --zig`/`--rust` for
+//! B33/B34 backend gates: every reference witness golden (`tests/witness/io/golden`, the feature lanes'
+//! `tests/features/*/witness` and `tests/features/*/moved`, and `tests/witness/io/no_init`) and every
+//! accepted capture (`tests/corpus/*/captures`, `tests/features/*/captures`) is compiled in-process, its
+//! Zig or cargo project generated twice (byte-identical), checked against `okcircom --zig`/`--rust` for
 //! single-file cases, built (the Rust one also linted with `cargo clippy -- -D warnings`), and run.
 //! Every run must match the interpreter (B23 with B25 io) exactly: the same `.wtns` bytes, the same
 //! input rejection line, or the same fault, and the same `log` output on stdout. Goldens use their
@@ -21,7 +21,8 @@
 //! old heuristics has a twin `<case>.o2r1`, `.o2r2` or `.o2old` there too. `--only .o2` selects them.
 //!
 //! Projects are written to OUT/<case> (default zig-out/codegen-<backend>) and kept only for failing
-//! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches.
+//! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches; the O2
+//! twins are counted apart from the other cases, so each shard gets a like share of them.
 const std = @import("std");
 const api = @import("api");
 const manifest = @import("manifest");
@@ -35,6 +36,9 @@ const golden_root = "tests/witness/io/golden";
 const o2_root = "tests/witness/io/o2";
 /// The feature lanes' witness goldens live in these directories of each `tests/features/<suite>`.
 const feature_dirs = [_][]const u8{ "witness", "moved" };
+/// The reference's `--no_init` witnesses, run as feature goldens without the flag: the generated code reads an
+/// unset variable as zero, as the reference's fresh frames do.
+const no_init_root = "tests/witness/io/no_init";
 
 /// Accepted goldens whose witness differs from the reference's in the interpreter too (see
 /// tests/witness/io/golden.zig); the generated binary must reproduce the interpreter.
@@ -250,32 +254,36 @@ fn goldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases:
 }
 
 /// The feature lanes' witness goldens (`tests/features/<suite>/witness/<case>`, laid out as the goldens
-/// are), named `<suite>/<dir>/<case>`. Only BN128 has a reference witness.
+/// are), named `<suite>/<dir>/<case>`, then those of `tests/witness/io/no_init`, named `no_init/<case>`.
+/// Only BN128 has a reference witness.
 fn featureGoldens(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, cases: *std.ArrayList(Case)) !void {
-    const Outcome = struct { mode: []const u8, @"error": ?[]const u8 };
     for (try sortedChildren(io, arena, root, "tests/features", .directory)) |suite| {
         for (feature_dirs) |sub| {
             const parent = try std.fs.path.join(arena, &.{ "tests/features", suite, sub });
-            for (try sortedChildren(io, arena, root, parent, .directory)) |name| {
-                const dir = try std.fs.path.join(arena, &.{ parent, name });
-                const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
-                const mode: harness.Mode = if (std.mem.eql(u8, outcome.mode, "O0")) .O0 else if (std.mem.eql(u8, outcome.mode, "O1")) .O1 else return error.InvalidManifest;
-                const inputs = try arena.alloc([]const u8, 1);
-                inputs[0] = try read(io, arena, root, &.{ dir, "input.json" });
-                try cases.append(arena, .{
-                    .name = try std.fmt.allocPrint(arena, "{s}/{s}/{s}", .{ suite, sub, name }),
-                    .dir = dir,
-                    .sources = try goldenSources(io, arena, root, dir),
-                    .entry = "sources/main.circom",
-                    .mode = mode,
-                    .golden = true,
-                    .feature = true,
-                    .inputs = inputs,
-                    .reference = if (outcome.@"error" == null and prime == .bn128) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null,
-                });
-            }
+            for (try sortedChildren(io, arena, root, parent, .directory)) |name| try featureGolden(io, arena, root, prime, parent, try std.fmt.allocPrint(arena, "{s}/{s}/{s}", .{ suite, sub, name }), name, cases);
         }
     }
+    for (try sortedChildren(io, arena, root, no_init_root, .directory)) |name| try featureGolden(io, arena, root, prime, no_init_root, try std.fmt.allocPrint(arena, "no_init/{s}", .{name}), name, cases);
+}
+
+fn featureGolden(io: Io, arena: std.mem.Allocator, root: Dir, prime: api.Prime, parent: []const u8, case_name: []const u8, name: []const u8, cases: *std.ArrayList(Case)) !void {
+    const Outcome = struct { mode: []const u8, @"error": ?[]const u8 };
+    const dir = try std.fs.path.join(arena, &.{ parent, name });
+    const outcome = try std.json.parseFromSliceLeaky(Outcome, arena, try read(io, arena, root, &.{ dir, "outcome.json" }), .{ .ignore_unknown_fields = true });
+    const mode: harness.Mode = if (std.mem.eql(u8, outcome.mode, "O0")) .O0 else if (std.mem.eql(u8, outcome.mode, "O1")) .O1 else return error.InvalidManifest;
+    const inputs = try arena.alloc([]const u8, 1);
+    inputs[0] = try read(io, arena, root, &.{ dir, "input.json" });
+    try cases.append(arena, .{
+        .name = case_name,
+        .dir = dir,
+        .sources = try goldenSources(io, arena, root, dir),
+        .entry = "sources/main.circom",
+        .mode = mode,
+        .golden = true,
+        .feature = true,
+        .inputs = inputs,
+        .reference = if (outcome.@"error" == null and prime == .bn128) try read(io, arena, root, &.{ dir, "witness.wtns" }) else null,
+    });
 }
 
 /// Accepted captures, loaded as the B23 sweep loads them.
@@ -424,8 +432,12 @@ pub fn main(init: std.process.Init) !void {
     try captures(io, arena, root, &all);
     try withO2(io, arena, root, config.prime, &all);
     var cases: std.ArrayList(*Case) = .empty;
-    for (all.items, 0..) |*case, position| {
-        if (position % config.shards != config.shard) continue;
+    // O2 twins take positions of their own, so each shard gets a like share of them.
+    var positions: [2]usize = .{ 0, 0 };
+    for (all.items) |*case| {
+        const position = &positions[@intFromBool(case.mode == .O2)];
+        defer position.* += 1;
+        if (position.* % config.shards != config.shard) continue;
         if (std.mem.indexOf(u8, case.name, config.only) != null) try cases.append(arena, case);
     }
     try Dir.cwd().createDirPath(io, try std.fs.path.join(arena, &.{ config.out, "work" }));
