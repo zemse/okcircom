@@ -8,6 +8,7 @@ const circom = @import("circom");
 const lane = @import("lane");
 const field = @import("field");
 const harness = @import("harness.zig");
+const parallel = @import("parallel");
 const codegen_options = @import("codegen_options");
 
 const testing = std.testing;
@@ -319,66 +320,119 @@ fn cargo(io: std.Io, arena: std.mem.Allocator, project: []const u8, arguments: [
 }
 
 test "the Rust field agrees with the interpreter on every opcode for every prime" {
-    const previous = api.prime;
-    defer api.prime = previous;
-    for (std.enums.values(api.Prime)) |prime| {
-        api.prime = prime;
-        try checkRustField(prime);
-    }
-}
-
-fn checkRustField(prime: api.Prime) !void {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const io = testing.io;
     var tmp = testing.tmpDir(.{});
     defer tmp.cleanup();
-    try tmp.dir.createDirPath(io, "field/src");
-    const field_source = for (lane.rust.static_files) |file| {
-        if (std.mem.eql(u8, file.path, "src/field.rs")) break file.bytes;
-    } else unreachable;
-    try tmp.dir.writeFile(io, .{ .sub_path = "field/Cargo.toml", .data = "[package]\nname = \"field-check\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n" });
-    try tmp.dir.writeFile(io, .{ .sub_path = "field/src/field.rs", .data = field_source });
-    try tmp.dir.writeFile(io, .{ .sub_path = "field/src/prime.rs", .data = try lane.rust.primeFile(arena, prime) });
-    try tmp.dir.writeFile(io, .{ .sub_path = "field/src/main.rs", .data = field_driver });
-
-    const p = prime.modulus();
-    const edges = edgeValues(prime);
-    var prng: std.Random.DefaultPrng = .init(0x5eed_b34);
-    const random = prng.random();
-    var values: [edges.len + 24]u256 = undefined;
-    @memcpy(values[0..edges.len], &edges);
-    for (values[edges.len..], 0..) |*value, index| value.* = (random.int(u256) >> @intCast(index * 9)) % p;
-    var vectors: std.Io.Writer.Allocating = .init(arena);
-    var expected: std.ArrayList(?u256) = .empty;
-    for (std.meta.tags(Opcode)) |opcode| {
-        for (values) |a| for (values) |b| {
-            try vectors.writer.print("{t} {x} {x}\n", .{ opcode, a, b });
-            // The interpreter gives zero for field `/` by zero at run time.
-            try expected.append(arena, reference(opcode, a, b) orelse if (opcode == .div) 0 else null);
+    const primes = std.enums.values(api.Prime);
+    const checks = try arena.alloc(RustField, primes.len);
+    // The interpreter reads the process-wide `api.prime`, so the expected results are computed here, one prime
+    // at a time; the cargo builds read nothing of it and run on threads.
+    const previous = api.prime;
+    for (checks, primes) |*check, prime| {
+        api.prime = prime;
+        check.* = RustField.prepare(arena, tmp.dir, prime) catch |err| {
+            api.prime = previous;
+            return err;
         };
     }
-    try tmp.dir.writeFile(io, .{ .sub_path = "field/vectors", .data = vectors.written() });
-    const project = try tmp.dir.realPathFileAlloc(io, "field", arena);
-    _ = try cargo(io, arena, project, &.{ "test", "--quiet" }) orelse return error.SkipZigTest;
-    const output = (try cargo(io, arena, project, &.{ "run", "--quiet", "--", "vectors" })).?;
-    var lines = std.mem.splitScalar(u8, output, '\n');
-    var checked: usize = 0;
-    for (std.meta.tags(Opcode)) |opcode| {
-        for (values) |a| for (values) |b| {
-            const line = lines.next() orelse return error.TestUnexpectedResult;
-            const got: ?u256 = if (std.mem.eql(u8, line, "-")) null else try std.fmt.parseUnsigned(u256, line, 16);
-            const want = expected.items[checked];
-            if (want != got) {
-                std.debug.print("{t} {t}({d}, {d}): interpreter {?d}, Rust {?d}\n", .{ prime, opcode, a, b, want, got });
-                return error.TestUnexpectedResult;
-            }
-            checked += 1;
-        };
-    }
-    try testing.expect(checked > 0);
+    api.prime = previous;
+    parallel.forEach(checks.len, checks, RustField.run);
+    defer for (checks) |*check| check.arena.deinit();
+    for (checks) |check| if ((try check.output) == null) return error.SkipZigTest;
+    for (checks) |check| try check.compare();
 }
+
+/// One prime's cargo project around the generated Rust field, the operands it evaluates and the interpreter's
+/// results for them.
+const RustField = struct {
+    prime: api.Prime,
+    project: []const u8,
+    values: [edge_count + 24]u256,
+    expected: []const ?u256,
+    /// Backs the cargo runs of this prime's thread.
+    arena: std.heap.ArenaAllocator,
+    /// The driver's stdout, or null when cargo cannot be started.
+    output: anyerror!?[]const u8 = null,
+
+    const edge_count = @typeInfo(@TypeOf(edgeValues(.bn128))).array.len;
+
+    fn prepare(arena: std.mem.Allocator, dir: std.Io.Dir, prime: api.Prime) !RustField {
+        const io = testing.io;
+        try dir.createDirPath(io, try std.fmt.allocPrint(arena, "{t}/src", .{prime}));
+        const field_source = for (lane.rust.static_files) |file| {
+            if (std.mem.eql(u8, file.path, "src/field.rs")) break file.bytes;
+        } else unreachable;
+        try dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{t}/Cargo.toml", .{prime}), .data = "[package]\nname = \"field-check\"\nversion = \"0.0.0\"\nedition = \"2021\"\n\n[workspace]\n" });
+        try dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{t}/src/field.rs", .{prime}), .data = field_source });
+        try dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{t}/src/prime.rs", .{prime}), .data = try lane.rust.primeFile(arena, prime) });
+        try dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{t}/src/main.rs", .{prime}), .data = field_driver });
+
+        const p = prime.modulus();
+        const edges = edgeValues(prime);
+        var prng: std.Random.DefaultPrng = .init(0x5eed_b34);
+        const random = prng.random();
+        var check: RustField = .{ .prime = prime, .project = undefined, .values = undefined, .expected = undefined, .arena = .init(testing.allocator) };
+        @memcpy(check.values[0..edges.len], &edges);
+        for (check.values[edges.len..], 0..) |*value, index| value.* = (random.int(u256) >> @intCast(index * 9)) % p;
+        var vectors: std.Io.Writer.Allocating = .init(arena);
+        var expected: std.ArrayList(?u256) = .empty;
+        for (std.meta.tags(Opcode)) |opcode| {
+            for (check.values) |a| for (check.values) |b| {
+                try vectors.writer.print("{t} {s} {s}\n", .{ opcode, &hex(a), &hex(b) });
+                // The interpreter gives zero for field `/` by zero at run time.
+                try expected.append(arena, reference(opcode, a, b) orelse if (opcode == .div) 0 else null);
+            };
+        }
+        try dir.writeFile(io, .{ .sub_path = try std.fmt.allocPrint(arena, "{t}/vectors", .{prime}), .data = vectors.written() });
+        check.project = try dir.realPathFileAlloc(io, @tagName(prime), arena);
+        check.expected = expected.items;
+        return check;
+    }
+
+    fn run(checks: []RustField, index: usize) void {
+        checks[index].output = checks[index].build();
+    }
+
+    fn build(check: *RustField) !?[]const u8 {
+        const arena = check.arena.allocator();
+        _ = try cargo(testing.io, arena, check.project, &.{ "test", "--quiet" }) orelse return null;
+        return try cargo(testing.io, arena, check.project, &.{ "run", "--quiet", "--", "vectors" });
+    }
+
+    /// `value` as the 64 hex digits the driver reads and prints. `{x}` divides a u256 once per digit, which is slow in Debug.
+    fn hex(value: u256) [64]u8 {
+        var bytes: [32]u8 = undefined;
+        std.mem.writeInt(u256, &bytes, value, .big);
+        return std.fmt.bytesToHex(bytes, .lower);
+    }
+
+    fn unhex(digits: []const u8) !u256 {
+        var bytes: [32]u8 = undefined;
+        if (digits.len != 2 * bytes.len) return error.TestUnexpectedResult;
+        _ = try std.fmt.hexToBytes(&bytes, digits);
+        return std.mem.readInt(u256, &bytes, .big);
+    }
+
+    fn compare(check: RustField) !void {
+        var lines = std.mem.splitScalar(u8, (try check.output).?, '\n');
+        var checked: usize = 0;
+        for (std.meta.tags(Opcode)) |opcode| {
+            for (check.values) |a| for (check.values) |b| {
+                const line = lines.next() orelse return error.TestUnexpectedResult;
+                const got: ?u256 = if (std.mem.eql(u8, line, "-")) null else try unhex(line);
+                const want = check.expected[checked];
+                if (want != got) {
+                    std.debug.print("{t} {t}({d}, {d}): interpreter {?d}, Rust {?d}\n", .{ check.prime, opcode, a, b, want, got });
+                    return error.TestUnexpectedResult;
+                }
+                checked += 1;
+            };
+        }
+        try testing.expect(checked > 0);
+    }
+};
 
 test "Rust generation is deterministic and lays out the project" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
