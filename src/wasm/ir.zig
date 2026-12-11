@@ -354,61 +354,62 @@ pub fn reduceList(list: []*Inst) void {
     for (list) |i| reduce(i);
 }
 
-/// `build_stack::build_list`: the expression stack depth.
-pub fn buildList(list: []*Inst, fresh: usize) usize {
+/// `build_stack::build_list`: the expression stack depth. A call among an operation's operands, such as a whole
+/// side of `===`, reaches the reference's `unreachable!()` (`build_stack.rs:68`).
+pub fn buildList(list: []*Inst, fresh: usize) error{CallInComputation}!usize {
     var max: usize = 0;
-    for (list) |i| max = @max(max, build(i, fresh));
+    for (list) |i| max = @max(max, try build(i, fresh));
     return max;
 }
 
-fn build(inst: *Inst, fresh: usize) usize {
+fn build(inst: *Inst, fresh: usize) error{CallInComputation}!usize {
     return switch (inst.*) {
         .mapped => unreachable,
-        .branch => |b| @max(build(b.cond, fresh), @max(buildList(b.yes, fresh), buildList(b.no, fresh))),
-        .compute => buildCompute(inst, fresh),
-        .load => buildLoad(inst, fresh)[0],
-        .loop => |l| @max(build(l.cond, fresh), buildList(l.body, fresh)),
-        .store => |s| @max(@max(build(s.src, fresh), buildAddressInst(s.location, fresh)[0]), buildAddressType(s.address, fresh)[0]),
+        .branch => |b| @max(try build(b.cond, fresh), @max(try buildList(b.yes, fresh), try buildList(b.no, fresh))),
+        .compute => try buildCompute(inst, fresh),
+        .load => (try buildLoad(inst, fresh))[0],
+        .loop => |l| @max(try build(l.cond, fresh), try buildList(l.body, fresh)),
+        .store => |s| @max(@max(try build(s.src, fresh), (try buildAddressInst(s.location, fresh))[0]), (try buildAddressType(s.address, fresh))[0]),
         .value => |*v| blk: {
             v.op_aux_no = fresh;
             break :blk fresh + 1;
         },
-        .assert => |a| build(a.evaluate, fresh),
+        .assert => |a| try build(a.evaluate, fresh),
         .log => |l| blk: {
             var max: usize = 0;
             for (l.args) |arg| switch (arg) {
-                .exp => |e| max = @max(max, build(e, fresh)),
+                .exp => |e| max = @max(max, try build(e, fresh)),
                 .string => {},
             };
             break :blk max;
         },
-        .create => |c| build(c.cmp, fresh),
-        .call => |*c| buildCall(c, fresh),
-        .@"return" => |r| build(r.value, fresh),
+        .create => |c| try build(c.cmp, fresh),
+        .call => |*c| try buildCall(c, fresh),
+        .@"return" => |r| try build(r.value, fresh),
     };
 }
 
-fn buildCall(c: *Inst.Call, start: usize) usize {
+fn buildCall(c: *Inst.Call, start: usize) error{CallInComputation}!usize {
     var fresh = start;
     var max = fresh;
     if (c.final) |f| {
-        max = @max(buildAddressType(f.address, fresh)[0], buildAddressInst(f.location, fresh)[0]);
+        max = @max((try buildAddressType(f.address, fresh))[0], (try buildAddressInst(f.location, fresh))[0]);
     } else {
         c.op_aux_no = fresh;
         fresh += 1;
     }
     for (c.arguments) |a| {
         fresh += 1;
-        max = @max(max, build(a, fresh));
+        max = @max(max, try build(a, fresh));
     }
     return max;
 }
 
-fn buildInComputation(inst: *Inst, fresh: usize) [2]usize {
+fn buildInComputation(inst: *Inst, fresh: usize) error{CallInComputation}![2]usize {
     return switch (inst.*) {
-        .call => .{ build(inst, fresh), fresh + 1 },
-        .compute => .{ buildCompute(inst, fresh), fresh + 1 },
-        .load => buildLoad(inst, fresh),
+        .call => error.CallInComputation,
+        .compute => .{ try buildCompute(inst, fresh), fresh + 1 },
+        .load => try buildLoad(inst, fresh),
         .value => |*v| blk: {
             v.op_aux_no = fresh;
             break :blk .{ fresh + 1, fresh + 1 };
@@ -417,38 +418,38 @@ fn buildInComputation(inst: *Inst, fresh: usize) [2]usize {
     };
 }
 
-fn buildCompute(inst: *Inst, start: usize) usize {
+fn buildCompute(inst: *Inst, start: usize) error{CallInComputation}!usize {
     const c = &inst.compute;
     std.debug.assert(!c.op.isAddress());
     c.op_aux_no = start;
     var fresh = start + 1;
     var max = fresh;
     for (c.stack) |s| {
-        const depth, const next = buildInComputation(s, fresh);
+        const depth, const next = try buildInComputation(s, fresh);
         max = @max(max, depth);
         fresh = next;
     }
     return max;
 }
 
-fn buildLoad(inst: *Inst, fresh: usize) [2]usize {
+fn buildLoad(inst: *Inst, fresh: usize) error{CallInComputation}![2]usize {
     const l = inst.load;
-    const v0, const f0 = buildAddressType(l.address, fresh);
-    const v1, const f1 = buildAddressInst(l.location, f0);
+    const v0, const f0 = try buildAddressType(l.address, fresh);
+    const v1, const f1 = try buildAddressInst(l.location, f0);
     return .{ @max(v0, v1), f1 };
 }
 
-fn buildAddressType(address: Address, fresh: usize) [2]usize {
+fn buildAddressType(address: Address, fresh: usize) error{CallInComputation}![2]usize {
     switch (address) {
         .subcmp => |s| {
-            const depth, const next = buildAddressInst(s.cmp, fresh);
+            const depth, const next = try buildAddressInst(s.cmp, fresh);
             return .{ @max(fresh, depth), next };
         },
         else => return .{ fresh, fresh },
     }
 }
 
-fn buildAddressInst(inst: *Inst, start: usize) [2]usize {
+fn buildAddressInst(inst: *Inst, start: usize) error{CallInComputation}![2]usize {
     switch (inst.*) {
         .value => return .{ 0, start },
         .mapped => |m| {
@@ -456,7 +457,7 @@ fn buildAddressInst(inst: *Inst, start: usize) [2]usize {
             var max = start;
             for (m.accesses) |access| switch (access) {
                 .indexed => |indexed| for (indexed.indexes) |i| {
-                    const depth, const next = buildAddressInst(i, fresh);
+                    const depth, const next = try buildAddressInst(i, fresh);
                     max = @max(max, depth);
                     fresh = next;
                 },
@@ -468,7 +469,7 @@ fn buildAddressInst(inst: *Inst, start: usize) [2]usize {
             var fresh = start;
             var max = start;
             for (c.stack) |s| {
-                const depth, const next = if (c.op == .to_address) buildInComputation(s, fresh) else buildAddressInst(s, fresh);
+                const depth, const next = if (c.op == .to_address) try buildInComputation(s, fresh) else try buildAddressInst(s, fresh);
                 max = @max(max, depth);
                 fresh = next;
             }

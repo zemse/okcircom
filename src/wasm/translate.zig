@@ -199,6 +199,8 @@ const Symbol = struct {
     origin: ir.Origin = .{},
 };
 
+const call_in_computation = "a call kept as an operand, such as a side of `===` (the reference panics)";
+
 const bare_sugar = "an inline array or switch, or a returned call, in a branch or loop body without braces (the reference panics)";
 
 pub const Translator = struct {
@@ -394,7 +396,7 @@ pub const Translator = struct {
         const code = self.code.items;
         try ir.inputsInfo(self.arena, code);
         ir.reduceList(code);
-        const depth = ir.buildList(code, 0);
+        const depth = ir.buildList(code, 0) catch return self.unsupported(call_in_computation);
         return .{ .code = code, .var_stack_depth = self.max_var_stack, .expression_depth = depth };
     }
 
@@ -432,7 +434,7 @@ pub const Translator = struct {
         try self.block(body.data.block, &self.code);
         const code = self.code.items;
         ir.reduceList(code);
-        const depth = ir.buildList(code, 0);
+        const depth = ir.buildList(code, 0) catch return self.unsupported(call_in_computation);
         return .{ .code = code, .var_stack_depth = self.max_var_stack, .expression_depth = depth };
     }
 
