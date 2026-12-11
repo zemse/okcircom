@@ -6480,6 +6480,98 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "cw/eq_call_left_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { return x + 1; }\nfunction h(x) { var t = x * 3; var u = t + 1; return u - 1; }\nfunction k(x) { return 5; }\nfunction g(x) { return [x, x + 1]; }\ntemplate T() { signal input a; signal output o; o <== a + 1; h(a) + 1 === o + 0; f(a) === o; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "cw/eq_call_literal_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { return x + 1; }\nfunction h(x) { var t = x * 3; var u = t + 1; return u - 1; }\nfunction k(x) { return 5; }\nfunction g(x) { return [x, x + 1]; }\ntemplate T() { signal input a; signal output o[2]; o[0] <== a; o[1] <== a + 1; [o[0], o[1]] === g(a); }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "cw/log_function_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { return x + 1; }\nfunction h(x) { var t = x * 3; var u = t + 1; return u - 1; }\nfunction k(x) { return 5; }\nfunction g(x) { return [x, x + 1]; }\nfunction m(x) { log(h(x)); log(x, f(x)); return x; }\ntemplate T() { signal input a; signal output o; o <-- m(a); o === a; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "cw/log_function_o0",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { return x + 1; }\nfunction h(x) { var t = x * 3; var u = t + 1; return u - 1; }\nfunction k(x) { return 5; }\nfunction g(x) { return [x, x + 1]; }\nfunction m(x) { log(h(x)); log(x, f(x)); return x; }\ntemplate T() { signal input a; signal output o; o <-- m(a); o === a; }\ncomponent main = T();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }

@@ -67,7 +67,7 @@ const minimum_exact = 885;
 const minimum_real_exact = 106;
 
 /// The fewest exact `--irout` cases.
-const minimum_exact_irout = 711;
+const minimum_exact_irout = 714;
 
 /// The fewest exact `--irout` cases at each other prime (`--irout --prime`).
 const minimum_exact_irout_at = [_]Floor{
