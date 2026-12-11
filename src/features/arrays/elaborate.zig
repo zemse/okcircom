@@ -774,6 +774,81 @@ fn memberDims(ex: *Executor, component: *Component, member: api.NameId) ?[]const
     return dims;
 }
 
+/// A whole signal read of a component array whose created cells declare `member` with the same dimension
+/// count but different lengths (`c[j] = S(j + 1)`), leaving dimensions in each: the reference reads it through
+/// an unknown index as one `NonQuadratic` cell, and its code copies as many cells as the selected instance's
+/// signal and the destination both have (`SizeOption::Multiple`).
+const Mixed = struct { component: *Component, member: api.NameId, access: Access };
+
+fn mixedAccess(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Mixed {
+    const item = try ex.get(id);
+    if (item.data != .member and item.data != .index) return null;
+    const access = try accessOf(ex, id) orelse return null;
+    const member = access.member orelse return null;
+    const symbol = frame.find(access.name) orelse return null;
+    if (symbol.data != .component) return null;
+    const component = symbol.data.component;
+    if (memberDims(ex, component, member) != null) return null;
+    var rank: ?usize = null;
+    for (component.cells) |cell| {
+        const declared = ex.nodes.items[cell.node orelse continue].find(member) orelse return null;
+        if (declared.kind == .intermediate or declared.dims.len <= access.after.len) return null;
+        if (rank) |seen| {
+            if (seen != declared.dims.len) return null;
+        } else rank = declared.dims.len;
+    }
+    if (rank == null) return null;
+    return .{ .component = component, .member = member, .access = access };
+}
+
+/// Stores a `Mixed` read into `target` at known indexes `at`: its value when every index is known, for
+/// `insertPlan`; otherwise null, the witness having copied, under the cell the run-time indexes select, the
+/// first cells of that instance's signal the addressed cells have room for, the others kept.
+fn storeMixed(ex: *Executor, frame: *Frame, target: Target, at: []const usize, mixed: Mixed, span: api.Span) api.Failure!?Value {
+    const component = mixed.component;
+    const before = try indexes(ex, frame, mixed.access.before, span);
+    const after = try indexes(ex, frame, mixed.access.after, span);
+    if (try numbers(ex, before) != null and try numbers(ex, after) != null) return try readComponent(ex, frame, component, mixed.member, before, after, span);
+    if (before.len != component.dims.len) return ex.malformed(span);
+    const start, const rest = execute.locate(target.dims(), at) orelse return ex.fail(.out_of_bounds, span);
+    const room = try count(ex, rest, span);
+    const flat = try flatIndex(ex, frame, component.dims, before, span);
+    for (component.cells, 0..) |*cell, position| {
+        const child_index = cell.node orelse continue;
+        const declared = ex.nodes.items[child_index].find(mixed.member) orelse return ex.malformed(span);
+        const stride = try count(ex, declared.dims[after.len..], span);
+        const total = try count(ex, declared.dims, span);
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, position, span));
+        const inner = try flatIndex(ex, frame, declared.dims, after, span);
+        var row: usize = 0;
+        while (stride > 0 and row < total) : (row += stride) {
+            const branch = try open(ex, frame, try selects(ex, frame, inner, 0, row, span));
+            for (0..@min(stride, room)) |offset| {
+                const out = try frame.emitter.register();
+                try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = declared.first + @as(u32, @intCast(row + offset)) }, .span = span } });
+                try target.store(ex, frame, start + offset, out, span);
+            }
+            close(frame, branch);
+        }
+        close(frame, parent);
+    }
+    return null;
+}
+
+/// The greatest length of each dimension of `member` over the created cells of `component`, which must all
+/// declare it with one dimension count (`build_component_info` types a mixed array's signal so).
+fn greatestDims(ex: *Executor, component: *Component, member: api.NameId, span: api.Span) api.Failure![]const usize {
+    var dims: ?[]usize = null;
+    for (component.cells) |cell| {
+        const declared = ex.nodes.items[cell.node orelse continue].find(member) orelse return ex.malformed(span);
+        if (dims) |seen| {
+            if (seen.len != declared.dims.len) return ex.malformed(span);
+            for (seen, declared.dims) |*length, other| length.* = @max(length.*, other);
+        } else dims = try ex.scratch.dupe(usize, declared.dims);
+    }
+    return dims orelse ex.malformed(span);
+}
+
 /// A read of `access` that leaves dimensions: as the core reads it when every index is known, otherwise
 /// one `NonQuadratic` cell whose witness is the selected array. Null, evaluating nothing, for any other read.
 fn partial(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbol, access: Access, span: api.Span) api.Failure!?Element {
@@ -849,23 +924,25 @@ fn selectRows(ex: *Executor, frame: *Frame, source: Source, dims: []const usize,
 /// indexes may select, the member array `after` selects.
 fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, span: api.Span) api.Failure!Value {
     if (before.len != component.dims.len) return ex.malformed(span);
-    const dims = memberDims(ex, component, member) orelse return ex.malformed(span);
+    const dims = memberDims(ex, component, member) orelse try greatestDims(ex, component, member, span);
     if (after.len > dims.len) return ex.malformed(span);
     const rest = dims[after.len..];
     const stride = try count(ex, rest, span);
-    const total = try count(ex, dims, span);
     const flat = try flatIndex(ex, frame, component.dims, before, span);
     const first = try zeroLocals(ex, frame, stride);
     for (component.cells, 0..) |*cell, position| {
         const child_index = cell.node orelse continue;
         const declared = ex.nodes.items[child_index].find(member) orelse return ex.malformed(span);
         if (declared.kind == .intermediate) return ex.malformed(span);
+        // An instance of other lengths (a mixed array) fills the first cells it has.
+        const own = try count(ex, declared.dims[after.len..], span);
+        const total = try count(ex, declared.dims, span);
         const parent = try open(ex, frame, try selects(ex, frame, flat, 0, position, span));
         const inner = try flatIndex(ex, frame, declared.dims, after, span);
         var row: usize = 0;
-        while (stride > 0 and row < total) : (row += stride) {
+        while (own > 0 and row < total) : (row += own) {
             const branch = try open(ex, frame, try selects(ex, frame, inner, 0, row, span));
-            for (0..stride) |offset| {
+            for (0..@min(own, stride)) |offset| {
                 const out = try frame.emitter.register();
                 try frame.emitter.emit(ex.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = declared.first + @as(u32, @intCast(row + offset)) }, .span = span } });
                 try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(offset))), .value = out } });
@@ -998,7 +1075,7 @@ fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
         .index, .member => {
             const access = try accessOf(ex, id) orelse return false;
             const symbol = frame.find(access.name) orelse return false;
-            return leftDims(ex, frame, symbol, access) != null;
+            return leftDims(ex, frame, symbol, access) != null or try mixedAccess(ex, frame, id) != null;
         },
         .array_literal => |elements| {
             for (elements) |element_node| if (try foldable(ex, frame, element_node)) return true;
@@ -1035,12 +1112,13 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             frame.shape = if (slot) |found| found[1] else null;
             const fit = frame.fit;
             defer frame.fit = fit;
-            frame.fit = target == .variable;
+            frame.fit = true;
             var arms: [2]ir.BlockId = undefined;
             for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *block| {
                 block.* = try frame.emitter.block(ex.scratch);
                 frame.emitter.current = block.index();
-                const selected = try element(ex, frame, arm);
+                const mixed = try mixedAccess(ex, frame, arm);
+                const selected: Element = if (mixed) |found| .{ .value = try storeMixed(ex, frame, target, at, found, span) orelse continue } else try element(ex, frame, arm);
                 const value = selected.witness orelse selected.value;
                 copies.clearRetainingCapacity();
                 _ = insertPlan(ex.scratch, target.dims(), at, value.dims, 0, &copies) catch |err| switch (err) {
@@ -1055,13 +1133,17 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
         .name, .index, .member => {
             const access = try accessOf(ex, value_node) orelse return null;
             const symbol = frame.find(access.name) orelse return null;
-            const read_value = try partial(ex, frame, value_node, symbol, access, item.span) orelse return null;
-            const witness = read_value.witness orelse return read_value.value;
-            _ = insertPlan(ex.scratch, target.dims(), at, witness.dims, 0, &copies) catch |err| switch (err) {
-                error.OutOfMemory => return error.OutOfMemory,
-                error.OutOfBounds => return ex.fail(.out_of_bounds, span),
-            };
-            for (copies.items) |copy| try target.store(ex, frame, copy.target, witness.cells[copy.source].register, span);
+            if (try mixedAccess(ex, frame, value_node)) |mixed| {
+                if (try storeMixed(ex, frame, target, at, mixed, item.span)) |value| return value;
+            } else {
+                const read_value = try partial(ex, frame, value_node, symbol, access, item.span) orelse return null;
+                const witness = read_value.witness orelse return read_value.value;
+                _ = insertPlan(ex.scratch, target.dims(), at, witness.dims, 0, &copies) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    error.OutOfBounds => return ex.fail(.out_of_bounds, span),
+                };
+                for (copies.items) |copy| try target.store(ex, frame, copy.target, witness.cells[copy.source].register, span);
+            }
         },
         .array_literal => |elements| {
             const literal = try arrayLiteral(ex, frame, elements, item.span);

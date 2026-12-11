@@ -15447,7 +15447,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -15458,7 +15458,6 @@
         ],
         "directories": []
       },
-      "reason": "a signal array of a component created later, its length from a template parameter, read whole in an arm of an inline switch with an unknown condition and stored to a variable of fewer cells: Circom's code copies the signal's length past the variable; okcircom refuses it as unsupported, exit 1",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 7\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m ./al06_arm_later_array_more_cells_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al06_arm_later_array_more_cells_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",

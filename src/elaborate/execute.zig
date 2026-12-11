@@ -1639,27 +1639,39 @@ pub const Executor = struct {
                         continue;
                     };
                     const cells = try cellCount(rest);
-                    if (!std.mem.eql(usize, rest, pending.dims) and !(pending.fit and cells < wanted)) return self.unsupported(pending.span, arm_arrays);
+                    if (!std.mem.eql(usize, rest, pending.dims) and !pending.fit) return self.unsupported(pending.span, arm_arrays);
                     break :local .{ declared.first + @as(u32, @intCast(offset)), cells };
                 },
                 .lane => |lane| local: {
                     const first, const cells = try lane.offset(lane.context, self, frame, cell, pending.span);
-                    if (cells != wanted and !(pending.fit and cells < wanted)) return self.unsupported(pending.span, arm_arrays);
+                    if (cells != wanted and !pending.fit) return self.unsupported(pending.span, arm_arrays);
                     break :local .{ first, cells };
                 },
             };
-            for (frame.emitter.blocks.items) |list| for (list.items, 0..) |*instruction, index| switch (instruction.*) {
+            var last: ?struct { list: *std.ArrayList(ir.Instruction), index: usize, span: api.Span } = null;
+            for (frame.emitter.blocks.items) |*list| for (list.items, 0..) |*instruction, index| switch (instruction.*) {
                 .load_signal => |*op| if (op.signal.owner == .component and op.signal.owner.component == marker) {
+                    if (op.signal.offset + 1 == wanted) last = .{ .list = list, .index = index, .span = op.span };
                     if (op.signal.offset < cells) {
                         op.signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local + op.signal.offset };
                         continue;
                     }
-                    const stored = for (list.items[index + 1 ..]) |later| {
-                        if (later == .store_local and later.store_local.value == op.result) break later.store_local.local;
+                    // A signal store leaves the cell as it was: zero, as no other store reaches it.
+                    instruction.* = for (list.items[index + 1 ..]) |later| {
+                        if (later == .store_local and later.store_local.value == op.result) break .{ .load_local = .{ .result = op.result, .local = later.store_local.local } };
+                        if (later == .store_signal and later.store_signal.value == op.result) break .{ .constant = .{ .result = op.result, .value = element(0) } };
                     } else return self.unsupported(pending.span, arm_arrays);
-                    instruction.* = .{ .load_local = .{ .result = op.result, .local = stored } };
                 },
                 else => {},
+            };
+            // A signal of more cells than the destination: the reference's code copies its length past the
+            // destination, over memory okcircom does not lay out alike, so the witness fails there.
+            if (cells > wanted) if (last) |found| {
+                const zero = try frame.emitter.register();
+                try found.list.insertSlice(self.scratch, found.index + 1, &.{
+                    .{ .constant = .{ .result = zero, .value = element(0) } },
+                    .{ .assert = .{ .condition = zero, .span = found.span } },
+                });
             };
         }
     }
