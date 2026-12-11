@@ -33796,6 +33796,183 @@
    "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Invalid array size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:105\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; \u001b[0m\u001b[31mvar t[n]\u001b[0m; t[0] = 2; s += t[0]; } b <== a * s; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                         \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis expression can not be used as an array size\u001b[0m\n\n\u001b[0m\u001b[1m\u001b[38;5;9merror[T2033]\u001b[0m\u001b[1m: Invalid array size\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"c.circom\":2:105\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M() { signal input a; signal output b; var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; \u001b[0m\u001b[31mvar t[n]\u001b[0m; t[0] = 2; s += t[0]; } b <== a * s; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                                                         \u001b[0m\u001b[31m^^^^^^^^\u001b[0m \u001b[0m\u001b[31mThis expression can not be used as an array size\u001b[0m\n\n\u001b[31mprevious errors were found\u001b[0m\n",
    "console_stable": true,
    "outputs": []
+  },
+  {
+   "id": "refusal/bare_return_array_json_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\nfunction f(c) { if (c) return [3, 4]; return [1, 2]; }\ntemplate M() { signal input a; signal output b; var v[2] = f(1); b <== a * v[0]; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--json",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mConstraints written in:\u001b[0m o/c_constraints.json\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:1852:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "034067e15277f622cec93528f0d9e9f128e898d4df881248b89af544134420c1",
+     "byte_length": 220,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "9f0b2bacb5e6847b916a0e7c7b921197bbd771ae597ee429564d017fa4443522",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_constraints.json",
+     "sha256": "01732920dc7235d9b83a213ed18911824724b7392f25ed4b67cb2073c1d46225",
+     "byte_length": 124,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": "{\n\"constraints\": [\n[{},{},{\"1\":\"21888242871839275222246405745257275088548364400416034343698204186575808495616\",\"2\":\"3\"}]\n]\n}"
+    }
+   ]
+  },
+  {
+   "id": "refusal/bare_switch_template_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\ntemplate M() { signal input a; signal output b; if (a == 0) b <-- a == 1 ? 1 : 2; else b <-- 0; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:1854:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "93b1249562e4a94d41cce7b15a399a0bb085343cbdb688701bf4e2e333f35e03",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "refusal/bare_return_call_while_inputs_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.0.0;\nfunction g(x) { return x * 2; }\nfunction f(c) { while (c) return g(c); return 1; }\ntemplate M() { signal input a; signal output b; var v = f(a); b <-- v; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--wasm",
+    "--wat",
+    "--inputs",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 1\nwires: 3\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:1850:9:\ninternal error: entered unreachable code: This case should be unreachable\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "log_input_signals.txt",
+     "sha256": "8756d546b0add84b884559f46ffda9596a71e4a89c5b151895a97aeaefee2e16",
+     "byte_length": 9,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "log_input_signals_new.txt",
+     "sha256": "5c4c68e3697a0b8446be8117c98a05d9f3c9e1427e107b8d500d71c536605fd3",
+     "byte_length": 6,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.r1cs",
+     "sha256": "ccb08e21f952f3694dc95ea94172b957ee58196f1daec6a918730d486a35c1c6",
+     "byte_length": 136,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "9f0b2bacb5e6847b916a0e7c7b921197bbd771ae597ee429564d017fa4443522",
+     "byte_length": 26,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
   }
  ]
 }
