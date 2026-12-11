@@ -61,7 +61,7 @@ const minimum_exact_at = [_]Floor{
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 885;
+const minimum_exact = 894;
 
 /// The fewest exact real-world corpus `wat` runs.
 const minimum_real_exact = 106;
