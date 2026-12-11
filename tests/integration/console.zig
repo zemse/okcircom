@@ -6,7 +6,8 @@
 //! `setup` (directories, then files) is staged after the fixture, and a setup file left in place must keep its
 //! bytes, except one the case `replaces`, whose bytes must have the SHA-256 the reference left (`after`). A
 //! `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and
-//! still differ, so it fails once it matches. A stderr may also match one of the case's `variants`, the other
+//! still differ, so it fails once it matches. Where the reference panics (exit 101), okcircom's refusal must also
+//! print its stdout, create its files and start its stderr with what the reference printed before the panic. A stderr may also match one of the case's `variants`, the other
 //! texts the reference printed over the capture's runs.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
 //! `report_gaps`, which must still differ.
@@ -155,7 +156,10 @@ const Golden = struct {
             .help => exit == case.exit and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout, core.driver.cli.extensions_help })) and result.stderr.len == 0,
             .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and same_stderr and files.len == 0,
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
-            .listed => !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer),
+            .listed => !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer) and (case.exit != 101 or refusal: {
+                const panic = std.mem.indexOf(u8, case.stderr, "\nthread 'main'") orelse break :refusal false;
+                break :refusal std.mem.eql(u8, result.stdout, case.stdout) and equalLists(files, case.files) and std.mem.startsWith(u8, result.stderr, case.stderr[0..panic]);
+            }),
         };
         if (matched) return null;
         const now_matches = if (case.expect == .listed and same) "listed case now matches, make it exact: " else "";
