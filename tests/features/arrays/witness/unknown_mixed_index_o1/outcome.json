@@ -1,0 +1,10 @@
+{
+  "case_id": "unknown_mixed_index_o1",
+  "mode": "O1",
+  "repetitions": 1,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "b322a369038b80f327ede67a8cccbd2eba66d417bdb864f2bed472c6633e95de",
+  "wtns_sha256": "02f77536937e69db4a425aaa5d7895427c5e2940bc65b8f7f81c31bed9fca00c",
+  "wtns_bytes": 236
+}

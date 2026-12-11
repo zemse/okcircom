@@ -1,0 +1,5 @@
+{
+  "case_id": "unknown_mixed_index_first_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of whole signals of a mixed component array, whose instances' signals differ in length, read through an unknown index and stored to variables, a row, a signal array and an inline switch arm"
+}

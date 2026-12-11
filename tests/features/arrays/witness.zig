@@ -2,10 +2,11 @@
 //! inline-array arguments whose `parallel` template uses anonymous components, and inline switches with an
 //! unknown condition over arrays (call arms, nested arms, function bodies, component outputs, components created
 //! later or waiting for tagged inputs, whole arrays and bus fields of components created later, also of fewer
-//! cells than the variable they are stored to, constant indexes past a signal of one, call arms stored into
-//! signal arrays). Each case under `witness/` was captured from the pinned reference's `--wasm` witness
-//! by `tools/witness_reference/capture.sh` and must give the reference's `.wtns` bytes. Run from
-//! `tests/all.zig`, which links the witness lanes the lane's own tests do not.
+//! cells than the variable or signal array they are stored to or of more at an input taking the other arm,
+//! constant indexes past a signal of one, call arms stored into signal arrays), and whole signals of a mixed
+//! component array read through an unknown index. Each case under `witness/` was captured from the pinned
+//! reference's `--wasm` witness by `tools/witness_reference/capture.sh` and must give the reference's `.wtns`
+//! bytes. Run from `tests/all.zig`, which links the witness lanes the lane's own tests do not.
 const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
@@ -53,6 +54,13 @@ const cases = [_]Case{
     embed("arm_later_shrink_o1"),
     embed("arm_later_out_of_bounds_o0"),
     embed("arm_later_out_of_bounds_o1"),
+    embed("arm_later_signal_o0"),
+    embed("arm_later_signal_o1"),
+    embed("arm_later_longer_o0"),
+    embed("arm_later_longer_o1"),
+    embed("unknown_mixed_index_o0"),
+    embed("unknown_mixed_index_o1"),
+    embed("unknown_mixed_index_first_o1"),
 };
 
 const Outcome = struct { case_id: []const u8, mode: []const u8, wtns_sha256: []const u8, wtns_bytes: u64 };
@@ -82,6 +90,20 @@ test "arrays cases give the reference witness" {
 test "a constant index past a signal of a component created later fails when the witness reaches it" {
     // The reference's witness reads adjacent memory there (COMPATIBILITY.md section 8, deliberate deviations).
     const case = embed("arm_later_out_of_bounds_o1");
+    const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source }};
+    var compiled = try circom.compileSources(testing.allocator, &sources, .{ .optimization = .O1 }, null, null);
+    defer compiled.deinit();
+    var elaborated = try circom.elaborateSourcesWith(testing.allocator, &sources, null, &circom.registered_features);
+    defer elaborated.deinit();
+    var failed: witness_io.Failed = undefined;
+    try testing.expectError(error.InvalidCircuit, witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, "{\"a\": 2}", .{}, &failed));
+    try testing.expectEqual(.assert_failed, failed.runtime.reason);
+}
+
+test "a whole signal of a component created later stored to fewer cells fails when the witness reaches it" {
+    // The reference's code copies the signal's length past the variable (COMPATIBILITY.md section 8,
+    // deliberate deviations).
+    const case = embed("arm_later_longer_o1");
     const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source }};
     var compiled = try circom.compileSources(testing.allocator, &sources, .{ .optimization = .O1 }, null, null);
     defer compiled.deinit();
