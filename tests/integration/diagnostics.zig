@@ -7,7 +7,7 @@
 //! runs; the primes diagnostics goldens (`tests/integration/primes.zig`) are checked here too.
 const std = @import("std");
 const build_options = @import("build_options");
-const parallel = @import("parallel.zig");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Dir = std.Io.Dir;

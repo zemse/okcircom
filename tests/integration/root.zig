@@ -158,6 +158,5 @@ test {
     _ = @import("constraints_bin.zig");
     _ = @import("diagnostics.zig");
     _ = @import("json.zig");
-    _ = @import("parallel.zig");
     _ = @import("primes.zig");
 }

@@ -9,7 +9,7 @@ const core = @import("circom");
 const manifest = @import("manifest");
 const artifact_diff = @import("artifact_diff");
 const build_options = @import("build_options");
-const parallel = @import("parallel.zig");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Dir = std.Io.Dir;

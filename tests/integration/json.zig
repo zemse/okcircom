@@ -20,7 +20,7 @@
 const std = @import("std");
 const reference = @import("reference");
 const build_options = @import("build_options");
-const parallel = @import("parallel.zig");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Dir = std.Io.Dir;

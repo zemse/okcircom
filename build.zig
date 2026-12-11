@@ -109,8 +109,12 @@ pub fn build(b: *std.Build) void {
         .imports = &.{.{ .name = "driver", .module = driver }},
     }) });
     b.step("big-write", "Write files over 2 GiB through the driver's file writers (needs 2 GiB of memory and 4 GiB of disk)").dependOn(&b.addRunArtifact(big_write).step);
+    // One module, so the integration binaries and the lane tests that run cases on threads share one copy.
+    const parallel = b.createModule(.{ .root_source_file = b.path("tests/integration/parallel.zig"), .target = target, .optimize = optimize });
+    unit.dependOn(&b.addRunArtifact(b.addTest(.{ .root_module = parallel })).step);
     const all = b.createModule(.{ .root_source_file = b.path("tests/all.zig"), .target = target, .optimize = optimize });
     all.addImport("api", api);
+    all.addImport("parallel", parallel);
     all.addImport("circom", core);
     all.addImport("manifest", manifest);
     const build_options = b.addOptions();
@@ -132,6 +136,8 @@ pub fn build(b: *std.Build) void {
         tests.addImport("circom", core);
         tests.addImport("manifest", manifest);
         tests.addImport("driver", driver);
+        tests.addImport("parallel", parallel);
+        if (comptime std.mem.eql(u8, lane.name, "language_audit")) mod.addImport("parallel", parallel);
         for (lane.dependencies) |dependency| {
             inline for (lanes.entries, 0..) |candidate, candidate_index| {
                 if (std.mem.eql(u8, dependency, candidate.name)) {
@@ -199,6 +205,7 @@ pub fn build(b: *std.Build) void {
     const console = b.createModule(.{ .root_source_file = b.path("tests/console.zig"), .target = target, .optimize = optimize });
     console.addImport("circom", core);
     console.addImport("manifest", manifest);
+    console.addImport("parallel", parallel);
     console.addOptions("build_options", build_options);
     const run_console = b.addRunArtifact(b.addTest(.{ .root_module = console }));
     for ([_][]const u8{

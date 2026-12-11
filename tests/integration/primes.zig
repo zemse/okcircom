@@ -6,7 +6,7 @@
 //! must still differ; stderr may match any text the capture saw (`variants`).
 const std = @import("std");
 const build_options = @import("build_options");
-const parallel = @import("parallel.zig");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Dir = std.Io.Dir;

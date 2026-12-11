@@ -8,7 +8,7 @@ const std = @import("std");
 const api = @import("api");
 const circom = @import("circom");
 const witness_io = @import("witness_io");
-const parallel = @import("../../integration/parallel.zig");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 

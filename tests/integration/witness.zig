@@ -17,7 +17,7 @@ const core = @import("circom");
 const field = @import("field");
 const witness_io = @import("witness_io");
 const build_options = @import("build_options");
-const parallel = @import("parallel.zig");
+const parallel = @import("parallel");
 
 const testing = std.testing;
 const Io = std.Io;
