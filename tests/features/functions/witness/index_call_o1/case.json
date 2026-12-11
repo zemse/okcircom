@@ -1,0 +1,5 @@
+{
+  "case_id": "index_call_o1",
+  "mode": "O1",
+  "provenance": "Written for the functions lane: calls of functions whose returns differ in length stored into rows chosen by indexes holding calls, in a template and a function, and at an index a call makes known"
+}

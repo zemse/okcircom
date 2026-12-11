@@ -1,0 +1,10 @@
+{
+  "case_id": "index_call_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "6f286351761e6df1ee40c75b0ebce03021adbb3cfb7b27a3fc77c50d6e60d416",
+  "wtns_sha256": "fc265edc8bd0e56a0cdb542ca71fe5d3f6a574ec1cf570d14cec317ee4eb1c0e",
+  "wtns_bytes": 172
+}

@@ -34,6 +34,8 @@ fn embedFrom(comptime root: []const u8, comptime id: []const u8, comptime logs: 
 
 const cases = [_]Case{
     embed("call_initializer_log_o0", true),
+    embed("index_call_o0", false),
+    embed("index_call_o1", false),
     embed("late_redeclared_o0", false),
     embed("late_redeclared_o1", false),
     embed("multi_declaration_o0", false),

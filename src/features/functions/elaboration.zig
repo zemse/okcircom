@@ -121,6 +121,8 @@ const Sink = struct {
     widened: ?[]const ir.Register = null,
     /// The row a variable assignment at indexes unknown at compile time stores into (`rowOf`).
     row: ?Row = null,
+    /// Where a variable assignment stores, found when the call runs (`locate`).
+    destination: ?Destination = null,
 
     const Target = union(enum) {
         /// A `return`, or a signal: a fresh destination of zeros.
@@ -156,7 +158,8 @@ fn destinationOf(executor: *Executor, frame: *Frame, sink: Sink) api.Failure!?De
             const variable = symbol.data.variable;
             const at = try executor.scratch.alloc(usize, access.before.len);
             for (access.before, at) |index, *slot| {
-                if (try callsIn(executor, index)) return null;
+                const rewound = try Rewound.take(executor, frame, index) orelse return null;
+                defer rewound.restore();
                 const number = probeNumber(executor, frame, index) catch |err| switch (err) {
                     error.InvalidSource => return null,
                     else => return err,
@@ -171,9 +174,55 @@ fn destinationOf(executor: *Executor, frame: *Frame, sink: Sink) api.Failure!?De
     }
 }
 
+/// The calls moved out of an index of a sink's destination (hoist.zig), each read again as unread, so that
+/// evaluating the index again takes the values they computed rather than calling again; null when a call of
+/// the index was not moved.
+const Rewound = struct {
+    entries: []const *Moved.Entry,
+    hits: []const u32,
+
+    fn take(executor: *Executor, frame: *Frame, index: api.NodeId) api.Failure!?Rewound {
+        var entries: std.ArrayList(*Moved.Entry) = .empty;
+        if (!try movedIn(executor, frame, index, &entries)) return null;
+        const hits = try executor.scratch.alloc(u32, entries.items.len);
+        for (entries.items, hits) |entry, *slot| {
+            slot.* = entry.hits;
+            entry.hits = 0;
+        }
+        return .{ .entries = entries.items, .hits = hits };
+    }
+
+    fn restore(self: Rewound) void {
+        for (self.entries, self.hits) |entry, hits| entry.hits = hits;
+    }
+};
+
+/// Collects the moved calls expression `id` reads, false when one of its calls was not moved.
+fn movedIn(executor: *Executor, frame: *Frame, id: api.NodeId, out: *std.ArrayList(*Moved.Entry)) api.Failure!bool {
+    const item = try executor.get(id);
+    return switch (item.data) {
+        .call => {
+            const entry = movedEntry(frame, id) orelse return false;
+            try out.append(executor.scratch, entry);
+            return true;
+        },
+        .anonymous_component => false,
+        .unary => |unary| movedIn(executor, frame, unary.operand, out),
+        .parallel => |operand| movedIn(executor, frame, operand, out),
+        .binary => |binary| try movedIn(executor, frame, binary.left, out) and try movedIn(executor, frame, binary.right, out),
+        .conditional => |choice| try movedIn(executor, frame, choice.condition, out) and try movedIn(executor, frame, choice.yes, out) and try movedIn(executor, frame, choice.no, out),
+        .index => |index| try movedIn(executor, frame, index.base, out) and try movedIn(executor, frame, index.index, out),
+        .member => |member| movedIn(executor, frame, member.base, out),
+        .array_literal, .tuple => |elements| for (elements) |element| {
+            if (!try movedIn(executor, frame, element, out)) break false;
+        } else true,
+        else => !try callsIn(executor, id),
+    };
+}
+
 /// The row a variable assignment of a sink's call stores into when its indexes are unknown at compile time,
 /// computed once: the reference copies the call's values from the row's first cell at run time. The arrays
-/// lane evaluated the call-free indexes already, so evaluating them again only emits their code.
+/// lane evaluated the indexes already, so evaluating them again only emits their code (`Rewound`).
 fn rowOf(executor: *Executor, frame: *Frame, sink: *Sink) api.Failure!?Row {
     if (sink.row) |row| return row;
     const target = switch (sink.target) {
@@ -185,10 +234,11 @@ fn rowOf(executor: *Executor, frame: *Frame, sink: *Sink) api.Failure!?Row {
     if (symbol.data != .variable or access.member != null) return null;
     const variable = symbol.data.variable;
     if (access.before.len > variable.dims.len) return null;
-    for (access.before) |index| if (try callsIn(executor, index)) return null;
     var start: ?ir.Register = null;
     for (access.before, 0..) |index, position| {
         const span = (try executor.get(index)).span;
+        const rewound = try Rewound.take(executor, frame, index) orelse return null;
+        defer rewound.restore();
         const cell = try executor.single(try executor.eval(frame, index), span);
         var stride: usize = 1;
         for (variable.dims[position + 1 ..]) |rest| stride *= rest;
@@ -199,6 +249,14 @@ fn rowOf(executor: *Executor, frame: *Frame, sink: *Sink) api.Failure!?Row {
     for (variable.dims[access.before.len..]) |dimension| length *= dimension;
     sink.row = .{ .variable = variable, .start = start orelse try executor.constant(frame, 0), .length = length };
     return sink.row;
+}
+
+/// Finds where a variable assignment's call stores when the call runs, before the statement's moved calls,
+/// which its indexes may read, are gone.
+fn locate(executor: *Executor, frame: *Frame, sink: *Sink) api.Failure!void {
+    if (sink.target != .assigned or sink.destination != null or sink.row != null) return;
+    sink.destination = try destinationOf(executor, frame, sink.*);
+    if (sink.destination == null) _ = try rowOf(executor, frame, sink);
 }
 
 fn operation(executor: *Executor, frame: *Frame, opcode: ir.Opcode, left: ir.Register, right: ir.Register, span: api.Span) api.Failure!ir.Register {
@@ -1094,7 +1152,8 @@ fn unknownLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, con
 /// How `loopStatement` runs a known loop. `runtime`: a loop of unreached code past its bound
 /// (`unreached_shift`), which the witness runs as a run-time `loop` from its first iteration, an infinite one
 /// failing `step_limit` where the reference's witness never ends. `unbounded`: such a loop the witness cannot
-/// run so, unrolled up to `iteration_limit` as reached code is.
+/// run so, unrolled up to `iteration_limit` as reached code is: a call of a function whose returns differ in
+/// length passed as an argument, which the unrolled loop computes (CLI golden `f0638a`).
 const Unrolling = enum { unrolled, runtime, unbounded };
 
 /// The `while` or `for` statement `item`.
@@ -1324,6 +1383,7 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, site: api.NodeI
     for (results) |*register| register.* = try caller.emitter.register();
     for (cells, results[0..count]) |*cell, register| cell.* = .{ .value = .non_quadratic, .register = register };
     const sink = if (width != count or tail > 0) try sinkFor(executor, caller, site, span) else null;
+    if (sink) |found| try locate(executor, caller, found);
     const passed = try argumentRegisters(executor, arguments, parameters + tail);
     if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
     try caller.emitter.emit(executor.scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
@@ -1475,11 +1535,12 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     for (cells, result.cells, results[0..cells.len]) |*cell, source, register| cell.* = .{ .value = source.value, .register = register };
     const sink = if (wide) try sinkFor(executor, caller, site, span) else null;
     const passed = try argumentRegisters(executor, arguments, parameters + tail);
-    if (tail > 0) {
+    if (sink) |found| {
         // The destination's indexes are the caller's code.
         active = call.previous;
         defer active = &call;
-        try tailArguments(executor, caller, sink, passed[parameters..]);
+        try locate(executor, caller, found);
+        if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
     }
     try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
     if (sink) |found| widen(found, results);
@@ -1505,7 +1566,7 @@ fn sinkFor(executor: *Executor, caller: *const Frame, site: ?api.NodeId, span: a
 /// variable assigned at known indexes, otherwise zeros.
 fn tailArguments(executor: *Executor, caller: *Frame, sink: ?*Sink, out: []ir.Register) api.Failure!void {
     const found = sink orelse return executor.malformed(null);
-    const destination = try destinationOf(executor, caller, found.*);
+    const destination = found.destination orelse try destinationOf(executor, caller, found.*);
     if (destination == null) if (try rowOf(executor, caller, found)) |row| {
         // The row's cells before the call, read through temporaries each row's branch fills.
         const zero = try executor.constant(caller, 0);
@@ -1558,10 +1619,10 @@ fn spread(executor: *Executor, frame: *Frame, sink: *Sink, results: []const ir.R
         .fresh => return,
         .declared, .assigned => {},
     }
-    const into = try destinationOf(executor, frame, sink.*) orelse {
+    const into = sink.destination orelse try destinationOf(executor, frame, sink.*) orelse {
         // Indexes unknown at compile time: the arrays lane left every cell unknown, and the witness copies the
         // values into the row its run-time indexes select.
-        const row = try rowOf(executor, frame, sink) orelse return executor.unsupported(span, "a function whose returns differ in length is supported only stored into a variable without calls in its indexes");
+        const row = try rowOf(executor, frame, sink) orelse return executor.unsupported(span, "a function whose returns differ in length is supported only stored into a variable whose indexes hold no call or calls run before the statement");
         var cell: usize = 0;
         while (row.length > 0 and cell < row.variable.cells.len) : (cell += row.length) {
             const parent = try openRow(executor, frame, row, cell, span);
