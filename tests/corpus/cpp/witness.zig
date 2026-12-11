@@ -45,7 +45,7 @@ const Manifest = struct { sources: []const struct { file: struct { path: []const
 const ShardTotals = struct { prime: []const u8, shard: usize, shards: usize, okcircom_sha256: []const u8, witness_exact: u32, failures: u32, real: bool, real_exact: u32, real_failures: u32 };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 891;
+const minimum_exact = 898;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{
@@ -94,7 +94,9 @@ const quick_real = "ml_batchnorm_o2";
 const Differs = union(enum) {
     /// The build fails: the `extern_c` function nobody defines is missing at the link (at goldilocks
     /// the circuit's code already fails to compile, naming a `circuitConstants` the 64-bit files lack), or
-    /// a `parallel` main template's code calls the `_create` and `_run` only its `_parallel` forms exist for.
+    /// a `parallel` main template's code calls the `_create` and `_run` only its `_parallel` forms exist for, or
+    /// each read of a whole signal of a mixed component array through an unknown index declares the same
+    /// `size_src_store` map again in one scope.
     no_build,
     /// The program aborts (input it rejects, a negative JSON number, a component run before its inputs).
     aborts,
@@ -135,6 +137,9 @@ const reference_cpp = [_]Listed{
     .{ "runtime_policy_child_never_runs_o0", .aborts },
     .{ "runtime_policy_child_never_runs_o1", .aborts },
     .{ "runtime_unknown_index_range_o1", .unstable },
+    .{ "unknown_mixed_index_first_o1", .no_build },
+    .{ "unknown_mixed_index_o0", .no_build },
+    .{ "unknown_mixed_index_o1", .no_build },
 };
 
 const Listed = struct { []const u8, Differs };
@@ -149,6 +154,7 @@ const goldilocks_cpp = [_]Listed{
 };
 
 comptime {
+    @setEvalBranchQuota(10_000);
     for ([_]struct { []const u8, []const Listed }{ .{ "reference_cpp", &reference_cpp }, .{ "goldilocks_cpp", &goldilocks_cpp } }) |list| for (list[1], 0..) |entry, index| for (list[1][0..index]) |earlier| {
         if (std.mem.eql(u8, entry[0], earlier[0])) @compileError("duplicate case id " ++ entry[0] ++ " in " ++ list[0]);
     };
