@@ -324,10 +324,16 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
                     .signal => {},
                 },
                 // A bus signal (`layout` set) is the buses lane's, which stores whole bus elements by field.
-                .witness_left, .witness_right, .constrain_left, .constrain_right => if (symbol.data == .signal and frame.signals.items[symbol.data.signal].layout == null and access.member == null and (access.before.len > 0 or try foldable(ex, frame, assignment.value) or try rowSwitch(ex, frame.signals.items[symbol.data.signal].dims, assignment.value))) {
+                .witness_left, .witness_right, .constrain_left, .constrain_right => {
                     const origin: ir.Origin = if (assignment.kind == .witness_left or assignment.kind == .witness_right) .witness else .constrained;
-                    try assignSignal(ex, frame, symbol.data.signal, access, assignment.value, origin, item.span);
-                    return true;
+                    if (symbol.data == .signal and frame.signals.items[symbol.data.signal].layout == null and access.member == null and (access.before.len > 0 or try foldable(ex, frame, assignment.value) or try rowSwitch(ex, frame.signals.items[symbol.data.signal].dims, assignment.value))) {
+                        try assignSignal(ex, frame, symbol.data.signal, access, assignment.value, origin, item.span);
+                        return true;
+                    }
+                    if (symbol.data == .component and access.member != null and plainInput(ex, symbol.data.component, access.member.?) and try foldable(ex, frame, assignment.value)) {
+                        try assignInput(ex, frame, assignment.target, assignment.value, origin, item.span);
+                        return true;
+                    }
                 },
             }
             return false;
@@ -1045,11 +1051,22 @@ fn storeUnknown(ex: *Executor, frame: *Frame, variable: *Variable, items: []cons
 const Target = union(enum) {
     variable: *Variable,
     signal: struct { signal: *execute.OwnSignal, origin: ir.Origin },
+    /// A created component's input, `first` its first local.
+    input: struct { cell: *execute.ComponentCell, name: api.NameId, first: u32, dims: []const usize, origin: ir.Origin },
 
     fn dims(self: Target) []const usize {
         return switch (self) {
             .variable => |variable| variable.dims,
             .signal => |target| target.signal.dims,
+            .input => |target| target.dims,
+        };
+    }
+
+    fn constrained(self: Target) bool {
+        return switch (self) {
+            .variable => false,
+            .signal => |target| target.origin == .constrained,
+            .input => |target| target.origin == .constrained,
         };
     }
 
@@ -1057,6 +1074,14 @@ const Target = union(enum) {
         switch (self) {
             .variable => |variable| try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(cell))), .value = value } }),
             .signal => |target| try frame.emitter.emit(ex.scratch, .{ .store_signal = .{ .signal = .{ .offset = target.signal.first_key + @as(u32, @intCast(cell)) }, .value = value, .origin = target.origin, .span = span } }),
+            // The cells stored need not be those constraint generation counts, so the run-time counter decides.
+            .input => |target| try frame.emitter.emit(ex.scratch, .{ .store_signal = .{
+                .signal = .{ .owner = .{ .component = @fromBackingInt(target.cell.slot) }, .offset = target.first + @as(u32, @intCast(cell)) },
+                .value = value,
+                .origin = target.origin,
+                .trigger = .unknown,
+                .span = span,
+            } }),
         }
     }
 };
@@ -1167,6 +1192,16 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             try ex.markAssigned(store.signal.states[offset .. offset + try count(ex, rest, span)], try ex.currentState(frame, span), span);
             if (store.origin == .constrained) return ex.fail(if (frame.unknown) .constraint_in_unknown else .non_quadratic, span);
         },
+        // Every addressed cell counts as assigned, but the input's count of cells left drops by the value's
+        // one cell (`update_unassigned_inputs`), so a longer input stays missing.
+        .input => |store| {
+            const first = store.first + offset;
+            const cells = try count(ex, rest, span);
+            try ex.markAssigned(store.cell.inputs[first .. first + cells], try ex.currentState(frame, span), span);
+            store.cell.remaining -|= 1;
+            if (cells > 1 and store.cell.short == null) store.cell.short = store.name;
+            if (store.origin == .constrained) return ex.fail(if (frame.unknown) .constraint_in_unknown else .non_quadratic, span);
+        },
     }
     return .{ .dims = &.{}, .cells = &.{} };
 }
@@ -1193,6 +1228,12 @@ fn storeRows(ex: *Executor, frame: *Frame, target: Target, at: []const usize, li
             const offset, _ = execute.locate(dims, at).?;
             try ex.markAssigned(store.signal.states[offset .. offset + value.cells.len], try ex.currentState(frame, span), span);
         },
+        .input => |store| {
+            _ = try ex.checkDims(dims, at, value.dims, span);
+            const offset, _ = execute.locate(dims, at).?;
+            try ex.markAssigned(store.cell.inputs[store.first + offset ..][0..value.cells.len], try ex.currentState(frame, span), span);
+            store.cell.remaining -|= value.cells.len;
+        },
     }
     if (at.len >= dims.len) return ex.fail(.out_of_bounds, span);
     const start, _ = execute.locate(dims, at) orelse return ex.fail(.out_of_bounds, span);
@@ -1213,7 +1254,7 @@ fn storeRows(ex: *Executor, frame: *Frame, target: Target, at: []const usize, li
             }
         }
     }
-    if (target == .signal and target.signal.origin == .constrained) return ex.fail(if (frame.unknown) .constraint_in_unknown else .non_quadratic, span);
+    if (target.constrained()) return ex.fail(if (frame.unknown) .constraint_in_unknown else .non_quadratic, span);
 }
 
 /// A variable store of `value_node` at known indexes `at`, through `storeFolded` when it applies.
@@ -1360,6 +1401,33 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
     }
 }
 
+/// Whether every created cell of `component` declares `member` as a plain input signal.
+fn plainInput(ex: *Executor, component: *Component, member: api.NameId) bool {
+    var created = false;
+    for (component.cells) |cell| {
+        const declared = ex.nodes.items[cell.node orelse continue].find(member) orelse return false;
+        if (declared.kind != .input) return false;
+        created = true;
+    }
+    return created;
+}
+
+/// `perform_assign` on a component's input at known indexes of a value `storeFolded` may fold, which the
+/// reference counts as one cell assigned (`d.in <-- c[k].q`). Any other store is the core's.
+fn assignInput(ex: *Executor, frame: *Frame, target: api.NodeId, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
+    const access = try ex.path(target);
+    const symbol = frame.find(access.name) orelse return ex.malformed(span);
+    const before = try ex.requireKnown(try ex.indexes(frame, access.before, span), span);
+    const after = try ex.requireKnown(try ex.indexes(frame, access.after, span), span);
+    const cell = try ex.componentCell(symbol.data.component, before, span);
+    const declared = if (cell.node) |child| ex.nodes.items[child].find(access.member.?) else null;
+    const value = if (declared) |input| try storeFolded(ex, frame, .{ .input = .{ .cell = cell, .name = input.name, .first = input.first, .dims = input.dims, .origin = origin } }, after, value_node, span) orelse
+        try ex.eval(frame, value_node) else try ex.eval(frame, value_node);
+    // A folded store has already happened and returns no cells.
+    if (declared != null and value.cells.len == 0) return;
+    return ex.assignValue(frame, access, symbol, before, after, value, origin, span);
+}
+
 // ------------------------------------------------------------------ reads
 
 /// `execute_variable`, `execute_signal` and `execute_component` for an indexed access. Known indexes read as
@@ -1460,7 +1528,7 @@ fn readComponent(ex: *Executor, frame: *Frame, component: *Component, member: ap
     const child = ex.nodes.items[child_index];
     const declared = child.find(member) orelse return ex.malformed(span);
     if (declared.kind == .intermediate) return ex.malformed(span);
-    if (declared.kind == .output and cell.remaining != 0 and frame.speculative == 0) return ex.fail(.missing_inputs, span);
+    if (declared.kind == .output and cell.remaining != 0 and frame.speculative == 0) return ex.failDetail(.missing_inputs, span, .{ .name = ex.missingInput(child, cell.*) });
     const offset, const rest = execute.locate(declared.dims, tail.?) orelse return ex.fail(.out_of_bounds, span);
     const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
     for (cells, 0..) |*item, position| {

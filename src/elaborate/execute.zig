@@ -261,6 +261,8 @@ pub const ComponentCell = struct {
     inputs: []Assignment = &.{},
     keys: []u32 = &.{},
     remaining: usize = 0,
+    /// The first input a folded store marked whole while counting one cell (`update_unassigned_inputs`).
+    short: ?api.NameId = null,
 };
 
 pub const Component = struct {
@@ -828,7 +830,10 @@ pub const Executor = struct {
     }
 
     pub fn unsupported(self: *Executor, span: ?api.Span, text: []const u8) api.Failure {
-        if (self.report) |out| out.* = .{ .code = .unsupported_feature, .diagnostic = .{ .kind = .unsupported, .span = span, .message = text } };
+        if (self.report) |out| {
+            out.code = .unsupported_feature;
+            out.diagnostic = .{ .kind = .unsupported, .span = span, .message = text };
+        }
         return error.UnsupportedFeature;
     }
 
@@ -929,6 +934,7 @@ pub const Executor = struct {
     pub fn missingInput(self: *Executor, child: Node, cell: ComponentCell) []const u8 {
         for (child.declared) |declared| {
             if (declared.kind != .input) continue;
+            if (cell.short == declared.name) return self.program.names[declared.name.index()];
             const count = cellCount(declared.dims) catch continue;
             for (cell.inputs[declared.first..][0..count]) |state| {
                 if (state == .none) return self.program.names[declared.name.index()];
@@ -1532,7 +1538,11 @@ pub const Executor = struct {
         const symbol = frame.find(access.name) orelse return self.malformed(span);
         const before = try self.requireKnown(try self.indexes(frame, access.before, span), span);
         const after = if (access.member != null) try self.requireKnown(try self.indexes(frame, access.after, span), span) else &.{};
-        const value = try self.eval(frame, value_node);
+        return self.assignValue(frame, access, symbol, before, after, try self.eval(frame, value_node), origin, span);
+    }
+
+    /// `assignSignal` once the target's known indexes and the value are evaluated, in that order.
+    pub fn assignValue(self: *Executor, frame: *Frame, access: Path, symbol: *Symbol, before: []const usize, after: []const usize, value: Value, origin: ir.Origin, span: api.Span) api.Failure!void {
         const state = try self.currentState(frame, span);
         // Keys of the assigned cells, then the witness stores.
         var keys: []u32 = undefined;
