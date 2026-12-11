@@ -210,7 +210,8 @@ pub fn build(b: *std.Build) void {
     console.addImport("manifest", manifest);
     console.addImport("parallel", parallel);
     console.addOptions("build_options", build_options);
-    const run_console = b.addRunArtifact(b.addTest(.{ .root_module = console }));
+    const console_tests = b.addTest(.{ .root_module = console });
+    const run_console = b.addRunArtifact(console_tests);
     for ([_][]const u8{
         "tests/corpus/foundation/captures",
         "tests/corpus/mixed/captures",
@@ -218,6 +219,13 @@ pub fn build(b: *std.Build) void {
         "tests/corpus/custom/captures",
     }) |path| addInputs(b, run_console, root_path, path);
     integration.dependOn(&run_console.step);
+    // A passing run step that writes to stderr gets a stray `failed command:` line, so the console tests leave
+    // their totals beside the test binary and this step prints them to stdout, also when the run is cached.
+    const console_totals = b.addSystemCommand(&.{"cat"});
+    for ([_][]const u8{ "console-cli.txt", "console-corpus.txt" }) |name| console_totals.addFileArg(console_tests.getEmittedBinDirectory().path(b, name));
+    console_totals.stdio = .inherit;
+    console_totals.step.dependOn(&run_console.step);
+    integration.dependOn(&console_totals.step);
     // Compiles a 6000-component circuit 15 times per flag set, so it stays out of `test`.
     const threads = b.createModule(.{ .root_source_file = b.path("tests/integration/threads.zig"), .target = target, .optimize = optimize });
     threads.addOptions("build_options", build_options);

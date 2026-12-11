@@ -92,6 +92,15 @@ fn equalLists(left: []const []const u8, right: []const []const u8) bool {
     return true;
 }
 
+/// Writes a test's totals line beside the test binary, where build.zig's `cat` step prints it to stdout (also on a
+/// cached run), and to stderr as well when the check fails: a passing run step that writes to stderr gets a stray
+/// `failed command:` line from Zig 0.17.1's build runner.
+fn recordTotals(arena: std.mem.Allocator, name: []const u8, line: []const u8, failed: bool) !void {
+    if (failed) std.debug.print("{s}", .{line});
+    const path = try std.fs.path.join(arena, &.{ try std.process.executableDirPathAlloc(testing.io, arena), name });
+    try Dir.cwd().writeFile(testing.io, .{ .sub_path = path, .data = line });
+}
+
 test "the command line matches the reference's goldens through the executable" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
@@ -109,7 +118,7 @@ test "the command line matches the reference's goldens through the executable" {
         mismatches += 1;
         std.debug.print("{s}", .{text});
     };
-    std.debug.print("console cli: cases={d} mismatches={d}\n", .{ goldens.cases.len, mismatches });
+    try recordTotals(arena, "console-cli.txt", try std.fmt.allocPrint(arena, "console cli: cases={d} mismatches={d}\n", .{ goldens.cases.len, mismatches }), mismatches != 0);
     try testing.expectEqual(@as(usize, 0), mismatches);
 }
 
@@ -223,7 +232,8 @@ test "every corpus capture prints the reference's console output where the outco
             std.debug.print("{s}", .{text});
         }
     }
-    defer std.debug.print("console: accepted={d} exact, rejected={d} ({d} report gaps), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.gaps, totals.outcome, totals.failures });
+    const line = try std.fmt.allocPrint(arena, "console: accepted={d} exact, rejected={d} ({d} report gaps), outcome differences={d}, failures={d}\n", .{ totals.accepted, totals.rejected, totals.gaps, totals.outcome, totals.failures });
+    try recordTotals(arena, "console-corpus.txt", line, totals.failures != 0 or totals.accepted == 0 or totals.rejected == 0);
     try testing.expectEqual(@as(u32, 0), totals.failures);
     try testing.expect(totals.accepted > 0 and totals.rejected > 0);
 }
