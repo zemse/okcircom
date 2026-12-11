@@ -426,7 +426,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
             if (chain.members.len == 1 and chain.before.len == component.dims.len) {
                 // A signal of a component still waiting for tagged inputs (`check_initialized_inputs`).
                 const tags = try frameOf(lane, ex, frame) orelse return null;
-                if (try pendingCell(ex, tags, component, chain.before)) |pending| if (!pending.initialized and frame.speculative == 0) return missingTags(ex, item.span);
+                if (try pendingCell(ex, tags, component, chain.before)) |pending| if (!pending.initialized and frame.speculative == 0) return missingTags(ex, pending, item.span);
             }
             if (chain.members.len < 2 or try busWire(lane, ex, frame, chain.name, component, chain.members[0].name)) return null;
         },
@@ -1673,9 +1673,22 @@ pub fn armRead(ex: *Executor, frame: *Frame, id: api.NodeId, span: api.Span) api
     return try ex.scalar(.non_quadratic, try ex.constant(frame, 0));
 }
 
-/// `MissingInputTags`: a signal of a component read before each of its tagged inputs is assigned.
-pub fn missingTags(ex: *Executor, span: api.Span) api.Failure {
-    return ex.failDetail(.missing_inputs, span, .{ .message = "Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized." });
+/// `MissingInputTags`: a signal of a component read before each of its tagged inputs is assigned, naming
+/// the first such input in declaration order where the reference names the first of a HashSet.
+pub fn missingTags(ex: *Executor, pending: *const Pending, span: api.Span) api.Failure {
+    const text = "Exception caused by invalid access: trying to access to a signal of a component with not all its inputs with tags initialized.";
+    const out = ex.report orelse return ex.failDetail(.missing_inputs, span, .{ .message = text });
+    const arena = out.arena orelse return ex.failDetail(.missing_inputs, span, .{ .message = text });
+    const input = for (pending.inputs) |input| {
+        if (unassignedNode(input.wire)) break input;
+    } else return ex.failDetail(.missing_inputs, span, .{ .message = text });
+    return ex.failDetail(.missing_inputs, span, .{ .message = try std.fmt.allocPrint(arena, "{s}\n Missing input (with tags): {s}", .{ text, ex.nameText(input.name) }) });
+}
+
+fn unassignedNode(wire: TagWire) bool {
+    if (wire.tags.len > 0 and !wire.assigned) return true;
+    for (wire.fields orelse &.{}) |item| if (unassignedNode(item.wire)) return true;
+    return false;
 }
 
 /// `c.out.tag` (`get_tag_value`): the component must be complete, and the tag valued by its instance.
@@ -1684,11 +1697,11 @@ fn readComponentTag(lane: *Lane, ex: *Executor, tags: *FrameTags, component: *Co
     const at = try ex.requireKnown(try ex.indexes(frame, chain.before, span), span);
     const cell = try ex.componentCell(component, at, span);
     const offset, _ = execute.locate(component.dims, at).?;
-    if (tags.cells.get(.{ .component = component, .offset = offset })) |pending| if (!pending.initialized) return missingTags(ex, span);
+    if (tags.cells.get(.{ .component = component, .offset = offset })) |pending| if (!pending.initialized) return missingTags(ex, pending, span);
     const child_index = cell.node orelse return ex.fail(.uninitialized_component, span);
     const child = ex.nodes.items[child_index];
     const declared = child.find(chain.members[0].name) orelse return ex.malformed(span);
-    if (declared.kind == .output and cell.remaining != 0) return ex.fail(.missing_inputs, span);
+    if (declared.kind == .output and cell.remaining != 0) return ex.failDetail(.missing_inputs, span, .{ .name = ex.missingInput(child, cell.*) });
     const recorded = lane.outputs.get(child_index) orelse return ex.unsupported(span, "output tags of a component the tags lane did not run are not supported");
     for (recorded) |output| if (output.signal == chain.members[0].name and output.tag == chain.members[1].name) return output.value;
     return ex.fail(.tag_not_initialized, span);

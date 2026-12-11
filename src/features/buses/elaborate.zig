@@ -655,7 +655,7 @@ fn resolve(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
         .component => |component| {
             if (segments.len < 2) return ex.malformed(span);
             const owner = try ownerAt(ex, component, try segmentAt(ex, frame, segments, items, 0, span), span);
-            if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
+            if (try tags_lane.waitingCell(ex, frame, component, owner.offset)) |waiting| return tags_lane.missingTags(ex, waiting, span);
             const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
             const declared = child.find(segments[1].name) orelse return ex.malformed(span);
             if (declared.kind == .intermediate) return ex.malformed(span);
@@ -716,7 +716,7 @@ fn read(ex: *Executor, frame: *Frame, state: *State, place: Place, span: api.Spa
         },
         .component => |owner| {
             const component = owner.cell;
-            if (place.kind == .output and component.remaining != 0 and frame.speculative == 0) return ex.fail(.missing_inputs, span);
+            if (place.kind == .output and component.remaining != 0 and frame.speculative == 0) return ex.failDetail(.missing_inputs, span, .{ .name = ex.missingInput(ex.nodes.items[component.node orelse return ex.malformed(span)], component.*) });
             for (cells, 0..) |*cell, position| {
                 const local: u32 = @intCast(place.first + position);
                 if (component.inputs[local] == .none and frame.speculative == 0) return uninitialized(ex, place, span);
@@ -780,12 +780,12 @@ fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
             if (try tagAccess(ex, state, segments, 2, probe.instance) == null) return null;
             if (frame.arms != 0) return try tags_lane.armRead(ex, frame, id, span);
             const owner = try ownerOf(ex, frame, component, segments[0], span);
-            if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
+            if (try tags_lane.waitingCell(ex, frame, component, owner.offset)) |waiting| return tags_lane.missingTags(ex, waiting, span);
             const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
             const declared = child.find(segments[1].name) orelse return ex.malformed(span);
             const wire = state.wire(declared.dims) orelse return null;
             const access = try tagAccess(ex, state, segments, 2, wire.instance) orelse return null;
-            if (declared.kind == .output and owner.cell.remaining != 0) return ex.fail(.missing_inputs, span);
+            if (declared.kind == .output and owner.cell.remaining != 0) return ex.failDetail(.missing_inputs, span, .{ .name = ex.missingInput(child, owner.cell.*) });
             var tags = try tags_lane.componentWire(ex, frame, component, owner.offset, segments[1].name, span) orelse return ex.malformed(span);
             for (access.fields) |name| tags = (tags_lane.wireField(tags, name) orelse return ex.malformed(span)).*;
             for (tags.tags) |tag| if (tag.name == access.tag) if (tag.value) |value| return try number(ex, frame, value);
