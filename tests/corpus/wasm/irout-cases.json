@@ -5583,6 +5583,190 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "mx/var_whole_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S(n) {\n    signal input a;\n    signal output q[n];\n    for (var i = 0; i < n; i++) q[i] <== a + i;\n}\nfunction f(x) { return x[0] * 3; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2];\n    for (var j = 0; j < 2; j++) {\n        c[j] = S(j + 1);\n        c[j].a <== a;\n    }\n    var v[2] = c[1].q;\n    o <-- v[1];\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mx/signal_whole_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S(n) {\n    signal input a;\n    signal output q[n];\n    for (var i = 0; i < n; i++) q[i] <== a + i;\n}\nfunction f(x) { return x[0] * 3; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2];\n    for (var j = 0; j < 2; j++) {\n        c[j] = S(j + 1);\n        c[j].a <== a;\n    }\n    signal x[2];\n    x <== c[1].q;\n    o <== x[1];\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mx/eq_whole_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S(n) {\n    signal input a;\n    signal output q[n];\n    for (var i = 0; i < n; i++) q[i] <== a + i;\n}\nfunction f(x) { return x[0] * 3; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2];\n    for (var j = 0; j < 2; j++) {\n        c[j] = S(j + 1);\n        c[j].a <== a;\n    }\n    signal x[2];\n    x[0] <-- a; x[1] <-- a + 1;\n    x === c[1].q;\n    o <== x[1];\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mx/input_whole_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S(n) {\n    signal input in[n];\n    signal output q;\n    var s = 0;\n    for (var i = 0; i < n; i++) s += in[i];\n    q <== s;\n}\nfunction f(x) { return x[0] * 3; }\nfunction g(x) { var r[2]; r[0] = x; r[1] = x + 1; return r; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2];\n    for (var j = 0; j < 2; j++) c[j] = S(j + 1);\n    signal x[2];\n    x[0] <== a; x[1] <== a * a;\n    c[1].in <== x;\n    c[0].in[0] <== a;\n    o <== c[0].q + c[1].q;\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mx/input_call_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S(n) {\n    signal input in[n];\n    signal output q;\n    var s = 0;\n    for (var i = 0; i < n; i++) s += in[i];\n    q <== s;\n}\nfunction f(x) { return x[0] * 3; }\nfunction g(x) { var r[2]; r[0] = x; r[1] = x + 1; return r; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2];\n    for (var j = 0; j < 2; j++) c[j] = S(j + 1);\n    c[1].in <== g(a);\n    c[0].in[0] <== a;\n    o <== c[0].q + c[1].q;\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mx/nested_array_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S(n) {\n    signal input a;\n    signal output q[n];\n    for (var i = 0; i < n; i++) q[i] <== a + i;\n}\nfunction f(x) { return x[0] * 3; }\nfunction g(x) { var r[2]; r[0] = x; r[1] = x + 1; return r; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2][2];\n    for (var j = 0; j < 2; j++) for (var k = 0; k < 2; k++) { c[j][k] = S(j + k + 1); c[j][k].a <== a; }\n    var v[3] = c[1][1].q;\n    o <-- v[2];\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mx/bus_whole_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nbus B(n) { signal x[n]; }\ntemplate S(n) {\n    signal input a;\n    output B(n) q;\n    for (var i = 0; i < n; i++) q.x[i] <== a + i;\n}\nfunction f(x) { return x[0] * 3; }\nfunction g(x) { var r[2]; r[0] = x; r[1] = x + 1; return r; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2];\n    for (var j = 0; j < 2; j++) { c[j] = S(j + 1); c[j].a <== a; }\n    B(2) b;\n    b <== c[1].q;\n    o <== b.x[1];\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mx/call_argument_lex_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\ntemplate S(n, m) {\n    signal input a;\n    signal output q[n][m];\n    for (var i = 0; i < n; i++) for (var k = 0; k < m; k++) q[i][k] <== a + i + k;\n}\nfunction f(x) { return x[0] * 3; }\nfunction h(x) { return x[1] * 3; }\ntemplate M() {\n    signal input a;\n    signal output o;\n    component c[2];\n    c[0] = S(1, 5); c[1] = S(2, 3);\n    for (var j = 0; j < 2; j++) { c[j].a <== a; }\n    o <-- f(c[1].q[1]) + f(c[0].q[0]);\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }
