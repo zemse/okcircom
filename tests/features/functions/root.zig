@@ -695,3 +695,67 @@ test "known loops and calls keep no memory per iteration" {
         try testing.expect(many < few + 16 * 1024);
     }
 }
+
+test "known loops of unreached code declaring arrays keep no memory per earlier iteration" {
+    // Each iteration leaves stores to its fresh locals pending; a statement's mark copied all of them, so
+    // 1000 iterations took 1 GB.
+    const head = "function f(x) { if (x == 0) { return 1; } var s = 0; for (var i = 0; i < ";
+    const tail = "; i++) { var t[3]; t = h(i); s += t[2]; } return s; } template M() { signal input a; signal output b; b <-- f(a); } component main = M();";
+    const uneven = "function h(x) { if (x % 2 == 0) { return [1, 2]; } return [3, 4, 5]; } " ++ head;
+    const plain = "function h(x) { if (x % 2 == 0) { return [1, 2, 6]; } return [3, 4, 5]; } " ++ head;
+    inline for (.{ uneven, plain }) |shape| {
+        const few = try elaborationPeak(shape ++ "100" ++ tail);
+        const many = try elaborationPeak(shape ++ "900" ++ tail);
+        errdefer std.debug.print("{s}: {d} bytes at 100, {d} at 900\n", .{ shape, few, many });
+        try testing.expect(many < few + 800 * 8 * 1024);
+    }
+}
+
+test "the emitter puts back the stores of a mark however they changed since" {
+    const Map = @FieldType(elaborate.execute.Emitter, "stores");
+    const Held = struct { at: usize, stores: Map, blocks: usize, current: usize, last: usize };
+    var arena: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena.deinit();
+    const gpa = arena.allocator();
+    var prng: std.Random.DefaultPrng = .init(1);
+    const random = prng.random();
+    var restored: usize = 0;
+    for (0..300) |_| {
+        var emitter: elaborate.execute.Emitter = .{ .deferring = true };
+        _ = try emitter.block(gpa);
+        var held: std.ArrayList(Held) = .empty;
+        for (0..80) |_| switch (random.uintLessThan(u8, 12)) {
+            0...3 => try emitter.emit(gpa, .{ .store_local = .{ .local = @fromBackingInt(random.uintLessThan(u32, 16)), .value = try emitter.register() } }),
+            4...5 => try emitter.emit(gpa, .{ .load_local = .{ .result = try emitter.register(), .local = @fromBackingInt(random.uintLessThan(u32, 16)) } }),
+            // Emission moving to another block places every pending store.
+            6 => emitter.current = (try emitter.block(gpa)).index(),
+            7 => emitter.current = random.uintLessThan(usize, emitter.blocks.items.len),
+            8...9 => try held.append(gpa, .{
+                .at = emitter.markStores(gpa),
+                .stores = try emitter.stores.clone(gpa),
+                .blocks = emitter.blocks.items.len,
+                .current = emitter.current,
+                .last = emitter.last,
+            }),
+            10 => if (held.items.len != 0) {
+                // Marks taken after it end first.
+                const kept = random.uintLessThan(usize, held.items.len) + 1;
+                while (held.items.len > kept) : (_ = held.pop()) emitter.releaseStores();
+                const mark = held.items[kept - 1];
+                emitter.blocks.shrinkRetainingCapacity(mark.blocks);
+                try emitter.discard(mark.blocks);
+                emitter.current = mark.current;
+                emitter.last = mark.last;
+                try emitter.restoreStores(mark.at);
+                try testing.expectEqualSlices(ir.Local, mark.stores.keys(), emitter.stores.keys());
+                try testing.expectEqualDeep(mark.stores.values(), emitter.stores.values());
+                for (emitter.stores.keys(), 0..) |key, index| try testing.expectEqual(index, emitter.stores.getIndex(key).?);
+                restored += 1;
+            },
+            else => if (held.pop()) |_| emitter.releaseStores(),
+        };
+        while (held.pop()) |_| emitter.releaseStores();
+        try testing.expectEqual(@as(usize, 0), emitter.journal.undo.items.len);
+    }
+    try testing.expect(restored > 100);
+}
