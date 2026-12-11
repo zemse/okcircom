@@ -11,6 +11,7 @@
 //! KiB), when the SHA-256 and length equal `outcome.json`'s. A rejected golden matches on the same input error
 //! line, or on `Assert Failed` for a run-time check.
 //! `divergences` pins every known mismatch with its exact problem; one that changes or disappears fails.
+//! An unfiltered run fails below `minimum_identical` identical witnesses.
 //! B38: a `<fixture>.o2-<set>` golden runs under `--O2`; its fixture compiles again at O2 and its `.r1cs` must be
 //! `o2.json`'s for `circomlib/<fixture>_o2`. `<fixture>.o2r1-<set>`, `.o2r2-<set>` and `.o2old-<set>` run the same
 //! under `--O2round 1`, `--O2round 2` and the old heuristics (`flags` in case.json), against `_o2r1`, `_o2r2` and
@@ -30,6 +31,10 @@ const Config = struct {
     circomlib: []const u8,
     only: []const u8 = "",
 };
+
+/// The fewest goldens whose witness is identical to the reference's in an unfiltered run; a change that loses
+/// one fails the gate.
+const minimum_identical = 506;
 
 /// Goldens whose okcircom outcome is known to differ from the reference's, with the exact problem and a
 /// diagnosis. Fixing one makes the gate fail until its entry is removed.
@@ -344,6 +349,10 @@ pub fn main(init: std.process.Init) !void {
         witness_ms,
     });
     if (failures > 0 or names.items.len == 0) std.process.exit(1);
+    if (config.only.len == 0 and counts.get(.identical) < minimum_identical) {
+        std.debug.print("circomlib-witness: identical={d} is below the floor {d}\n", .{ counts.get(.identical), minimum_identical });
+        std.process.exit(1);
+    }
 }
 
 fn findDivergence(name: []const u8) ?Divergence {

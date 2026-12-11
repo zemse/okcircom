@@ -8,8 +8,9 @@
 //! input JSON and must also match the reference witness; captures use the B23 sweep's four input sets.
 //! Every input also runs with `--strict` against the interpreter under `strict` (`strict_runs`).
 //!
-//!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--prime NAME]
+//!   zig build codegen-zig [-- --only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--prime NAME] [--totals DIR]
 //!   zig build codegen-rust [-- ...] [--max-source BYTES]
+//!   zig build codegen-zig|codegen-rust -- --shard-sum DIR [--prime NAME]
 //!
 //! B36: `--prime NAME` compiles and generates every case at that prime; goldens then compare with the
 //! reference witness digests of `tests/witness/io/primes/NAME.json`; feature goldens, which have no such
@@ -23,6 +24,11 @@
 //! Projects are written to OUT/<case> (default zig-out/codegen-<backend>) and kept only for failing
 //! cases. `--shard K/N` runs the cases whose position is K modulo N, to split a run into batches; the O2
 //! twins are counted apart from the other cases, so each shard gets a like share of them.
+//!
+//! The floors (`floors`) hold an unsharded unfiltered BN128 run. `--totals DIR` also writes a run's totals to
+//! `DIR/<backend>-<prime>-<K>-of-<N>.json`, and `--shard-sum DIR [--prime NAME]` runs nothing: it checks that DIR
+//! holds every shard of one N of this backend from this okcircom, none failing, and their summed `cases` and
+//! `golden_identical` against the floors.
 const std = @import("std");
 const api = @import("api");
 const manifest = @import("manifest");
@@ -70,6 +76,20 @@ fn listedUncompiled(name: []const u8) bool {
     return false;
 }
 
+/// The fewest cases and golden witnesses identical to the reference's that a BN128 run counts, per backend;
+/// a change that loses one fails the gate.
+const Floor = struct { cases: usize, golden_identical: usize };
+
+fn floorOf(backend: harness.Backend) Floor {
+    return switch (backend) {
+        .zig => .{ .cases = 808, .golden_identical = 260 },
+        .rust => .{ .cases = 808, .golden_identical = 260 },
+    };
+}
+
+/// One run's totals as `--totals` writes them.
+const ShardTotals = struct { backend: []const u8, prime: []const u8, shard: usize, shards: usize, okcircom_sha256: []const u8, cases: usize, golden_identical: usize, failures: usize };
+
 /// The name suffix of a case's O2 twin.
 const o2_suffix = ".o2";
 
@@ -88,10 +108,12 @@ const Config = struct {
     shards: usize = 1,
     max_source: usize,
     prime: api.Prime = .bn128,
+    totals: ?[]const u8 = null,
+    shard_sum: ?[]const u8 = null,
 };
 
 fn usage() noreturn {
-    std.debug.print("usage: codegen-gate zig|rust TOOL OKCIRCOM ROOT [--only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--max-source BYTES] [--prime NAME]\n", .{});
+    std.debug.print("usage: codegen-gate zig|rust TOOL OKCIRCOM ROOT [--only TEXT] [--jobs N] [--optimize MODE] [--out DIR] [--shard K/N] [--max-source BYTES] [--prime NAME] [--totals DIR] | --shard-sum DIR [--prime NAME]\n", .{});
     std.process.exit(2);
 }
 
@@ -139,8 +161,14 @@ fn parse(args: []const []const u8) !Config {
             config.max_source = try std.fmt.parseUnsigned(usize, value, 10);
         } else if (std.mem.eql(u8, arg, "--prime")) {
             config.prime = api.Prime.fromName(value) orelse usage();
+        } else if (std.mem.eql(u8, arg, "--totals")) {
+            config.totals = value;
+        } else if (std.mem.eql(u8, arg, "--shard-sum")) {
+            config.shard_sum = value;
         } else usage();
     }
+    if (config.totals != null and config.only.len != 0) usage();
+    if (config.shard_sum != null and (config.totals != null or config.only.len != 0 or config.shards != 1)) usage();
     return config;
 }
 
@@ -426,10 +454,79 @@ fn checkCli(io: Io, arena: std.mem.Allocator, config: Config, case: *Case, work:
     return null;
 }
 
+fn hexDigest(bytes: []const u8) [64]u8 {
+    var sum: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
+    return std.fmt.bytesToHex(sum, .lower);
+}
+
+/// `--shard-sum`: adds up the totals `--totals` wrote for the backend at the prime and checks them against the
+/// floors.
+fn shardSum(io: Io, arena: std.mem.Allocator, config: Config, path: []const u8, okcircom_sha256: []const u8) !void {
+    const backend = @tagName(config.backend);
+    const prime = @tagName(config.prime);
+    var dir = Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |err| {
+        std.debug.print("codegen-{s}: no totals at {s} ({t})\n", .{ backend, path, err });
+        std.process.exit(1);
+    };
+    defer dir.close(io);
+    const prefix = try std.fmt.allocPrint(arena, "{s}-{s}-", .{ backend, prime });
+    var shards: ?usize = null;
+    var seen: std.DynamicBitSetUnmanaged = .{};
+    var sum = struct { cases: usize = 0, golden: usize = 0, failures: usize = 0 }{};
+    var it = dir.iterate();
+    while (try it.next(io)) |entry| {
+        if (entry.kind != .file or !std.mem.startsWith(u8, entry.name, prefix) or !std.mem.endsWith(u8, entry.name, ".json")) continue;
+        const totals = try std.json.parseFromSliceLeaky(ShardTotals, arena, try dir.readFileAlloc(io, entry.name, arena, .limited(1 << 16)), .{});
+        const problem: ?[]const u8 = if (!std.mem.eql(u8, totals.backend, backend) or !std.mem.eql(u8, totals.prime, prime))
+            "another backend or prime"
+        else if (!std.mem.eql(u8, totals.okcircom_sha256, okcircom_sha256))
+            "another okcircom build"
+        else if (shards != null and shards.? != totals.shards)
+            "another shard count"
+        else if (totals.shard >= totals.shards or (seen.bit_length != 0 and seen.isSet(totals.shard)))
+            "a repeated shard"
+        else
+            null;
+        if (problem) |what| {
+            std.debug.print("codegen-{s}: {s}/{s} is from {s}; rerun the shards into an empty directory\n", .{ backend, path, entry.name, what });
+            std.process.exit(1);
+        }
+        if (shards == null) {
+            shards = totals.shards;
+            seen = try .initEmpty(arena, totals.shards);
+        }
+        seen.set(totals.shard);
+        sum.cases += totals.cases;
+        sum.golden += totals.golden_identical;
+        sum.failures += totals.failures;
+    }
+    const count = shards orelse 0;
+    std.debug.print("codegen-{s} {s} shard sum: shards={d}/{d} cases={d} golden_identical={d} failures={d}\n", .{ backend, prime, seen.count(), count, sum.cases, sum.golden, sum.failures });
+    if (count == 0 or seen.count() != count) {
+        std.debug.print("codegen-{s}: {s} lacks shards of {s}\n", .{ backend, path, prime });
+        std.process.exit(1);
+    }
+    if (sum.failures != 0) std.process.exit(1);
+    try checkFloor(config, sum.cases, sum.golden);
+}
+
+/// Fails a BN128 run below the floors.
+fn checkFloor(config: Config, cases: usize, golden: usize) !void {
+    if (config.prime != .bn128) return;
+    const floor = floorOf(config.backend);
+    if (cases < floor.cases or golden < floor.golden_identical) {
+        std.debug.print("codegen-{t}: cases={d} golden_identical={d} is below the floor cases={d} golden_identical={d}\n", .{ config.backend, cases, golden, floor.cases, floor.golden_identical });
+        std.process.exit(1);
+    }
+}
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
     const arena = init.arena.allocator();
     const config = try parse(try init.minimal.args.toSlice(arena));
+    const okcircom_sha256 = hexDigest(try Dir.cwd().readFileAlloc(io, config.okcircom, arena, .limited(1 << 31)));
+    if (config.shard_sum) |path| return shardSum(io, arena, config, path, &okcircom_sha256);
     var root = try Dir.cwd().openDir(io, config.root, .{});
     defer root.close(io);
     var all: std.ArrayList(Case) = .empty;
@@ -594,5 +691,13 @@ pub fn main(init: std.process.Init) !void {
     std.debug.print("codegen-{t} ({s}, {t}, shard {d}/{d}): cases={d} o2_cases={d} cli_checked={d} built={d} runs={d} strict_runs={d} identical={d} input_rejections={d} faults={d} golden_identical={d} golden_recorded={d} divergent={d} uncompiled={d} oversized={d} failures={d}\n", .{
         config.backend, config.optimize, config.prime, config.shard, config.shards, totals.cases, totals.o2, totals.cli, totals.built, totals.runs, totals.strict_runs, totals.identical, totals.input, totals.fault, totals.golden, totals.recorded, totals.divergent, totals.uncompiled, totals.oversized, totals.failures,
     });
+    if (config.totals) |path| {
+        try Dir.cwd().createDirPath(io, path);
+        try Dir.cwd().writeFile(io, .{
+            .sub_path = try std.fmt.allocPrint(arena, "{s}/{t}-{t}-{d}-of-{d}.json", .{ path, config.backend, config.prime, config.shard, config.shards }),
+            .data = try std.fmt.allocPrint(arena, "{{\"backend\":\"{t}\",\"prime\":\"{t}\",\"shard\":{d},\"shards\":{d},\"okcircom_sha256\":\"{s}\",\"cases\":{d},\"golden_identical\":{d},\"failures\":{d}}}\n", .{ config.backend, config.prime, config.shard, config.shards, &okcircom_sha256, totals.cases, totals.golden, totals.failures }),
+        });
+    }
     if (totals.failures > 0 or totals.cases == 0) std.process.exit(1);
+    if (config.only.len == 0 and config.shards == 1) try checkFloor(config, totals.cases, totals.golden);
 }
