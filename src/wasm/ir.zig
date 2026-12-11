@@ -115,6 +115,18 @@ pub const Address = union(enum) {
 /// `StatusInput`: whether a store into a subcomponent input is the last one before it runs.
 pub const Status = enum { last, no_last, unknown };
 
+/// `SizeOption::Multiple`: a mixed component signal's size in each template instance created in its array,
+/// as (instance, size); the size fields beside it hold the number of entries, as circom's producers count them.
+pub const Sizes = []const [2]usize;
+
+/// `OperatorType::Eq`'s text, `EQ` around `SizeOption`'s derived `Debug`.
+pub fn writeEq(w: *std.Io.Writer, size: usize, sizes: Sizes) std.Io.Writer.Error!void {
+    if (sizes.len == 0) return w.print("EQ(Single({d}))", .{size});
+    try w.writeAll("EQ(Multiple([");
+    for (sizes, 0..) |entry, k| try w.print("{s}({d}, {d})", .{ if (k > 0) ", " else "", entry[0], entry[1] });
+    try w.writeAll("]))");
+}
+
 /// A bucket's `line` and `message_id` (`template_id` in `--irout`).
 pub const Origin = struct { line: usize = 0, message_id: usize = 0 };
 
@@ -122,13 +134,14 @@ pub const Inst = union(enum) {
     value: struct { parse_as: ValueType, value: usize, op_aux_no: usize = 0, line: usize = 0, message_id: usize = 0 },
     /// `LocationRule::Mapped` of a mixed component array's signal, used as a location.
     mapped: struct { signal_code: usize, accesses: []const MapAccess },
-    /// `eq_size` is `Eq(SizeOption::Single(n))` for `.eq`.
+    /// `eq_size` is `Eq(SizeOption::Single(n))` for `.eq`, or with `eq_multiple` the number of its entries.
     /// `line` is the expression's, which the C producer prints.
-    compute: struct { op: Op, eq_size: usize = 1, op_aux_no: usize = 0, line: usize = 0, message_id: usize = 0, stack: []*Inst },
+    compute: struct { op: Op, eq_size: usize = 1, eq_multiple: Sizes = &.{}, op_aux_no: usize = 0, line: usize = 0, message_id: usize = 0, stack: []*Inst },
     /// `size` is the cells read (`InstrContext`), which a parallel subcomponent's outputs are awaited by.
-    load: struct { address: Address, location: *Inst, size: usize = 1, line: usize = 0, message_id: usize = 0 },
+    load: struct { address: Address, location: *Inst, size: usize = 1, multiple: Sizes = &.{}, line: usize = 0, message_id: usize = 0 },
     /// `dest_is_output`: a store to an output signal of the template, which a parallel run announces.
-    store: struct { line: usize, message_id: usize, address: Address, location: *Inst, size: usize, src_size: usize, src: *Inst, dest_is_output: bool = false },
+    /// `multiple` and `src_multiple` are the sizes of a mixed component signal, `src_cmp` the source's slot.
+    store: struct { line: usize, message_id: usize, address: Address, location: *Inst, size: usize, src_size: usize, src: *Inst, dest_is_output: bool = false, multiple: Sizes = &.{}, src_multiple: Sizes = &.{}, src_cmp: ?*Inst = null },
     branch: struct { cond: *Inst, yes: []*Inst, no: []*Inst, line: usize = 0, message_id: usize = 0 },
     loop: struct { line: usize, message_id: usize = 0, cond: *Inst, body: []*Inst },
     /// `constraint` is `is_constraint_equality` (a `===`), which the C producer drops at `--sanity_check 0`.
@@ -151,7 +164,7 @@ pub const Inst = union(enum) {
         final: ?Final,
         op_aux_no: usize = 0,
     };
-    pub const Final = struct { address: Address, location: *Inst, size: usize, dest_is_output: bool = false };
+    pub const Final = struct { address: Address, location: *Inst, size: usize, dest_is_output: bool = false, multiple: Sizes = &.{} };
 
     pub const LogArg = union(enum) { exp: *Inst, string: usize };
 
@@ -290,7 +303,9 @@ pub fn reduce(inst: *Inst) void {
             const b = c.stack[1].*;
             if (a == .value and b == .value and a.value.parse_as == .u32 and b.value.parse_as == .u32) {
                 const folded = if (c.op == .mul_address) a.value.value * b.value.value else a.value.value + b.value.value;
-                inst.* = .{ .value = .{ .parse_as = .u32, .value = folded, .op_aux_no = c.op_aux_no, .line = c.line, .message_id = c.message_id } };
+                // A copy first: `c` points into `inst`, which the new value overwrites as it is built.
+                const value: Inst = .{ .value = .{ .parse_as = .u32, .value = folded, .op_aux_no = c.op_aux_no, .line = c.line, .message_id = c.message_id } };
+                inst.* = value;
             }
         },
         .load => |*l| {

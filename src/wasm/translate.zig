@@ -342,6 +342,12 @@ pub const Translator = struct {
         return ir.new(self.arena, .{ .load = .{ .address = address, .location = location, .size = size, .line = self.origin.line, .message_id = self.origin.message_id } });
     }
 
+    fn loadProcessed(self: *Translator, processed: Processed) Error!*Inst {
+        const load = try self.loadBucket(processed.address, processed.location, processed.length);
+        load.load.multiple = processed.multiple;
+        return load;
+    }
+
     pub fn run(self: *Translator) Error!Output {
         // `initialize_components`, `initialize_signals`, `initialize_constants`: components and signals
         // take their own stacks, template arguments the first variables, stored in name order.
@@ -604,7 +610,7 @@ pub const Translator = struct {
                     try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = load, .line = line_no, .message_id = self.input.message_id } }));
                     return;
                 }
-                const size = try self.expressionSize(v);
+                const size = (try self.expressionSize(v)).size;
                 const value_inst = try self.expression(v);
                 try out.append(self.arena, try ir.new(self.arena, .{ .@"return" = .{ .size = size, .value = value_inst, .line = line_no, .message_id = self.input.message_id } }));
             },
@@ -861,7 +867,9 @@ pub const Translator = struct {
     }
 
     /// `ProcessedSymbol`: the address type, location and length of an access.
-    const Processed = struct { address: ir.Address, location: *Inst, length: usize, output: bool = false };
+    /// `multiple`: a mixed component signal's `SizeOption::Multiple`, `length` then its number of entries,
+    /// and `cmp` the component's slot (`get_variable_size`'s address).
+    const Processed = struct { address: ir.Address, location: *Inst, length: usize, output: bool = false, multiple: ir.Sizes = &.{}, cmp: ?*Inst = null };
 
     fn process(self: *Translator, access: Access) Error!Processed {
         return self.processWith(access, &.{});
@@ -888,16 +896,27 @@ pub const Translator = struct {
             const field = self.nameText(access.members[0].name);
             const instances: []const usize = if (component.instance) |instance| &.{instance} else component.instances;
             var found: ?struct { wire: Wire, walked: Walked } = null;
-            for (instances) |instance| {
+            // The size in each instance. Circom lists them in its `HashSet`'s order, which varies between
+            // runs; okcircom lists them by instance.
+            const sizes = try self.arena.alloc([2]usize, instances.len);
+            var equal = true;
+            for (instances, sizes) |instance, *entry| {
                 const wire = for (self.input.children[instance].wires) |w| {
                     if (std.mem.eql(u8, w.name, field)) break w;
                 } else return self.unsupported("an unknown component signal");
                 const walked = try self.walk(.{ .dims = wire.dims, .size = wire.size, .bus = wire.bus }, access.members[0].indexes.len, access.members[1..], extra.len);
                 if (walked.tag) return self.unsupported("a tag of a component signal read as a value");
+                entry.* = .{ instance, walked.rest.size };
                 if (found) |f| {
-                    if (f.walked.rest.size != walked.rest.size) return self.unsupported("a mixed component signal of several sizes");
+                    if (f.walked.rest.size != walked.rest.size) equal = false;
                 } else found = .{ .wire = wire, .walked = walked };
             }
+            std.mem.sort([2]usize, sizes, {}, struct {
+                fn less(_: void, x: [2]usize, y: [2]usize) bool {
+                    return x[0] < y[0];
+                }
+            }.less);
+            const multiple: ir.Sizes = if (equal) &.{} else sizes;
             const wire = (found orelse return self.unsupported("a mixed component array")).wire;
             const walked = found.?.walked;
             const cmp = try self.fullAddress(symbol.origin, symbol.address, symbol.dims, symbol.size, &.{}, &.{first.items});
@@ -924,7 +943,7 @@ pub const Translator = struct {
                 if (position + 1 != groups.items.len) try accesses.append(self.arena, .{ .qualified = walked.accesses[position].field_id });
             }
             const location = try ir.new(self.arena, .{ .mapped = .{ .signal_code = code, .accesses = accesses.items } });
-            return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = "", .name = component.name, .input = db.wires[code].kind == .input, .anonymous = component.anonymous, .output = db.wires[code].kind == .output, .parallel = component.parallel } }, .location = location, .length = walked.rest.size };
+            return .{ .address = .{ .subcmp = .{ .cmp = cmp, .header = "", .name = component.name, .input = db.wires[code].kind == .input, .anonymous = component.anonymous, .output = db.wires[code].kind == .output, .parallel = component.parallel } }, .location = location, .length = if (equal) walked.rest.size else multiple.len, .multiple = multiple, .cmp = cmp };
         }
         const walked = try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, extra.len);
         if (walked.tag) return self.unsupported("a tag read as a value");
@@ -1085,6 +1104,7 @@ pub const Translator = struct {
                                 .src_size = product(dims[1..]),
                                 .src = try self.loadBucket(.variable, try self.u32Value(address), 1),
                                 .dest_is_output = dest.output,
+                                .multiple = dest.multiple,
                             } }));
                         }
                         return;
@@ -1100,6 +1120,7 @@ pub const Translator = struct {
                             .src_size = 1,
                             .src = try self.bigValue(0),
                             .dest_is_output = dest.output,
+                            .multiple = dest.multiple,
                         } }));
                     }
                 }
@@ -1118,7 +1139,7 @@ pub const Translator = struct {
         };
         const dest = try self.processDest(target);
         if (self.knownValue(value) == null and (try self.node(value)).data == .call and !self.auto.contains(value)) {
-            try out.append(self.arena, try self.callBucket(value, .{ .address = dest.address, .location = dest.location, .size = dest.length, .dest_is_output = dest.output }, try self.line(span)));
+            try out.append(self.arena, try self.callBucket(value, .{ .address = dest.address, .location = dest.location, .size = dest.length, .dest_is_output = dest.output, .multiple = dest.multiple }, try self.line(span)));
             return;
         }
         const src_size = try self.expressionSize(value);
@@ -1129,20 +1150,29 @@ pub const Translator = struct {
             .address = dest.address,
             .location = dest.location,
             .size = dest.length,
-            .src_size = src_size,
+            .src_size = src_size.size,
             .src = src,
             .dest_is_output = dest.output,
+            .multiple = dest.multiple,
+            .src_multiple = src_size.multiple,
+            .src_cmp = src_size.cmp,
         } }));
     }
 
-    /// `get_expression_size`: one cell except for a variable access, translated for its indexes' constants.
-    fn expressionSize(self: *Translator, id: api.NodeId) Error!usize {
-        if (self.knownValue(id) != null) return 1;
-        if (self.auto.contains(id)) return product(try self.autoDims(id));
+    const Size = struct { size: usize, multiple: ir.Sizes = &.{}, cmp: ?*Inst = null };
+
+    /// `get_expression_size`: one cell except for a variable access, translated for its indexes' constants;
+    /// a mixed component signal of several sizes also gives its component's slot.
+    fn expressionSize(self: *Translator, id: api.NodeId) Error!Size {
+        if (self.knownValue(id) != null) return .{ .size = 1 };
+        if (self.auto.contains(id)) return .{ .size = product(try self.autoDims(id)) };
         const n = try self.node(id);
         switch (n.data) {
-            .name, .index, .member => return (try self.process(try self.accessOf(id))).length,
-            else => return 1,
+            .name, .index, .member => {
+                const processed = try self.process(try self.accessOf(id));
+                return .{ .size = processed.length, .multiple = processed.multiple, .cmp = if (processed.multiple.len > 0) processed.cmp else null };
+            },
+            else => return .{ .size = 1 },
         }
     }
 
@@ -1191,26 +1221,31 @@ pub const Translator = struct {
                 const saved = self.origin;
                 defer self.origin = saved;
                 self.origin = try self.here((try self.node(e.node)).span);
-                return self.loadBucket(processed.address, processed.location, processed.length);
+                return self.loadProcessed(processed);
             },
         }
     }
 
     fn singleEquality(self: *Translator, left: Side, right: Side, span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
         const line_no = try self.line(span);
-        const length: usize = switch (right) {
+        const length: Size = switch (right) {
             .node => |id| blk: {
-                if (self.knownValue(id) != null) break :blk 1;
+                if (self.knownValue(id) != null) break :blk .{ .size = 1 };
                 // A fresh variable `sugar_cleaner` moved the element into.
-                if (self.auto.contains(id)) break :blk product(try self.autoDims(id));
+                if (self.auto.contains(id)) break :blk .{ .size = product(try self.autoDims(id)) };
                 const right_node = try self.node(id);
-                break :blk if (right_node.data == .name or right_node.data == .index or right_node.data == .member) (try self.process(try self.accessOf(id))).length else 1;
+                if (right_node.data != .name and right_node.data != .index and right_node.data != .member) break :blk .{ .size = 1 };
+                const processed = try self.process(try self.accessOf(id));
+                break :blk .{ .size = processed.length, .multiple = processed.multiple };
             },
-            .element => |e| (try self.processWith(e.access, &.{e.index})).length,
+            .element => |e| blk: {
+                const processed = try self.processWith(e.access, &.{e.index});
+                break :blk .{ .size = processed.length, .multiple = processed.multiple };
+            },
         };
         const lhe = try self.sideExpression(left);
         const rhe = try self.sideExpression(right);
-        const equality = try ir.new(self.arena, .{ .compute = .{ .op = .eq, .eq_size = length, .line = line_no, .message_id = self.input.message_id, .stack = try self.arena.dupe(*Inst, &.{ lhe, rhe }) } });
+        const equality = try ir.new(self.arena, .{ .compute = .{ .op = .eq, .eq_size = length.size, .eq_multiple = length.multiple, .line = line_no, .message_id = self.input.message_id, .stack = try self.arena.dupe(*Inst, &.{ lhe, rhe }) } });
         try out.append(self.arena, try ir.new(self.arena, .{ .assert = .{ .line = line_no, .message_id = self.input.message_id, .evaluate = equality, .constraint = true } }));
     }
 
@@ -1237,7 +1272,7 @@ pub const Translator = struct {
             },
             .name, .index, .member => {
                 const processed = try self.process(try self.accessOf(id));
-                return self.loadBucket(processed.address, processed.location, processed.length);
+                return self.loadProcessed(processed);
             },
             .unary => |u| {
                 const op: ir.Op = switch (u.op) {
@@ -1367,11 +1402,54 @@ pub const Translator = struct {
             const child = self.input.children[component.instance orelse component.instances[0]];
             const field = self.nameText(access.members[0].name);
             for (child.wires) |w| if (std.mem.eql(u8, w.name, field)) {
-                return (try self.walk(.{ .dims = w.dims, .size = w.size, .bus = w.bus }, access.members[0].indexes.len, access.members[1..], 0)).rest;
+                const rest = (try self.walk(.{ .dims = w.dims, .size = w.size, .bus = w.bus }, access.members[0].indexes.len, access.members[1..], 0)).rest;
+                if (component.instance != null) return rest;
+                return self.mixedShape(component.instances, access.members, rest);
             };
             return self.unsupported("an unknown component signal");
         }
         return (try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, 0)).rest;
+    }
+
+    /// `build_component_info`'s shape of a mixed array's signal, which merges the instances: a field's lengths
+    /// are the greatest (`std::cmp::max` of the vectors, which compares them lexicographically) and a bus's
+    /// size the largest. `first` is the shape in the first instance.
+    fn mixedShape(self: *Translator, instances: []const usize, members: []const Member, first: Shape) Error!Shape {
+        var dims: []const usize = &.{};
+        var buses: std.ArrayList(?usize) = .empty;
+        for (instances) |instance| {
+            const wire = for (self.input.children[instance].wires) |w| {
+                if (std.mem.eql(u8, w.name, self.nameText(members[0].name))) break w;
+            } else return self.unsupported("an unknown component signal");
+            if (std.mem.order(usize, wire.dims, dims) == .gt) dims = wire.dims;
+            try buses.append(self.arena, wire.bus);
+        }
+        var count = members[0].indexes.len;
+        for (members[1..]) |member| {
+            var next: []const usize = &.{};
+            var found = false;
+            for (buses.items) |*bus| {
+                const id = bus.* orelse continue;
+                bus.* = null;
+                for (self.input.buses[id].fields) |f| if (std.mem.eql(u8, f.name, self.nameText(member.name))) {
+                    if (std.mem.order(usize, f.dims, next) == .gt) next = f.dims;
+                    bus.* = f.bus;
+                    found = true;
+                };
+            }
+            // A tag: the walk of the first instance already gave its shape.
+            if (!found) return first;
+            dims = next;
+            count = member.indexes.len;
+        }
+        if (count > dims.len) return self.unsupported("too many indexes");
+        var bus_size: usize = 0;
+        var bus: ?usize = null;
+        for (buses.items) |id| if (id) |b| {
+            bus = b;
+            bus_size = @max(bus_size, self.input.buses[b].size);
+        };
+        return .{ .dims = dims[count..], .size = product(dims[count..]) * (if (bus == null) 1 else bus_size), .bus = bus };
     }
 
     /// The shape of the fresh variable `sugar_cleaner` moves an expression into: a bus value's variable holds

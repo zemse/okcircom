@@ -1108,7 +1108,11 @@ fn callBucket(w: *Writer, cb: Inst.Call) Error!void {
             }
             try w.line("i32.add");
         }
-        try w.constant(f.size);
+        if (f.multiple.len > 0) {
+            try w.get("$subcmp");
+            try sizeSelection(w, f.multiple);
+            try w.tee("$resultsize");
+        } else try w.constant(f.size);
         try w.print("call ${s}", .{cb.symbol});
         try runError(w, cb.message_id, cb.line);
         switch (f.address) {
@@ -1117,7 +1121,7 @@ fn callBucket(w: *Writer, cb: Inst.Call) Error!void {
                 try w.get("$subcmp");
                 try w.get("$subcmp");
                 try w.load(8);
-                try w.constant(f.size);
+                if (f.multiple.len > 0) try w.get("$resultsize") else try w.constant(f.size);
                 try w.line("i32.sub");
                 try w.store(8);
                 try w.comment(";; check if run is needed");
@@ -1241,13 +1245,17 @@ fn bucket(w: *Writer, inst: *const Inst) Error!void {
             if (field_op) try slot(w, cb.op_aux_no);
             for (cb.stack) |s| try bucket(w, s);
             if (c.comments) {
-                if (cb.op == .eq) try w.print(";; OP(EQ(Single({d})))", .{cb.eq_size}) else try w.print(";; OP({s})", .{cb.op.text()});
+                if (cb.op == .eq) {
+                    var text: std.Io.Writer.Allocating = .init(w.arena);
+                    ir.writeEq(&text.writer, cb.eq_size, cb.eq_multiple) catch return error.OutOfMemory;
+                    try w.print(";; OP({s})", .{text.written()});
+                } else try w.print(";; OP({s})", .{cb.op.text()});
             }
             switch (cb.op) {
                 .add_address => try w.line("i32.add"),
                 .mul_address => try w.line("i32.mul"),
                 .to_address => try w.call("$Fr_toInt"),
-                .eq => if (cb.eq_size == 1) try w.call("$Fr_eq") else try multipleEq(w, cb.eq_size),
+                .eq => if (cb.eq_multiple.len == 0 and cb.eq_size == 1) try w.call("$Fr_eq") else try multipleEq(w, cb.eq_size, cb.eq_multiple),
                 else => try w.call(cb.op.runtime()),
             }
             if (field_op) try slot(w, cb.op_aux_no);
@@ -1373,9 +1381,29 @@ fn subcomponentBlock(w: *Writer, cmp: *const Inst) Error!void {
     try w.load(null);
 }
 
-fn multipleEq(w: *Writer, length: usize) Error!void {
+/// `create_if_selection` on the template id at the top of the stack: the size of a mixed component
+/// signal in the subcomponent's template instance, 0 for any other.
+fn sizeSelection(w: *Writer, sizes: ir.Sizes) Error!void {
+    try w.load(null);
+    try w.set("$aux0");
+    for (sizes) |entry| {
+        try w.get("$aux0");
+        try w.constant(entry[0]);
+        try w.line("i32.eq");
+        try w.line("if (result i32)");
+        try w.constant(entry[1]);
+        try w.line("else");
+    }
+    try w.constant(0);
+    for (sizes) |_| try w.line("end");
+}
+
+fn multipleEq(w: *Writer, length: usize, sizes: ir.Sizes) Error!void {
     const s = w.circuit.fieldBytes();
-    try w.constant(length);
+    if (sizes.len > 0) {
+        try w.get("$subcmpload");
+        try sizeSelection(w, sizes);
+    } else try w.constant(length);
     try w.set("$counter");
     try w.set("$aux2");
     try w.set("$aux1");
@@ -1435,13 +1463,34 @@ fn storeBucket(w: *Writer, s: @FieldType(Inst, "store")) Error!void {
         try w.line("i32.add");
     }
     try w.comment(";; getting src");
-    const single = s.size == 1 or s.src_size == 1;
+    const single = (s.multiple.len == 0 and s.size == 1) or (s.src_multiple.len == 0 and s.src_size == 1);
+    const known = s.multiple.len == 0 and s.src_multiple.len == 0;
     if (single) {
         try bucket(w, s.src);
         try w.call("$Fr_copy");
     } else {
         try w.set("$storeaux1");
-        try w.constant(@min(s.size, s.src_size));
+        if (known) {
+            try w.constant(@min(s.size, s.src_size));
+        } else {
+            if (s.multiple.len > 0) {
+                try w.get("$subcmp");
+                try sizeSelection(w, s.multiple);
+            } else try w.constant(s.size);
+            if (s.src_multiple.len > 0) {
+                try subcomponentBlock(w, s.src_cmp.?);
+                try sizeSelection(w, s.src_multiple);
+            } else try w.constant(s.src_size);
+            try w.tee("$aux0");
+            try w.tee("$aux1");
+            try w.line("i32.lt_u");
+            try w.line("if (result i32)");
+            try w.get("$aux0");
+            try w.line("else");
+            try w.get("$aux1");
+            try w.line("end");
+            try w.tee("$resultsize");
+        }
         try w.set("$copycounter");
         try bucket(w, s.src);
         try w.set("$storeaux2");
@@ -1475,7 +1524,11 @@ fn storeBucket(w: *Writer, s: @FieldType(Inst, "store")) Error!void {
             try w.get("$subcmp");
             try w.get("$subcmp");
             try w.load(8);
-            try w.constant(if (single) 1 else @min(s.size, s.src_size));
+            if (single) {
+                try w.constant(1);
+            } else if (known) {
+                try w.constant(@min(s.size, s.src_size));
+            } else try w.get("$resultsize");
             try w.line("i32.sub");
             try w.store(8);
             try w.comment(";; check if run is needed");

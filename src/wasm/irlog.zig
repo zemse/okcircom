@@ -44,7 +44,7 @@ fn bucket(arena: std.mem.Allocator, w: *Writer, inst: *const Inst) Writer.Error!
         },
         .compute => |c| {
             try w.print("COMPUTE(line:{d},template_id:{d},op_number:{d},op:", .{ c.line, c.message_id, c.op_aux_no });
-            if (c.op == .eq) try w.print("EQ(Single({d}))", .{c.eq_size}) else try w.writeAll(c.op.text());
+            if (c.op == .eq) try ir.writeEq(w, c.eq_size, c.eq_multiple) else try w.writeAll(c.op.text());
             try w.writeAll(",stack:");
             for (c.stack) |s| {
                 try bucket(arena, w, s);

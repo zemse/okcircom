@@ -386,7 +386,16 @@ fn instructions(arena: std.mem.Allocator, m: *Module, f: *const Func, out: *std.
         try out.append(arena, entry.code);
         switch (entry.immediate) {
             .none => {},
-            .block => try out.append(arena, 0x40),
+            .block => {
+                // `(result T)`: a block of one value; the size selections of mixed component signals.
+                const head = if (i + 1 < body.len) body[i + 1].head() else null;
+                if (head != null and std.mem.eql(u8, head.?, "result")) {
+                    const list = body[i + 1].list;
+                    if (list.len != 2 or list[1] != .atom) return error.Unsupported;
+                    try out.append(arena, @backingInt(try valType(list[1].atom)));
+                    i += 1;
+                } else try out.append(arena, 0x40);
+            },
             .memory => try out.append(arena, 0x00),
             .depth => {
                 i += 1;

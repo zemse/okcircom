@@ -176,9 +176,9 @@ const Producer = struct {
     }
 
     /// Waits for `size` outputs of a parallel subcomponent from `src` on, after the caller's opening brace.
-    fn awaitOutputs(self: *Producer, out: *Lines, src: []const u8, size: usize) Error!void {
+    fn awaitOutputs(self: *Producer, out: *Lines, src: []const u8, size: []const u8) Error!void {
         try self.print(out, "int aux2 = {s};", .{src});
-        try self.print(out, "for (int i = 0; i < {d}; i++) {{", .{size});
+        try self.print(out, "for (int i = 0; i < {s}; i++) {{", .{size});
         try self.push(out, "ctx->numThreadMutex.lock();");
         try self.push(out, "ctx->numThread--;");
         try self.push(out, "ctx->numThreadMutex.unlock();");
@@ -318,7 +318,8 @@ const Producer = struct {
             .to_address => return std.fmt.allocPrint(a, "Fr_toInt({s})", .{try std.mem.join(a, ",", operands.items)}),
             // Goldilocks operations are expressions over `u64` values.
             .eq => if (self.circuit.goldilocks) {
-                if (c.eq_size != 1) return std.fmt.allocPrint(a, "Fr_eq(&{s},&{s},{d})", .{ operands.items[0], operands.items[1], c.eq_size });
+                const size = try self.sizeOption(out, "size_eq", c.eq_size, c.eq_multiple, "cmp_index_ref_load");
+                if (!std.mem.eql(u8, size, "1")) return std.fmt.allocPrint(a, "Fr_eq(&{s},&{s},{s})", .{ operands.items[0], operands.items[1], size });
                 return std.fmt.allocPrint(a, "Fr_eq({s})", .{try std.mem.join(a, ",", operands.items)});
             },
             else => if (self.circuit.goldilocks) return std.fmt.allocPrint(a, "{s}({s})", .{ frOp(c.op), try std.mem.join(a, ",", operands.items) }),
@@ -329,9 +330,10 @@ const Producer = struct {
                 const result = try std.fmt.allocPrint(a, "&expaux[{d}]", .{c.op_aux_no});
                 try self.push(out, "{{");
                 try self.print(out, "Fr_eq({s},{s}); // line circom {d}", .{ result, try std.mem.join(a, ",", operands.items), c.line });
-                if (c.eq_size != 1) {
+                const size = try self.sizeOption(out, "size_eq", c.eq_size, c.eq_multiple, "cmp_index_ref_load");
+                if (!std.mem.eql(u8, size, "1")) {
                     try self.push(out, "index_multiple_eq = 1;");
-                    try self.print(out, "while(index_multiple_eq < {d} && Fr_isTrue({s})) {{", .{ c.eq_size, result });
+                    try self.print(out, "while(index_multiple_eq < {s} && Fr_isTrue({s})) {{", .{ size, result });
                     var shifted: std.ArrayList([]const u8) = .empty;
                     for (operands.items) |o| try shifted.append(a, try std.fmt.allocPrint(a, "{s} + index_multiple_eq", .{o}));
                     try self.print(out, "Fr_eq({s},{s}); // line circom {d}", .{ result, try std.mem.join(a, ",", shifted.items), c.line });
@@ -389,18 +391,31 @@ const Producer = struct {
                     if (sub.parallel) |uniform| {
                         if (uniform) {
                             try self.push(out, "{");
-                            try self.awaitOutputs(out, src, l.size);
+                            try self.awaitOutputs(out, src, try self.sizeOption(out, "size_load", l.size, l.multiple, cmp));
                         }
                     } else {
+                        const size = try self.sizeOption(out, "size_load", l.size, l.multiple, cmp);
                         try self.print(out, "if (mySubcomponentsParallel[{s}]){{", .{cmp});
                         try self.push(out, "{");
-                        try self.awaitOutputs(out, src, l.size);
+                        try self.awaitOutputs(out, src, size);
                         try self.push(out, "}");
                     }
                 }
                 break :blk std.fmt.allocPrint(a, "{s}ctx->signalValues[ctx->componentMemory[mySubcomponents[{s}]].signalStart + {s}]", .{ amp, cmp, src });
             },
         };
+    }
+
+    /// A `SizeOption` as C: a number, or for a mixed component signal a map `name` from template instance to
+    /// size, declared in `out`, indexed by the template of the subcomponent in slot `cmp`.
+    fn sizeOption(self: *Producer, out: *Lines, name: []const u8, size: usize, sizes: ir.Sizes, cmp: []const u8) Error![]const u8 {
+        if (sizes.len == 0) return std.fmt.allocPrint(self.a, "{d}", .{size});
+        var list: std.ArrayList(u8) = .empty;
+        try list.append(self.a, '{');
+        for (sizes, 0..) |entry, k| try list.print(self.a, "{s}{{{d},{d}}}", .{ if (k > 0) "," else "", entry[0], entry[1] });
+        try list.append(self.a, '}');
+        try self.print(out, "std::map<int,int> {s} {s};", .{ name, list.items });
+        return std.fmt.allocPrint(self.a, "{s}[ctx->componentMemory[mySubcomponents[{s}]].templateId]", .{ name, cmp });
     }
 
     /// The destination of a store or call: its prologue goes to `out`; returns the index and, for a
@@ -543,7 +558,13 @@ const Producer = struct {
             try self.push(out, "{");
             try self.print(out, "uint cmp_index_ref = {s};", .{cmp});
         }
-        const size = try std.fmt.allocPrint(a, "{d}", .{@min(s.size, s.src_size)});
+        const src_cmp = if (s.src_cmp) |c| try self.produce(out, c) else "";
+        const dest_size = try self.sizeOption(out, "size_store", s.size, s.multiple, "cmp_index_ref");
+        const src_size = try self.sizeOption(out, "size_src_store", s.src_size, s.src_multiple, src_cmp);
+        const size = if (s.multiple.len == 0 and s.src_multiple.len == 0)
+            try std.fmt.allocPrint(a, "{d}", .{@min(s.size, s.src_size)})
+        else
+            try std.fmt.allocPrint(a, "std::min({s}, {s})", .{ dest_size, src_size });
         const index, const mapped = try self.destination(out, s.location);
         const dest = try self.target(s.address, index);
         const goldilocks = self.circuit.goldilocks;
@@ -610,7 +631,7 @@ const Producer = struct {
                 try self.push(out, "{");
                 try self.print(out, "uint cmp_index_ref = {s};", .{cmp});
             }
-            const size = try std.fmt.allocPrint(a, "{d}", .{f.size});
+            const size = try self.sizeOption(out, "size_store", f.size, f.multiple, "cmp_index_ref");
             const index, const mapped = try self.destination(out, f.location);
             const dest = try self.target(f.address, index);
             try self.print(out, "{s}(ctx,lvarcall,myId,{s},{s});", .{ c.symbol, dest, size });
