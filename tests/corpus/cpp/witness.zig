@@ -161,7 +161,7 @@ fn differs(name: []const u8, prime: []const u8) ?Differs {
     return null;
 }
 
-const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", o2_corpus, "tests/features/arrays/witness", "tests/features/functions/witness", "tests/features/functions/moved", "tests/witness/io/no_init" };
+const corpora = [_][]const u8{ "tests/corpus/real/circomlib/witness", "tests/witness/io/golden", o2_corpus, "tests/features/arrays/witness", "tests/features/functions/witness", "tests/features/functions/moved", "tests/features/buses/witness", "tests/witness/io/no_init" };
 
 /// Holds the O2 outcomes of `tests/witness/io/golden` cases: `<golden>.<variant>` takes its sources and input
 /// from `tests/witness/io/golden/<golden>`.
