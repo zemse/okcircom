@@ -63,4 +63,5 @@ test {
     _ = @import("integration/witness.zig");
     _ = @import("features/arrays/witness.zig");
     _ = @import("features/functions/witness.zig");
+    _ = @import("features/buses/witness.zig");
 }

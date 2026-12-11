@@ -65,6 +65,7 @@ pub const checkBusInput = elaboration_handler.checkBusInput;
 pub const componentWire = elaboration_handler.componentWire;
 pub const missingTags = elaboration_handler.missingTags;
 pub const armTag = elaboration_handler.armTag;
+pub const armRead = elaboration_handler.armRead;
 
 pub const bootstrap_stub = false;
 

@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_later_tags_o1",
+  "mode": "O1",
+  "provenance": "Written for the buses lane witness regression of inline switches with an unknown condition, in programs using tags, reading whole bus field arrays of components created later and members named like tags"
+}

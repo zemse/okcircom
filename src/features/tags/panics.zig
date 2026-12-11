@@ -43,6 +43,16 @@ const Relation = enum { block, initialization, branch, loop };
 const Parent = struct { statement: api.NodeId, relation: Relation };
 const Candidate = struct { node: api.NodeId, statement: api.NodeId, path: []const api.NodeId, construct: []const u8 };
 const Computed = union(enum) { value: u256, top };
+const Declared = union(enum) { plain, bus: []const u8, other };
+const Names = std.StringHashMapUnmanaged(Declared);
+
+fn same(a: Declared, b: Declared) bool {
+    return switch (a) {
+        .plain => b == .plain,
+        .other => b == .other,
+        .bus => |name| b == .bus and std.mem.eql(u8, name, b.bus),
+    };
+}
 
 const State = struct {
     body: api.NodeId,
@@ -61,6 +71,12 @@ pub const Watch = struct {
     program: ?api.Program = null,
     /// Member names that only ever name a tag.
     tags: std.StringHashMapUnmanaged(void) = .empty,
+    /// Tag names that also name a signal or bus field somewhere.
+    shared: std.StringHashMapUnmanaged(void) = .empty,
+    /// Per bus, what each name its body declares is.
+    fields: std.StringHashMapUnmanaged(Names) = .empty,
+    /// The member nodes read as tags: every candidate tag read.
+    reads: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     /// Functions whose body, or a function their body calls, assigns `_`.
     underscored: std.StringHashMapUnmanaged(void) = .empty,
     parents: std.AutoHashMapUnmanaged(api.NodeId, Parent) = .empty,
@@ -69,6 +85,8 @@ pub const Watch = struct {
     /// Every expression on a candidate's path.
     watched: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     frames: std.AutoHashMapUnmanaged(*Frame, *State) = .empty,
+    /// What each name the body being scanned declares is.
+    declared: Names = .empty,
 
     pub fn observer(self: *Watch) Observer {
         return .{ .context = self, .begin = begin, .finish = finish, .statement = statement, .enter = enter, .expression = expression };
@@ -78,6 +96,11 @@ pub const Watch = struct {
     pub fn of(o: Observer) ?*Watch {
         if (o.begin != &begin) return null;
         return @ptrCast(@alignCast(o.context));
+    }
+
+    /// Whether member node `id` is a tag read this watch refuses when it is left in an instance's code.
+    pub fn watches(self: *const Watch, id: api.NodeId) bool {
+        return self.reads.contains(id);
     }
 
     fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
@@ -160,11 +183,16 @@ pub const Watch = struct {
             else => {},
         };
         var it = others.keyIterator();
-        while (it.next()) |name| _ = self.tags.remove(name.*);
+        while (it.next()) |name| if (self.tags.remove(name.*)) try self.shared.put(self.arena, name.*, {});
+        var walk: std.ArrayList(api.NodeId) = .empty;
+        for (program.nodes) |node| if (node.data == .bus_definition) {
+            var names: Names = .empty;
+            try self.declarations(node.data.bus_definition.body, &names);
+            try self.fields.put(self.arena, program.names[node.data.bus_definition.name.index()], names);
+        };
         // Functions assigning `_`, then every function calling one, until none is added.
         var functions: std.ArrayList(struct { name: []const u8, body: api.NodeId }) = .empty;
         for (program.nodes) |node| if (node.data == .function) try functions.append(self.arena, .{ .name = program.names[node.data.function.name.index()], .body = node.data.function.body });
-        var walk: std.ArrayList(api.NodeId) = .empty;
         for (functions.items) |function| {
             walk.clearRetainingCapacity();
             try walk.append(self.arena, function.body);
@@ -196,8 +224,58 @@ pub const Watch = struct {
     fn scan(self: *Watch, body: api.NodeId) error{OutOfMemory}!void {
         var found: std.ArrayList(Candidate) = .empty;
         var path: std.ArrayList(api.NodeId) = .empty;
+        self.declared.clearRetainingCapacity();
+        if (self.shared.count() > 0) try self.declarations(body, &self.declared);
         try self.scanStatement(body, &found, &path);
         try self.bodies.put(self.arena, body, found.items);
+    }
+
+    /// What each name `body` declares is into `names`, `other` for a name declared as two different things.
+    fn declarations(self: *Watch, body: api.NodeId, names: *Names) error{OutOfMemory}!void {
+        const program = self.program.?;
+        var walk: std.ArrayList(api.NodeId) = .empty;
+        try walk.append(self.arena, body);
+        while (walk.pop()) |id| {
+            const node = program.nodes[id.index()];
+            if (node.data == .declaration) {
+                const d = node.data.declaration;
+                const kind: Declared = if (d.kind == .variable or d.kind == .component) .other else if (d.bus) |bus| switch (program.nodes[bus.index()].data) {
+                    .name => |name| .{ .bus = program.names[name.index()] },
+                    .call => |c| if (program.nodes[c.callee.index()].data == .name) .{ .bus = program.names[program.nodes[c.callee.index()].data.name.index()] } else .other,
+                    else => .other,
+                } else .plain;
+                const entry = try names.getOrPut(self.arena, program.names[d.name.index()]);
+                entry.value_ptr.* = if (entry.found_existing and !same(entry.value_ptr.*, kind)) .other else kind;
+            }
+            try children(&walk, self.arena, node);
+        }
+    }
+
+    /// Whether `member` reads a tag: its name only ever names a tag, or no field of its base (a plain
+    /// signal, or a bus or bus field of the body being scanned) has its name.
+    fn tagRead(self: *Watch, member: @FieldType(@FieldType(api.Node, "data"), "member")) bool {
+        const name = self.program.?.names[member.name.index()];
+        if (self.tags.contains(name)) return true;
+        if (!self.shared.contains(name)) return false;
+        return switch (self.resolve(member.base) orelse return false) {
+            .plain => true,
+            .bus => |bus| if (self.fields.get(bus)) |fields| !fields.contains(name) else false,
+            .other => false,
+        };
+    }
+
+    /// What the signal, bus or bus field `id` reads is, null when not known.
+    fn resolve(self: *Watch, id: api.NodeId) ?Declared {
+        const program = self.program.?;
+        return switch (program.nodes[id.index()].data) {
+            .name => |name| self.declared.get(program.names[name.index()]),
+            .index => |ix| self.resolve(ix.base),
+            .member => |m| switch (self.resolve(m.base) orelse return null) {
+                .bus => |bus| (self.fields.get(bus) orelse return null).get(program.names[m.name.index()]),
+                .plain, .other => null,
+            },
+            else => null,
+        };
     }
 
     fn child(self: *Watch, id: api.NodeId, parent: api.NodeId, relation: Relation, found: *std.ArrayList(Candidate), path: *std.ArrayList(api.NodeId)) error{OutOfMemory}!void {
@@ -257,11 +335,12 @@ pub const Watch = struct {
         try path.append(self.arena, id);
         defer _ = path.pop();
         const construct: ?[]const u8 = switch (node.data) {
-            .member => |m| if (self.tags.contains(program.names[m.name.index()])) tag_read else null,
+            .member => |m| if (self.tagRead(m)) tag_read else null,
             .call => |c| if (program.nodes[c.callee.index()].data == .name and self.underscored.contains(program.names[program.nodes[c.callee.index()].data.name.index()])) underscore else null,
             else => null,
         };
         if (construct) |text| {
+            if (node.data == .member) try self.reads.put(self.arena, id, {});
             try found.append(self.arena, .{ .node = id, .statement = statement_id, .path = try self.arena.dupe(api.NodeId, path.items), .construct = text });
             for (path.items) |on| try self.watched.put(self.arena, on, {});
         }

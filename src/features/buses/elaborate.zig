@@ -755,23 +755,26 @@ fn tagAccess(ex: *Executor, state: *State, segments: []const Segment, first: usi
 }
 
 /// `execute_bus` on a tag of a bus or bus field, and `get_tag_value` on one of a component's bus output.
-fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, span: api.Span) api.Failure!?u256 {
+fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segment, id: api.NodeId, span: api.Span) api.Failure!?Value {
     const symbol = frame.find(segments[0].name) orelse return null;
     switch (symbol.data) {
         .signal => |index| {
             const wire = state.wire(frame.signals.items[index].dims) orelse return null;
             const access = try tagAccess(ex, state, segments, 1, wire.instance) orelse return null;
-            if (frame.arms != 0) return tags_lane.armTag(ex, span);
+            if (frame.arms != 0) return try tags_lane.armRead(ex, frame, id, span);
             var tags = try tags_lane.busTags(ex, frame, index) orelse return ex.unsupported(span, "tags of buses in a template the tags lane does not run are not supported");
             for (access.fields) |name| tags = tags_lane.fieldTags(tags, name) orelse return ex.malformed(span);
-            return try tags_lane.tagValue(ex, tags.state, access.tag, span);
+            return try number(ex, frame, try tags_lane.tagValue(ex, tags.state, access.tag, span));
         },
         .component => |component| {
             if (segments.len < 3) return null;
             // Only a tag evaluates the component's indexes here, which must then be known.
-            const probe = rootWire(ex, frame, state, .{ .name = segments[0].name, .member = segments[1].name }) orelse return null;
+            const probe = rootWire(ex, frame, state, .{ .name = segments[0].name, .member = segments[1].name }) orelse {
+                if (frame.arms == 0 or !try laterTag(ex, frame, component, segments)) return null;
+                return try tags_lane.armRead(ex, frame, id, span);
+            };
             if (try tagAccess(ex, state, segments, 2, probe.instance) == null) return null;
-            if (frame.arms != 0) return tags_lane.armTag(ex, span);
+            if (frame.arms != 0) return try tags_lane.armRead(ex, frame, id, span);
             const owner = try ownerOf(ex, frame, component, segments[0], span);
             if (try tags_lane.waitingCell(ex, frame, component, owner.offset) != null) return tags_lane.missingTags(ex, span);
             const child = ex.nodes.items[owner.cell.node orelse return ex.fail(.uninitialized_component, span)];
@@ -781,11 +784,26 @@ fn readTag(ex: *Executor, frame: *Frame, state: *State, segments: []const Segmen
             if (declared.kind == .output and owner.cell.remaining != 0) return ex.fail(.missing_inputs, span);
             var tags = try tags_lane.componentWire(ex, frame, component, owner.offset, segments[1].name, span) orelse return ex.malformed(span);
             for (access.fields) |name| tags = (tags_lane.wireField(tags, name) orelse return ex.malformed(span)).*;
-            for (tags.tags) |tag| if (tag.name == access.tag) if (tag.value) |value| return value;
+            for (tags.tags) |tag| if (tag.name == access.tag) if (tag.value) |value| return try number(ex, frame, value);
             return ex.fail(.tag_not_initialized, span);
         },
         .variable => return null,
     }
+}
+
+/// Whether the last member of `segments` is a tag of a wire of `component`, which no cell created yet gives:
+/// the members before it name a wire of the template the body creates the component with later, all of them
+/// none (`Executor.laterWire`).
+fn laterTag(ex: *Executor, frame: *Frame, component: *Component, segments: []const Segment) api.Failure!bool {
+    const members = try ex.scratch.alloc(api.NameId, segments.len - 1);
+    for (members, segments[1..]) |*name, segment| name.* = segment.name;
+    if (try ex.laterWire(frame, component.name, members[0 .. members.len - 1]) == null) return false;
+    return try ex.laterWire(frame, component.name, members) == null;
+}
+
+/// A tag's value, known.
+fn number(ex: *Executor, frame: *Frame, value: u256) api.Failure!Value {
+    return try ex.scalar(.{ .number = value }, try ex.constant(frame, value));
 }
 
 /// `perform_assign` on a tag of an own bus or bus field, after the value is evaluated: an input bus, an
@@ -855,7 +873,7 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
     }
     const state = try stateOf(ex);
     const segments = try claimed(ex, frame, state, id) orelse return null;
-    if (item.data == .member) if (try readTag(ex, frame, state, segments, item.span)) |value| return try ex.scalar(.{ .number = value }, try ex.constant(frame, value));
+    if (item.data == .member) if (try readTag(ex, frame, state, segments, id, item.span)) |value| return value;
     const items = try evaluated(ex, frame, segments, item.span);
     if (moves(items)) return try readMoving(ex, frame, state, segments, items.?, false, item.span);
     if (try later(ex, frame, segments, items, item.span)) |value| return value;

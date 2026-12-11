@@ -428,17 +428,11 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
                 const tags = try frameOf(lane, ex, frame) orelse return null;
                 if (try pendingCell(ex, tags, component, chain.before)) |pending| if (!pending.initialized and frame.speculative == 0) return missingTags(ex, item.span);
             }
-            if (chain.members.len < 2 or try busWire(lane, ex, frame, component, chain.members[0].name)) return null;
+            if (chain.members.len < 2 or try busWire(lane, ex, frame, chain.name, component, chain.members[0].name)) return null;
         },
         .variable => return null,
     }
-    if (frame.arms != 0) {
-        // The reference never evaluates the arm, so the read stays in its code: `panics.Watch` refuses it
-        // once the elaboration ends, with circom's `template instances` printed, when it watches the name.
-        const watch = if (ex.observer()) |o| panics.Watch.of(o) else null;
-        if (watch == null or !watch.?.tags.contains(ex.nameText(item.data.member.name))) return armTag(ex, item.span);
-        return try ex.scalar(.non_quadratic, try ex.constant(frame, 0));
-    }
+    if (frame.arms != 0) return try armRead(ex, frame, id, item.span);
     const tags = try frameOf(lane, ex, frame) orelse return ex.unsupported(item.span, "tags in a template the tags lane does not run are not supported");
     const value = switch (symbol.data) {
         .signal => |index| try readTag(ex, tags, index, chain.members[0].name, item.span),
@@ -601,9 +595,14 @@ fn templateOf(ex: *Executor, tags: ?*FrameTags, component: *Component) ?u32 {
     return null;
 }
 
-fn busWire(lane: *Lane, ex: *Executor, frame: *Frame, component: *Component, member: api.NameId) api.Failure!bool {
+/// Whether `member` of `component` is a bus. With its `name`, a component no cell of which is created or
+/// waiting yet asks the template the body creates it with later (`Executor.laterWire`).
+fn busWire(lane: *Lane, ex: *Executor, frame: *Frame, name: ?api.NameId, component: *Component, member: api.NameId) api.Failure!bool {
     const tags = try frameOf(lane, ex, frame);
-    const template = templateOf(ex, tags, component) orelse return false;
+    const template = templateOf(ex, tags, component) orelse {
+        const later = try ex.laterWire(frame, name orelse return false, &.{member}) orelse return false;
+        return later.bus;
+    };
     const wire, _ = lane.templates[template].wire(member) orelse return false;
     return wire.bus != null;
 }
@@ -904,7 +903,7 @@ fn joinWire(ex: *Executor, first: TagWire, next: TagWire, span: api.Span) api.Fa
 pub fn busMember(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId) api.Failure!bool {
     const lane = try laneOf(ex);
     if (!lane.tagged) return false;
-    return busWire(lane, ex, frame, component, member);
+    return busWire(lane, ex, frame, null, component, member);
 }
 
 /// The cell of `component` at `offset` while it waits for its tagged inputs, else null.
@@ -1663,6 +1662,15 @@ fn pendingCell(ex: *Executor, tags: *FrameTags, component: *Component, before: [
 /// `run_preprocessing` finds no type for it and panics (`merger.rs:668` and `merger.rs:676`) after `template instances`.
 pub fn armTag(ex: *Executor, span: api.Span) api.Failure {
     return ex.unsupported(span, "a tag read in an arm of an inline switch with an unknown condition, which the reference panics on, is not supported");
+}
+
+/// A tag read `id` in such an arm: the reference never evaluates the arm, so the read stays in its code and
+/// `panics.Watch` refuses it once the elaboration ends, with circom's `template instances` printed, when it
+/// watches the read. Until then it reads as an unknown value.
+pub fn armRead(ex: *Executor, frame: *Frame, id: api.NodeId, span: api.Span) api.Failure!Value {
+    const watch = if (ex.observer()) |o| panics.Watch.of(o) else null;
+    if (watch == null or !watch.?.watches(id)) return armTag(ex, span);
+    return try ex.scalar(.non_quadratic, try ex.constant(frame, 0));
 }
 
 /// `MissingInputTags`: a signal of a component read before each of its tagged inputs is assigned.
