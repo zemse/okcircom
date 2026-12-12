@@ -827,7 +827,7 @@ pub const Executor = struct {
     failed: Code = .malformed_program,
     /// The first declaration `invalidLengths` reports.
     invalid_length: ?api.Span = null,
-    /// Cells bound to their nodes so far (`resolveReads`), the stamp of `Component.facts`.
+    /// Cells a lane bound to their nodes so far (`resolveReads`), the stamp of `Component.facts`.
     binds: u64 = 0,
 
     // ------------------------------------------------------------------ support
@@ -1525,12 +1525,8 @@ pub const Executor = struct {
         const slot = frame.emitter.slots;
         frame.emitter.slots += 1;
         cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
-        const current = component.stamp == self.binds;
-        try self.resolveReads(frame, cell);
-        if (current) {
-            for (component.facts.items) |*facts| facts.add(child);
-            component.stamp = self.binds;
-        }
+        if (component.stamp == self.binds) for (component.facts.items) |*facts| facts.add(child);
+        try self.resolvePending(frame, cell);
         try frame.slots.append(self.scratch, @intCast(frame.links.items.len));
         try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = try self.scratch.dupe(usize, at), .cell = @intCast(offset) });
         try frame.emitter.emit(self.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
@@ -1550,7 +1546,7 @@ pub const Executor = struct {
     }
 
     /// How the created cells of `component` declare `member`, kept on the component across creations
-    /// (`createComponent`) and folded again over every cell once a cell is bound elsewhere.
+    /// (`createComponent`) and folded again over every cell once a lane binds a cell.
     pub fn memberFacts(self: *Executor, component: *Component, member: api.NameId) error{OutOfMemory}!*const MemberFacts {
         if (component.stamp != self.binds) {
             for (component.facts.items) |*facts| facts.* = fold(self, component, facts.member);
@@ -1797,6 +1793,11 @@ pub const Executor = struct {
     /// when the witness reaches the loads, as in `speculate`.
     pub fn resolveReads(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
         self.binds += 1;
+        return self.resolvePending(frame, cell);
+    }
+
+    /// `resolveReads` of a cell `createComponent` bound, which keeps its component's facts.
+    fn resolvePending(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
         for (frame.reads.items) |*pending| {
             if (pending.cell != cell or pending.resolved) continue;
             pending.resolved = true;
