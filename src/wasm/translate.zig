@@ -1358,8 +1358,17 @@ pub const Translator = struct {
                 try self.discover(c.right);
             },
             // `apply_unused` left only the branch taken of a known condition.
-            .if_statement => |b| if (self.knownValue(b.condition) == null) try self.discover(b.condition),
-            .while_statement => |l| try self.discover(l.condition),
+            .if_statement => |b| if (self.knownValue(b.condition)) |value| {
+                try self.produceVcfBody(if (value != 0) b.yes else b.no orelse return);
+            } else {
+                try self.discover(b.condition);
+                try self.produceVcfBody(b.yes);
+                if (b.no) |no| try self.produceVcfBody(no);
+            },
+            .while_statement => |l| {
+                try self.discover(l.condition);
+                try self.produceVcfBody(l.body);
+            },
             .return_statement => |value| if (value) |v| try self.discover(v),
             .assert_statement => |argument| try self.discover(argument),
             .log_statement => |arguments| for (arguments) |argument| {
@@ -1367,6 +1376,58 @@ pub const Translator = struct {
             },
             else => {},
         }
+    }
+
+    /// `produce_vcf_stmt` of a branch or loop body, before `extract` moves the calls of a body that is no
+    /// block out ahead of the bodies' earlier calls. A block's variables are in scope for the walk only; a
+    /// dimension unknown here ends its block's walk, whose later calls get instances when translated.
+    fn produceVcfBody(self: *Translator, id: api.NodeId) Error!void {
+        const n = try self.node(id);
+        switch (n.data) {
+            .block => |items| {
+                const saved_symbols = self.symbols.items.len;
+                defer self.symbols.shrinkRetainingCapacity(saved_symbols);
+                for (items) |item| {
+                    if (!self.reached(item) or try self.empty(item)) continue;
+                    if (!try self.produceVcfItem(item)) return;
+                }
+            },
+            .assignment, .constraint, .return_statement, .assert_statement, .log_statement, .if_statement, .while_statement => try self.produceVcf(id),
+            else => {},
+        }
+    }
+
+    /// One statement of a block in `produceVcfBody`, a variable it declares added to the symbols; false where
+    /// the walk stops.
+    fn produceVcfItem(self: *Translator, id: api.NodeId) Error!bool {
+        const n = try self.node(id);
+        switch (n.data) {
+            .initialization => |items| for (items) |item| {
+                if (!try self.produceVcfItem(item)) return false;
+            },
+            .declaration => |d| {
+                try self.produceVcf(id);
+                if (d.kind != .variable) return true;
+                var dims: std.ArrayList(usize) = .empty;
+                for (d.dimensions) |dim| {
+                    const value = if (self.function_mode) functions.constantDimension(self.input.program, dim) orelse return false else std.math.cast(usize, self.knownValue(dim) orelse return false) orelse return false;
+                    try dims.append(self.arena, value);
+                }
+                try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = 0, .dims = dims.items, .size = product(dims.items) });
+            },
+            .for_statement => |loop| {
+                if (self.reached(loop.initializer) and !try self.produceVcfItem(loop.initializer)) return false;
+                if (try self.forLoopEmpty(loop.body, loop.step)) return true;
+                // The body of a loop creating anonymous components holds the step; `statement` orders it.
+                const body = try self.node(loop.body);
+                if (body.data == .block and body.data.block.len == 2 and body.span.start == n.span.start and body.span.end == n.span.end) return false;
+                try self.discover(loop.condition);
+                if (self.reached(loop.body) and !try self.empty(loop.body)) try self.produceVcfBody(loop.body);
+                if (self.reached(loop.step)) try self.produceVcfBody(loop.step);
+            },
+            else => try self.produceVcfBody(id),
+        }
+        return true;
     }
 
     /// `produce_vcf_substitution`'s walk of the target's `ArrayAccess`es, in source order.
