@@ -1525,7 +1525,7 @@ pub const Executor = struct {
         const slot = frame.emitter.slots;
         frame.emitter.slots += 1;
         cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
-        if (component.stamp == self.binds) for (component.facts.items) |*facts| facts.add(child);
+        self.created(component, child);
         try self.resolvePending(frame, cell);
         try frame.slots.append(self.scratch, @intCast(frame.links.items.len));
         try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = try self.scratch.dupe(usize, at), .cell = @intCast(offset) });
@@ -1543,6 +1543,11 @@ pub const Executor = struct {
         @memset(cells[component.cells.len..], .{});
         component.cells = cells;
         component.dims = try self.scratch.dupe(usize, &.{length});
+    }
+
+    /// Adds a cell `createComponent` bound to `child` to the facts of `component`.
+    pub fn created(self: *Executor, component: *Component, child: Node) void {
+        if (component.stamp == self.binds) for (component.facts.items) |*facts| facts.add(child);
     }
 
     /// How the created cells of `component` declare `member`, kept on the component across creations

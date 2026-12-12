@@ -1665,6 +1665,7 @@ fn createComponent(ex: *Executor, frame: *Frame, component: *Component, at: []co
     const slot = frame.emitter.slots;
     frame.emitter.slots += 1;
     cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
+    ex.created(component, child);
     try frame.slots.append(ex.scratch, @intCast(frame.links.items.len));
     try frame.links.append(ex.scratch, .{ .component = component, .name = ex.nameText(component.name), .indexes = try ex.scratch.dupe(usize, at), .cell = @intCast(offset) });
     try frame.emitter.emit(ex.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
