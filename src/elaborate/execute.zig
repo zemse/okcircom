@@ -217,6 +217,21 @@ pub const Node = struct {
     }
 };
 
+/// A node's template and parameters, the key `execute_template_call` reuses an instance by.
+pub const Instance = struct {
+    template: u32,
+    params: []const u256,
+
+    pub const Context = struct {
+        pub fn hash(_: Context, key: Instance) u64 {
+            return std.hash.Wyhash.hash(key.template, std.mem.sliceAsBytes(key.params));
+        }
+        pub fn eql(_: Context, left: Instance, right: Instance) bool {
+            return left.template == right.template and std.mem.eql(u256, left.params, right.params);
+        }
+    };
+};
+
 pub const Condition = struct { counter: u32, branch: bool };
 
 /// `AssignmentState` of a signal cell.
@@ -271,6 +286,45 @@ pub const Component = struct {
     cells: []ComponentCell,
     /// An anonymous component array created in a loop: one dimension that grows with each creation.
     anonymous: bool = false,
+    /// `Executor.memberFacts` of the members asked so far, valid while `stamp` equals `Executor.binds`.
+    facts: std.ArrayList(MemberFacts) = .empty,
+    stamp: u64 = std.math.maxInt(u64),
+};
+
+/// How the created cells of a component declare one member, folded over their nodes in any order.
+pub const MemberFacts = struct {
+    member: api.NameId,
+    /// Some created cell declares it, some does not.
+    declared: bool = false,
+    missing: bool = false,
+    /// Every declaration is an input; some is an intermediate.
+    inputs: bool = true,
+    intermediate: bool = false,
+    /// The first declaration's dimensions and whether every other has them, its dimension count and the least one.
+    dims: ?[]const usize = null,
+    uniform: bool = true,
+    rank: usize = 0,
+    ranks: bool = true,
+    least: usize = 0,
+
+    pub fn add(self: *MemberFacts, node: Node) void {
+        const declared = node.find(self.member) orelse {
+            self.missing = true;
+            return;
+        };
+        if (declared.kind != .input) self.inputs = false;
+        if (declared.kind == .intermediate) self.intermediate = true;
+        if (self.dims) |seen| {
+            if (!std.mem.eql(usize, seen, declared.dims)) self.uniform = false;
+            if (self.rank != declared.dims.len) self.ranks = false;
+            self.least = @min(self.least, declared.dims.len);
+        } else {
+            self.dims = declared.dims;
+            self.rank = declared.dims.len;
+            self.least = declared.dims.len;
+        }
+        self.declared = true;
+    }
 };
 
 pub const Symbol = struct {
@@ -759,6 +813,8 @@ pub const Executor = struct {
     canonical: []api.NameId = &.{},
     templates: std.ArrayList(Template) = .empty,
     nodes: std.ArrayList(Node) = .empty,
+    /// The first node of each template and parameters (`instance`).
+    instances: std.HashMapUnmanaged(Instance, u32, Instance.Context, std.hash_map.default_max_load_percentage) = .empty,
     unknown_counter: u32 = 0,
     depth: u32 = 0,
     /// Per-elaboration state of each feature lane, null until its handler sets it; allocate it from `scratch`.
@@ -771,6 +827,8 @@ pub const Executor = struct {
     failed: Code = .malformed_program,
     /// The first declaration `invalidLengths` reports.
     invalid_length: ?api.Span = null,
+    /// Cells bound to their nodes so far (`resolveReads`), the stamp of `Component.facts`.
+    binds: u64 = 0,
 
     // ------------------------------------------------------------------ support
 
@@ -1123,11 +1181,14 @@ pub const Executor = struct {
         return .{ template, params };
     }
 
+    /// The first executed node of `template` with parameters equal to `params`.
+    pub fn instance(self: *const Executor, template: u32, params: []const u256) ?u32 {
+        return self.instances.get(.{ .template = template, .params = params });
+    }
+
     /// `execute_template_call`: reuses an executed node with equal template and parameters.
     pub fn execute(self: *Executor, template: u32, params: []const u256, public: []const api.NameId, is_main: bool, span: api.Span) api.Failure!u32 {
-        for (self.nodes.items, 0..) |node, index| {
-            if (node.template == template and std.mem.eql(u256, node.params, params)) return @intCast(index);
-        }
+        if (self.instance(template, params)) |index| return index;
         try self.enter(span);
         defer self.leave();
         const definition = self.templates.items[template];
@@ -1464,7 +1525,12 @@ pub const Executor = struct {
         const slot = frame.emitter.slots;
         frame.emitter.slots += 1;
         cell.* = .{ .node = child_index, .slot = slot, .span = span, .inputs = inputs, .keys = keys, .remaining = child.inputs };
+        const current = component.stamp == self.binds;
         try self.resolveReads(frame, cell);
+        if (current) {
+            for (component.facts.items) |*facts| facts.add(child);
+            component.stamp = self.binds;
+        }
         try frame.slots.append(self.scratch, @intCast(frame.links.items.len));
         try frame.links.append(self.scratch, .{ .component = component, .name = self.nameText(component.name), .indexes = try self.scratch.dupe(usize, at), .cell = @intCast(offset) });
         try frame.emitter.emit(self.scratch, .{ .create_component = .{ .slot = @fromBackingInt(slot), .span = span } });
@@ -1481,6 +1547,24 @@ pub const Executor = struct {
         @memset(cells[component.cells.len..], .{});
         component.cells = cells;
         component.dims = try self.scratch.dupe(usize, &.{length});
+    }
+
+    /// How the created cells of `component` declare `member`, kept on the component across creations
+    /// (`createComponent`) and folded again over every cell once a cell is bound elsewhere.
+    pub fn memberFacts(self: *Executor, component: *Component, member: api.NameId) error{OutOfMemory}!*const MemberFacts {
+        if (component.stamp != self.binds) {
+            for (component.facts.items) |*facts| facts.* = fold(self, component, facts.member);
+            component.stamp = self.binds;
+        }
+        for (component.facts.items) |*facts| if (facts.member == member) return facts;
+        try component.facts.append(self.scratch, fold(self, component, member));
+        return &component.facts.items[component.facts.items.len - 1];
+    }
+
+    fn fold(self: *Executor, component: *Component, member: api.NameId) MemberFacts {
+        var facts: MemberFacts = .{ .member = member };
+        for (component.cells) |cell| facts.add(self.nodes.items[cell.node orelse continue]);
+        return facts;
     }
 
     pub fn currentState(self: *Executor, frame: *Frame, span: api.Span) api.Failure!Assignment {
@@ -1712,6 +1796,7 @@ pub const Executor = struct {
     /// zero for a signal row. One of more cells fails when the witness reaches it. Indexes out of bounds fail
     /// when the witness reaches the loads, as in `speculate`.
     pub fn resolveReads(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
+        self.binds += 1;
         for (frame.reads.items) |*pending| {
             if (pending.cell != cell or pending.resolved) continue;
             pending.resolved = true;
@@ -2294,6 +2379,8 @@ pub const Executor = struct {
             },
             .custom = if (definition.custom) try self.customNode(frame, arguments orelse return self.malformed(null), correspondence) else null,
         });
+        const entry = try self.instances.getOrPut(self.scratch, .{ .template = frame.template, .params = frame.params });
+        if (!entry.found_existing) entry.value_ptr.* = index;
         return index;
     }
 

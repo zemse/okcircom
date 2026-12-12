@@ -330,7 +330,7 @@ pub fn statement(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) a
                         try assignSignal(ex, frame, symbol.data.signal, access, assignment.value, origin, item.span);
                         return true;
                     }
-                    if (symbol.data == .component and access.member != null and plainInput(ex, symbol.data.component, access.member.?) and try foldable(ex, frame, assignment.value)) {
+                    if (symbol.data == .component and access.member != null and try plainInput(ex, symbol.data.component, access.member.?) and try foldable(ex, frame, assignment.value)) {
                         try assignInput(ex, frame, assignment.target, assignment.value, origin, item.span);
                         return true;
                     }
@@ -752,7 +752,7 @@ fn element(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Element {
 
 /// The dimensions a read of `access` leaves before evaluating it, or null when it is no array read this lane
 /// selects at run time (a bus signal, or a component member it does not know).
-fn leftDims(ex: *Executor, frame: *Frame, symbol: *execute.Symbol, access: Access) ?usize {
+fn leftDims(ex: *Executor, frame: *Frame, symbol: *execute.Symbol, access: Access) error{OutOfMemory}!?usize {
     switch (symbol.data) {
         .variable => |variable| return if (access.member == null and access.before.len < variable.dims.len) variable.dims.len - access.before.len else null,
         .signal => |index| {
@@ -761,7 +761,7 @@ fn leftDims(ex: *Executor, frame: *Frame, symbol: *execute.Symbol, access: Acces
         },
         .component => |component| {
             const member = access.member orelse return null;
-            const dims = memberDims(ex, component, member) orelse return null;
+            const dims = try memberDims(ex, component, member) orelse return null;
             return if (access.after.len < dims.len) dims.len - access.after.len else null;
         },
     }
@@ -769,15 +769,9 @@ fn leftDims(ex: *Executor, frame: *Frame, symbol: *execute.Symbol, access: Acces
 
 /// The dimensions of `member` in every created cell of `component`, or null when the cells disagree or none
 /// declares it.
-fn memberDims(ex: *Executor, component: *Component, member: api.NameId) ?[]const usize {
-    var dims: ?[]const usize = null;
-    for (component.cells) |cell| {
-        const declared = ex.nodes.items[cell.node orelse continue].find(member) orelse return null;
-        if (dims) |seen| {
-            if (!std.mem.eql(usize, seen, declared.dims)) return null;
-        } else dims = declared.dims;
-    }
-    return dims;
+fn memberDims(ex: *Executor, component: *Component, member: api.NameId) error{OutOfMemory}!?[]const usize {
+    const facts = try ex.memberFacts(component, member);
+    return if (facts.missing or !facts.uniform) null else facts.dims;
 }
 
 /// A whole signal read of a component array whose created cells declare `member` with the same dimension
@@ -794,16 +788,9 @@ fn mixedAccess(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Mixed 
     const symbol = frame.find(access.name) orelse return null;
     if (symbol.data != .component) return null;
     const component = symbol.data.component;
-    if (memberDims(ex, component, member) != null) return null;
-    var rank: ?usize = null;
-    for (component.cells) |cell| {
-        const declared = ex.nodes.items[cell.node orelse continue].find(member) orelse return null;
-        if (declared.kind == .intermediate or declared.dims.len <= access.after.len) return null;
-        if (rank) |seen| {
-            if (seen != declared.dims.len) return null;
-        } else rank = declared.dims.len;
-    }
-    if (rank == null) return null;
+    if (try memberDims(ex, component, member) != null) return null;
+    const facts = try ex.memberFacts(component, member);
+    if (!facts.declared or facts.missing or facts.intermediate or facts.least <= access.after.len or !facts.ranks) return null;
     return .{ .component = component, .member = member, .access = access };
 }
 
@@ -858,7 +845,7 @@ fn greatestDims(ex: *Executor, component: *Component, member: api.NameId, span: 
 /// A read of `access` that leaves dimensions: as the core reads it when every index is known, otherwise
 /// one `NonQuadratic` cell whose witness is the selected array. Null, evaluating nothing, for any other read.
 fn partial(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbol, access: Access, span: api.Span) api.Failure!?Element {
-    if (leftDims(ex, frame, symbol, access) == null) return null;
+    if (try leftDims(ex, frame, symbol, access) == null) return null;
     switch (symbol.data) {
         .variable => |variable| {
             const items = try indexes(ex, frame, access.before, span);
@@ -932,7 +919,7 @@ fn selectRows(ex: *Executor, frame: *Frame, source: Source, dims: []const usize,
 /// argument reads the instance's signal memory.
 fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: api.NameId, before: []const Index, after: []const Index, past: bool, span: api.Span) api.Failure!Value {
     if (before.len != component.dims.len) return ex.malformed(span);
-    const dims = memberDims(ex, component, member) orelse try greatestDims(ex, component, member, span);
+    const dims = try memberDims(ex, component, member) orelse try greatestDims(ex, component, member, span);
     if (after.len > dims.len) return ex.malformed(span);
     const rest = dims[after.len..];
     const stride = try count(ex, rest, span);
@@ -1103,7 +1090,7 @@ fn foldable(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool {
         .index, .member => {
             const access = try accessOf(ex, id) orelse return false;
             const symbol = frame.find(access.name) orelse return false;
-            return leftDims(ex, frame, symbol, access) != null or try mixedAccess(ex, frame, id) != null;
+            return try leftDims(ex, frame, symbol, access) != null or try mixedAccess(ex, frame, id) != null;
         },
         .array_literal => |elements| {
             for (elements) |element_node| if (try foldable(ex, frame, element_node)) return true;
@@ -1405,14 +1392,9 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
 }
 
 /// Whether every created cell of `component` declares `member` as a plain input signal.
-fn plainInput(ex: *Executor, component: *Component, member: api.NameId) bool {
-    var created = false;
-    for (component.cells) |cell| {
-        const declared = ex.nodes.items[cell.node orelse continue].find(member) orelse return false;
-        if (declared.kind != .input) return false;
-        created = true;
-    }
-    return created;
+fn plainInput(ex: *Executor, component: *Component, member: api.NameId) error{OutOfMemory}!bool {
+    const facts = try ex.memberFacts(component, member);
+    return facts.declared and !facts.missing and facts.inputs;
 }
 
 /// `perform_assign` on a component's input at known indexes of a value `storeFolded` may fold, which the
@@ -1700,9 +1682,7 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
         return ex.execute(template, params, &.{}, false, span);
     }
     const key = try instanceKey(ex, values);
-    for (ex.nodes.items, 0..) |item, index| {
-        if (item.template == template and std.mem.eql(u256, item.params, key)) return @intCast(index);
-    }
+    if (ex.instance(template, key)) |index| return index;
     try ex.enter(span);
     defer ex.leave();
     const definition = ex.templates.items[template];
