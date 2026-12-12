@@ -1,0 +1,5 @@
+{
+  "case_id": "settled_loops_o0",
+  "mode": "O0",
+  "provenance": "Written for the functions lane (FZ1, FZ3): known loops, an endless while, a for of a million iterations with its step and a nested endless loop, whose iterations return under an unknown condition, so the reference stops at the return and the witness runs the rest until the input meets it, with a log before the return"
+}

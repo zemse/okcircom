@@ -47,6 +47,8 @@ const cases = [_]Case{
     embed("multi_declaration_o0", false),
     embed("param_read_after_change_o0", false),
     embed("reassigned_o0", false),
+    embed("settled_loops_o0", true),
+    embed("settled_loops_o1", true),
     embed("shadow_array_o0", false),
     embed("shadow_block_o0", false),
     embed("shadow_block_o1", false),

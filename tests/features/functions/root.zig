@@ -586,6 +586,34 @@ test "known loops of unreached code after a run-time loop run at run time too" {
     }
 }
 
+test "a known loop a return under an unknown condition settles runs its later iterations at run time" {
+    // FZ1 and FZ3: the reference stops at the return, the witness runs the loop until its input meets it.
+    const previous = lane.setIterationLimit(1000);
+    defer _ = lane.setIterationLimit(previous);
+    const sources = [_][]const u8{
+        \\function h(x) { var i = 0; while (1) { if (i > x) { return i; } i++; } return 0; }
+        \\template T() { signal input a; signal output o; o <-- h(a); }
+        \\component main = T();
+        ,
+        \\function h(x) { var i = 0; while (i < 1000000) { if (i > x) { return i; } i++; } return 0; }
+        \\template T() { signal input a; signal output o; o <-- h(a); }
+        \\component main = T();
+        ,
+        \\function h(x) { var s = 0; for (var i = 0; i < 1000000; i += 1) { if (i > x) { return s + i; } s += i * 2; } return 0; }
+        \\template T() { signal input a; signal output o; o <-- h(a); }
+        \\component main = T();
+        ,
+    };
+    for (sources) |bytes| {
+        errdefer std.debug.print("case {s}\n", .{bytes});
+        var elaborated = try plan(bytes);
+        defer elaborated.deinit();
+        const functions = elaborated.value.witness.functions;
+        try testing.expectEqual(@as(usize, 1), functions.len);
+        try testing.expectEqual(@as(usize, 1), count(functions[0].blocks, .loop));
+    }
+}
+
 test "a known loop of unreached code storing a call whose returns differ in length into rows runs at run time" {
     // 16 iterations unrolled in unreached code; the loop of 20 runs at run time, each row chosen by its
     // run-time index.

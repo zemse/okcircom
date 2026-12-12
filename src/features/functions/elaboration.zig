@@ -1071,7 +1071,29 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
     const unreached_loop = call != null and frame.speculative != 0 and !unbounded;
     const limit = if (unreached_loop) iteration_limit >> unreached_shift else iteration_limit;
     var iterations: usize = 0;
+    // A `return` under an unknown condition in an iteration settles the call: the iterations after it only
+    // feed the witness, which runs them as a run-time `loop` once they pass the unreached bound, as `trap`
+    // does for a loop of unreached code (an endless `while (1)` the reference leaves to the witness).
+    var settled: ?struct { iteration: usize, mark: Mark, cells: []const Saved } = null;
+    defer if (settled) |from| from.mark.release(frame);
+    var runtime_failed = false;
     while (true) : (iterations += 1) {
+        if (!unreached_loop and !runtime_failed) if (call) |current| if (current.settled != null) {
+            if (settled) |*from| {
+                if (iterations - from.iteration >= iteration_limit >> unreached_shift) {
+                    try from.mark.restore(executor, frame);
+                    restore(from.cells);
+                    from.mark.release(frame);
+                    from.mark = try Mark.take(executor, frame);
+                    if (try runtimeRest(executor, frame, current, loop)) return;
+                    // The witness cannot run it so: unroll the rest again, up to `iteration_limit`.
+                    try from.mark.restore(executor, frame);
+                    restore(from.cells);
+                    runtime_failed = true;
+                    iterations = from.iteration;
+                }
+            } else settled = .{ .iteration = iterations, .mark = try Mark.take(executor, frame), .cells = try snapshot(executor, frame) };
+        };
         if (iterations >= limit) {
             if (unreached_loop) if (stateOf(executor)) |state| {
                 state.overrun = loop.condition;
@@ -1109,6 +1131,22 @@ fn whileLoop(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, span:
             return executor.unsupported(span, "a known loop inside a branch with an unknown condition empties the reference's condition states");
         _ = frame.conditions.pop();
     }
+}
+
+/// The iterations of a known loop after its call settled, as a run-time `loop` of unreached code, with the
+/// condition state `whileLoop` pushes on entry; false when the witness cannot run them so.
+fn runtimeRest(executor: *Executor, frame: *Frame, call: *Call, loop: Loop) api.Failure!bool {
+    frame.speculative += 1;
+    defer frame.speculative -= 1;
+    const warnings = if (executor.report) |out| out.warnings.items.len else 0;
+    defer if (executor.report) |out| out.warnings.shrinkRetainingCapacity(warnings);
+    try frame.conditions.append(executor.scratch, .{ .counter = executor.unknown_counter, .branch = true });
+    executor.unknown_counter += 1;
+    unknownLoop(executor, frame, call, loop, true) catch |err| {
+        if (err == error.OutOfMemory) return err;
+        return false;
+    };
+    return true;
 }
 
 fn calls(code: []const ir.Instruction) bool {

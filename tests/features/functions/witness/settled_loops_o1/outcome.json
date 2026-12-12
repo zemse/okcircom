@@ -1,0 +1,10 @@
+{
+  "case_id": "settled_loops_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "ae15fd074754341b91f79310ef587ae64abf3c015478aa7f2b9ee413b8ff53c8",
+  "wtns_sha256": "409773907b3f680653e05dd684a4ad3d10f863cf2e99c00989fac94332105831",
+  "wtns_bytes": 204
+}
