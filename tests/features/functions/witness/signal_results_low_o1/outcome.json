@@ -1,0 +1,10 @@
+{
+  "case_id": "signal_results_low_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "c84d5371ca9148a105f3ea905e48551d0ecafe6158a547c402ae481af24c0f81",
+  "wtns_sha256": "68cb4b7a77ac870ccab395a053cc8980c8e229d92eb7e4441fdb6f7e5c4c510e",
+  "wtns_bytes": 2380
+}

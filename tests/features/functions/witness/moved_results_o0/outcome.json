@@ -1,0 +1,10 @@
+{
+  "case_id": "moved_results_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "594bd1d442b63a816e86b73a5d47c320fb5f94d187b8ad8a722ccf07868d8490",
+  "wtns_sha256": "617d54be83f7eeb9314389c06587257b734319f55f369c643f1a9cf3c296fc9d",
+  "wtns_bytes": 780
+}

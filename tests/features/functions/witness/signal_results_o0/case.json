@@ -1,0 +1,5 @@
+{
+  "case_id": "signal_results_o0",
+  "mode": "O0",
+  "provenance": "Written for the functions lane: calls of functions whose result takes its length from an argument read from an array through an unknown index, stored whole into signals: an output, an intermediate, a longer result, rows at known indexes, a grid, in a loop, rows cut to the row length, rows at unknown indexes, branches, an inline switch argument, nested calls, a signal row, a component signal and component inputs of one cell"
+}

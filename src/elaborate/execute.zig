@@ -1621,6 +1621,17 @@ pub const Executor = struct {
         return rest;
     }
 
+    /// `check_correct_dims` as `perform_signal_assignment` runs it: only the value's own dimensions are
+    /// compared, so a value the reference folded to fewer dimensions (a call over one `NonQuadratic` cell of
+    /// an array read through an unknown index) passes, and every addressed cell, counted here, is assigned.
+    fn coveredCells(self: *Executor, target: []const usize, at: []const usize, given: []const usize, span: api.Span) api.Failure!usize {
+        if (at.len + given.len > target.len) return self.fail(.out_of_bounds, span);
+        for (at, target[0..at.len]) |index, length| if (index >= length) return self.fail(.out_of_bounds, span);
+        const rest = target[at.len..];
+        for (given, rest[0..given.len]) |a, b| if (a != b) return self.failDetail(.mismatched_dimensions, span, .{ .lengths = .{ b, a } });
+        return cellCount(rest);
+    }
+
     pub fn assignSignal(self: *Executor, frame: *Frame, target: api.NodeId, value_node: api.NodeId, origin: ir.Origin, span: api.Span) api.Failure!void {
         const access = try self.path(target);
         const symbol = frame.find(access.name) orelse return self.malformed(span);
@@ -1639,9 +1650,9 @@ pub const Executor = struct {
                 if (access.member != null) return self.malformed(span);
                 const signal = &frame.signals.items[index];
                 if (signal.kind == .input) return self.failDetail(.assignment_input, span, .{ .name = self.program.names[access.name.index()] });
-                _ = try self.checkDims(signal.dims, before, value.dims, span);
+                const covered = try self.coveredCells(signal.dims, before, value.dims, span);
                 const offset, _ = locate(signal.dims, before).?;
-                try self.markAssigned(signal.states[offset .. offset + value.cells.len], state, span);
+                try self.markAssigned(signal.states[offset .. offset + covered], state, span);
                 keys = try self.scratch.alloc(u32, value.cells.len);
                 for (keys, value.cells, 0..) |*slot, cell, position| {
                     slot.* = signal.first_key + @as(u32, @intCast(offset + position));
@@ -1655,10 +1666,12 @@ pub const Executor = struct {
                 const child = self.nodes.items[cell.node.?];
                 const declared = child.find(member) orelse return self.malformed(span);
                 if (declared.kind != .input) return self.fail(.assignment_output, span);
-                _ = try self.checkDims(declared.dims, after, value.dims, span);
+                const covered = try self.coveredCells(declared.dims, after, value.dims, span);
                 const offset, _ = locate(declared.dims, after).?;
                 const first = declared.first + @as(u32, @intCast(offset));
-                try self.markAssigned(cell.inputs[first .. first + value.cells.len], state, span);
+                try self.markAssigned(cell.inputs[first .. first + covered], state, span);
+                // The input's count of cells left drops by the value's cells alone (`update_unassigned_inputs`).
+                if (covered > value.cells.len and cell.short == null) cell.short = declared.name;
                 keys = try self.scratch.alloc(u32, value.cells.len);
                 for (keys, value.cells, 0..) |*slot, item, position| {
                     const local = first + @as(u32, @intCast(position));

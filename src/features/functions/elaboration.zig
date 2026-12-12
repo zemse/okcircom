@@ -123,10 +123,20 @@ const Sink = struct {
     row: ?Row = null,
     /// Where a variable assignment stores, found when the call runs (`locate`).
     destination: ?Destination = null,
+    /// Where a store into a signal of the frame stores, found when the call runs (`locate`).
+    cells: ?Cells = null,
+    /// The cells of `widened` the statement's own store writes: the result's.
+    stored: usize = 0,
+    /// The dimensions of `widened` when a body run over whole arguments computed them (`witnessed`).
+    shape: []const usize = &.{},
+    /// The variable a moved call is assigned to (hoist.zig), which holds every run-time value.
+    moved: bool = false,
 
     const Target = union(enum) {
-        /// A `return`, or a signal: a fresh destination of zeros.
+        /// A `return`, a moved call's variable or a component's input: a fresh destination of zeros.
         fresh,
+        /// The access a store into a signal of the frame stores into: zeros, the signal's cells.
+        signal: api.NodeId,
         /// A variable being declared, by name: zeros until the call.
         declared: api.NameId,
         /// The access a variable assignment stores into.
@@ -138,13 +148,17 @@ const Sink = struct {
 /// unknown at compile time.
 const Row = struct { variable: *execute.Variable, start: ir.Register, length: usize };
 
+/// The cells of a signal a sink's call stores into, `length` of them with dimensions `rest`: from `offset`
+/// on, or from the run-time cell `start` on when an index is unknown at compile time.
+const Cells = struct { signal: u32, offset: usize, start: ?ir.Register, rest: []const usize, length: usize, indexed: bool };
+
 /// Cells of a variable a sink's call stores into, from `offset` on.
 const Destination = struct { variable: *execute.Variable, offset: usize, rest: []const usize, length: usize, fresh: bool };
 
 /// Where the sink's call stores, when a variable at indexes known at compile time.
 fn destinationOf(executor: *Executor, frame: *Frame, sink: Sink) api.Failure!?Destination {
     switch (sink.target) {
-        .fresh => return null,
+        .fresh, .signal => return null,
         .declared => |name| {
             const symbol = frame.find(name) orelse return null;
             if (symbol.data != .variable) return null;
@@ -227,33 +241,74 @@ fn rowOf(executor: *Executor, frame: *Frame, sink: *Sink) api.Failure!?Row {
     if (sink.row) |row| return row;
     const target = switch (sink.target) {
         .assigned => |target| target,
-        .fresh, .declared => return null,
+        .fresh, .signal, .declared => return null,
     };
     const access = try executor.path(target);
     const symbol = frame.find(access.name) orelse return null;
     if (symbol.data != .variable or access.member != null) return null;
     const variable = symbol.data.variable;
     if (access.before.len > variable.dims.len) return null;
+    const start = try rowStart(executor, frame, access.before, variable.dims) orelse return null;
+    var length: usize = 1;
+    for (variable.dims[access.before.len..]) |dimension| length *= dimension;
+    sink.row = .{ .variable = variable, .start = start, .length = length };
+    return sink.row;
+}
+
+/// The run-time cell the row at `indexes` of an array of `dims` starts at; null when a call of an index was
+/// not moved.
+fn rowStart(executor: *Executor, frame: *Frame, indexes: []const api.NodeId, dims: []const usize) api.Failure!?ir.Register {
     var start: ?ir.Register = null;
-    for (access.before, 0..) |index, position| {
+    for (indexes, 0..) |index, position| {
         const span = (try executor.get(index)).span;
         const rewound = try Rewound.take(executor, frame, index) orelse return null;
         defer rewound.restore();
         const cell = try executor.single(try executor.eval(frame, index), span);
         var stride: usize = 1;
-        for (variable.dims[position + 1 ..]) |rest| stride *= rest;
+        for (dims[position + 1 ..]) |rest| stride *= rest;
         const term = if (stride == 1) cell.register else try operation(executor, frame, .mul, cell.register, try executor.constant(frame, stride), span);
         start = if (start) |sum| try operation(executor, frame, .add, sum, term, span) else term;
     }
+    return start orelse try executor.constant(frame, 0);
+}
+
+/// Where the sink's call stores, when a signal of the frame that is no bus. The arrays lane evaluated unknown
+/// indexes already, so evaluating them again only emits their code (`Rewound`).
+fn cellsOf(executor: *Executor, frame: *Frame, sink: Sink) api.Failure!?Cells {
+    const target = switch (sink.target) {
+        .signal => |target| target,
+        .fresh, .declared, .assigned => return null,
+    };
+    const access = try executor.path(target);
+    const symbol = frame.find(access.name) orelse return null;
+    if (symbol.data != .signal or access.member != null) return null;
+    const signal = frame.signals.items[symbol.data.signal];
+    if (signal.layout != null or access.before.len > signal.dims.len) return null;
+    const rest = signal.dims[access.before.len..];
     var length: usize = 1;
-    for (variable.dims[access.before.len..]) |dimension| length *= dimension;
-    sink.row = .{ .variable = variable, .start = start orelse try executor.constant(frame, 0), .length = length };
-    return sink.row;
+    for (rest) |dimension| length *= dimension;
+    const at = try executor.scratch.alloc(usize, access.before.len);
+    const known = for (access.before, at) |index, *slot| {
+        const rewound = try Rewound.take(executor, frame, index) orelse return null;
+        defer rewound.restore();
+        const number = probeNumber(executor, frame, index) catch |err| switch (err) {
+            error.InvalidSource => return null,
+            else => return err,
+        } orelse break false;
+        slot.* = std.math.cast(usize, number) orelse return null;
+    } else true;
+    if (known) {
+        const offset, _ = execute.locate(signal.dims, at) orelse return null;
+        return .{ .signal = symbol.data.signal, .offset = offset, .start = null, .rest = rest, .length = length, .indexed = at.len > 0 };
+    }
+    const start = try rowStart(executor, frame, access.before, signal.dims) orelse return null;
+    return .{ .signal = symbol.data.signal, .offset = 0, .start = start, .rest = rest, .length = length, .indexed = true };
 }
 
 /// Finds where a variable assignment's call stores when the call runs, before the statement's moved calls,
 /// which its indexes may read, are gone.
 fn locate(executor: *Executor, frame: *Frame, sink: *Sink) api.Failure!void {
+    if (sink.target == .signal and sink.cells == null) sink.cells = try cellsOf(executor, frame, sink.*);
     if (sink.target != .assigned or sink.destination != null or sink.row != null) return;
     sink.destination = try destinationOf(executor, frame, sink.*);
     if (sink.destination == null) _ = try rowOf(executor, frame, sink);
@@ -265,9 +320,10 @@ fn operation(executor: *Executor, frame: *Frame, opcode: ir.Opcode, left: ir.Reg
     return out;
 }
 
-/// Opens a block run when `row` starts at cell `first`, returning the block to make current again after it.
-fn openRow(executor: *Executor, frame: *Frame, row: Row, first: usize, span: api.Span) api.Failure!usize {
-    const condition = try operation(executor, frame, .eq, row.start, try executor.constant(frame, first), span);
+/// Opens a block run when run-time cell `start`, where a row starts, is cell `first`, returning the block to
+/// make current again after it.
+fn openRow(executor: *Executor, frame: *Frame, start: ir.Register, first: usize, span: api.Span) api.Failure!usize {
+    const condition = try operation(executor, frame, .eq, start, try executor.constant(frame, first), span);
     const parent = frame.emitter.current;
     const block = try frame.emitter.block(executor.scratch);
     try frame.emitter.emit(executor.scratch, .{ .branch = .{ .condition = condition, .then = block } });
@@ -323,7 +379,7 @@ fn statement(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId)
         state.sink = sink;
         defer state.sink = previous;
         try executor.statement(frame, id);
-        if (state.sink.?.widened) |results| try spread(executor, frame, &state.sink.?, results, item.span);
+        if (state.sink.?.widened) |results| try spread(executor, frame, &state.sink.?, results, item);
         return true;
     };
     if (call) |current| if (current.settled != null or frame.speculative != 0) return unreached(executor, frame, current, id, item);
@@ -341,7 +397,7 @@ fn sinkOf(executor: *Executor, frame: *Frame, item: api.Node) api.Failure!?Sink 
         },
         .assignment => |assignment| {
             if (!try callsFunction(executor, assignment.value)) return null;
-            if (assignment.kind != .variable) return .{ .frame = frame, .call = assignment.value, .target = .fresh };
+            if (assignment.kind != .variable) return .{ .frame = frame, .call = assignment.value, .target = try signalTarget(executor, frame, assignment.target) };
             return switch ((try executor.get(assignment.target)).data) {
                 .name, .index => .{ .frame = frame, .call = assignment.value, .target = .{ .assigned = assignment.target } },
                 else => null,
@@ -349,6 +405,16 @@ fn sinkOf(executor: *Executor, frame: *Frame, item: api.Node) api.Failure!?Sink 
         },
         else => return null,
     }
+}
+
+/// The sink target of a signal store into `target`: a signal of the frame, or a component's input.
+fn signalTarget(executor: *Executor, frame: *Frame, target: api.NodeId) api.Failure!Sink.Target {
+    switch ((try executor.get(target)).data) {
+        .name, .index => {},
+        else => return .fresh,
+    }
+    const symbol = frame.find((try executor.path(target)).name) orelse return .fresh;
+    return if (symbol.data == .signal) .{ .signal = target } else .fresh;
 }
 
 /// Whether `frame`'s statement storing call `id` runs with its sink set.
@@ -511,7 +577,11 @@ const Moved = struct {
 
     /// `hits` counts the reads: a loop reads the one value its call computed before the loop. `looped`: the
     /// call moved out of a `while` body.
-    const Entry = struct { call: api.NodeId, value: Value, hits: u32 = 0, looped: bool = false };
+    const Entry = struct { call: api.NodeId, value: Value, hits: u32 = 0, looped: bool = false, wide: ?Wide = null };
+    /// The run-time values of a moved call whose body, run over whole arguments, computed more than the
+    /// result's cells: the reference's code assigns them all to the call's variable, which a call reading
+    /// that variable as an argument passes whole (`wholeArguments`).
+    const Wide = struct { dims: []const usize, registers: []const ir.Register };
     /// `arguments`: the known scalar values the call ran with; `first`: the locals of its `results` cells.
     const Drop = struct { block: usize, item: hoist.Item, function: api.NodeId, arguments: []const ?u256, first: u32, results: usize };
 };
@@ -569,8 +639,14 @@ fn hoisted(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool 
         const previous = moved.running;
         moved.running = item.call;
         defer moved.running = previous;
+        // The call is the whole value of its variable.
+        const outer = state.sink;
+        state.sink = .{ .frame = frame, .call = item.call, .target = .fresh, .moved = true };
+        defer state.sink = outer;
         const value = try executor.eval(frame, item.call);
-        try moved.entries.append(executor.scratch, .{ .call = item.call, .value = value, .looped = looped });
+        const sink = state.sink.?;
+        const wide: ?Moved.Wide = if (sink.widened) |results| if (sink.shape.len > value.dims.len) .{ .dims = sink.shape, .registers = results } else null else null;
+        try moved.entries.append(executor.scratch, .{ .call = item.call, .value = value, .looped = looped, .wide = wide });
     }
     // A `while` body's calls, here or moved by an enclosing statement, feed every iteration.
     const loop = !in_function and (try executor.get(id)).data == .while_statement and for (moved.entries.items) |entry| {
@@ -1283,11 +1359,20 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
     };
     if (moved) |entry| if (entry.looped and witnessing(frame)) return try unknownOf(executor, entry.value);
     const arguments = try executor.scratch.alloc(Value, call.arguments.len);
+    var wides: ?[]?Moved.Wide = null;
     const whole = blk: {
         var replay: Replay = .{ .frame = frame, .previous = replaying };
         replaying = &replay;
         defer replaying = replay.previous;
-        for (call.arguments, arguments) |argument, *slot| {
+        for (call.arguments, arguments, 0..) |argument, *slot, position| {
+            // The moved call the argument reads, found before the read counts.
+            if (movedEntry(frame, argument)) |entry| if (entry.wide) |wide| {
+                if (wides == null) {
+                    wides = try executor.scratch.alloc(?Moved.Wide, call.arguments.len);
+                    @memset(wides.?, null);
+                }
+                wides.?[position] = wide;
+            };
             try replay.operands(executor, frame, argument);
             slot.* = try executor.eval(frame, argument);
         }
@@ -1295,7 +1380,7 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
             entry.hits += 1;
             return try reread(executor, frame, id, entry, function, arguments, item.span);
         }
-        break :blk try wholeArguments(executor, frame, call.arguments, arguments);
+        break :blk try wholeArguments(executor, frame, call.arguments, arguments, wides);
     } orelse return try callOver(executor, frame, id, function, arguments, item.span);
     if (frame.runtime or witnessOnly(frame)) return try callOver(executor, frame, id, function, whole, item.span);
     const known = try invoke(executor, frame, id, function, arguments, item.span, .values, false);
@@ -1361,16 +1446,24 @@ threadlocal var replaying: ?*Replay = null;
 /// The arguments a call's witness runs with, where one of `values` is the single `NonQuadratic` cell of a
 /// folded array: a read leaving dimensions through an unknown index, or an inline switch over arrays with an
 /// unknown condition. Constraint generation passes that cell, the reference's witness code the whole array it
-/// selects at run time. Null when no argument is folded so.
-fn wholeArguments(executor: *Executor, frame: *Frame, nodes: []const api.NodeId, values: []const Value) api.Failure!?[]const Value {
+/// selects at run time, and for a moved call that computed more values over such an argument (`wides`) all of
+/// them. Null when no argument is folded so.
+fn wholeArguments(executor: *Executor, frame: *Frame, nodes: []const api.NodeId, values: []const Value, wides: ?[]const ?Moved.Wide) api.Failure!?[]const Value {
     var out: ?[]Value = null;
     for (nodes, values, 0..) |node, value, position| {
         if (value.dims.len != 0 or value.cells.len != 1 or value.cells[0].value != .non_quadratic) continue;
-        if (!try leavesDims(executor, frame, node)) continue;
-        const previous = frame.whole;
-        frame.whole = node;
-        defer frame.whole = previous;
-        const array = try executor.eval(frame, node);
+        const wide = if (wides) |found| found[position] else null;
+        const array: Value = if (wide) |moved| blk: {
+            const cells = try executor.scratch.alloc(execute.Cell, moved.registers.len);
+            for (cells, moved.registers) |*cell, register| cell.* = .{ .value = .non_quadratic, .register = register };
+            break :blk .{ .dims = moved.dims, .cells = cells };
+        } else blk: {
+            if (!try leavesDims(executor, frame, node)) continue;
+            const previous = frame.whole;
+            frame.whole = node;
+            defer frame.whole = previous;
+            break :blk try executor.eval(frame, node);
+        };
         if (array.dims.len == 0) continue;
         const arguments = out orelse blk: {
             const copy = try executor.scratch.dupe(Value, values);
@@ -1485,6 +1578,7 @@ fn relocate(executor: *Executor, from: api.Span, to: api.Span) error{OutOfMemory
 /// body: constraint generation takes the known result, the witness a call of code with those cells unknown.
 fn witnessed(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.NodeId, arguments: []const Value, span: api.Span, known: Called) api.Failure!Value {
     const runtime = try invoke(executor, frame, id, function, arguments, span, .runtime, true);
+    var shaped: ?Value = null;
     if (runtime.value.cells.len != known.value.cells.len) {
         // Stored whole, a longer run-time result goes to the destination, as the reference's code copies the
         // returned cells into it (arguments passed whole, `wholeArguments`).
@@ -1493,7 +1587,9 @@ fn witnessed(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.N
         try locate(executor, frame, sink);
         const results = try executor.scratch.alloc(ir.Register, runtime.value.cells.len);
         for (results, runtime.value.cells) |*register, cell| register.* = cell.register;
-        widen(sink, results);
+        widen(sink, results, known.value.cells.len);
+        sink.shape = try executor.scratch.dupe(usize, runtime.value.dims);
+        if (try rowValue(executor, sink, known.value, results)) |row| shaped = row;
     }
     const cells = try executor.scratch.alloc(execute.Cell, known.value.cells.len);
     for (cells, known.value.cells, runtime.value.cells[0..cells.len]) |*cell, value, witness| cell.* = .{ .value = value.value, .register = witness.register };
@@ -1504,7 +1600,22 @@ fn witnessed(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.N
             try stale.keep(stale.context, executor, frame, id, try computed(executor, result), writes);
         } else try stale.record(stale.context, executor, frame, id, try observed(executor, result), writes);
     }
-    return result;
+    return shaped orelse result;
+}
+
+/// The value a store into a signal of the frame at indexes known at compile time takes where the reference
+/// folded the call's result to fewer dimensions than the addressed cells have: `perform_signal_assignment`
+/// counts each of them assigned, and the reference's code copies as many run-time values. Null when the
+/// values are fewer, or the store has no index or an unknown one: the store then writes the result's cells and
+/// `spread` the others.
+fn rowValue(executor: *Executor, sink: *Sink, known: Value, results: []const ir.Register) api.Failure!?Value {
+    const into = sink.cells orelse return null;
+    if (!into.indexed or into.start != null or known.dims.len >= into.rest.len or results.len < into.length) return null;
+    for (known.dims, into.rest[0..known.dims.len]) |given, length| if (given != length) return null;
+    const cells = try executor.scratch.alloc(execute.Cell, into.length);
+    for (cells, results[0..cells.len]) |*cell, register| cell.* = .{ .value = .non_quadratic, .register = register };
+    sink.stored = cells.len;
+    return .{ .dims = into.rest, .cells = cells };
 }
 
 /// The sink of a statement storing call `id` of `frame` whole.
@@ -1588,7 +1699,7 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, site: api.NodeI
     const passed = try argumentRegisters(executor, arguments, parameters + tail);
     if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
     try caller.emitter.emit(executor.scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
-    if (sink) |found| widen(found, results);
+    if (sink) |found| widen(found, results, count);
     return .{ .dims = target.dims, .cells = cells };
 }
 
@@ -1744,7 +1855,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
     }
     try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
-    if (sink) |found| widen(found, results);
+    if (sink) |found| widen(found, results, cells.len);
     if (call.effects) if (callOf(caller)) |outer| {
         outer.effects = true;
     };
@@ -1759,7 +1870,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
 /// nowhere else.
 fn sinkFor(executor: *Executor, caller: *const Frame, site: ?api.NodeId, span: api.Span) api.Failure!*Sink {
     const state = stateOf(executor) orelse return executor.malformed(span);
-    if (state.sink) |*sink| if (site != null and sink.call == site.? and sink.frame == caller) return sink;
+    if (state.sink) |*sink| if (site != null and sink.call == site.? and sink.frame == caller and !sink.moved) return sink;
     return executor.unsupported(span, "a function whose returns differ in length is supported only called as the whole value of a variable or signal store or of a return");
 }
 
@@ -1776,7 +1887,7 @@ fn tailArguments(executor: *Executor, caller: *Frame, sink: ?*Sink, out: []ir.Re
         for (0..shown) |position| try caller.emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = zero } });
         var cell: usize = 0;
         while (row.length > 0 and cell < row.variable.cells.len) : (cell += row.length) {
-            const parent = try openRow(executor, caller, row, cell, (try executor.get(found.call)).span);
+            const parent = try openRow(executor, caller, row.start, cell, (try executor.get(found.call)).span);
             for (0..shown) |position| {
                 const value = try caller.emitter.register();
                 try caller.emitter.emit(executor.scratch, .{ .load_local = .{ .result = value, .local = @fromBackingInt(row.variable.first_local + @as(u32, @intCast(cell + position))) } });
@@ -1806,18 +1917,21 @@ fn tailArguments(executor: *Executor, caller: *Frame, sink: ?*Sink, out: []ir.Re
 }
 
 /// A sink's call whose run-time values outnumber its result's cells, or whose shorter returns end with its
-/// destination's cells: a `return` returns them all, a variable takes them once the store ran (`spread`), a
-/// signal as many as the result has.
-fn widen(sink: *Sink, results: []const ir.Register) void {
+/// destination's cells: a `return` returns them all, a variable or a signal of the frame takes them once the
+/// store ran (`spread`), a component's input as many as the result has, `stored` of them.
+fn widen(sink: *Sink, results: []const ir.Register, stored: usize) void {
     sink.widened = results;
+    sink.stored = stored;
 }
 
 /// After a variable store of a sink's call: the reference copies the run-time values flat into the
 /// destination, where the store filled the result's cells row by row. Cells known at compile time that the
 /// witness writes keep their values there but are stale (`Stale.mark`).
-fn spread(executor: *Executor, frame: *Frame, sink: *Sink, results: []const ir.Register, span: api.Span) api.Failure!void {
+fn spread(executor: *Executor, frame: *Frame, sink: *Sink, results: []const ir.Register, item: api.Node) api.Failure!void {
+    const span = item.span;
     switch (sink.target) {
         .fresh => return,
+        .signal => return spreadSignal(executor, frame, sink, results, item),
         .declared, .assigned => {},
     }
     const into = sink.destination orelse try destinationOf(executor, frame, sink.*) orelse {
@@ -1826,7 +1940,7 @@ fn spread(executor: *Executor, frame: *Frame, sink: *Sink, results: []const ir.R
         const row = try rowOf(executor, frame, sink) orelse return executor.unsupported(span, "a function whose returns differ in length is supported only stored into a variable whose indexes hold no call or calls run before the statement");
         var cell: usize = 0;
         while (row.length > 0 and cell < row.variable.cells.len) : (cell += row.length) {
-            const parent = try openRow(executor, frame, row, cell, span);
+            const parent = try openRow(executor, frame, row.start, cell, span);
             for (0..@min(results.len, row.length)) |position| {
                 const local = row.variable.first_local + @as(u32, @intCast(cell + position));
                 try frame.emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = results[position] } });
@@ -1841,6 +1955,37 @@ fn spread(executor: *Executor, frame: *Frame, sink: *Sink, results: []const ir.R
         const local = into.variable.first_local + @as(u32, @intCast(target));
         try frame.emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(local), .value = results[position] } });
         if (into.variable.cells[target] == .number) try stale.mark(stale.context, executor, local);
+    }
+}
+
+/// After a store of a sink's call into a signal of the frame: the reference's code copies the run-time values
+/// into the addressed cells, as many as both have, where the store wrote the result's cells. Through an index
+/// unknown at compile time the values go to the row it selects at run time.
+fn spreadSignal(executor: *Executor, frame: *Frame, sink: *Sink, results: []const ir.Register, item: api.Node) api.Failure!void {
+    const into = sink.cells orelse return;
+    const last = @min(results.len, into.length);
+    if (sink.stored >= last or item.data != .assignment) return;
+    const origin: ir.Origin = switch (item.data.assignment.kind) {
+        .witness_left, .witness_right => .witness,
+        .constrain_left, .constrain_right => .constrained,
+        .variable => return,
+    };
+    const signal = frame.signals.items[into.signal];
+    const start = into.start orelse {
+        for (sink.stored..last) |position| {
+            const key = signal.first_key + @as(u32, @intCast(into.offset + position));
+            try frame.emitter.emit(executor.scratch, .{ .store_signal = .{ .signal = .{ .offset = key }, .value = results[position], .origin = origin, .span = item.span } });
+        }
+        return;
+    };
+    var cell: usize = 0;
+    while (cell < signal.states.len) : (cell += into.length) {
+        const parent = try openRow(executor, frame, start, cell, item.span);
+        for (sink.stored..last) |position| {
+            const key = signal.first_key + @as(u32, @intCast(cell + position));
+            try frame.emitter.emit(executor.scratch, .{ .store_signal = .{ .signal = .{ .offset = key }, .value = results[position], .origin = origin, .span = item.span } });
+        }
+        frame.emitter.current = parent;
     }
 }
 

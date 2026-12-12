@@ -1,0 +1,5 @@
+{
+  "case_id": "moved_results_o0",
+  "mode": "O0",
+  "provenance": "Written for the functions lane: calls moved before their statement (clean_sugar) whose result takes its length from an argument read from an array through an unknown index, each read as an argument of another call, which the witness passes whole: in a signal store, a declaration, a function body, nested twice, in loops with and without a block body, an if body with and without a block, an inline array, a logging call, an inline switch argument and a signal row"
+}

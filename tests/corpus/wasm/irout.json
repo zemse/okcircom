@@ -121706,6 +121706,586 @@
      "bytes": null
     }
    ]
+  },
+  {
+   "id": "mw/signal_whole_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction same(x) { return x; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o[2];\n  o <-- same(w[k]);\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "ir_log/function_0.txt",
+     "sha256": "a73cbcecf4ce010532e748fbcfbcd422599da929150a02245fd7e37bb882e2be",
+     "byte_length": 182,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_0.txt",
+     "sha256": "8554770d3607f3331fa2d92add87623e2f5d429aec931d51efb2e85ab3e597fc",
+     "byte_length": 3959,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.r1cs",
+     "sha256": "2f2b65ff633a1afd8135ff3b66d7355aa632719b56de9d7332757b2f5622ef09",
+     "byte_length": 136,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "b10b9fb8db1b11b49f2459cbc7f8af130bd2183e9202dca71cb842c37ad8290f",
+     "byte_length": 46,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "d91f73f86e4a8c9b43da9384fdc6af16a803bd99dd53e1e7f112994a18dea523",
+     "byte_length": 35282,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "d52746bdc62c20b33eefd927594eef43ffcd4fb981b684a7aba84969a272a632",
+     "byte_length": 193323,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "mw/moved_wide_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction same(x) { return x; }\nfunction g(x, a) { var t[2] = x; return t[0] + t[1] * 3 + a; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o;\n  o <-- g(same(w[k]), a);\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 1\nwires: 2\nlabels: 3\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "ir_log/function_0.txt",
+     "sha256": "a73cbcecf4ce010532e748fbcfbcd422599da929150a02245fd7e37bb882e2be",
+     "byte_length": 182,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_1.txt",
+     "sha256": "ec387876ccea9e24d5ab7345c125c900fc18e6b534212192e93c3dd621cc72f7",
+     "byte_length": 1280,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_0.txt",
+     "sha256": "f8a460869b901b3ce72b7baccd1e6e331e7c2fff2e2abfcc29c36fa39c0eac07",
+     "byte_length": 4266,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.r1cs",
+     "sha256": "6fbd54bec8e86a0e5afaf0686c66e4f5a2cd11af33148a89421e4492d376099b",
+     "byte_length": 128,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "7431802d0447eb71c6b6018780ade38db9e8f70adb41f17d3eefdf3b99e385c3",
+     "byte_length": 27,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "dce811dd1554f12d282b64e75b848ed7b75d7fac04b3aaf99d38c2c15e4c39a2",
+     "byte_length": 35760,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "5541bb46e9847ca395acd48b7ed7b3facde1658f54bd56f9a5fbaa31466b39cd",
+     "byte_length": 197314,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "mw/signal_results_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction same(x) { return x; }\nfunction id2(x) { return same(x); }\ntemplate C() { signal input i[1]; signal output q; q <== i[0] * 2; }\ntemplate D() { signal input i[2][1]; signal output q; q <== i[0][0] + i[1][0]; }\ntemplate S(n) { signal input i; signal output q[2]; q[0] <== i + n; q[1] <== i * 2; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var w3[2][3] = [[a, a * 2, a + 7], [a * 3, a * 4, a + 9]];\n  var w1[2][1] = [[a + 5], [a * 3 + 1]];\n  var wd[2][2][2] = [[[a, a * 2], [a * 3, a * 4]], [[a + 1, a + 2], [a + 3, a + 4]]];\n  var k = a > 1 ? 1 : 0;\n  signal output whole[2];\n  whole <-- same(w[k]);\n  signal mid[2];\n  mid <-- same(w[k]);\n  signal output sum;\n  sum <== mid[0] + mid[1];\n  signal output longer[2];\n  longer <-- same(w3[k]);\n  signal output rows[2][2];\n  rows[0] <-- same(w[k]);\n  rows[1] <-- same(w[1 - k]);\n  signal output grid[2][2];\n  grid <-- same(wd[k]);\n  signal output looped[2][2];\n  for (var i = 0; i < 2; i++) { looped[i] <-- same(w[k]); }\n  signal output cut[2][2];\n  cut[1] <-- same(w3[k]);\n  cut[0] <-- same(w3[1 - k]);\n  signal output unknownRow[2][2];\n  unknownRow[k] <-- same(w[k]);\n  signal output unknownGrid[2][2][2];\n  unknownGrid[k] <-- same(wd[k]);\n  signal output mixed[2][2][2];\n  mixed[1][k] <-- same(w[k]);\n  signal output branched[2];\n  if (a > 3) { branched <-- same(w[k]); } else { branched <-- same(w[0]); }\n  signal output either[2];\n  if (a > 1) { either <-- same(w[k]); } else { either[0] <-- 1; either[1] <-- 2; }\n  signal output switched[2];\n  switched <-- same(a > 1 ? w[0] : w[1]);\n  signal output nested[2];\n  nested <-- id2(w[k]);\n  signal output twice[2];\n  twice <-- same(same(w[k]));\n  signal m[2][2];\n  m[0][0] <== a; m[0][1] <== a * 2; m[1][0] <== a * 3; m[1][1] <== a + 4;\n  signal output fromSignal[2];\n  fromSignal <-- same(m[k]);\n  component s[2];\n  for (var j = 0; j < 2; j++) { s[j] = S(j); s[j].i <== a + j; }\n  signal output fromComponent[2];\n  fromComponent <-- same(s[k].q);\n  component c = C();\n  c.i <-- same(w1[k]);\n  component d = D();\n  d.i[0] <-- same(w1[k]);\n  d.i[1] <-- same(w1[1 - k]);\n  signal output inputs;\n  inputs <== c.q + d.q;\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 5\nnon-linear constraints: 0\nlinear constraints: 11\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 56\nwires: 72\nlabels: 75\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "ir_log/function_0.txt",
+     "sha256": "7f0da979c85f17570ad2e3566b02cfc8561710ba2960ec0e088152d95fb41616",
+     "byte_length": 182,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_1.txt",
+     "sha256": "e7109b0b9511136c858a020f1dcfbdcc5d5d53e1bb4e61d61aaef45bb08e5bce",
+     "byte_length": 182,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_2.txt",
+     "sha256": "ba65b73dc662644f1d0fb9b3759ba2de4a039f87d5791adece8c8e321df106b5",
+     "byte_length": 182,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_3.txt",
+     "sha256": "3f181fb0b166a00483f55741e2fb3cf2ee4f5edf25fcb5bcb62f6f491e0c1d52",
+     "byte_length": 367,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_4.txt",
+     "sha256": "12935dc82cc93b6ae4471f7705ac614be6a0c50f8cf338940f0c0a1670e9662a",
+     "byte_length": 182,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_0.txt",
+     "sha256": "bbf082ab4941fd783825ce16e1410c661f0f2b659ec2e4529391cfd7cc277527",
+     "byte_length": 928,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_1.txt",
+     "sha256": "33a0f25d31fcfac991cc3e88ce94513139c5dbcecad69be658c6ecbfe5e29c71",
+     "byte_length": 928,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_2.txt",
+     "sha256": "c775321084d1dcb5aede85e7bb7dae69385b78ac3c3a4d0826af8b56f62e92e0",
+     "byte_length": 379,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_3.txt",
+     "sha256": "ae50497dea37996a8244f55b035a514f09684f57a401713e6b7dc249c41c62a8",
+     "byte_length": 444,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_4.txt",
+     "sha256": "8dde3d6aa3c7e40db7531a3d823743c69aafd59683e25e15ff1fa334315948ed",
+     "byte_length": 34921,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.r1cs",
+     "sha256": "65cb7a8207af736f1d3758c0bbfb035638a475ed2ce96118c19653c4d8c46cde",
+     "byte_length": 1828,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "45a38eb5aff86951a6a2bf1678dd6b6393450320835ded6a19cca3502c8a2486",
+     "byte_length": 1834,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "c84d5371ca9148a105f3ea905e48551d0ecafe6158a547c402ae481af24c0f81",
+     "byte_length": 43877,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "6616735020ff2d33fc6808b34d55867360156c95131c5ae50b893e3c441d7163",
+     "byte_length": 274820,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
+  },
+  {
+   "id": "mw/moved_results_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction same(x) { return x; }\nfunction lg(x, a) { log(\"lg\", a); return x; }\nfunction g(x, a) { var t[2] = x; return t[0] + t[1] * 3 + a; }\nfunction inner(w, k, a) { return g(same(w[k]), a); }\nfunction loops(w, k) { var s = 0; for (var i = 0; i < 3; i++) { s += g(same(w[k]), i); } return s; }\nfunction deep(w, k) { var t = g(same(same(w[k])), 1); return t; }\ntemplate M() {\n  signal input a;\n  signal output o[16];\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  o[0] <-- g(same(w[k]), a);\n  var t = g(same(w[k]), a);\n  o[1] <-- t + 1;\n  o[2] <-- inner(w, k, a);\n  o[3] <-- g(same(same(w[k])), a);\n  var s = 0;\n  for (var i = 0; i < 3; i++) { s += g(same(w[k]), i); }\n  o[4] <-- s;\n  var u = 5;\n  if (a > 2) u = g(same(w[k]), a);\n  o[5] <-- u;\n  o[6] <-- g(same(w[k]), a) + g(same(w[1 - k]), 1);\n  var v[2] = [g(same(w[k]), a), 7];\n  o[7] <-- v[0] + v[1];\n  var r = 0;\n  for (var i = 0; i < 3; i++) r += g(same(w[k]), i);\n  o[8] <-- r;\n  o[9] <-- loops(w, k);\n  var b = 1;\n  if (a > 2) { b = g(same(w[k]), a); }\n  o[10] <-- b;\n  o[11] <-- g(same(same(w[1 - k])), g(same(w[k]), 2));\n  o[12] <-- g(lg(w[k], a), a);\n  o[13] <-- g(same(a > 1 ? w[0] : w[1]), a);\n  o[14] <-- deep(w, k);\n  signal x[2][2];\n  x[0][0] <== a; x[0][1] <== a * 2; x[1][0] <== a * 3; x[1][1] <== a + 4;\n  o[15] <-- g(same(x[k]), a);\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ],
+   "exit": 0,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 3\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 16\nwires: 21\nlabels: 22\n\u001b[32mWritten successfully:\u001b[0m o/c.r1cs\n\u001b[32mWritten successfully:\u001b[0m o/c.sym\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wat\n\u001b[32mWritten successfully:\u001b[0m o/c_js/c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+   "stderr": "",
+   "console_stable": true,
+   "outputs": [
+    {
+     "path": "ir_log/function_0.txt",
+     "sha256": "a73cbcecf4ce010532e748fbcfbcd422599da929150a02245fd7e37bb882e2be",
+     "byte_length": 182,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_1.txt",
+     "sha256": "25e0dd339c6d3b6dfcbb6dac917543a0b8631d0d3d7ce0dd739288819c781e8a",
+     "byte_length": 1280,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_2.txt",
+     "sha256": "57df7ca854034db126d247bad3b2fac16595da4e8d99496ff0f01947dcdd9a2c",
+     "byte_length": 1048,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_3.txt",
+     "sha256": "d479f05eb4de6daa604025b37c0c073b107d0dacebfed9cb9e698e68354fd209",
+     "byte_length": 2501,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_4.txt",
+     "sha256": "5aebc38ca578ab801aae3a7514f7ca13af501d9cddacfbeb86b387372377dcb1",
+     "byte_length": 343,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/function_5.txt",
+     "sha256": "384cccf20ac50418f09a6423a1e86c60113db57cb1af35b8fe7dc04d205ae433",
+     "byte_length": 1166,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "ir_log/template_0.txt",
+     "sha256": "3b0287171474308607b4996029d826deacaef31e69cc4589a0dc5bb786937fed",
+     "byte_length": 27065,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.r1cs",
+     "sha256": "c969d41b8c675784718d21ae9a1ea8a91ac00ecc183a2d1f1e6918f24b98ec8b",
+     "byte_length": 568,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c.sym",
+     "sha256": "8906ffe99af187e604507b879f7681e0a14580483fc00564cc78b2944038cb66",
+     "byte_length": 375,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wasm",
+     "sha256": "551529e320556c34addfb96c71b16c45fa97c5566fdf4dcf74abd0cdf648f95b",
+     "byte_length": 42741,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/c.wat",
+     "sha256": "6b1621b3df32128c20ab657a3089e8b76c63487f25700cd0b9424d004604196e",
+     "byte_length": 268457,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/generate_witness.js",
+     "sha256": "4995a2e6b01432f76182abec6a831fdaf7f840384035072002ccaa43101b14d4",
+     "byte_length": 697,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    },
+    {
+     "path": "o/c_js/witness_calculator.js",
+     "sha256": "cc2d37b2cff2a589dd86f8636f1a1dc9fe4a854550b021aa0cea2e235d14e942",
+     "byte_length": 10356,
+     "stable": true,
+     "entries_sha256": null,
+     "constants_sha256": null,
+     "rows_sha256": null,
+     "bytes": null
+    }
+   ]
   }
  ]
 }
