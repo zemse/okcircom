@@ -1381,9 +1381,7 @@ fn instantiate(lane: *Lane, ex: *Executor, template: u32, params: []const Value,
         try key.appendSlice(ex.scratch, &.{ std.math.maxInt(u256), @backingInt(api.features.Lane.tags) });
         for (inputs) |input| try wireKey(ex, &key, input.wire);
     }
-    for (ex.nodes.items, 0..) |existing, index| {
-        if (existing.template == template and std.mem.eql(u256, existing.params, key.items)) return @intCast(index);
-    }
+    if (ex.instance(template, key.items)) |index| return index;
     try ex.enter(span);
     defer ex.leave();
     const definition = ex.templates.items[template];

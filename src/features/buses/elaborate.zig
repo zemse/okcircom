@@ -67,6 +67,8 @@ pub const Wire = struct { instance: u32, dims: []const usize };
 pub const State = struct {
     definitions: std.ArrayList(Definition) = .empty,
     instances: std.ArrayList(Instance) = .empty,
+    /// `instances` by definition and key, the first of equal ones.
+    lookup: std.HashMapUnmanaged(execute.Instance, u32, execute.Instance.Context, std.hash_map.default_max_load_percentage) = .empty,
     /// Bus signals by the address of their `dims`.
     wires: std.AutoHashMapUnmanaged(usize, Wire) = .empty,
 
@@ -145,9 +147,7 @@ fn instantiate(ex: *Executor, frame: *Frame, state: *State, type_node: api.NodeI
             try key.append(ex.scratch, cell.value.number);
         }
     }
-    for (state.instances.items, 0..) |instance, position| {
-        if (instance.definition == index and std.mem.eql(u256, instance.key, key.items)) return @intCast(position);
-    }
+    if (state.lookup.get(.{ .template = index, .params = key.items })) |position| return position;
     try ex.enter(item.span);
     defer ex.leave();
     var inner: Frame = .{ .template = 0, .params = &.{}, .public = &.{}, .is_main = false };
@@ -219,6 +219,8 @@ fn instantiate(ex: *Executor, frame: *Frame, state: *State, type_node: api.NodeI
         .sorted = sorted.items,
         .tagged = tagged,
     });
+    const entry = try state.lookup.getOrPut(ex.scratch, .{ .template = index, .params = key.items });
+    if (!entry.found_existing) entry.value_ptr.* = result;
     return result;
 }
 
