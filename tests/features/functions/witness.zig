@@ -40,6 +40,8 @@ const cases = [_]Case{
     embed("array_results_o0", true),
     embed("array_results_o1", true),
     embed("call_initializer_log_o0", true),
+    embed("condition_call_hoist_o0", true),
+    embed("condition_call_hoist_o1", true),
     embed("index_call_o0", false),
     embed("index_call_o1", false),
     embed("late_redeclared_o0", false),

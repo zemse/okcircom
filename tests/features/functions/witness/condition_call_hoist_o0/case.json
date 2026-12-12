@@ -1,0 +1,5 @@
+{
+  "case_id": "condition_call_hoist_o0",
+  "mode": "O0",
+  "provenance": "Written for the functions lane: calls of an if or else body that is not a block, under an if whose condition calls a function, which the reference moves before the if and runs on every input before the condition's call, with known conditions that keep or drop them, logged in order"
+}

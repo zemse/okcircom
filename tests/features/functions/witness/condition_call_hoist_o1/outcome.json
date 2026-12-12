@@ -1,0 +1,10 @@
+{
+  "case_id": "condition_call_hoist_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "6aedcf34e8e7dc568ffc20397fb20ef7cbbc1a5ea764f702e0d064d87605be4d",
+  "wtns_sha256": "9456245be4927d41a13dec608810ff768b8bb8a0c861dc81ac828daba9affe0c",
+  "wtns_bytes": 268
+}

@@ -586,9 +586,10 @@ fn hoisted(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool 
 fn decide(executor: *Executor, frame: *Frame, guards: []const hoist.Guard, in_function: bool) api.Failure!Run {
     var run: Run = .normal;
     for (guards) |guard| {
-        // A condition calling a function is left unevaluated here.
+        // A condition calling a function is left unevaluated here. In a template the call runs before an `if`
+        // whatever the condition, and `finish` drops it where the condition computed one value every time.
         if (try callsIn(executor, guard.condition)) {
-            if (!in_function) return .skip;
+            if (!in_function) return if (guard.kind == .loop) .skip else .dropped;
             run = .speculative;
             continue;
         }
