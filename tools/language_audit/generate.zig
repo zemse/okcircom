@@ -28,6 +28,12 @@ pub const Options = struct {
     /// return that would fail, arrays of one length returned into variables, rows and signals), and inline arrays of
     /// buses. Drawn from a stream of its own, so with 0 every seed gives the bytes it gave before.
     feature_percent: u8 = 0,
+    /// Share of seeds, in percent, that also declare functions whose long or endless known loops (`while (1)`, bounds
+    /// up to a million) return or branch under an unknown condition, call them with signal and known arguments, and
+    /// write long chains of branches on unknown conditions in the main body. Every loop a generated input reaches ends
+    /// within a few hundred iterations (`x % K` bounds the condition), so witness runs stay fast. Drawn from a stream of
+    /// its own, so with 0 every seed gives the bytes it gave before.
+    loop_percent: u8 = 0,
 };
 
 pub const Mutation = enum {
@@ -106,6 +112,8 @@ pub const Program = struct {
     satisfiable: bool = false,
     /// Whether it uses the features of `Options.feature_percent`.
     features: bool = false,
+    /// Whether it uses the loops and branch chains of `Options.loop_percent`.
+    loops: bool = false,
 };
 
 const prime = "21888242871839275222246405745257275088548364400416034343698204186575808495617";
@@ -151,6 +159,9 @@ const Generator = struct {
     /// Draws for the `Options.feature_percent` statements alone.
     feature_random: std.Random,
     features: bool = false,
+    /// Draws for the `Options.loop_percent` definitions and statements alone.
+    loop_random: std.Random,
+    loops: bool = false,
     /// Scalar inputs of the template `W`, declared only for `many_missing_inputs`.
     wide: u8 = 0,
 
@@ -613,6 +624,125 @@ const Generator = struct {
         }
     }
 
+    /// One statement of `Options.loop_percent`, with `loop_random`'s draws: a call of `fl` or `fs` on a signal or a
+    /// known value, or a chain of branches on unknown conditions that sets a variable or a signal.
+    fn loopStatement(self: *Generator) !void {
+        const saved = self.random;
+        self.random = self.loop_random;
+        defer self.random = saved;
+        const w = self.out;
+        const a = self.signal();
+        const b = self.signal();
+        const moduli = [_]u8{ 3, 5, 7, 16, 61 };
+        switch (self.random.uintLessThan(u8, 6)) {
+            0, 1 => {
+                const name = try self.fresh("lf");
+                try w.print("    signal {s};\n    {s} <-- {s}({s});\n", .{ name, name, if (self.random.boolean()) "fl" else "fs", a });
+                try self.addSignal(name);
+            },
+            2 => {
+                const known_name = try self.fresh("lk");
+                const name = try self.fresh("lq");
+                try w.print("    var {s} = {s}(", .{ known_name, if (self.random.boolean()) "fl" else "fs" });
+                try self.known(1);
+                try w.print(");\n    signal {s} <== {s} * {s};\n", .{ name, a, known_name });
+                try self.addSignal(name);
+            },
+            3 => {
+                // A chain of separate or `else if` branches, each on an unknown condition.
+                const variable = try self.fresh("lt");
+                const name = try self.fresh("lc");
+                try w.print("    var {s} = {d};\n", .{ variable, self.random.uintAtMost(u8, 9) });
+                const count = self.random.intRangeAtMost(u8, 4, 40);
+                const chained = self.random.boolean();
+                for (0..count) |index| {
+                    const s = self.signal();
+                    const modulus = self.pick(u8, &moduli);
+                    const c = self.random.uintLessThan(u8, modulus);
+                    if (chained and index > 0) {
+                        try w.print(" else if ({s} % {d} == {d}) {{ {s} = {s} * 2 + {d}; }}", .{ s, modulus, c, variable, variable, index });
+                    } else {
+                        if (index > 0) try w.writeAll("\n");
+                        try w.print("    if ({s} % {d} {s} {d}) {{ {s} = {s} + {d}; }} else {{ {s} = {s} * 3 - {d}; }}", .{ s, modulus, self.pick([]const u8, &.{ ">", "==", "<=" }), c, variable, variable, index, variable, variable, index });
+                    }
+                }
+                if (chained) try w.print(" else {{ {s} -= 1; }}", .{variable});
+                try w.print("\n    signal {s};\n    {s} <-- {s};\n", .{ name, name, variable });
+                try self.addSignal(name);
+            },
+            4 => {
+                // A long known loop of the template body with a branch on an unknown condition in each iteration.
+                const variable = try self.fresh("lt");
+                const name = try self.fresh("lc");
+                const j = try self.fresh("lj");
+                const modulus = self.pick(u8, &moduli);
+                try w.print("    var {s} = 0;\n    for (var {s} = 0; {s} < {d}; {s}++) {{ if ({s} % {d} == {s} % {d}) {{ {s} += {s}; }} else {{ {s} = {s} * 2; }} }}\n", .{ variable, j, j, self.random.intRangeAtMost(u16, 20, 300), j, a, modulus, j, modulus, variable, j, variable, variable });
+                try w.print("    signal {s};\n    {s} <-- {s} + {s};\n", .{ name, name, variable, b });
+                try self.addSignal(name);
+            },
+            else => {
+                // A signal assigned in every arm of a branch chain on unknown conditions.
+                const name = try self.fresh("lb");
+                const modulus = self.pick(u8, &moduli);
+                try w.print("    signal {s};\n    if ({s} % {d} == 0) {{ {s} <-- {s}; }}", .{ name, a, modulus, name, b });
+                const arms = self.random.intRangeAtMost(u8, 1, 6);
+                for (1..arms + 1) |arm| try w.print(" else if ({s} % {d} == {d}) {{ {s} <-- {s} * {d}; }}", .{ a, modulus, arm % modulus, name, b, arm });
+                try w.print(" else {{ {s} <-- {s} + 1; }}\n", .{ name, a });
+                try self.addSignal(name);
+            },
+        }
+    }
+
+    /// `fl`, a long or endless known loop that returns under an unknown condition, and `fs`, a long known loop that
+    /// branches under one, for `Options.loop_percent`.
+    fn loopDefinitions(self: *Generator) !void {
+        const w = self.out;
+        const r = self.loop_random;
+        const moduli = [_][]const u8{ "16", "61", "200" };
+        const modulus = moduli[r.uintLessThan(usize, moduli.len)];
+        const bounds = [_][]const u8{ "1000", "50000", "1000000" };
+        try w.writeAll("function fl(x) {\n    var r = 0;\n");
+        const loop = r.uintLessThan(u8, 4);
+        const bound = bounds[r.uintLessThan(usize, bounds.len)];
+        switch (loop) {
+            0 => try w.writeAll("    var i = 0;\n    while (1) {\n"),
+            1 => try w.print("    var i = 0;\n    while (i < {s}) {{\n", .{bound}),
+            2 => try w.print("    for (var i = 0; i < {s}; i++) {{\n", .{bound}),
+            else => try w.print("    var i = {s};\n    while (i > 0) {{\n", .{bound}),
+        }
+        // The condition holds within `modulus` iterations, whatever the argument.
+        const index = if (loop == 3) try std.fmt.allocPrint(self.arena, "({s} - i)", .{bound}) else "i";
+        switch (r.uintLessThan(u8, 4)) {
+            0 => try w.print("        if ({s} > x % {s}) {{ return {s}; }}\n", .{ index, modulus, index }),
+            1 => try w.print("        if (x % {s} == {s}) {{ return {s} * 2 + r; }}\n", .{ modulus, index, index }),
+            2 => try w.print("        if ({s} * {s} > x % {s}) {{ return r; }} else {{ r = r + {s}; }}\n", .{ index, index, modulus, index }),
+            else => try w.print("        if (x % {s} > {s}) {{ r += {s}; }} else {{ if ({s} > 3) {{ return r; }} r -= 1; }}\n", .{ modulus, index, index, index }),
+        }
+        try w.writeAll(switch (loop) {
+            0, 1 => "        i++;\n    }\n",
+            2 => "    }\n",
+            else => "        i--;\n    }\n",
+        });
+        switch (r.uintLessThan(u8, 3)) {
+            0 => try w.writeAll("    return 0;\n"),
+            1 => try w.writeAll("    assert(x == x + 1);\n    return r;\n"),
+            else => try w.writeAll("    return r / 0;\n"),
+        }
+        try w.writeAll("}\n\n");
+        // Every iteration runs: a bound of a few thousand keeps the witness fast.
+        const steps = r.intRangeAtMost(u16, 100, 3000);
+        try w.writeAll("function fs(x) {\n    var s = 0;\n");
+        if (r.boolean()) {
+            try w.print("    for (var i = 0; i < {d}; i++) {{\n", .{steps});
+        } else try w.print("    var i = 0;\n    while (i < {d}) {{\n        i++;\n", .{steps});
+        switch (r.uintLessThan(u8, 3)) {
+            0 => try w.print("        if (i > x % {s}) {{ s += 1; }}\n", .{modulus}),
+            1 => try w.print("        if (x % {s} == i % {s}) {{ s = s * 3; }} else {{ s += i; }}\n", .{ modulus, modulus }),
+            else => try w.print("        if (i > x % {s}) {{ s += 1; }}\n        if (x % 3 == i % 3) {{ s -= i; }} else if (i == x % 7) {{ s = s * 2; }}\n", .{modulus}),
+        }
+        try w.writeAll("    }\n    return s;\n}\n\n");
+    }
+
     fn addPoint(self: *Generator, name: []const u8) !void {
         try self.points.append(self.arena, name);
         try self.addSignal(try std.fmt.allocPrint(self.arena, "{s}.x", .{name}));
@@ -982,6 +1112,7 @@ const Generator = struct {
             }
             try w.writeAll("}\n\n");
         }
+        if (self.loops) try self.loopDefinitions();
         // Many templates whose bodies call a function: per-template elaboration state then grows while a
         // call's frame is live (B50 crashed from the eighth template).
         if (self.family_random.uintLessThan(u8, 100) < 20) self.family = self.family_random.intRangeAtMost(u8, 6, 10);
@@ -1022,6 +1153,7 @@ const Generator = struct {
             try self.statement();
             if (self.buses and self.bus_random.uintLessThan(u8, 100) < 40) try self.busStatement();
             if (self.features and self.feature_random.uintLessThan(u8, 100) < 40) try self.featureStatement();
+            if (self.loops and self.loop_random.uintLessThan(u8, 100) < 40) try self.loopStatement();
         }
         if (bus_out) {
             try w.writeAll("    bout.x <== ");
@@ -1064,7 +1196,8 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     var satisfiable_prng: std.Random.DefaultPrng = .init(seed ^ 0x510e527fade682d1);
     var feature_prng: std.Random.DefaultPrng = .init(seed ^ 0x9b05688c2b3e6c1f);
     var unwired_prng: std.Random.DefaultPrng = .init(seed ^ 0x1f83d9abfb41bd6b);
-    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .feature_random = feature_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
+    var loop_prng: std.Random.DefaultPrng = .init(seed ^ 0x5be0cd19137e2179);
+    var generator: Generator = .{ .random = prng.random(), .family_random = family_prng.random(), .bus_random = bus_prng.random(), .extra_random = extra_prng.random(), .feature_random = feature_prng.random(), .loop_random = loop_prng.random(), .out = &output.writer, .arena = arena_state.allocator() };
     if (generator.chance(options.invalid_percent)) {
         const mutations = std.enums.values(Mutation)[0..@backingInt(Mutation.partly_wired_components)];
         generator.mutation = mutations[1 + generator.random.uintLessThan(usize, mutations.len - 1)];
@@ -1087,6 +1220,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
     if (generator.extra_random.uintLessThan(u8, 100) < options.multi_error_percent) generator.extra_count = generator.extra_random.intRangeAtMost(u8, 2, 4);
     generator.satisfiable = satisfiable_prng.random().uintLessThan(u8, 100) < options.satisfiable_percent;
     generator.features = generator.feature_random.uintLessThan(u8, 100) < options.feature_percent;
+    generator.loops = generator.loop_random.uintLessThan(u8, 100) < options.loop_percent;
     generator.program(options) catch |err| return switch (err) {
         error.WriteFailed, error.OutOfMemory => error.OutOfMemory,
     };
@@ -1101,7 +1235,7 @@ pub fn generate(allocator: std.mem.Allocator, seed: u64, options: Options) error
             source = shorter;
         }
     }
-    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation, .extra_errors = generator.extra_errors, .extra_count = generator.extra_count, .satisfiable = generator.satisfiable, .features = generator.features };
+    return .{ .source = source, .mutation = generator.mutation, .bus_mutation = generator.bus_mutation, .extra_errors = generator.extra_errors, .extra_count = generator.extra_count, .satisfiable = generator.satisfiable, .features = generator.features, .loops = generator.loops };
 }
 
 test "generation is deterministic per seed and varies across seeds" {
@@ -1302,6 +1436,44 @@ test "feature statements only appear with feature_percent and leave the other se
         }
     }.check);
     try std.testing.expectEqual(withs.len, std.mem.count(bool, &withs, &.{true}));
+}
+
+test "loops and branch chains only appear with loop_percent and leave the other seeds unchanged" {
+    const Seed = struct { endless: bool, chain: bool };
+    var seeds: [1000]Seed = undefined;
+    try eachSeed(seeds.len, &seeds, struct {
+        fn check(all: *[1000]Seed, allocator: std.mem.Allocator, seed: usize) anyerror!void {
+            const options: Options = .{ .bus_percent = 20, .satisfiable_percent = 75, .feature_percent = 40 };
+            const plain = try generate(allocator, seed, options);
+            defer allocator.free(plain.source);
+            try std.testing.expect(!plain.loops);
+            try std.testing.expect(std.mem.indexOf(u8, plain.source, "function fl(x) {") == null);
+            var loop_options = options;
+            loop_options.loop_percent = 100;
+            const looped = try generate(allocator, seed, loop_options);
+            defer allocator.free(looped.source);
+            try std.testing.expect(looped.loops);
+            try std.testing.expectEqual(plain.mutation, looped.mutation);
+            try std.testing.expect(std.mem.indexOf(u8, looped.source, "function fl(x) {") != null);
+            try std.testing.expect(std.mem.indexOf(u8, looped.source, "function fs(x) {") != null);
+            all[seed] = .{
+                .endless = std.mem.indexOf(u8, looped.source, "    while (1) {\n") != null,
+                .chain = std.mem.indexOf(u8, looped.source, " else if (") != null,
+            };
+            loop_options.loop_percent = 30;
+            const partial = try generate(allocator, seed, loop_options);
+            defer allocator.free(partial.source);
+            try std.testing.expect(std.mem.eql(u8, partial.source, if (partial.loops) looped.source else plain.source));
+        }
+    }.check);
+    var endless: usize = 0;
+    var chain: usize = 0;
+    for (seeds) |seed| {
+        if (seed.endless) endless += 1;
+        if (seed.chain) chain += 1;
+    }
+    try std.testing.expect(endless > 150 and endless < 400);
+    try std.testing.expect(chain > 150);
 }
 
 test "the many partly wired shapes write five or more partly wired siblings or a wide component read early" {

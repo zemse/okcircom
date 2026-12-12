@@ -537,7 +537,7 @@ pub fn main(gpa: std.mem.Allocator, io: Io, arena: std.mem.Allocator, config: di
     var jobs: std.ArrayList(Job) = .empty;
     for (0..config.cases) |offset| {
         const seed = config.seed + offset;
-        var program = try audit.generate.generate(arena, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 75, .feature_percent = config.feature_percent orelse 40 });
+        var program = try audit.generate.generate(arena, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 75, .feature_percent = config.feature_percent orelse 40, .loop_percent = config.loop_percent });
         if (fixed) |source| program.source = try arena.dupe(u8, source);
         if (prefix.len > 0) program.source = try std.mem.concat(arena, u8, &.{ prefix, program.source });
         if (config.dump) {
@@ -603,6 +603,7 @@ pub fn main(gpa: std.mem.Allocator, io: Io, arena: std.mem.Allocator, config: di
         .multi_error_percent = config.multi_error_percent,
         .satisfiable_percent = config.satisfiable_percent orelse 75,
         .feature_percent = config.feature_percent orelse 40,
+        .loop_percent = config.loop_percent,
         .max_statements = config.max_statements,
         .reference = config.reference,
         .node = node,

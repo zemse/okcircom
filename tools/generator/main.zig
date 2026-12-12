@@ -16,6 +16,7 @@
 //!                             [--reduce-per-signature N] [--dump yes] [--prime NAME]
 //!                             [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
 //!                             [--multi-error-percent P] [--satisfiable-percent P] [--feature-percent P]
+//!                             [--loop-percent P]
 //!                             [--codegen yes [--jobs N] [--node PATH]]
 //!
 //! The reference path may come from CIRCOM instead of --reference. The build passes okcircom's path first.
@@ -29,6 +30,8 @@
 //! `--satisfiable-percent` share (default 0, 75 with `--codegen yes`) writes checks that hold for every input.
 //! A `--feature-percent` share (default 0, 40 with `--codegen yes`) also uses `**` over signal accesses, calls with
 //! signal arguments of functions with early or array returns, and inline arrays of buses.
+//! A `--loop-percent` share (default 0 in both modes) also calls functions whose long or endless known loops return
+//! or branch under an unknown condition, and writes long chains of branches on unknown conditions.
 //! `--codegen yes` compares `--wasm`, `--wat` and `--c` outputs and witness values instead (codegen.zig), on `--jobs`
 //! threads, with no malformed share.
 const std = @import("std");
@@ -108,6 +111,8 @@ pub const Config = struct {
     satisfiable_percent: ?u8 = null,
     /// `generate.Options.feature_percent`; null gives 40 in the codegen mode and 0 otherwise.
     feature_percent: ?u8 = null,
+    /// `generate.Options.loop_percent`, in both modes.
+    loop_percent: u8 = 0,
 };
 
 const Runner = struct {
@@ -449,7 +454,7 @@ fn usage() noreturn {
         \\usage: differential OKCIRCOM --reference PATH [--seed N] [--cases N] [--invalid-percent P]
         \\       [--max-statements N] [--out DIR] [--timeout-ms N] [--reduce-budget N] [--reduce-per-signature N] [--dump yes]
         \\       [--prime NAME] [--malformed-percent P] [--stderr-runs N] [--bus-percent P] [--program PATH]
-        \\       [--multi-error-percent P] [--satisfiable-percent P] [--feature-percent P] [--codegen yes [--jobs N] [--node PATH]]
+        \\       [--multi-error-percent P] [--satisfiable-percent P] [--feature-percent P] [--loop-percent P] [--codegen yes [--jobs N] [--node PATH]]
         \\
     , .{});
     std.process.exit(2);
@@ -505,6 +510,8 @@ fn parse(args: []const []const u8, environ: *std.process.Environ.Map) !Config {
             config.satisfiable_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--feature-percent")) {
             config.feature_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
+        } else if (std.mem.eql(u8, flag, "--loop-percent")) {
+            config.loop_percent = @min(100, try std.fmt.parseUnsigned(u8, value, 10));
         } else if (std.mem.eql(u8, flag, "--reduce-per-signature")) {
             config.reduce_per_signature = try std.fmt.parseUnsigned(u32, value, 10);
         } else usage();
@@ -707,7 +714,7 @@ pub fn main(init: std.process.Init) !void {
 
     for (0..config.cases) |offset| {
         const seed = config.seed + offset;
-        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 0, .feature_percent = config.feature_percent orelse 0 });
+        var program = try audit.generate.generate(gpa, seed, .{ .invalid_percent = config.invalid_percent, .max_statements = config.max_statements, .bus_percent = config.bus_percent, .multi_error_percent = config.multi_error_percent, .satisfiable_percent = config.satisfiable_percent orelse 0, .feature_percent = config.feature_percent orelse 0, .loop_percent = config.loop_percent });
         if (fixed) |source| {
             gpa.free(program.source);
             program.source = try gpa.dupe(u8, source);
@@ -750,6 +757,7 @@ pub fn main(init: std.process.Init) !void {
         .malformed_percent = config.malformed_percent,
         .bus_percent = config.bus_percent,
         .multi_error_percent = config.multi_error_percent,
+        .loop_percent = config.loop_percent,
         .max_statements = config.max_statements,
         .reference = config.reference,
         .timeout_ms = config.timeout_ms,
