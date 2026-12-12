@@ -45,7 +45,7 @@ const Manifest = struct { sources: []const struct { file: struct { path: []const
 const ShardTotals = struct { prime: []const u8, shard: usize, shards: usize, okcircom_sha256: []const u8, witness_exact: u32, failures: u32, real: bool, real_exact: u32, real_failures: u32 };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 898;
+const minimum_exact = 904;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{
