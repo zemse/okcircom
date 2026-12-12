@@ -23,6 +23,9 @@ fn taint(value: Cell, control: Cell) Cell {
 
 const At = struct { block: ir.BlockId, instruction: u32 };
 
+/// A cell index and a value: its previous value on the trail, a branch arm's result on `values`.
+const Entry = struct { cell: usize, value: Cell };
+
 const Checker = struct {
     plan: ir.Plan,
     scratch: std.mem.Allocator,
@@ -32,6 +35,15 @@ const Checker = struct {
     /// Set while checking function code; `body` then carries its blocks and counts with no signals.
     function: ?ir.FunctionId = null,
     depth: u32 = 0,
+    /// Undo log of every state write, so a branch arm or loop iteration costs the cells it writes
+    /// rather than a copy of the whole state.
+    trail: std.ArrayList(Entry) = .empty,
+    /// Cells a rewound arm or iteration wrote, with the values it left them.
+    values: std.ArrayList(Entry) = .empty,
+    /// Per cell scratch for joins, sized for the largest body so far; a stamp below `epoch` is stale.
+    saved: []Cell = &.{},
+    stamps: []u32 = &.{},
+    epoch: u32 = 0,
 
     fn fail(self: *Checker, rejection: Rejection) error{InvalidCircuit} {
         if (self.rejection) |out| out.* = rejection;
@@ -59,8 +71,42 @@ const Checker = struct {
         return cell;
     }
 
-    fn write(self: *Checker, at: At, state: []Cell, register: ir.Register, value: Cell, control: Cell) error{InvalidCircuit}!void {
-        state[try self.registerCell(at, register)] = taint(value, control);
+    fn write(self: *Checker, at: At, state: []Cell, register: ir.Register, value: Cell, control: Cell) api.Failure!void {
+        try self.set(state, try self.registerCell(at, register), taint(value, control));
+    }
+
+    fn set(self: *Checker, state: []Cell, cell: usize, value: Cell) error{OutOfMemory}!void {
+        if (state[cell] == value) return;
+        try self.trail.append(self.scratch, .{ .cell = cell, .value = state[cell] });
+        state[cell] = value;
+    }
+
+    /// Pushes every cell written since `mark` with its current value onto `values`.
+    fn collect(self: *Checker, state: []const Cell, mark: usize) error{OutOfMemory}!void {
+        try self.values.ensureUnusedCapacity(self.scratch, self.trail.items.len - mark);
+        for (self.trail.items[mark..]) |entry| self.values.appendAssumeCapacity(.{ .cell = entry.cell, .value = state[entry.cell] });
+    }
+
+    /// Collects the writes since `mark`, then undoes them.
+    fn rewind(self: *Checker, state: []Cell, mark: usize) error{OutOfMemory}!void {
+        try self.collect(state, mark);
+        var index = self.trail.items.len;
+        while (index > mark) {
+            index -= 1;
+            const entry = self.trail.items[index];
+            state[entry.cell] = entry.value;
+        }
+        self.trail.shrinkRetainingCapacity(mark);
+    }
+
+    /// Returns a fresh epoch with `epoch + 1` also unused by any stamp.
+    fn nextEpoch(self: *Checker) u32 {
+        if (self.epoch >= std.math.maxInt(u32) - 2) {
+            @memset(self.stamps, 0);
+            self.epoch = 0;
+        }
+        self.epoch += 2;
+        return self.epoch - 1;
     }
 
     fn span(self: *Checker, at: At, value: api.Span) error{InvalidCircuit}!void {
@@ -110,7 +156,7 @@ const Checker = struct {
                 },
                 .store_local => |op| {
                     const value = try self.read(at, state, op.value);
-                    state[try self.localCell(at, op.local)] = taint(value, control);
+                    try self.set(state, try self.localCell(at, op.local), taint(value, control));
                 },
                 .load_signal => |op| {
                     try self.span(at, op.span);
@@ -155,11 +201,31 @@ const Checker = struct {
                 },
                 .branch => |op| {
                     const inner = taint(try self.read(at, state, op.condition), control);
-                    const yes = try self.scratch.dupe(Cell, state);
-                    try self.walk(op.then, yes, inner);
-                    const no = try self.scratch.dupe(Cell, state);
-                    if (op.otherwise) |otherwise| try self.walk(otherwise, no, inner);
-                    for (state, yes, no) |*cell, a, b| cell.* = join(a, b);
+                    const base = self.values.items.len;
+                    const mark = self.trail.items.len;
+                    try self.walk(op.then, state, inner);
+                    try self.rewind(state, mark);
+                    const split = self.values.items.len;
+                    if (op.otherwise) |otherwise| {
+                        try self.walk(otherwise, state, inner);
+                        try self.rewind(state, mark);
+                    }
+                    // Each cell joins its two arm values, an arm that left it alone giving its value
+                    // before the branch. Joins are idempotent, so a cell listed twice is harmless.
+                    const yes = self.nextEpoch();
+                    for (self.values.items[base..split]) |entry| {
+                        self.saved[entry.cell] = entry.value;
+                        self.stamps[entry.cell] = yes;
+                    }
+                    for (self.values.items[split..]) |entry| {
+                        const other = if (self.stamps[entry.cell] == yes) self.saved[entry.cell] else state[entry.cell];
+                        try self.set(state, entry.cell, join(other, entry.value));
+                        self.stamps[entry.cell] = yes + 1;
+                    }
+                    for (self.values.items[base..split]) |entry| {
+                        if (self.stamps[entry.cell] == yes) try self.set(state, entry.cell, join(entry.value, state[entry.cell]));
+                    }
+                    self.values.shrinkRetainingCapacity(base);
                 },
                 .loop => |op| try self.loop(at, state, control, op.header, op.condition, op.body),
                 .create_component => |op| {
@@ -192,24 +258,52 @@ const Checker = struct {
 
     /// Iterates to a fixed point: a cell only moves from known to unknown, so this terminates.
     fn loop(self: *Checker, at: At, state: []Cell, control: Cell, header: ir.BlockId, condition: ir.Register, body: ir.BlockId) api.Failure!void {
-        const entry = try self.scratch.dupe(Cell, state);
-        const tested = try self.scratch.alloc(Cell, state.len);
-        const iterated = try self.scratch.alloc(Cell, state.len);
+        // `state` holds the loop entry state between iterations; the trail above `outer` records how
+        // it grew from the state before the loop.
+        const base = self.values.items.len;
+        const outer = self.trail.items.len;
+        var tested: usize = undefined;
         while (true) {
-            @memcpy(tested, entry);
-            try self.walk(header, tested, control);
-            const inner = taint(try self.read(at, tested, condition), control);
-            @memcpy(iterated, tested);
-            try self.walk(body, iterated, inner);
+            const mark = self.trail.items.len;
+            try self.walk(header, state, control);
+            const inner = taint(try self.read(at, state, condition), control);
+            try self.collect(state, mark);
+            tested = self.values.items.len;
+            try self.walk(body, state, inner);
+            try self.rewind(state, mark);
             var changed = false;
-            for (entry, iterated) |*cell, next| {
-                const merged = join(cell.*, next);
-                changed = changed or merged != cell.*;
-                cell.* = merged;
+            for (self.values.items[tested..]) |entry| {
+                const merged = join(state[entry.cell], entry.value);
+                changed = changed or merged != state[entry.cell];
+                try self.set(state, entry.cell, merged);
             }
+            self.values.shrinkRetainingCapacity(tested);
             if (!changed) break;
+            self.values.shrinkRetainingCapacity(base);
         }
-        for (state, tested) |*cell, exit| cell.* = join(cell.*, exit);
+        // Each cell joins its value before the loop with its value after the last header. A cell
+        // that header left alone keeps its entry value, which already joins its value before the loop.
+        try self.rewind(state, outer);
+        const exit = self.nextEpoch();
+        for (self.values.items[base..tested]) |entry| {
+            self.saved[entry.cell] = join(state[entry.cell], entry.value);
+            self.stamps[entry.cell] = exit;
+        }
+        for (self.values.items[tested..]) |entry| {
+            if (self.stamps[entry.cell] != exit) try self.set(state, entry.cell, entry.value);
+        }
+        for (self.values.items[base..tested]) |entry| try self.set(state, entry.cell, self.saved[entry.cell]);
+        self.values.shrinkRetainingCapacity(base);
+    }
+
+    /// Readies the trail and per cell scratch for a body or function of `cells` cells.
+    fn reset(self: *Checker, cells: usize) error{OutOfMemory}!void {
+        self.trail.clearRetainingCapacity();
+        self.values.clearRetainingCapacity();
+        if (self.stamps.len >= cells) return;
+        self.saved = try self.scratch.alloc(Cell, cells);
+        self.stamps = try self.scratch.alloc(u32, cells);
+        @memset(self.stamps, 0);
     }
 };
 
@@ -338,6 +432,7 @@ pub fn check(allocator: std.mem.Allocator, plan: ir.Plan, rejection: ?*Rejection
         const cells = std.math.add(usize, body.registers, body.locals) catch return error.CapacityExceeded;
         const state = try scratch.alloc(Cell, cells);
         @memset(state, .undefined);
+        try checker.reset(cells);
         try checker.walk(@fromBackingInt(0), state, .known);
     }
     for (plan.functions, 0..) |function, index| {
@@ -350,6 +445,7 @@ pub fn check(allocator: std.mem.Allocator, plan: ir.Plan, rejection: ?*Rejection
         @memset(state, .undefined);
         // Arguments may be unknown at any call site.
         @memset(state[function.registers..][0..function.parameters], .unknown);
+        try checker.reset(cells);
         try checker.walk(@fromBackingInt(0), state, .known);
     }
     checker.function = null;

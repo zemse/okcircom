@@ -435,6 +435,74 @@ test "deep block nesting is bounded" {
     try testing.expectError(error.CapacityExceeded, nestBranches(lane.check.max_depth));
 }
 
+/// Tracks the peak of live bytes allocated through it.
+const Peak = struct {
+    child: std.mem.Allocator,
+    live: usize = 0,
+    peak: usize = 0,
+
+    fn allocator(self: *Peak) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = free } };
+    }
+
+    fn grow(self: *Peak, old: usize, new: usize) void {
+        self.live = self.live - old + new;
+        self.peak = @max(self.peak, self.live);
+    }
+
+    fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        const memory = self.child.rawAlloc(len, alignment, ret_addr) orelse return null;
+        self.grow(0, len);
+        return memory;
+    }
+
+    fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        if (!self.child.rawResize(memory, alignment, new_len, ret_addr)) return false;
+        self.grow(memory.len, new_len);
+        return true;
+    }
+
+    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        const moved = self.child.rawRemap(memory, alignment, new_len, ret_addr) orelse return null;
+        self.grow(memory.len, new_len);
+        return moved;
+    }
+
+    fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+        const self: *Peak = @ptrCast(@alignCast(context));
+        self.child.rawFree(memory, alignment, ret_addr);
+        self.live -= memory.len;
+    }
+};
+
+test "a long run of branches validates in memory linear in its cells" {
+    // An unrolled `if (i > x) s += 1;` per iteration, as a known loop of a called function gives: each
+    // branch writes a register of its own, so copying the state per branch grew with the square of `count`.
+    const count = 4000;
+    const code = try gpa.alloc(Instruction, count + 1);
+    defer gpa.free(code);
+    const arms = try gpa.alloc(Instruction, count);
+    defer gpa.free(arms);
+    const blocks = try gpa.alloc([]const Instruction, count + 1);
+    defer gpa.free(blocks);
+    code[0] = .{ .load_signal = .{ .result = r(0), .signal = own(1), .span = at(1) } };
+    for (0..count) |index| {
+        code[index + 1] = .{ .branch = .{ .condition = r(0), .then = k(@intCast(index + 1)) } };
+        arms[index] = .{ .constant = .{ .result = r(@intCast(index + 1)), .value = number(index) } };
+        blocks[index + 1] = arms[index .. index + 1];
+    }
+    blocks[0] = code;
+    const kinds = [_]SignalKind{ .output, .input };
+    var single: Single = .{};
+    var peak: Peak = .{ .child = gpa };
+    try lane.validate(peak.allocator(), single.plan(&kinds, blocks, count + 1, 0), null);
+    // About 32 MB with a state copy per branch.
+    try testing.expect(peak.peak < 64 * count);
+}
+
 const recursive_code = [_]Instruction{};
 const cycle_bodies = nested_bodies ++ [_]Body{
     .{ .name = "R", .template = t(2), .signals = &multiplier_kinds, .components = &.{b(2)}, .registers = 0, .locals = 0, .blocks = &.{&recursive_code} },
