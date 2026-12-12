@@ -1,0 +1,10 @@
+{
+  "case_id": "moved_drops_low_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "2cfd22b01b7482086a2cc09ac95d8ffb0d5542599c09e99865d8a1be994377a1",
+  "wtns_sha256": "2d084aaa690d76a41f7bceb799234eaa6cbdc986cb259e3c34975f1c56372aa8",
+  "wtns_bytes": 268
+}

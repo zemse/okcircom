@@ -18486,7 +18486,7 @@
         "--r1cs",
         "--sym"
       ],
-      "expect": "listed",
+      "expect": "exact",
       "bucket": "",
       "setup": {
         "files": [
@@ -18497,7 +18497,6 @@
         ],
         "directories": []
       },
-      "reason": "a call's run-time values, fewer than the cells of the signal row they are stored into at known indexes (two values of same(w[k]) into o[0] of o[2][3]): Circom counts the row assigned and its code copies the returned values; okcircom refuses at elaborate/execute.zig checkDims (the arrays lane's store checks the value against the whole row), saying 'assigning a value to a larger signal array is not supported'",
       "exit": 0,
       "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 6\nwires: 7\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m ./mw10_signal_row_shorter_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./mw10_signal_row_shorter_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
       "stderr": "",
@@ -18857,6 +18856,194 @@
         "mw23_moved_wide_nested_o1.circom",
         "mw23_moved_wide_nested_o1.r1cs",
         "mw23_moved_wide_nested_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "mw24_signal_row_one_cell_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "mw24_signal_row_one_cell_o1.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction same(x) { return x; }\ntemplate M() {\n  signal input a;\n  var w[2][1] = [[a + 5], [a * 3 + 1]];\n  var k = a > 1 ? 1 : 0;\n  signal output o[2][2];\n  o[1] <-- same(w[k]);\n  o[0] <-- same(w[1 - k]);\n}\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./mw24_signal_row_one_cell_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./mw24_signal_row_one_cell_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "mw24_signal_row_one_cell_o1.circom",
+        "mw24_signal_row_one_cell_o1.r1cs",
+        "mw24_signal_row_one_cell_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "mw25_folded_whole_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "mw25_folded_whole_o0.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction pick(w, k) { return w[k]; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o[2];\n  o <-- pick(w, k);\n}\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./mw25_folded_whole_o0.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./mw25_folded_whole_o0.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "mw25_folded_whole_o0.circom",
+        "mw25_folded_whole_o0.r1cs",
+        "mw25_folded_whole_o0.sym"
+      ]
+    },
+    {
+      "args": [
+        "mw26_folded_whole_o1_wasm_c.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "mw26_folded_whole_o1_wasm_c.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction pick(w, k) { return w[k]; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o[2];\n  o <-- pick(w, k);\n}\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./mw26_folded_whole_o1_wasm_c.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./mw26_folded_whole_o1_wasm_c.sym\n\u001b[32mWritten successfully:\u001b[0m ./mw26_folded_whole_o1_wasm_c_cpp/mw26_folded_whole_o1_wasm_c.cpp and ./mw26_folded_whole_o1_wasm_c_cpp/mw26_folded_whole_o1_wasm_c.dat\n\u001b[32mWritten successfully:\u001b[0m ./mw26_folded_whole_o1_wasm_c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mWritten successfully:\u001b[0m ./mw26_folded_whole_o1_wasm_c_js/mw26_folded_whole_o1_wasm_c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "mw26_folded_whole_o1_wasm_c.circom",
+        "mw26_folded_whole_o1_wasm_c.r1cs",
+        "mw26_folded_whole_o1_wasm_c.sym",
+        "mw26_folded_whole_o1_wasm_c_cpp/Makefile",
+        "mw26_folded_whole_o1_wasm_c_cpp/calcwit.cpp",
+        "mw26_folded_whole_o1_wasm_c_cpp/calcwit.hpp",
+        "mw26_folded_whole_o1_wasm_c_cpp/circom.hpp",
+        "mw26_folded_whole_o1_wasm_c_cpp/fr.asm",
+        "mw26_folded_whole_o1_wasm_c_cpp/fr.cpp",
+        "mw26_folded_whole_o1_wasm_c_cpp/fr.hpp",
+        "mw26_folded_whole_o1_wasm_c_cpp/main.cpp",
+        "mw26_folded_whole_o1_wasm_c_cpp/mw26_folded_whole_o1_wasm_c.cpp",
+        "mw26_folded_whole_o1_wasm_c_cpp/mw26_folded_whole_o1_wasm_c.dat",
+        "mw26_folded_whole_o1_wasm_c_js/generate_witness.js",
+        "mw26_folded_whole_o1_wasm_c_js/mw26_folded_whole_o1_wasm_c.wasm",
+        "mw26_folded_whole_o1_wasm_c_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "mw27_folded_rows_o2.circom",
+        "--O2",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "mw27_folded_rows_o2.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction pick(w, k) { return w[k]; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o[2][2];\n  o[0] <-- pick(w, k);\n  o[k] <-- pick(w, 1 - k);\n}\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid assignment\n Signal has been already assigned\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"mw27_folded_rows_o2.circom\":8:3\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m8\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   o[0] <-- pick(w, k);\n  \u001b[0m\u001b[34m│\u001b[0m   \u001b[0m\u001b[34m-------------------\u001b[0m \u001b[0m\u001b[34mThis is the previous assignment to the variable\u001b[0m\n\u001b[0m\u001b[34m9\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   \u001b[0m\u001b[31mo[k] <-- pick(w, 1 - k)\u001b[0m;\n  \u001b[0m\u001b[34m│\u001b[0m   \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "mw27_folded_rows_o2.circom"
+      ]
+    },
+    {
+      "args": [
+        "mw28_folded_moved_o1_wasm_c.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "mw28_folded_moved_o1_wasm_c.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction pick(w, k) { return w[k]; }\nfunction g(x, a) { var t[2] = x; return t[0] + t[1] * 3 + a; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o;\n  o <-- g(pick(w, k), a);\n  var y[2] = pick(w, k);\n  signal output p;\n  p <-- y[0] + y[1] * 5;\n}\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./mw28_folded_moved_o1_wasm_c.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./mw28_folded_moved_o1_wasm_c.sym\n\u001b[32mWritten successfully:\u001b[0m ./mw28_folded_moved_o1_wasm_c_cpp/mw28_folded_moved_o1_wasm_c.cpp and ./mw28_folded_moved_o1_wasm_c_cpp/mw28_folded_moved_o1_wasm_c.dat\n\u001b[32mWritten successfully:\u001b[0m ./mw28_folded_moved_o1_wasm_c_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mWritten successfully:\u001b[0m ./mw28_folded_moved_o1_wasm_c_js/mw28_folded_moved_o1_wasm_c.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "mw28_folded_moved_o1_wasm_c.circom",
+        "mw28_folded_moved_o1_wasm_c.r1cs",
+        "mw28_folded_moved_o1_wasm_c.sym",
+        "mw28_folded_moved_o1_wasm_c_cpp/Makefile",
+        "mw28_folded_moved_o1_wasm_c_cpp/calcwit.cpp",
+        "mw28_folded_moved_o1_wasm_c_cpp/calcwit.hpp",
+        "mw28_folded_moved_o1_wasm_c_cpp/circom.hpp",
+        "mw28_folded_moved_o1_wasm_c_cpp/fr.asm",
+        "mw28_folded_moved_o1_wasm_c_cpp/fr.cpp",
+        "mw28_folded_moved_o1_wasm_c_cpp/fr.hpp",
+        "mw28_folded_moved_o1_wasm_c_cpp/main.cpp",
+        "mw28_folded_moved_o1_wasm_c_cpp/mw28_folded_moved_o1_wasm_c.cpp",
+        "mw28_folded_moved_o1_wasm_c_cpp/mw28_folded_moved_o1_wasm_c.dat",
+        "mw28_folded_moved_o1_wasm_c_js/generate_witness.js",
+        "mw28_folded_moved_o1_wasm_c_js/mw28_folded_moved_o1_wasm_c.wasm",
+        "mw28_folded_moved_o1_wasm_c_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "mw29_folded_input_missing_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "mw29_folded_input_missing_o1.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction pick(w, k) { return w[k]; }\ntemplate C() { signal input i[2]; signal output q; q <== i[0] + i[1]; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o;\n  component c = C();\n  c.i <-- pick(w, k);\n  o <== c.q;\n}\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Exception caused by invalid access: trying to access to an output signal of a component with not all its inputs initialized.\n Missing input: i\u001b[0m\n   \u001b[0m\u001b[34m┌─\u001b[0m \"mw29_folded_input_missing_o1.circom\":11:9\n   \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m11\u001b[0m \u001b[0m\u001b[34m│\u001b[0m   o <== \u001b[0m\u001b[31mc.q\u001b[0m;\n   \u001b[0m\u001b[34m│\u001b[0m         \u001b[0m\u001b[31m^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n   \u001b[0m\u001b[34m│\u001b[0m\n   \u001b[0m\u001b[34m=\u001b[0m call trace:\n     ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "mw29_folded_input_missing_o1.circom"
       ]
     }
   ]

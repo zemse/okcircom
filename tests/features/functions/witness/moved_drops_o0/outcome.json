@@ -1,0 +1,10 @@
+{
+  "case_id": "moved_drops_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "dece0027dd66af6480f9166aa3d7b485e6425c25014e8f96190114d3224222cf",
+  "wtns_sha256": "6265fec87d0a74c52f38a61a81e993321b8c0eda143a635c711900bf24131467",
+  "wtns_bytes": 428
+}

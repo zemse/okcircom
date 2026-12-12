@@ -1,0 +1,10 @@
+{
+  "case_id": "folded_returns_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "6c9cc47ce814eb3802b144f56d4b7b2b0b8c0fb8109073e3f0ff429fc2a16b25",
+  "wtns_sha256": "1df44f37a6ee879a44dc86d76868b4d8fe814aabce5d9172b5267ce7bf74b2a1",
+  "wtns_bytes": 940
+}

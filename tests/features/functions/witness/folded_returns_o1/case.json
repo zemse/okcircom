@@ -1,0 +1,5 @@
+{
+  "case_id": "folded_returns_o1",
+  "mode": "O1",
+  "provenance": "Written for the functions lane: functions returning a read the reference folds to one cell (a row read through an unknown index, an inline switch over arrays with an unknown condition, under a branch, through a wrapper), whose code returns the whole array: stored whole into signals, rows at known and unknown indexes, rows of one value, a declared variable, read as an argument of another call, in a function body and in a loop"
+}

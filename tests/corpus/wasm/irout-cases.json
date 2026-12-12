@@ -6802,6 +6802,52 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "mw/folded_moved_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction pick(w, k) { return w[k]; }\nfunction g(x, a) { var t[2] = x; return t[0] + t[1] * 3 + a; }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var k = a > 1 ? 1 : 0;\n  signal output o;\n  o <-- g(pick(w, k), a);\n  var y[2] = pick(w, k);\n  signal output p;\n  p <-- y[0] + y[1] * 5;\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "mw/folded_returns_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction pick(w, k) { return w[k]; }\nfunction sw(w, c) { return c > 1 ? w[1] : w[0]; }\nfunction pickd(w, k) { if (k > 0) { return w[k]; } return w[0]; }\nfunction wrap(w, k) { return pick(w, k); }\nfunction one(w, k) { return w[k]; }\nfunction g(x, a) { var t[2] = x; return t[0] + t[1] * 3 + a; }\nfunction body(w, k) { var y[2] = pick(w, k); var z[2][2]; z[1] = pick(w, 1 - k); z[k] = pick(w, k); return y[0] + y[1] * 3 + z[1][1] * 5 + z[0][0] + g(pick(w, k), 2); }\ntemplate M() {\n  signal input a;\n  var w[2][2] = [[a, a * 2], [a * 3, a * 4]];\n  var w1[2][1] = [[a + 5], [a * 3 + 1]];\n  var k = a > 1 ? 1 : 0;\n  signal output whole[2];\n  whole <-- pick(w, k);\n  signal output rows[2][2];\n  rows[0] <-- pick(w, k);\n  rows[1] <-- pick(w, 1 - k);\n  signal output unknownRow[2][2];\n  unknownRow[k] <-- pick(w, k);\n  signal output narrow[2][2];\n  narrow[1] <-- one(w1, k);\n  narrow[0] <-- one(w1, 1 - k);\n  var y[2] = pick(w, k);\n  signal output declared;\n  declared <-- y[0] + y[1] * 5;\n  signal output moved;\n  moved <-- g(pick(w, k), a);\n  signal output switched[2];\n  switched <-- sw(w, a);\n  signal output movedSwitch;\n  movedSwitch <-- g(sw(w, a), 1);\n  signal output branched[2];\n  branched <-- pickd(w, k);\n  signal output wrapped[2];\n  wrapped <-- wrap(w, k);\n  signal output movedWrap;\n  movedWrap <-- g(wrap(w, k), 1);\n  signal output inBody;\n  inBody <-- body(w, k);\n  var s = 0;\n  for (var i = 0; i < 2; i++) { s += g(pick(w, k), i); }\n  signal output looped;\n  looped <-- s;\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--wasm",
+    "--wat",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }

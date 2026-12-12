@@ -1,0 +1,5 @@
+{
+  "case_id": "moved_drops_o1",
+  "mode": "O1",
+  "provenance": "Written for the functions lane: moved calls run where constraint generation does not reach them (an if body that is not a block under a condition that calls a function or is a template parameter, an arm of an inline switch with an unknown condition), taking as an argument a moved call whose run-time result holds a whole row read through an unknown index, which the witness passes whole"
+}

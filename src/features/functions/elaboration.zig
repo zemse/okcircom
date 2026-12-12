@@ -71,6 +71,8 @@ const Call = struct {
     /// reference's code copies only the returned cells into the destination.
     widest: usize = 0,
     uneven: bool = false,
+    /// The dimensions of the longest `return`'s values, when known.
+    shape: []const usize = &.{},
     /// The values a recursive call yields and the destination cells it passes, `widest` and the tail of the
     /// returns before it, which must be the function's own when it ends; `mixed` when two calls differ.
     recursed: ?struct { width: usize, tail: usize, mixed: bool = false } = null,
@@ -629,7 +631,8 @@ fn hoisted(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool 
         } else false;
         ran = true;
         if (run == .dropped) {
-            try moved.entries.append(executor.scratch, .{ .call = item.call, .value = try dropped(executor, frame, moved, item), .hits = 1, .looped = looped });
+            const ran_call = try dropped(executor, frame, state, moved, item);
+            try moved.entries.append(executor.scratch, .{ .call = item.call, .value = ran_call.value, .hits = 1, .looped = looped, .wide = ran_call.wide });
             continue;
         }
         if (run == .speculative) frame.speculative += 1;
@@ -644,9 +647,7 @@ fn hoisted(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool 
         state.sink = .{ .frame = frame, .call = item.call, .target = .fresh, .moved = true };
         defer state.sink = outer;
         const value = try executor.eval(frame, item.call);
-        const sink = state.sink.?;
-        const wide: ?Moved.Wide = if (sink.widened) |results| if (sink.shape.len > value.dims.len) .{ .dims = sink.shape, .registers = results } else null else null;
-        try moved.entries.append(executor.scratch, .{ .call = item.call, .value = value, .looped = looped, .wide = wide });
+        try moved.entries.append(executor.scratch, .{ .call = item.call, .value = value, .looped = looped, .wide = wideOf(state.sink.?, value) });
     }
     // A `while` body's calls, here or moved by an enclosing statement, feed every iteration.
     const loop = !in_function and (try executor.get(id)).data == .while_statement and for (moved.entries.items) |entry| {
@@ -657,6 +658,13 @@ fn hoisted(executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!bool 
     defer moved.bypass = null;
     if (loop) try rerunLoop(executor, frame, moved, id, items) else try executor.statement(frame, id);
     return true;
+}
+
+/// The run-time values a moved call left in its variable's `sink`, when more than its `value`'s cells.
+fn wideOf(sink: Sink, value: Value) ?Moved.Wide {
+    const results = sink.widened orelse return null;
+    if (sink.shape.len <= value.dims.len) return null;
+    return .{ .dims = sink.shape, .registers = results };
 }
 
 fn decide(executor: *Executor, frame: *Frame, guards: []const hoist.Guard, in_function: bool) api.Failure!Run {
@@ -686,7 +694,7 @@ fn decide(executor: *Executor, frame: *Frame, guards: []const hoist.Guard, in_fu
 
 /// Runs moved call `item` where constraint generation does not reach it, in a block of its own that `finish`
 /// may empty or run again; its value reaches the code after the block through locals, zero when dropped.
-fn dropped(executor: *Executor, frame: *Frame, moved: *Moved, item: hoist.Item) api.Failure!Value {
+fn dropped(executor: *Executor, frame: *Frame, state: *State, moved: *Moved, item: hoist.Item) api.Failure!struct { value: Value, wide: ?Moved.Wide } {
     const scratch = executor.scratch;
     const node = try executor.get(item.call);
     const callee = try executor.get(node.data.call.callee);
@@ -698,31 +706,80 @@ fn dropped(executor: *Executor, frame: *Frame, moved: *Moved, item: hoist.Item) 
     frame.speculative += 1;
     const previous = moved.running;
     moved.running = item.call;
+    // The call is the whole value of its variable.
+    const outer = state.sink;
+    state.sink = .{ .frame = frame, .call = item.call, .target = .fresh, .moved = true };
     const arguments = try scratch.alloc(Value, node.data.call.arguments.len);
-    const value = for (node.data.call.arguments, arguments) |argument, *slot| {
-        slot.* = executor.eval(frame, argument) catch |err| break err;
-    } else callOver(executor, frame, item.call, function, arguments, node.span);
+    // Constraint generation's result where the witness's call runs over whole arguments.
+    var narrow: ?struct { dims: []const usize, cells: usize } = null;
+    const value: api.Failure!Value = blk: {
+        var wides: ?[]?Moved.Wide = null;
+        var replay: Replay = .{ .frame = frame, .previous = replaying };
+        replaying = &replay;
+        defer replaying = replay.previous;
+        for (node.data.call.arguments, arguments, 0..) |argument, *slot, position| {
+            noteWide(executor, frame, argument, position, arguments.len, &wides) catch |err| break :blk err;
+            replay.operands(executor, frame, argument) catch |err| break :blk err;
+            slot.* = executor.eval(frame, argument) catch |err| break :blk err;
+        }
+        const whole = (wholeArguments(executor, frame, node.data.call.arguments, arguments, wides) catch |err| break :blk err) orelse
+            break :blk callOver(executor, frame, item.call, function, arguments, node.span);
+        const folded = (quiet(executor, frame, function, arguments, node.span) catch |err| break :blk err).value;
+        narrow = .{ .dims = scratch.dupe(usize, folded.dims) catch |err| break :blk err, .cells = folded.cells.len };
+        break :blk callOver(executor, frame, item.call, function, whole, node.span);
+    };
+    const sink = state.sink.?;
+    state.sink = outer;
     moved.running = previous;
     frame.speculative -= 1;
     emitter.current = parent;
-    const result = try value;
-    const first = try emitter.local(result.cells.len);
-    const zero = try executor.constant(frame, 0);
-    for (0..result.cells.len) |index| try emitter.emit(scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(index))), .value = zero } });
-    emitter.current = block.index();
-    for (result.cells, 0..) |cell, index| try emitter.emit(scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(index))), .value = cell.register } });
-    emitter.current = parent;
+    var result = try value;
+    var wide = wideOf(sink, result);
+    if (wide == null) if (narrow) |folded| if (folded.cells < result.cells.len and folded.dims.len < result.dims.len) {
+        const all = try scratch.alloc(ir.Register, result.cells.len);
+        for (all, result.cells) |*register, cell| register.* = cell.register;
+        wide = .{ .dims = result.dims, .registers = all };
+        result = .{ .dims = folded.dims, .cells = result.cells[0..folded.cells] };
+    };
+    const registers = try scratch.alloc(ir.Register, result.cells.len);
+    for (registers, result.cells) |*register, cell| register.* = cell.register;
+    const first = try stash(executor, frame, block.index(), registers);
+    const wide_first = if (wide) |values| try stash(executor, frame, block.index(), values.registers) else 0;
     try emitter.emit(scratch, .{ .branch = .{ .condition = try executor.constant(frame, 1), .then = block } });
+    try reload(executor, frame, first, registers);
     const cells = try scratch.alloc(execute.Cell, result.cells.len);
-    for (cells, result.cells, 0..) |*cell, source, index| {
-        const out = try emitter.register();
-        try emitter.emit(scratch, .{ .load_local = .{ .result = out, .local = @fromBackingInt(first + @as(u32, @intCast(index))) } });
-        cell.* = .{ .value = source.value, .register = out };
+    for (cells, result.cells, registers) |*cell, source, register| cell.* = .{ .value = source.value, .register = register };
+    if (wide) |*values| {
+        const out = try scratch.alloc(ir.Register, values.registers.len);
+        try reload(executor, frame, wide_first, out);
+        values.registers = out;
     }
     const known = try scratch.alloc(?u256, arguments.len);
     for (known, arguments) |*slot, argument| slot.* = if (argument.dims.len == 0 and argument.cells[0].value == .number) argument.cells[0].value.number else null;
     try moved.drops.append(scratch, .{ .block = block.index(), .item = item, .function = function, .arguments = known, .first = first, .results = result.cells.len });
-    return .{ .dims = result.dims, .cells = cells };
+    return .{ .value = .{ .dims = result.dims, .cells = cells }, .wide = wide };
+}
+
+/// Stores `values`, computed in `block`, into fresh locals there, which hold zeros where the block does not
+/// run; returns the first local.
+fn stash(executor: *Executor, frame: *Frame, block: usize, values: []const ir.Register) api.Failure!u32 {
+    const emitter = &frame.emitter;
+    const first = try emitter.local(values.len);
+    const zero = try executor.constant(frame, 0);
+    for (0..values.len) |index| try emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(index))), .value = zero } });
+    const parent = emitter.current;
+    emitter.current = block;
+    for (values, 0..) |value, index| try emitter.emit(executor.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(index))), .value = value } });
+    emitter.current = parent;
+    return first;
+}
+
+/// Reads the locals from `first` on into fresh registers, `out`.
+fn reload(executor: *Executor, frame: *Frame, first: u32, out: []ir.Register) api.Failure!void {
+    for (out, 0..) |*register, index| {
+        register.* = try frame.emitter.register();
+        try frame.emitter.emit(executor.scratch, .{ .load_local = .{ .result = register.*, .local = @fromBackingInt(first + @as(u32, @intCast(index))) } });
+    }
 }
 
 /// Empties the block of each call `dropped` ran that the reference drops: under an `if` whose condition
@@ -1066,16 +1123,33 @@ fn returnStatement(executor: *Executor, frame: *Frame, call: *Call, value_node: 
     defer if (state) |lane| {
         lane.sink = previous;
     };
-    const value = try executor.eval(frame, node);
+    // A returned read the reference folds to one `NonQuadratic` cell (an array read through an unknown index,
+    // an inline switch over arrays with an unknown condition): its code returns the whole array.
+    const value, const whole = blk: {
+        var replay: Replay = .{ .frame = frame, .previous = replaying };
+        replaying = &replay;
+        defer replaying = replay.previous;
+        try replay.operands(executor, frame, node);
+        const value = try executor.eval(frame, node);
+        break :blk .{ value, try wholeArguments(executor, frame, &.{node}, &.{value}, null) };
+    };
     const cells = try executor.scratch.alloc(execute.Cell, value.cells.len);
     var registers = try executor.scratch.alloc(ir.Register, value.cells.len);
     for (cells, registers, value.cells) |*cell, *register, source| {
         cell.* = .{ .value = if (frame.unknown) .non_quadratic else source.value, .register = source.register };
         register.* = source.register;
     }
+    var shape = value.dims;
+    if (whole) |arrays| {
+        registers = try executor.scratch.alloc(ir.Register, arrays[0].cells.len);
+        for (registers, arrays[0].cells) |*register, cell| register.* = cell.register;
+        shape = arrays[0].dims;
+    }
     if (state) |lane| if (lane.sink) |sink| if (sink.widened) |widened| {
         registers = try executor.scratch.dupe(ir.Register, widened);
+        shape = sink.shape;
     };
+    if (registers.len > call.widest) call.shape = shape;
     yields(call, registers.len, value.dims);
     try frame.emitter.emit(executor.scratch, .{ .@"return" = registers });
     frame.returned = .{ .dims = value.dims, .cells = cells };
@@ -1365,14 +1439,7 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
         replaying = &replay;
         defer replaying = replay.previous;
         for (call.arguments, arguments, 0..) |argument, *slot, position| {
-            // The moved call the argument reads, found before the read counts.
-            if (movedEntry(frame, argument)) |entry| if (entry.wide) |wide| {
-                if (wides == null) {
-                    wides = try executor.scratch.alloc(?Moved.Wide, call.arguments.len);
-                    @memset(wides.?, null);
-                }
-                wides.?[position] = wide;
-            };
+            try noteWide(executor, frame, argument, position, arguments.len, &wides);
             try replay.operands(executor, frame, argument);
             slot.* = try executor.eval(frame, argument);
         }
@@ -1391,6 +1458,18 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
         if (shaped.value.cells.len < known.value.cells.len or storedAt(executor, frame, id) == null) return try callOver(executor, frame, id, function, arguments, item.span);
     }
     return try witnessed(executor, frame, id, function, whole, item.span, known);
+}
+
+/// Notes in `wides` the run-time values of the moved call argument `id`, the one at `position` of `count`,
+/// reads, when it holds more than its result's cells; found before the read counts.
+fn noteWide(executor: *Executor, frame: *Frame, id: api.NodeId, position: usize, count: usize, wides: *?[]?Moved.Wide) api.Failure!void {
+    const entry = movedEntry(frame, id) orelse return;
+    const wide = entry.wide orelse return;
+    if (wides.* == null) {
+        wides.* = try executor.scratch.alloc(?Moved.Wide, count);
+        @memset(wides.*.?, null);
+    }
+    wides.*.?[position] = wide;
 }
 
 /// The values of the index operands of call arguments read from arrays (`leavesDims`), each evaluated once
@@ -1589,7 +1668,11 @@ fn witnessed(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.N
         for (results, runtime.value.cells) |*register, cell| register.* = cell.register;
         widen(sink, results, known.value.cells.len);
         sink.shape = try executor.scratch.dupe(usize, runtime.value.dims);
-        if (try rowValue(executor, sink, known.value, results)) |row| shaped = row;
+        if (try rowValue(executor, frame, sink, known.value, results)) |row| shaped = row;
+    } else if (known.value.dims.len < runtime.value.dims.len) {
+        const results = try executor.scratch.alloc(ir.Register, runtime.value.cells.len);
+        for (results, runtime.value.cells) |*register, cell| register.* = cell.register;
+        shaped = try sameRow(executor, frame, id, known.value, results);
     }
     const cells = try executor.scratch.alloc(execute.Cell, known.value.cells.len);
     for (cells, known.value.cells, runtime.value.cells[0..cells.len]) |*cell, value, witness| cell.* = .{ .value = value.value, .register = witness.register };
@@ -1605,17 +1688,28 @@ fn witnessed(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.N
 
 /// The value a store into a signal of the frame at indexes known at compile time takes where the reference
 /// folded the call's result to fewer dimensions than the addressed cells have: `perform_signal_assignment`
-/// counts each of them assigned, and the reference's code copies as many run-time values. Null when the
-/// values are fewer, or the store has no index or an unknown one: the store then writes the result's cells and
-/// `spread` the others.
-fn rowValue(executor: *Executor, sink: *Sink, known: Value, results: []const ir.Register) api.Failure!?Value {
+/// counts each of them assigned, and the reference's code copies as many run-time values, the cells past
+/// them keeping their zeros. Null when the store has no index or an unknown one: it then writes the result's
+/// cells and `spread` the others.
+fn rowValue(executor: *Executor, frame: *Frame, sink: *Sink, known: Value, results: []const ir.Register) api.Failure!?Value {
     const into = sink.cells orelse return null;
-    if (!into.indexed or into.start != null or known.dims.len >= into.rest.len or results.len < into.length) return null;
+    if (!into.indexed or into.start != null or known.dims.len >= into.rest.len) return null;
     for (known.dims, into.rest[0..known.dims.len]) |given, length| if (given != length) return null;
     const cells = try executor.scratch.alloc(execute.Cell, into.length);
-    for (cells, results[0..cells.len]) |*cell, register| cell.* = .{ .value = .non_quadratic, .register = register };
+    for (cells, 0..) |*cell, position| {
+        const register = if (position < results.len) results[position] else try executor.constant(frame, 0);
+        cell.* = .{ .value = .non_quadratic, .register = register };
+    }
     sink.stored = cells.len;
     return .{ .dims = into.rest, .cells = cells };
+}
+
+/// `rowValue` for call `id` whose run-time values are as many as its result's cells, in more dimensions.
+fn sameRow(executor: *Executor, frame: *Frame, id: api.NodeId, known: Value, results: []const ir.Register) api.Failure!?Value {
+    const sink = storedAt(executor, frame, id) orelse return null;
+    if (sink.target != .signal) return null;
+    try locate(executor, frame, sink);
+    return rowValue(executor, frame, sink, known, results);
 }
 
 /// The sink of a statement storing call `id` of `frame` whole.
@@ -1694,7 +1788,7 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, site: api.NodeI
     const results = try executor.scratch.alloc(ir.Register, width);
     for (results) |*register| register.* = try caller.emitter.register();
     for (cells, results[0..count]) |*cell, register| cell.* = .{ .value = .non_quadratic, .register = register };
-    const sink = if (width != count or tail > 0) try sinkFor(executor, caller, site, span) else null;
+    const sink = if (width != count or tail > 0) try sinkFor(executor, caller, site, span, true) else null;
     if (sink) |found| try locate(executor, caller, found);
     const passed = try argumentRegisters(executor, arguments, parameters + tail);
     if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
@@ -1845,7 +1939,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     const results = try scratch.alloc(ir.Register, call.widest);
     for (results) |*register| register.* = try caller.emitter.register();
     for (cells, result.cells, results[0..cells.len]) |*cell, source, register| cell.* = .{ .value = source.value, .register = register };
-    const sink = if (wide) try sinkFor(executor, caller, site, span) else null;
+    const sink = if (wide) try sinkFor(executor, caller, site, span, call.uneven) else null;
     const passed = try argumentRegisters(executor, arguments, parameters + tail);
     if (sink) |found| {
         // The destination's indexes are the caller's code.
@@ -1855,7 +1949,17 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         if (tail > 0) try tailArguments(executor, caller, sink, passed[parameters..]);
     }
     try caller.emitter.emit(scratch, .{ .call = .{ .function = index, .arguments = passed, .results = results, .span = span } });
-    if (sink) |found| widen(found, results, cells.len);
+    var value: Value = .{ .dims = result.dims, .cells = cells };
+    if (sink) |found| {
+        widen(found, results, cells.len);
+        found.shape = try scratch.dupe(usize, call.shape);
+        if (try rowValue(executor, caller, found, value, results)) |row| value = row;
+    } else if (call.shape.len > result.dims.len) if (site) |id| {
+        // The destination's indexes are the caller's code.
+        active = call.previous;
+        defer active = &call;
+        if (try sameRow(executor, caller, id, value, results)) |row| value = row;
+    };
     if (call.effects) if (callOf(caller)) |outer| {
         outer.effects = true;
     };
@@ -1863,14 +1967,15 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     const writes = try scratch.alloc(execute.Stale.Write, if (stale or kept) cells.len else 0);
     const position = caller.emitter.blocks.items[caller.emitter.current].items.len - 1;
     for (writes, results[0..writes.len]) |*write, register| write.* = .{ .index = position, .register = register };
-    return .{ .value = .{ .dims = result.dims, .cells = cells }, .writes = writes, .direct = call.direct, .kept = kept };
+    return .{ .value = value, .writes = writes, .direct = call.direct, .kept = kept };
 }
 
 /// The statement's sink when it is call `site`: a call of a function whose returns differ in length stands
-/// nowhere else.
-fn sinkFor(executor: *Executor, caller: *const Frame, site: ?api.NodeId, span: api.Span) api.Failure!*Sink {
+/// nowhere else. A moved call's variable takes the values of a longer run-time result, but not those of
+/// `uneven` returns.
+fn sinkFor(executor: *Executor, caller: *const Frame, site: ?api.NodeId, span: api.Span, uneven: bool) api.Failure!*Sink {
     const state = stateOf(executor) orelse return executor.malformed(span);
-    if (state.sink) |*sink| if (site != null and sink.call == site.? and sink.frame == caller and !sink.moved) return sink;
+    if (state.sink) |*sink| if (site != null and sink.call == site.? and sink.frame == caller and !(sink.moved and uneven)) return sink;
     return executor.unsupported(span, "a function whose returns differ in length is supported only called as the whole value of a variable or signal store or of a return");
 }
 
