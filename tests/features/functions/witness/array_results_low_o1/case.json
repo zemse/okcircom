@@ -1,0 +1,5 @@
+{
+  "case_id": "array_results_low_o1",
+  "mode": "O1",
+  "provenance": "Written for the functions lane: calls of functions whose result takes its length from an argument read from an array through an unknown index, stored whole into a declared, assigned, row or unknown row variable, returned, in a loop, a branch and an inline switch argument, which the witness copies whole into the destination, and index operands of such arguments, arithmetic and a logging call, run once"
+}

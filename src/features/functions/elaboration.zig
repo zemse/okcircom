@@ -1218,6 +1218,7 @@ fn unknownPass(executor: *Executor, frame: *Frame, call: ?*Call, loop: Loop, rea
 // ------------------------------------------------------------------ calls
 
 fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
+    if (replaying) |replay| if (replay.find(frame, id)) |value| return value;
     const item = try executor.get(id);
     if (item.data == .name) {
         const state = stateOf(executor) orelse return null;
@@ -1243,19 +1244,80 @@ fn expression(_: ?*anyopaque, executor: *Executor, frame: *Frame, id: api.NodeId
     };
     if (moved) |entry| if (entry.looped and witnessing(frame)) return try unknownOf(executor, entry.value);
     const arguments = try executor.scratch.alloc(Value, call.arguments.len);
-    for (call.arguments, arguments) |argument, *slot| slot.* = try executor.eval(frame, argument);
-    if (moved) |entry| {
-        entry.hits += 1;
-        return try reread(executor, frame, id, entry, function, arguments, item.span);
-    }
-    const whole = try wholeArguments(executor, frame, call.arguments, arguments) orelse return try callOver(executor, frame, id, function, arguments, item.span);
+    const whole = blk: {
+        var replay: Replay = .{ .frame = frame, .previous = replaying };
+        replaying = &replay;
+        defer replaying = replay.previous;
+        for (call.arguments, arguments) |argument, *slot| {
+            try replay.operands(executor, frame, argument);
+            slot.* = try executor.eval(frame, argument);
+        }
+        if (moved) |entry| {
+            entry.hits += 1;
+            return try reread(executor, frame, id, entry, function, arguments, item.span);
+        }
+        break :blk try wholeArguments(executor, frame, call.arguments, arguments);
+    } orelse return try callOver(executor, frame, id, function, arguments, item.span);
     if (frame.runtime or witnessOnly(frame)) return try callOver(executor, frame, id, function, whole, item.span);
     const known = try invoke(executor, frame, id, function, arguments, item.span, .values, false);
-    // A body whose result takes its length from such an argument keeps the call over the single cells.
     const shaped = try invoke(executor, frame, id, function, whole, item.span, .runtime, false);
-    if (shaped.value.cells.len != known.value.cells.len) return try callOver(executor, frame, id, function, arguments, item.span);
+    if (shaped.value.cells.len != known.value.cells.len) {
+        // A body whose result takes its length from such an argument: stored whole, the witness copies the
+        // longer run-time result into the destination (`widen`); elsewhere the call keeps the single cells.
+        if (shaped.value.cells.len < known.value.cells.len or storedAt(executor, frame, id) == null) return try callOver(executor, frame, id, function, arguments, item.span);
+    }
     return try witnessed(executor, frame, id, function, whole, item.span, known);
 }
+
+/// The values of the index operands of call arguments read from arrays (`leavesDims`), each evaluated once
+/// before its argument: `wholeArguments` evaluates such an argument again, and its indexes then read these
+/// values rather than emitting their code again.
+const Replay = struct {
+    frame: *const Frame,
+    previous: ?*Replay,
+    entries: std.ArrayList(struct { node: api.NodeId, value: Value }) = .empty,
+
+    fn find(self: *const Replay, frame: *const Frame, id: api.NodeId) ?Value {
+        var current: ?*const Replay = self;
+        while (current) |replay| : (current = replay.previous) {
+            if (replay.frame != frame) continue;
+            for (replay.entries.items) |entry| if (entry.node == id) return entry.value;
+        }
+        return null;
+    }
+
+    /// Evaluates the index operands of argument `id`, in the order the read evaluates them: the condition of
+    /// an inline switch, or the indexes of an access, before a member's first.
+    fn operands(self: *Replay, executor: *Executor, frame: *Frame, id: api.NodeId) api.Failure!void {
+        if (!try leavesDims(executor, frame, id)) return;
+        var nodes: std.ArrayList(api.NodeId) = .empty;
+        var current = id;
+        while (true) {
+            const item = try executor.get(current);
+            switch (item.data) {
+                .conditional => |choice| {
+                    try nodes.append(executor.scratch, choice.condition);
+                    break;
+                },
+                .index => |index| {
+                    try nodes.append(executor.scratch, index.index);
+                    current = index.base;
+                },
+                .member => |access| current = access.base,
+                else => break,
+            }
+        }
+        std.mem.reverse(api.NodeId, nodes.items);
+        for (nodes.items) |node| {
+            const value = try executor.eval(frame, node);
+            const cells = try executor.scratch.dupe(execute.Cell, value.cells);
+            try self.entries.append(executor.scratch, .{ .node = node, .value = .{ .dims = value.dims, .cells = cells } });
+        }
+    }
+};
+
+/// The replays of the arguments under evaluation on this thread, innermost first.
+threadlocal var replaying: ?*Replay = null;
 
 /// The arguments a call's witness runs with, where one of `values` is the single `NonQuadratic` cell of a
 /// folded array: a read leaving dimensions through an unknown index, or an inline switch over arrays with an
@@ -1384,16 +1446,33 @@ fn relocate(executor: *Executor, from: api.Span, to: api.Span) error{OutOfMemory
 /// body: constraint generation takes the known result, the witness a call of code with those cells unknown.
 fn witnessed(executor: *Executor, frame: *Frame, id: api.NodeId, function: api.NodeId, arguments: []const Value, span: api.Span, known: Called) api.Failure!Value {
     const runtime = try invoke(executor, frame, id, function, arguments, span, .runtime, true);
-    if (runtime.value.cells.len != known.value.cells.len) return executor.unsupported(span, "returns of different sizes in one function are not supported");
+    if (runtime.value.cells.len != known.value.cells.len) {
+        // Stored whole, a longer run-time result goes to the destination, as the reference's code copies the
+        // returned cells into it (arguments passed whole, `wholeArguments`).
+        const sink = (if (runtime.value.cells.len > known.value.cells.len) storedAt(executor, frame, id) else null) orelse
+            return executor.unsupported(span, "returns of different sizes in one function are not supported");
+        try locate(executor, frame, sink);
+        const results = try executor.scratch.alloc(ir.Register, runtime.value.cells.len);
+        for (results, runtime.value.cells) |*register, cell| register.* = cell.register;
+        widen(sink, results);
+    }
     const cells = try executor.scratch.alloc(execute.Cell, known.value.cells.len);
-    for (cells, known.value.cells, runtime.value.cells) |*cell, value, witness| cell.* = .{ .value = value.value, .register = witness.register };
+    for (cells, known.value.cells, runtime.value.cells[0..cells.len]) |*cell, value, witness| cell.* = .{ .value = value.value, .register = witness.register };
     const result: Value = .{ .dims = known.value.dims, .cells = cells };
+    const writes = runtime.writes[0..@min(runtime.writes.len, cells.len)];
     if (frame.stale) |stale| {
         if (known.direct and !runtimeSite(frame)) {
-            try stale.keep(stale.context, executor, frame, id, try computed(executor, result), runtime.writes);
-        } else try stale.record(stale.context, executor, frame, id, try observed(executor, result), runtime.writes);
+            try stale.keep(stale.context, executor, frame, id, try computed(executor, result), writes);
+        } else try stale.record(stale.context, executor, frame, id, try observed(executor, result), writes);
     }
     return result;
+}
+
+/// The sink of a statement storing call `id` of `frame` whole.
+fn storedAt(executor: *Executor, frame: *const Frame, id: api.NodeId) ?*Sink {
+    const state = stateOf(executor) orelse return null;
+    if (state.sink) |*sink| if (sink.call == id and sink.frame == frame) return sink;
+    return null;
 }
 
 /// What a call's execution computed, for `Stale.record`. The reference replaces a call by its value only
