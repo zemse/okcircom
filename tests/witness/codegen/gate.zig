@@ -84,8 +84,8 @@ const Floor = struct { cases: usize, golden_identical: usize };
 
 fn floorOf(backend: harness.Backend) Floor {
     return switch (backend) {
-        .zig => .{ .cases = 835, .golden_identical = 277 },
-        .rust => .{ .cases = 835, .golden_identical = 277 },
+        .zig => .{ .cases = 855, .golden_identical = 289 },
+        .rust => .{ .cases = 855, .golden_identical = 289 },
     };
 }
 
