@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_later_nested_o0",
+  "mode": "O0",
+  "provenance": "Written for the arrays lane witness regression of whole arrays of components created later read in an arm of an inline switch nested in another one's arm, both with an unknown condition, stored to variables and a signal array of other lengths"
+}

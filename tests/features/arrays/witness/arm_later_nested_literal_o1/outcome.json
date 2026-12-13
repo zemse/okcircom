@@ -1,0 +1,10 @@
+{
+  "case_id": "arm_later_nested_literal_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "d9a56e981c6f5183c497360db812f40c296dfc64a104303652b93775477bab79",
+  "wtns_sha256": "5ef8aa33b71e9a3c988d1e4068032a385bb6ca5987edb45947c721aabcd15fa3",
+  "wtns_bytes": 844
+}

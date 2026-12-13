@@ -950,6 +950,17 @@ fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: ap
     return loadLocals(ex, frame, first, rest, stride);
 }
 
+/// An arm of an inline switch `storeFolded` stores, an inline switch there selecting an array whatever its
+/// arms' forms when the store's slot is a row, as the outer one does.
+fn armElement(ex: *Executor, frame: *Frame, id: api.NodeId, row: bool) api.Failure!Element {
+    const item = try ex.get(id);
+    if (!row or item.data != .conditional) return element(ex, frame, id);
+    const choice = item.data.conditional;
+    const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
+    if (condition.value == .number) return element(ex, frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+    return oneCell(ex, frame, try switchArrays(ex, frame, choice.yes, choice.no, condition.register));
+}
+
 /// The array an inline switch with an unknown condition selects at run time, the shape of its first arm.
 /// The reference does not run either arm at constraint generation.
 fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, condition: ir.Register) api.Failure!Value {
@@ -966,11 +977,21 @@ fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, c
     const fit = frame.fit;
     defer frame.fit = fit;
     frame.fit = false;
+    const nested = frame.nested;
+    defer frame.nested = nested;
+    const group = frame.group;
+    defer frame.group = group;
+    if (fit) {
+        frame.groups += 1;
+        frame.group = frame.groups;
+    }
     for ([_]api.NodeId{ yes, no }, &arms, &values, 0..) |arm, *slot, *value, index| {
         slot.* = try frame.emitter.block(ex.scratch);
         frame.emitter.current = slot.index();
         // The second arm takes the first's shape.
         if (index == 1) frame.shape = values[0].dims;
+        // A switch that is an arm stored to a row, as `storeFolded` stores it.
+        frame.nested = if (!fit) .none else if (index == 0) .first else .second;
         const selected = try element(ex, frame, arm);
         value.* = selected.witness orelse selected.value;
         if (index == 0) first = try frame.emitter.local(value.cells.len);
@@ -1128,12 +1149,15 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             const fit = frame.fit;
             defer frame.fit = fit;
             frame.fit = true;
+            const nested = frame.nested;
+            defer frame.nested = nested;
+            frame.nested = .none;
             var arms: [2]ir.BlockId = undefined;
             for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *block| {
                 block.* = try frame.emitter.block(ex.scratch);
                 frame.emitter.current = block.index();
                 const mixed = try mixedAccess(ex, frame, arm);
-                const selected: Element = if (mixed) |found| .{ .value = try storeMixed(ex, frame, target, at, found, span) orelse continue } else try element(ex, frame, arm);
+                const selected: Element = if (mixed) |found| .{ .value = try storeMixed(ex, frame, target, at, found, span) orelse continue } else try armElement(ex, frame, arm, row);
                 const value = selected.witness orelse selected.value;
                 copies.clearRetainingCapacity();
                 _ = insertPlan(ex.scratch, target.dims(), at, value.dims, 0, &copies) catch |err| switch (err) {

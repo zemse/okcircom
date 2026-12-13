@@ -2,8 +2,9 @@
 //! inline-array arguments whose `parallel` template uses anonymous components, and inline switches with an
 //! unknown condition over arrays (call arms, nested arms, function bodies, component outputs, components created
 //! later or waiting for tagged inputs, whole arrays and bus fields of components created later, also of fewer
-//! cells than the variable or signal array they are stored to or of more at an input taking the other arm,
-//! constant indexes past a signal of one, call arms stored into signal arrays), and whole signals of a mixed
+//! cells than the variable or signal array they are stored to or of more at an input taking the other arm, or
+//! read in an arm of a switch nested in such an arm, constant indexes past a signal of one, call arms stored
+//! into signal arrays), and whole signals of a mixed
 //! component array read through an unknown index. Each case under `witness/` was captured from the pinned
 //! reference's `--wasm` witness by `tools/witness_reference/capture.sh` and must give the reference's `.wtns`
 //! bytes. Run from `tests/all.zig`, which links the witness lanes the lane's own tests do not.
@@ -58,6 +59,9 @@ const cases = [_]Case{
     embed("arm_later_signal_o1"),
     embed("arm_later_longer_o0"),
     embed("arm_later_longer_o1"),
+    embed("arm_later_nested_o0"),
+    embed("arm_later_nested_o1"),
+    embed("arm_later_nested_literal_o1"),
     embed("unknown_mixed_index_o0"),
     embed("unknown_mixed_index_o1"),
     embed("unknown_mixed_index_first_o1"),
@@ -112,6 +116,28 @@ test "a whole signal of a component created later stored to fewer cells fails wh
     var failed: witness_io.Failed = undefined;
     try testing.expectError(error.InvalidCircuit, witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, "{\"a\": 2}", .{}, &failed));
     try testing.expectEqual(.assert_failed, failed.runtime.reason);
+}
+
+test "a shorter signal in the second arm of a nested switch fails when the witness reaches it" {
+    // The reference's code moves the nested switch into a variable as long as its first arm and copies it
+    // whole, reading the cells that arm leaves unset (COMPATIBILITY.md section 8, deliberate deviations).
+    const programs = [_][]const u8{
+        "pragma circom 2.1.0; template S(n) { signal input i; signal output q[n]; q[0] <== i * i; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; } template M() { signal input a; signal output o; component c; var v[3] = [7, 8, 9]; v = a > 1 ? (a > 4 ? [4, 5, 6] : c.q) : [1, 2, 3]; o <-- v[a % 3]; c = S(2); c.i <== a; } component main = M();",
+        "pragma circom 2.1.0; template S(n) { signal input i; signal output q[n]; q[0] <== i * i; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; } template M() { signal input a; signal output o; component c; component d; var v[3] = [7, 8, 9]; v = a > 1 ? (a > 4 ? c.q : d.q) : [1, 2, 3]; o <-- v[a % 3]; d = S(2); d.i <== a; c = S(3); c.i <== a; } component main = M();",
+    };
+    for (programs) |program| {
+        errdefer std.debug.print("program {s}\n", .{program});
+        const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = program }};
+        var compiled = try circom.compileSources(testing.allocator, &sources, .{ .optimization = .O1 }, null, null);
+        defer compiled.deinit();
+        var elaborated = try circom.elaborateSourcesWith(testing.allocator, &sources, null, &circom.registered_features);
+        defer elaborated.deinit();
+        var accepted = try witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, "{\"a\": 5}", .{}, null);
+        accepted.deinit();
+        var failed: witness_io.Failed = undefined;
+        try testing.expectError(error.InvalidCircuit, witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, "{\"a\": 3}", .{}, &failed));
+        try testing.expectEqual(.assert_failed, failed.runtime.reason);
+    }
 }
 
 test "a run-time index that wraps past p/2 fails when the witness reaches it" {
