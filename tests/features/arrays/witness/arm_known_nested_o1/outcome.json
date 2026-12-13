@@ -1,0 +1,10 @@
+{
+  "case_id": "arm_known_nested_o1",
+  "mode": "O1",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "0d1a5d4a5b515d9528f4621849a5f82b34e05a306de0770ccfb989f5583d19be",
+  "wtns_sha256": "f0c61a3ac764ea7efef837e07913e4e1d1dbc1b2d114e8aefd19132d7afb0e9d",
+  "wtns_bytes": 492
+}

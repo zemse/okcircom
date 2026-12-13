@@ -1137,12 +1137,20 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             const row = if (slot) |found| found[1].len > 0 else false;
             if (!row and !try arrayValued(ex, frame, choice.yes) and !try arrayValued(ex, frame, choice.no)) return null;
             const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
-            if (condition.value == .number) return try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
+            // A known condition selects its arm, where an inline switch still moves into a variable of its own, as
+            // in an arm of one with an unknown condition.
+            const chosen: ?api.NodeId = if (condition.value == .number) if (field.language.truth(condition.value.number)) choice.yes else choice.no else null;
+            if (chosen) |arm| if (!row or (try ex.get(arm)).data != .conditional) return try ex.eval(frame, arm);
+            const unknown = chosen == null;
             const parent = frame.emitter.current;
-            frame.speculative += 1;
-            defer frame.speculative -= 1;
-            frame.arms += 1;
-            defer frame.arms -= 1;
+            if (unknown) frame.speculative += 1;
+            defer if (unknown) {
+                frame.speculative -= 1;
+            };
+            if (unknown) frame.arms += 1;
+            defer if (unknown) {
+                frame.arms -= 1;
+            };
             const shape = frame.shape;
             defer frame.shape = shape;
             frame.shape = if (slot) |found| found[1] else null;
@@ -1153,12 +1161,15 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             defer frame.nested = nested;
             frame.nested = .none;
             var arms: [2]ir.BlockId = undefined;
-            for ([_]api.NodeId{ choice.yes, choice.no }, &arms) |arm, *block| {
-                block.* = try frame.emitter.block(ex.scratch);
-                frame.emitter.current = block.index();
+            const both = [_]api.NodeId{ choice.yes, choice.no };
+            for (if (chosen) |*arm| arm[0..1] else &both, arms[0..if (unknown) 2 else 1]) |arm, *block| {
+                if (unknown) {
+                    block.* = try frame.emitter.block(ex.scratch);
+                    frame.emitter.current = block.index();
+                }
                 const mixed = try mixedAccess(ex, frame, arm);
                 const selected: Element = if (mixed) |found| .{ .value = try storeMixed(ex, frame, target, at, found, span) orelse continue } else try armElement(ex, frame, arm, row);
-                const value = selected.witness orelse selected.value;
+                const value = selected.witness orelse if (unknown) selected.value else return selected.value;
                 copies.clearRetainingCapacity();
                 _ = insertPlan(ex.scratch, target.dims(), at, value.dims, 0, &copies) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
@@ -1167,7 +1178,7 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
                 for (copies.items) |copy| try target.store(ex, frame, copy.target, value.cells[copy.source].register, span);
             }
             frame.emitter.current = parent;
-            try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition.register, .then = arms[0], .otherwise = arms[1] } });
+            if (unknown) try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition.register, .then = arms[0], .otherwise = arms[1] } });
         },
         .name, .index, .member => {
             const access = try accessOf(ex, value_node) orelse return null;
