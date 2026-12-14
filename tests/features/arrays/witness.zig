@@ -2,10 +2,10 @@
 //! inline-array arguments whose `parallel` template uses anonymous components, and inline switches with an
 //! unknown condition over arrays (call arms, nested arms, function bodies, component outputs, components created
 //! later or waiting for tagged inputs, whole arrays and bus fields of components created later, also of fewer
-//! cells than the variable or signal array they are stored to or of more at an input taking the other arm, or
-//! read in an arm of a switch nested in such an arm or in the arm a known condition selects, constant indexes
-//! past a signal of one, call arms stored into signal arrays), and whole signals of a mixed
-//! component array read through an unknown index. Each case under `witness/` was captured from the pinned
+//! or more cells than the variable or signal array they are stored to, or read in an arm of a switch nested in
+//! such an arm at any depth or in the arm a known condition selects, switches whose known condition takes
+//! their second arm keeping the length of the first, constant indexes past a signal of one, call arms stored
+//! into signal arrays), and whole signals of a mixed component array read through an unknown index. Each case under `witness/` was captured from the pinned
 //! reference's `--wasm` witness by `tools/witness_reference/capture.sh` and must give the reference's `.wtns`
 //! bytes. Run from `tests/all.zig`, which links the witness lanes the lane's own tests do not.
 const std = @import("std");
@@ -63,6 +63,12 @@ const cases = [_]Case{
     embed("arm_later_nested_o1"),
     embed("arm_later_nested_literal_o1"),
     embed("arm_known_nested_o1"),
+    embed("arm_later_deep_o0"),
+    embed("arm_later_deep_o1"),
+    embed("arm_later_deep_second_o1"),
+    embed("arm_known_second_o0"),
+    embed("arm_known_second_o1"),
+    embed("arm_later_longer_taken_o1"),
     embed("unknown_mixed_index_o0"),
     embed("unknown_mixed_index_o1"),
     embed("unknown_mixed_index_first_o1"),
@@ -105,26 +111,16 @@ test "a constant index past a signal of a component created later fails when the
     try testing.expectEqual(.assert_failed, failed.runtime.reason);
 }
 
-test "a whole signal of a component created later stored to fewer cells fails when the witness reaches it" {
-    // The reference's code copies the signal's length past the variable (COMPATIBILITY.md section 8,
-    // deliberate deviations).
-    const case = embed("arm_later_longer_o1");
-    const sources = [_]api.Source{.{ .id = @fromBackingInt(0), .path = "sources/main.circom", .bytes = case.source }};
-    var compiled = try circom.compileSources(testing.allocator, &sources, .{ .optimization = .O1 }, null, null);
-    defer compiled.deinit();
-    var elaborated = try circom.elaborateSourcesWith(testing.allocator, &sources, null, &circom.registered_features);
-    defer elaborated.deinit();
-    var failed: witness_io.Failed = undefined;
-    try testing.expectError(error.InvalidCircuit, witness_io.generate(testing.allocator, elaborated.value.witness, elaborated.value.circuit.signals, compiled.value.wire_signals, "{\"a\": 2}", .{}, &failed));
-    try testing.expectEqual(.assert_failed, failed.runtime.reason);
-}
-
 test "a shorter signal in the second arm of a nested switch fails when the witness reaches it" {
     // The reference's code moves the nested switch into a variable as long as its first arm and copies it
     // whole, reading the cells that arm leaves unset (COMPATIBILITY.md section 8, deliberate deviations).
     const programs = [_][]const u8{
         "pragma circom 2.1.0; template S(n) { signal input i; signal output q[n]; q[0] <== i * i; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; } template M() { signal input a; signal output o; component c; var v[3] = [7, 8, 9]; v = a > 1 ? (a > 4 ? [4, 5, 6] : c.q) : [1, 2, 3]; o <-- v[a % 3]; c = S(2); c.i <== a; } component main = M();",
         "pragma circom 2.1.0; template S(n) { signal input i; signal output q[n]; q[0] <== i * i; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; } template M() { signal input a; signal output o; component c; component d; var v[3] = [7, 8, 9]; v = a > 1 ? (a > 4 ? c.q : d.q) : [1, 2, 3]; o <-- v[a % 3]; d = S(2); d.i <== a; c = S(3); c.i <== a; } component main = M();",
+        // At any depth: a second arm that is a switch as long as its own first arm, and one a known condition takes.
+        "pragma circom 2.1.0; template S(n) { signal input i; signal output q[n]; q[0] <== i * i; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; } template M() { signal input a; signal output o; component c; var v[3] = [7, 8, 9]; v = a > 1 ? (a > 4 ? [4, 5, 6] : (a > 2 ? c.q : [1, 2, 3])) : [1, 2, 3]; o <-- v[a % 3]; c = S(2); c.i <== a; } component main = M();",
+        "pragma circom 2.1.0; template S(n) { signal input i; signal output q[n]; q[0] <== i * i; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; } template M() { signal input a; signal output o; component c; var v[3] = [7, 8, 9]; v = a > 0 ? (a > 1 ? (a > 4 ? [4, 5, 6] : (a > 3 ? [1, 2, 3] : c.q)) : [1, 2, 3]) : [1, 2, 3]; o <-- v[a % 3]; c = S(2); c.i <== a; } component main = M();",
+        "pragma circom 2.1.0; template S(n) { signal input i; signal output q[n]; q[0] <== i * i; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; } template M() { signal input a; signal output o; component c; var v[3] = [7, 8, 9]; v = a > 4 ? [4, 5, 6] : (1 > 2 ? [1, 2, 3] : c.q); o <-- v[a % 3]; c = S(2); c.i <== a; } component main = M();",
     };
     for (programs) |program| {
         errdefer std.debug.print("program {s}\n", .{program});

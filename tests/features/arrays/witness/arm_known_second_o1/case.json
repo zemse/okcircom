@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_known_second_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of inline switches whose known condition takes their second arm, nested in a stored arm: the reference's code moves each into a variable as long as its first arm, a signal array of a component created later, and copies as many cells as both hold"
+}

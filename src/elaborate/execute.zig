@@ -339,9 +339,8 @@ pub const Symbol = struct {
 /// A signal of a component cell not created yet, read in an arm of an inline switch with an unknown condition:
 /// its loads, one per cell of `dims`, name slot `marker` until the cell is created (`Executor.resolveReads`).
 /// With `fit`, a signal of other length fills as many first cells of the row its loads are stored to as both have.
-/// With `nested`, its loads are an arm of an inline switch nested in such a stored arm (`Frame.nested`), the
-/// switch numbered `group`; `cells` is the signal's cell count once resolved, `last` the last load when that
-/// count is short of a second arm's.
+/// `first` is its first load's register, by which an inline switch knows the read that is its arm, `group` then
+/// that switch, one more than its index in `Frame.groups`; `cells` is the signal's cell count once resolved.
 pub const PendingRead = struct {
     cell: *ComponentCell,
     signal: Lookup,
@@ -349,18 +348,34 @@ pub const PendingRead = struct {
     span: api.Span,
     marker: u32,
     fit: bool = false,
-    nested: Nested = .none,
+    first: ?ir.Register = null,
     group: u32 = 0,
     cells: usize = 0,
-    last: ?struct { result: ir.Register, span: api.Span } = null,
     resolved: bool = false,
-    decided: bool = false,
 };
 
-/// Which arm of an inline switch with an unknown condition, itself an arm stored to a row, a read is in. The
-/// reference's code moves that switch into a variable as long as its first arm, each arm and then the store
-/// copying as many cells as both sides have.
-pub const Nested = enum { none, first, second };
+/// An inline switch over arrays that the reference's code moves into a variable as long as its first arm, each
+/// arm and then whatever reads the variable copying as many cells as both sides have: `local` and `width` are
+/// the variable as emitted, a first arm read from a component created later taken as long as the store's row
+/// until `Executor.resolveReads` knows its length. `parent` is the switch it is an arm of, one more than its
+/// index in `Frame.groups`, and `row` the cells of the row it is stored to when it is the arm of a stored
+/// switch (the arrays lane's `storeFolded`); a switch that is neither takes its reads at their emitted lengths
+/// alone.
+pub const Group = struct {
+    parent: u32 = 0,
+    row: ?usize = null,
+    local: u32,
+    width: usize,
+    /// The register of the variable's first cell as the switch's value reads it.
+    loaded: ?ir.Register,
+    arms: [2]Arm,
+    blocks: [2]ir.BlockId,
+    settled: bool = false,
+};
+
+/// An arm of a `Group`: a value of `cells` cells, the `PendingRead` at `read` of `Frame.reads`, or the `Group`
+/// at `group` of `Frame.groups`.
+pub const Arm = union(enum) { cells: usize, read: usize, group: usize };
 
 /// How a `PendingRead` finds its signal once the cell is created: a member at known indexes, or a lane's
 /// `offset`, which gives the child local of the first cell and the number of cells.
@@ -774,11 +789,9 @@ pub const Frame = struct {
     shape: ?[]const usize = null,
     /// Whether `shape` is a row the arm's value is stored to, which a value of other length fills in part.
     fit: bool = false,
-    /// The arm of an inline switch nested in such an arm being evaluated (`PendingRead.nested`), and the
-    /// switch's number, of `groups` numbered so far.
-    nested: Nested = .none,
-    group: u32 = 0,
-    groups: u32 = 0,
+    /// The inline switches over arrays evaluated so far with a `PendingRead` under them, each moved into a
+    /// variable.
+    groups: std.ArrayList(Group) = .empty,
     /// A template body's frame (`Executor.adopt`), not a function's or a bus's.
     body: bool = false,
     /// Per array length of a declaration run in this template body, the value every run computed, or null
@@ -1810,10 +1823,11 @@ pub const Executor = struct {
     pub fn pendingRead(self: *Executor, frame: *Frame, cell: *ComponentCell, signal: Lookup, dims: []const usize, span: api.Span) api.Failure!Value {
         const marker = std.math.sub(u32, std.math.maxInt(u32), std.math.cast(u32, frame.reads.items.len) orelse return error.CapacityExceeded) catch return error.CapacityExceeded;
         const shape = try self.scratch.dupe(usize, dims);
-        try frame.reads.append(self.scratch, .{ .cell = cell, .signal = signal, .dims = shape, .span = span, .marker = marker, .fit = frame.fit, .nested = frame.nested, .group = frame.group });
+        try frame.reads.append(self.scratch, .{ .cell = cell, .signal = signal, .dims = shape, .span = span, .marker = marker, .fit = frame.fit });
         const cells = try self.transient().alloc(Cell, try cellCount(shape));
         for (cells, 0..) |*item, position| {
             const out = try frame.emitter.register();
+            if (position == 0) frame.reads.items[frame.reads.items.len - 1].first = out;
             try frame.emitter.emit(self.scratch, .{ .load_signal = .{ .result = out, .signal = .{ .owner = .{ .component = @fromBackingInt(marker) }, .offset = @intCast(position) }, .span = span } });
             item.* = .{ .value = .non_quadratic, .register = out };
         }
@@ -1830,11 +1844,96 @@ pub const Executor = struct {
         return self.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try self.scratch.dupe(usize, after) } }, dims, span);
     }
 
+    /// The arm of an inline switch `value` is, given the lengths of `Frame.reads` and `Frame.groups` before its
+    /// evaluation: the read or the switch whose first cell it holds, or else a value of its own cells.
+    pub fn armOf(frame: *Frame, value: Value, reads: usize, groups: usize) Arm {
+        if (value.cells.len == 0) return .{ .cells = 0 };
+        const register = value.cells[0].register;
+        for (frame.reads.items[reads..], reads..) |pending, index| {
+            if (pending.first == register and pending.group == 0) return .{ .read = index };
+        }
+        for (frame.groups.items[groups..], groups..) |found, index| {
+            if (found.loaded == register and found.parent == 0 and found.row == null) return .{ .group = index };
+        }
+        return .{ .cells = value.cells.len };
+    }
+
+    /// Records an inline switch moved into the variable of `width` cells at `local`, its arms `arms` in `blocks`
+    /// and `loaded` the first cell of its value.
+    pub fn addGroup(self: *Executor, frame: *Frame, local: u32, width: usize, loaded: ?ir.Register, arms: [2]Arm, blocks: [2]ir.BlockId) api.Failure!void {
+        try frame.groups.append(self.scratch, .{ .local = local, .width = width, .loaded = loaded, .arms = arms, .blocks = blocks });
+        const id = std.math.cast(u32, frame.groups.items.len) orelse return error.CapacityExceeded;
+        for (arms) |arm| switch (arm) {
+            .cells => {},
+            .read => |index| frame.reads.items[index].group = id,
+            .group => |index| frame.groups.items[index].parent = id,
+        };
+    }
+
+    /// Marks the switch whose value `value` is, among those evaluated since `Frame.groups` had `groups`, as
+    /// stored to a row of `row` cells.
+    pub fn storedGroup(frame: *Frame, value: Value, groups: usize, row: usize) void {
+        switch (armOf(frame, value, frame.reads.items.len, groups)) {
+            .group => |index| frame.groups.items[index].row = row,
+            .cells, .read => {},
+        }
+    }
+
+    /// The switch stored to a row that the switch numbered `id` is an arm of, at any depth, or is.
+    fn storedOver(frame: *Frame, id: u32) ?usize {
+        var at = id;
+        while (at != 0) {
+            const found = frame.groups.items[at - 1];
+            if (found.parent == 0) return if (found.row != null) at - 1 else null;
+            at = found.parent;
+        }
+        return null;
+    }
+
+    /// The cells `arm` holds in the reference's code: a switch's variable is as long as its first arm.
+    fn armLength(frame: *Frame, arm: Arm) usize {
+        var at = arm;
+        while (true) switch (at) {
+            .cells => |cells| return cells,
+            .read => |index| return frame.reads.items[index].cells,
+            .group => |index| at = frame.groups.items[index].arms[0],
+        };
+    }
+
+    /// The cells `arm` was emitted with.
+    fn armWidth(frame: *Frame, arm: Arm) api.Failure!usize {
+        return switch (arm) {
+            .cells => |cells| cells,
+            .read => |index| cellCount(frame.reads.items[index].dims),
+            .group => |index| frame.groups.items[index].width,
+        };
+    }
+
+    /// Whether every read under `arm` is resolved.
+    fn armResolved(frame: *Frame, arm: Arm) bool {
+        return switch (arm) {
+            .cells => true,
+            .read => |index| frame.reads.items[index].resolved,
+            .group => |index| armResolved(frame, frame.groups.items[index].arms[0]) and armResolved(frame, frame.groups.items[index].arms[1]),
+        };
+    }
+
+    /// The span of the read that gives `arm` its length, if one does.
+    fn armSpan(frame: *Frame, arm: Arm) ?api.Span {
+        var at = arm;
+        while (true) switch (at) {
+            .cells => return null,
+            .read => |index| return frame.reads.items[index].span,
+            .group => |index| at = frame.groups.items[index].arms[0],
+        };
+    }
+
     /// Gives the loads `pendingRead` emitted for `cell`, now created, its slot and their signals' offsets. A
     /// signal of fewer cells than the loads, stored to a row (`PendingRead.fit`), fills its first cells: the
     /// reference's code copies the signal's length, so a load past it reads back the cell its store writes, or
-    /// zero for a signal row. One of more cells fails when the witness reaches it. Indexes out of bounds fail
-    /// when the witness reaches the loads, as in `speculate`.
+    /// zero for a signal row. One of more cells fills the row, the code copying what both hold. Indexes out of
+    /// bounds fail when the witness reaches the loads, as in `speculate`. A read under a switch stored to a row
+    /// (`Group`) takes any length, the switches' variables deciding what the store copies (`settle`).
     pub fn resolveReads(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
         self.binds += 1;
         return self.resolvePending(frame, cell);
@@ -1842,11 +1941,16 @@ pub const Executor = struct {
 
     /// `resolveReads` of a cell `createComponent` bound, which keeps its component's facts.
     fn resolvePending(self: *Executor, frame: *Frame, cell: *ComponentCell) api.Failure!void {
+        var found = false;
         for (frame.reads.items) |*pending| {
             if (pending.cell != cell or pending.resolved) continue;
+            // The stores taking the loads are in their blocks before any is read back.
+            if (!found) try frame.emitter.flush(self.scratch);
+            found = true;
             pending.resolved = true;
             const marker: ir.Slot = @fromBackingInt(pending.marker);
             const wanted = try cellCount(pending.dims);
+            const stored = storedOver(frame, pending.group) != null;
             const local: u32, const cells: usize = switch (pending.signal) {
                 .member => |member| local: {
                     const child = self.nodes.items[cell.node orelse return self.malformed(pending.span)];
@@ -1858,101 +1962,83 @@ pub const Executor = struct {
                         continue;
                     };
                     const cells = try cellCount(rest);
-                    if (!std.mem.eql(usize, rest, pending.dims) and !pending.fit and !alignedRows(pending, rest)) return self.unsupported(pending.span, arm_arrays);
+                    if (!std.mem.eql(usize, rest, pending.dims) and !pending.fit and !(stored and alignedRows(pending, rest))) return self.unsupported(pending.span, arm_arrays);
                     break :local .{ declared.first + @as(u32, @intCast(offset)), cells };
                 },
                 .lane => |lane| local: {
                     const first, const cells = try lane.offset(lane.context, self, frame, cell, pending.span);
-                    if (cells != wanted and !pending.fit and (pending.nested == .none or pending.dims.len != 1)) return self.unsupported(pending.span, arm_arrays);
+                    if (cells != wanted and !pending.fit and !(stored and pending.dims.len == 1)) return self.unsupported(pending.span, arm_arrays);
                     break :local .{ first, cells };
                 },
             };
-            // The first arm of a nested switch gives the variable it moves into its length: the cells past a
-            // shorter signal are no part of it, so the store copying that variable leaves the row's cells.
-            var outside: std.ArrayList(u32) = .empty;
-            var last: ?struct { list: *std.ArrayList(ir.Instruction), index: usize, span: api.Span } = null;
             for (frame.emitter.blocks.items) |*list| for (list.items, 0..) |*instruction, index| switch (instruction.*) {
                 .load_signal => |*op| if (op.signal.owner == .component and op.signal.owner.component == marker) {
-                    if (op.signal.offset + 1 == wanted) last = .{ .list = list, .index = index, .span = op.span };
                     if (op.signal.offset < cells) {
                         op.signal = .{ .owner = .{ .component = @fromBackingInt(cell.slot) }, .offset = local + op.signal.offset };
                         continue;
                     }
-                    instruction.* = readBack(list.items[index + 1 ..], op.result) orelse return self.unsupported(pending.span, arm_arrays);
-                    // Its store writes a cell of the switch's variable no later load reads (first arm), or one the
-                    // witness fails before reading (second arm).
-                    if (pending.nested != .none and instruction.* == .load_local) {
-                        if (pending.nested == .first) try outside.append(self.scratch, @backingInt(instruction.load_local.local));
-                        instruction.* = .{ .constant = .{ .result = op.result, .value = element(0) } };
-                    }
+                    // Under a stored switch its store writes a cell of a switch's variable that no store reads
+                    // (a first arm, the variable being as long as it) or that `settle` fails before reading.
+                    instruction.* = if (stored)
+                        .{ .constant = .{ .result = op.result, .value = element(0) } }
+                    else
+                        readBack(list.items[index + 1 ..], op.result) orelse return self.unsupported(pending.span, arm_arrays);
                 },
                 else => {},
             };
-            for (frame.emitter.blocks.items) |*list| for (list.items, 0..) |*instruction, index| switch (instruction.*) {
-                .load_local => |op| if (std.mem.indexOfScalar(u32, outside.items, @backingInt(op.local)) != null) {
-                    const back = readBack(list.items[index + 1 ..], op.result) orelse return self.unsupported(pending.span, arm_arrays);
-                    if (back == .load_local and std.mem.indexOfScalar(u32, outside.items, @backingInt(back.load_local.local)) != null) continue;
-                    instruction.* = back;
-                },
-                else => {},
-            };
-            // A signal of more cells than the destination: the reference's code copies its length past the
-            // destination, over memory okcircom does not lay out alike, so the witness fails there. So does one
-            // of fewer cells in the second arm of a nested switch, whose variable's other cells its code never
-            // stores before the copy reads them. In the first arm the variable takes the signal's length, of
-            // which the store copies the row's.
             pending.cells = cells;
-            if (last) |found| switch (pending.nested) {
-                .none => if (cells > wanted) try self.failAfter(frame, found.list, found.index, found.span),
-                .first => {},
-                .second => if (cells < wanted) {
-                    const load = found.list.items[found.index];
-                    pending.last = .{ .result = switch (load) {
-                        .constant => |op| op.result,
-                        .load_signal => |op| op.result,
-                        else => return self.malformed(pending.span),
-                    }, .span = found.span };
+        }
+        if (!found) return;
+        for (frame.groups.items, 0..) |*stored, index| {
+            if (stored.row == null or stored.settled or !armResolved(frame, .{ .group = index })) continue;
+            stored.settled = true;
+            try self.settle(frame, index);
+        }
+    }
+
+    /// Once every read under the switch at `index` of `Frame.groups`, stored to a row, is resolved: the store
+    /// copies as many cells as the row and the switch's variable both have, so a load of that variable past
+    /// its length reads back the cell its store writes, or zero for a signal row. A second arm, at any depth,
+    /// that is shorter than that count leaves cells of its switch's variable unset that the copies up to the
+    /// store then read, so the witness fails when it reaches that arm.
+    fn settle(self: *Executor, frame: *Frame, index: usize) api.Failure!void {
+        const stored = frame.groups.items[index];
+        const length = armLength(frame, .{ .group = index });
+        if (length < stored.width) {
+            const span = armSpan(frame, .{ .group = index }) orelse return;
+            for (frame.emitter.blocks.items) |*list| for (list.items, 0..) |*instruction, position| switch (instruction.*) {
+                .load_local => |op| {
+                    const local = @backingInt(op.local);
+                    if (local < stored.local + length or local >= stored.local + stored.width) continue;
+                    instruction.* = readBack(list.items[position + 1 ..], op.result) orelse return self.unsupported(span, arm_arrays);
                 },
+                else => {},
             };
         }
-        // A second arm's shorter signal leaves cells of the switch's variable unset once both arms' lengths are
-        // known: the variable takes the first arm's, of which the store copies as many as the row has.
-        for (frame.reads.items) |*pending| {
-            if (pending.nested != .second or !pending.resolved or pending.decided) continue;
-            var length = try cellCount(pending.dims);
-            const known = for (frame.reads.items) |other| {
-                if (other.group != pending.group or other.nested != .first) continue;
-                if (!other.resolved) break false;
-                length = @min(length, other.cells);
-            } else true;
-            if (!known) continue;
-            pending.decided = true;
-            const found = pending.last orelse continue;
-            if (pending.cells >= length) continue;
-            for (frame.emitter.blocks.items) |*list| for (list.items, 0..) |instruction, index| {
-                const result = switch (instruction) {
-                    .constant => |op| op.result,
-                    .load_signal => |op| op.result,
-                    else => continue,
-                };
-                if (result == found.result) break try self.failAfter(frame, list, index, found.span);
-            };
+        try self.failShort(frame, index, @min(stored.row.?, length));
+    }
+
+    /// `settle` for the arms of the switch at `index`, the store copying `copied` cells.
+    fn failShort(self: *Executor, frame: *Frame, index: usize, copied: usize) api.Failure!void {
+        const found = frame.groups.items[index];
+        if (found.arms[0] == .group) try self.failShort(frame, found.arms[0].group, copied);
+        const second = found.arms[1];
+        if (armLength(frame, second) < @min(copied, try armWidth(frame, second))) {
+            const span = armSpan(frame, second) orelse return;
+            const list = &frame.emitter.blocks.items[found.blocks[1].index()];
+            const zero = try frame.emitter.register();
+            return list.appendSlice(self.scratch, &.{
+                .{ .constant = .{ .result = zero, .value = element(0) } },
+                .{ .assert = .{ .condition = zero, .span = span } },
+            });
         }
+        if (second == .group) try self.failShort(frame, second.group, copied);
     }
 
-    /// Inserts a failing `assert` after instruction `index` of `list`.
-    fn failAfter(self: *Executor, frame: *Frame, list: *std.ArrayList(ir.Instruction), index: usize, span: api.Span) api.Failure!void {
-        const zero = try frame.emitter.register();
-        try list.insertSlice(self.scratch, index + 1, &.{
-            .{ .constant = .{ .result = zero, .value = element(0) } },
-            .{ .assert = .{ .condition = zero, .span = span } },
-        });
-    }
-
-    /// Whether a nested `pending` read of a signal of lengths `rest` fills its loads row by row: both have the
-    /// same lengths past the first.
+    /// Whether a `pending` read of a signal of lengths `rest` fills its loads row by row: both have the same
+    /// lengths past the first.
     fn alignedRows(pending: *const PendingRead, rest: []const usize) bool {
-        if (pending.nested == .none or rest.len != pending.dims.len or rest.len == 0) return false;
+        if (rest.len != pending.dims.len or rest.len == 0) return false;
         return std.mem.eql(usize, rest[1..], pending.dims[1..]);
     }
 

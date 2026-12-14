@@ -1,0 +1,10 @@
+{
+  "case_id": "arm_known_second_o0",
+  "mode": "O0",
+  "repetitions": 3,
+  "exit_code": 0,
+  "error": null,
+  "wasm_sha256": "7ea4bf0e8077626b4744ccb91226998bdbe40adb65b9258cf9c4ab4ff6e17af1",
+  "wtns_sha256": "8dba661a168c16698e4da3aa9ed11b1afdc148cb4489c39279629e299a511183",
+  "wtns_bytes": 780
+}

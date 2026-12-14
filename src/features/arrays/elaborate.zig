@@ -725,7 +725,9 @@ fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span
 /// A value as both passes of the reference see it: `value` at constraint generation, and `witness` when the
 /// witness holds more: the whole array a folded form selects at run time, where `value` is one
 /// `NonQuadratic` cell (its register the array's first cell).
-const Element = struct { value: Value, witness: ?Value = null };
+/// With `whole`, `value` is all constraint generation holds and `witness` the cells the reference's code copies
+/// of it: the variable an inline switch whose known condition takes its second arm moves into.
+const Element = struct { value: Value, witness: ?Value = null, whole: bool = false };
 
 fn oneCell(ex: *Executor, frame: *Frame, witness: Value) api.Failure!Element {
     const register = if (witness.cells.len > 0) witness.cells[0].register else try ex.constant(frame, 0);
@@ -740,7 +742,7 @@ fn element(ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Element {
         .conditional => |choice| if (try arrayValued(ex, frame, choice.yes) or try arrayValued(ex, frame, choice.no)) {
             const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
             if (condition.value == .number) return .{ .value = try ex.eval(frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no) };
-            return oneCell(ex, frame, try switchArrays(ex, frame, choice.yes, choice.no, condition.register));
+            return switchArrays(ex, frame, choice.yes, choice.no, condition.register, false);
         },
         .name, .index, .member => if (try accessOf(ex, id)) |access| if (frame.find(access.name)) |symbol| {
             if (try partial(ex, frame, id, symbol, access, item.span)) |result| return result;
@@ -951,49 +953,54 @@ fn componentRows(ex: *Executor, frame: *Frame, component: *Component, member: ap
 }
 
 /// An arm of an inline switch `storeFolded` stores, an inline switch there selecting an array whatever its
-/// arms' forms when the store's slot is a row, as the outer one does.
+/// arms' forms when the store's slot is a row, as the outer one does, at any depth. One whose known condition
+/// takes its first arm is that arm, the variable the reference's code moves it into being as long. One that
+/// takes its second arm keeps the length of the first, which constraint generation never evaluates.
 fn armElement(ex: *Executor, frame: *Frame, id: api.NodeId, row: bool) api.Failure!Element {
     const item = try ex.get(id);
     if (!row or item.data != .conditional) return element(ex, frame, id);
     const choice = item.data.conditional;
     const condition = try ex.single(try ex.eval(frame, choice.condition), item.span);
-    if (condition.value == .number) return element(ex, frame, if (field.language.truth(condition.value.number)) choice.yes else choice.no);
-    return oneCell(ex, frame, try switchArrays(ex, frame, choice.yes, choice.no, condition.register));
+    if (condition.value != .number) return switchArrays(ex, frame, choice.yes, choice.no, condition.register, row);
+    if (field.language.truth(condition.value.number)) return armElement(ex, frame, choice.yes, row);
+    return switchArrays(ex, frame, choice.yes, choice.no, null, row);
 }
 
 /// The array an inline switch with an unknown condition selects at run time, the shape of its first arm.
-/// The reference does not run either arm at constraint generation.
-fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, condition: ir.Register) api.Failure!Value {
+/// The reference does not run either arm at constraint generation. With `row` the switch is under an arm
+/// stored to a row (`armElement`); without `condition` its condition is known to take the second arm, which
+/// constraint generation evaluates.
+fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, condition: ?ir.Register, row: bool) api.Failure!Element {
     const parent = frame.emitter.current;
-    frame.speculative += 1;
-    defer frame.speculative -= 1;
-    frame.arms += 1;
-    defer frame.arms -= 1;
     var arms: [2]ir.BlockId = undefined;
     var values: [2]Value = undefined;
+    var forms: [2]execute.Arm = undefined;
+    var taken: Element = undefined;
     var first: u32 = 0;
     const shape = frame.shape;
     defer frame.shape = shape;
     const fit = frame.fit;
     defer frame.fit = fit;
     frame.fit = false;
-    const nested = frame.nested;
-    defer frame.nested = nested;
-    const group = frame.group;
-    defer frame.group = group;
-    if (fit) {
-        frame.groups += 1;
-        frame.group = frame.groups;
-    }
-    for ([_]api.NodeId{ yes, no }, &arms, &values, 0..) |arm, *slot, *value, index| {
+    for ([_]api.NodeId{ yes, no }, &arms, &values, &forms, 0..) |arm, *slot, *value, *form, index| {
+        const unreached = condition != null or index == 0;
+        if (unreached) {
+            frame.speculative += 1;
+            frame.arms += 1;
+        }
+        defer if (unreached) {
+            frame.speculative -= 1;
+            frame.arms -= 1;
+        };
         slot.* = try frame.emitter.block(ex.scratch);
         frame.emitter.current = slot.index();
         // The second arm takes the first's shape.
         if (index == 1) frame.shape = values[0].dims;
-        // A switch that is an arm stored to a row, as `storeFolded` stores it.
-        frame.nested = if (!fit) .none else if (index == 0) .first else .second;
-        const selected = try element(ex, frame, arm);
-        value.* = selected.witness orelse selected.value;
+        const reads = frame.reads.items.len;
+        const groups = frame.groups.items.len;
+        taken = try armElement(ex, frame, arm, row);
+        value.* = taken.witness orelse taken.value;
+        form.* = Executor.armOf(frame, value.*, reads, groups);
         if (index == 0) first = try frame.emitter.local(value.cells.len);
         for (value.cells[0..@min(value.cells.len, values[0].cells.len)], 0..) |cell, position| {
             try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = cell.register } });
@@ -1004,8 +1011,48 @@ fn switchArrays(ex: *Executor, frame: *Frame, yes: api.NodeId, no: api.NodeId, c
         const zero = try ex.constant(frame, 0);
         for (values[1].cells.len..values[0].cells.len) |position| try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(position))), .value = zero } });
     }
-    try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition, .then = arms[0], .otherwise = arms[1] } });
-    return loadLocals(ex, frame, first, values[0].dims, values[0].cells.len);
+    try frame.emitter.emit(ex.scratch, .{ .branch = .{ .condition = condition orelse try ex.constant(frame, 0), .then = arms[0], .otherwise = arms[1] } });
+    const result = try loadLocals(ex, frame, first, values[0].dims, values[0].cells.len);
+    // A switch over arms of lengths known here is as long as its first arm already.
+    if (forms[0] != .cells or forms[1] != .cells) try ex.addGroup(frame, first, result.cells.len, if (result.cells.len > 0) result.cells[0].register else null, forms, arms);
+    if (condition == null and (taken.witness == null or taken.whole)) return .{ .value = taken.value, .witness = result, .whole = true };
+    return oneCell(ex, frame, result);
+}
+
+/// The value `storeFolded` returns for an arm that is `whole`: constraint generation's cells, each reading
+/// the cell of `witness` the reference's code copies, or, past them, what the addressed cell holds (a
+/// variable's value, zero for a signal), so that its store leaves the cell. Cells of `witness` past the
+/// value's are stored here, as the code copies them too.
+fn wholeValue(ex: *Executor, frame: *Frame, target: Target, at: []const usize, value: Value, witness: Value, span: api.Span) api.Failure!Value {
+    var copies: std.ArrayList(Copy) = .empty;
+    _ = insertPlan(ex.scratch, target.dims(), at, value.dims, 0, &copies) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // The caller's store reports it.
+        error.OutOfBounds => return value,
+    };
+    const offset, const rest = execute.locate(target.dims(), at) orelse return value;
+    const cells = try ex.scratch.dupe(Cell, value.cells);
+    const fold = if (target == .variable) try foldFor(ex, frame) else null;
+    for (copies.items) |copy| {
+        const cell = &cells[copy.source];
+        cell.register = if (copy.source < witness.cells.len) witness.cells[copy.source].register else switch (target) {
+            .variable => |variable| try loadLocal(ex, frame, variable.first_local + @as(u32, @intCast(copy.target))),
+            .signal, .input => try ex.constant(frame, 0),
+        };
+        // The variable's cell may hold another value than constraint generation's.
+        if (fold) |state| {
+            if (frame.runtime) cell.value = .non_quadratic else if (cell.value == .number) try state.registers.put(ex.scratch, cell.register, {});
+        }
+    }
+    const row = try count(ex, rest, span);
+    for (value.cells.len..@max(value.cells.len, @min(witness.cells.len, row))) |position| {
+        try target.store(ex, frame, offset + position, witness.cells[position].register, span);
+        if (target != .variable) continue;
+        const variable = target.variable;
+        if (variable.cells[offset + position] != .number) continue;
+        if (frame.runtime) variable.cells[offset + position] = .non_quadratic else try fold.?.locals.put(ex.scratch, variable.first_local + @as(u32, @intCast(offset + position)), {});
+    }
+    return .{ .dims = value.dims, .cells = cells };
 }
 
 /// A variable store at known indexes (`perform_assign` with `is_strict` false). Inside an unknown block every
@@ -1157,9 +1204,6 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
             const fit = frame.fit;
             defer frame.fit = fit;
             frame.fit = true;
-            const nested = frame.nested;
-            defer frame.nested = nested;
-            frame.nested = .none;
             var arms: [2]ir.BlockId = undefined;
             const both = [_]api.NodeId{ choice.yes, choice.no };
             for (if (chosen) |*arm| arm[0..1] else &both, arms[0..if (unknown) 2 else 1]) |arm, *block| {
@@ -1168,8 +1212,11 @@ fn storeFolded(ex: *Executor, frame: *Frame, target: Target, at: []const usize, 
                     frame.emitter.current = block.index();
                 }
                 const mixed = try mixedAccess(ex, frame, arm);
+                const groups = frame.groups.items.len;
                 const selected: Element = if (mixed) |found| .{ .value = try storeMixed(ex, frame, target, at, found, span) orelse continue } else try armElement(ex, frame, arm, row);
                 const value = selected.witness orelse if (unknown) selected.value else return selected.value;
+                if (row) Executor.storedGroup(frame, value, groups, try count(ex, slot.?[1], span));
+                if (!unknown and selected.whole) return try wholeValue(ex, frame, target, at, selected.value, value, span);
                 copies.clearRetainingCapacity();
                 _ = insertPlan(ex.scratch, target.dims(), at, value.dims, 0, &copies) catch |err| switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,

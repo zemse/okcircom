@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_later_longer_taken_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of a whole array of a component created later, of more cells than the variable it is stored to, read in the arm of an inline switch with an unknown condition that the input takes"
+}
