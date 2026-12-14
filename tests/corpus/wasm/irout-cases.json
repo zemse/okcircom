@@ -6917,6 +6917,121 @@
     "o",
     "--irout"
    ]
+  },
+  {
+   "id": "fh2/anon_loop_else_if_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.0;\nfunction f(x){ log(\"f\", x); return x + 1; }\nfunction g(x){ log(\"g\", x); return x + 2; }\nfunction h(x){ log(\"h\", x); return x + 5; }\nfunction z(x){ log(\"z\", x); return x; }\ntemplate A(){ signal input x; signal output y; y <== x + 1; }\ntemplate M(){ signal input a; signal output o[3];\n  for (var i = 0; i < 3; i++) {\n    if (i == 0) { for (var j = 0; j < 2; j++) { _ <== A()(a); } o[i] <-- f(a); } else if (z(a) > 0) o[i] <-- h(a); else o[i] <-- g(a);\n  }\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "fh2/anon_loop_calls_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.0;\nfunction f(x){ log(\"f\", x); return x + 1; }\nfunction g(x){ log(\"g\", x); return x + 2; }\nfunction h(x){ log(\"h\", x); return x + 5; }\nfunction z(x){ log(\"z\", x); return x; }\nfunction q(x){ log(\"q\", x); return x * 3; }\ntemplate A(){ signal input x; signal output y; y <== x + 1; }\ntemplate M(){ signal input a; signal output o[3];\n  for (var i = 0; i < 3; i++) {\n    if (i == 0) { for (var j = 0; j < 2; j++) { log(q(a)); _ <== A()(a); log(g(a)); } o[i] <-- f(a); } else if (z(a) > 0) o[i] <-- h(a); else o[i] <-- g(a);\n  }\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "fh2/anon_loop_while_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.0;\nfunction f(x){ log(\"f\", x); return x + 1; }\nfunction g(x){ log(\"g\", x); return x + 2; }\nfunction h(x){ log(\"h\", x); return x + 5; }\nfunction z(x){ log(\"z\", x); return x; }\nfunction q(x){ log(\"q\", x); return x * 3; }\ntemplate A(){ signal input x; signal output y; y <== x + 1; }\ntemplate M(){ signal input a; signal output o[3];\n  var i = 0;\n  while (i < 3) {\n    if (i == 1) { for (var j = 0; j < 2; j++) { _ <== A()(a); } o[i] <-- f(a); } else if (z(a) > 0) o[i] <-- h(a); else o[i] <-- g(a);\n    i++;\n  }\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "fh2/anon_loop_nested_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.0;\nfunction f(x){ log(\"f\", x); return x + 1; }\nfunction g(x){ log(\"g\", x); return x + 2; }\nfunction h(x){ log(\"h\", x); return x + 5; }\nfunction z(x){ log(\"z\", x); return x; }\nfunction q(x){ log(\"q\", x); return x * 3; }\ntemplate A(){ signal input x; signal output y; y <== x + 1; }\ntemplate M(){ signal input a; signal output o[3];\n  for (var i = 0; i < 3; i++) {\n    if (i == 0) { for (var j = 0; j < 2; j++) { for (var k = 0; k < 2; k++) { _ <== A()(a); } log(q(a)); } o[i] <-- f(a); } else if (z(a) > 0) o[i] <-- h(a); else o[i] <-- g(a);\n  }\n}\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
+  },
+  {
+   "id": "fh2/function_dimension_expression_o1",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.0;\nfunction f(x){ log(\"f\", x); return x + 1; }\nfunction g(x){ log(\"g\", x); return x + 2; }\nfunction h(x){ log(\"h\", x); return x + 5; }\nfunction z(x){ log(\"z\", x); return x; }\nfunction k(x){ var y[2]; y[0] = x; if (x > 3) { var w[1 + 2]; w[0] = f(x); y[1] = w[0]; } else if (z(x) > 0) y[1] = h(x); else y[1] = 0; return g(y[0]) + y[1]; }\ntemplate M(){ signal input a; signal output o; o <-- k(a); }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--wasm",
+    "--wat",
+    "--O1",
+    "-o",
+    "o",
+    "--irout"
+   ]
   }
  ]
 }
