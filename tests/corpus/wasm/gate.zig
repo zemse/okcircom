@@ -51,33 +51,33 @@ const Floor = struct { []const u8, u32 };
 
 /// The fewest exact cases at each other prime (`--prime`); a change that loses one fails the gate.
 const minimum_exact_at = [_]Floor{
-    .{ "bls12377", 908 },
-    .{ "bls12381", 908 },
-    .{ "goldilocks", 908 },
-    .{ "grumpkin", 908 },
-    .{ "pallas", 908 },
-    .{ "secq256r1", 908 },
-    .{ "vesta", 908 },
+    .{ "bls12377", 918 },
+    .{ "bls12381", 918 },
+    .{ "goldilocks", 918 },
+    .{ "grumpkin", 918 },
+    .{ "pallas", 918 },
+    .{ "secq256r1", 918 },
+    .{ "vesta", 918 },
 };
 
 /// The fewest exact BN128 cases; a change that loses one fails the gate.
-const minimum_exact = 908;
+const minimum_exact = 979;
 
 /// The fewest exact real-world corpus `wat` runs.
 const minimum_real_exact = 106;
 
 /// The fewest exact `--irout` cases.
-const minimum_exact_irout = 720;
+const minimum_exact_irout = 738;
 
 /// The fewest exact `--irout` cases at each other prime (`--irout --prime`).
 const minimum_exact_irout_at = [_]Floor{
-    .{ "bls12377", 720 },
-    .{ "bls12381", 720 },
-    .{ "goldilocks", 720 },
-    .{ "grumpkin", 720 },
-    .{ "pallas", 720 },
-    .{ "secq256r1", 720 },
-    .{ "vesta", 720 },
+    .{ "bls12377", 725 },
+    .{ "bls12381", 725 },
+    .{ "goldilocks", 725 },
+    .{ "grumpkin", 725 },
+    .{ "pallas", 725 },
+    .{ "secq256r1", 725 },
+    .{ "vesta", 725 },
 };
 
 /// Cases okcircom rejects without naming a bucket, with the owner, each failing before it writes anything.
