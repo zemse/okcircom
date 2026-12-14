@@ -1418,10 +1418,16 @@ pub const Translator = struct {
             .for_statement => |loop| {
                 if (self.reached(loop.initializer) and !try self.produceVcfItem(loop.initializer)) return false;
                 if (try self.forLoopEmpty(loop.body, loop.step)) return true;
-                // The body of a loop creating anonymous components holds the step; `statement` orders it.
-                const body = try self.node(loop.body);
-                if (body.data == .block and body.data.block.len == 2 and body.span.start == n.span.start and body.span.end == n.span.end) return false;
                 try self.discover(loop.condition);
+                // The body of a loop creating anonymous components holds the step, as `statement` orders it.
+                const body = try self.node(loop.body);
+                if (body.data == .block and body.data.block.len == 2 and body.span.start == n.span.start and body.span.end == n.span.end) {
+                    const wrapped = body.data.block;
+                    if (self.reached(wrapped[0]) and !try self.empty(wrapped[0])) try self.produceVcfBody(wrapped[0]);
+                    if (self.reached(loop.step)) try self.produceVcfBody(loop.step);
+                    if (self.reached(wrapped[1])) try self.produceVcfBody(wrapped[1]);
+                    return true;
+                }
                 if (self.reached(loop.body) and !try self.empty(loop.body)) try self.produceVcfBody(loop.body);
                 if (self.reached(loop.step)) try self.produceVcfBody(loop.step);
             },
