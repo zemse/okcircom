@@ -13,7 +13,18 @@ pub fn minusOne() u256 {
 }
 
 /// Coefficient map. Entry order is insertion order and carries no reference meaning.
-pub const Map = std.array_hash_map.Auto(api.SignalId, u256);
+pub const Map = std.array_hash_map.Custom(api.SignalId, u256, SignalContext, false);
+
+/// Fibonacci hashing of the signal index, far cheaper than Wyhash in Debug; entry order never depends on it.
+pub const SignalContext = struct {
+    pub fn hash(_: SignalContext, key: api.SignalId) u32 {
+        return @truncate((@as(u64, @backingInt(key)) *% 0x9E3779B97F4A7C15) >> 32);
+    }
+
+    pub fn eql(_: SignalContext, a: api.SignalId, b: api.SignalId, _: usize) bool {
+        return a == b;
+    }
+};
 
 pub const Quadratic = struct {
     a: Map,
@@ -336,14 +347,18 @@ pub fn unary(gpa: std.mem.Allocator, op: api.Operator, value: Expression) api.Fa
     };
 }
 
-pub fn element(value: u256) api.FieldElement {
+const little_host = @import("builtin").cpu.arch.endian() == .little;
+
+pub inline fn element(value: u256) api.FieldElement {
     std.debug.assert(value < api.modulus());
+    if (little_host) return .{ .little_endian = @bitCast(value) };
     var bytes: [32]u8 = undefined;
     std.mem.writeInt(u256, &bytes, value, .little);
     return .{ .little_endian = bytes };
 }
 
-pub fn residue(value: api.FieldElement) u256 {
+pub inline fn residue(value: api.FieldElement) u256 {
+    if (little_host) return @bitCast(value.little_endian);
     return std.mem.readInt(u256, &value.little_endian, .little);
 }
 

@@ -12,13 +12,20 @@ pub const bootstrap_stub = false;
 
 pub fn checkSupport() api.Failure!void {}
 
-/// Copies a validated view into a map; duplicate IDs and noncanonical residues are rejected, not merged.
+/// Copies a view into a map; duplicate IDs and noncanonical residues are rejected, not merged, the first
+/// failing term deciding the error as in `LinearCombination.validate`.
 pub fn mapFrom(gpa: std.mem.Allocator, combination: api.LinearCombination) api.Failure!Map {
-    try combination.validate();
     var map: Map = .empty;
     errdefer map.deinit(gpa);
     try map.ensureTotalCapacity(gpa, combination.terms.len);
-    for (combination.terms) |term| map.putAssumeCapacity(term.signal, expression.residue(term.coefficient));
+    const modulus = api.modulus();
+    for (combination.terms) |term| {
+        const coefficient = expression.residue(term.coefficient);
+        if (coefficient >= modulus) return error.NonCanonical;
+        const entry = map.getOrPutAssumeCapacity(term.signal);
+        if (entry.found_existing) return error.InvalidCircuit;
+        entry.value_ptr.* = coefficient;
+    }
     return map;
 }
 
@@ -121,4 +128,30 @@ test "cloneExact keeps order, zero entries and lookups at exactly the map's size
     var empty = try expression.cloneExact(gpa, .empty);
     defer empty.deinit(gpa);
     try std.testing.expectEqual(@as(usize, 0), empty.count());
+}
+
+test "mapFrom fails on the first bad term as validate does, below and above the indexed size" {
+    const gpa = std.testing.allocator;
+    const bad: api.FieldElement = .{ .little_endian = @bitCast(api.modulus()) };
+    var terms: [40]api.Term = undefined;
+    for (&terms, 0..) |*term, index| term.* = .{ .signal = @fromBackingInt(@as(u32, @intCast(2 * index))), .coefficient = expression.element(index) };
+    for ([_]usize{ 5, 40 }) |len| {
+        const lc: api.LinearCombination = .{ .terms = terms[0..len] };
+        var map = try mapFrom(gpa, lc);
+        defer map.deinit(gpa);
+        try std.testing.expectEqual(len, map.count());
+        for (lc.terms, map.keys(), map.values()) |term, signal, value| {
+            try std.testing.expectEqual(term.signal, signal);
+            try std.testing.expectEqual(expression.residue(term.coefficient), value);
+        }
+        var broken = terms;
+        broken[len - 1].signal = broken[0].signal;
+        try std.testing.expectError(error.InvalidCircuit, mapFrom(gpa, .{ .terms = broken[0..len] }));
+        try std.testing.expectError(error.InvalidCircuit, (api.LinearCombination{ .terms = broken[0..len] }).validate());
+        broken[len - 1].coefficient = bad;
+        try std.testing.expectError(error.NonCanonical, mapFrom(gpa, .{ .terms = broken[0..len] }));
+        broken[len - 2].signal = broken[0].signal;
+        try std.testing.expectError(error.InvalidCircuit, mapFrom(gpa, .{ .terms = broken[0..len] }));
+        try std.testing.expectError(error.InvalidCircuit, (api.LinearCombination{ .terms = broken[0..len] }).validate());
+    }
 }
