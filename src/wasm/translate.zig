@@ -1856,7 +1856,6 @@ pub const Translator = struct {
     }
 };
 
-/// Copies a function body with the reads `expansions` names replaced by copies of their initializers.
 fn binaryOp(self: *Translator, op: api.Operator) Error!ir.Op {
     return switch (op) {
         .add => .add,
