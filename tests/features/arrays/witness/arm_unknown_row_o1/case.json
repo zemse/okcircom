@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_unknown_row_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of inline switches stored through unknown indexes into rows of a variable, a signal array and a three dimensional variable, with whole arrays of components created later of fewer and more cells than the row read in their arms, nested under an unknown condition"
+}

@@ -20234,6 +20234,485 @@
         "cw07_array_eq_call_wasm_c_o1_js/generate_witness.js",
         "cw07_array_eq_call_wasm_c_o1_js/witness_calculator.js"
       ]
+    },
+    {
+      "args": [
+        "al60_row_unknown_index_nested_later_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al60_row_unknown_index_nested_later_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; component c;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]]; v[a % 2] = a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\nc = S(3); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 8\nlabels: 9\n\u001b[32mWritten successfully:\u001b[0m ./al60_row_unknown_index_nested_later_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al60_row_unknown_index_nested_later_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al60_row_unknown_index_nested_later_o1.circom",
+        "al60_row_unknown_index_nested_later_o1.r1cs",
+        "al60_row_unknown_index_nested_later_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "al61_row_unknown_index_nested_later_signal_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al61_row_unknown_index_nested_later_signal_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; component c;\nsignal v[2][3]; v[a % 2] <-- a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\nc = S(3); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 8\nlabels: 15\n\u001b[32mWritten successfully:\u001b[0m ./al61_row_unknown_index_nested_later_signal_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al61_row_unknown_index_nested_later_signal_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al61_row_unknown_index_nested_later_signal_o1.circom",
+        "al61_row_unknown_index_nested_later_signal_o1.r1cs",
+        "al61_row_unknown_index_nested_later_signal_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "al62_row_unknown_index_later_fewer_cells_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al62_row_unknown_index_later_fewer_cells_o0.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; component c;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]]; v[a % 2] = a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\nc = S(2); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 8\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m ./al62_row_unknown_index_later_fewer_cells_o0.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al62_row_unknown_index_later_fewer_cells_o0.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al62_row_unknown_index_later_fewer_cells_o0.circom",
+        "al62_row_unknown_index_later_fewer_cells_o0.r1cs",
+        "al62_row_unknown_index_later_fewer_cells_o0.sym"
+      ]
+    },
+    {
+      "args": [
+        "al63_row_unknown_index_later_more_cells_o2.circom",
+        "--O2",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al63_row_unknown_index_later_more_cells_o2.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; component c;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]]; v[a % 2] = a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\nc = S(4); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 6\nlabels: 10\n\u001b[32mWritten successfully:\u001b[0m ./al63_row_unknown_index_later_more_cells_o2.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al63_row_unknown_index_later_more_cells_o2.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al63_row_unknown_index_later_more_cells_o2.circom",
+        "al63_row_unknown_index_later_more_cells_o2.r1cs",
+        "al63_row_unknown_index_later_more_cells_o2.sym"
+      ]
+    },
+    {
+      "args": [
+        "al64_row_unknown_index_one_level_later_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al64_row_unknown_index_one_level_later_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; component c;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]]; v[a % 2] = a > 1 ? c.q : [10, 11, 12];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\nc = S(2); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 2\nnon-linear constraints: 1\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 7\nlabels: 8\n\u001b[32mWritten successfully:\u001b[0m ./al64_row_unknown_index_one_level_later_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al64_row_unknown_index_one_level_later_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al64_row_unknown_index_one_level_later_o1.circom",
+        "al64_row_unknown_index_one_level_later_o1.r1cs",
+        "al64_row_unknown_index_one_level_later_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "al65_row_unknown_index_two_indexes_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al65_row_unknown_index_two_indexes_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; component c; component d;\nvar v[2][2][3]; v[a % 2][(a >> 1) % 2] = a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12];\no[0] <-- v[0][1][a % 3]; o[1] <-- v[1][a % 2][(a + 1) % 3]; o[2] <-- v[a % 2][0][2] + v[1][1][1];\nc = S(2); c.i <== a; d = S(4); d.i <== a + 1; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 2\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 12\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./al65_row_unknown_index_two_indexes_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al65_row_unknown_index_two_indexes_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al65_row_unknown_index_two_indexes_o1.circom",
+        "al65_row_unknown_index_two_indexes_o1.r1cs",
+        "al65_row_unknown_index_two_indexes_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "al66_row_unknown_index_second_arm_shorter_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al66_row_unknown_index_second_arm_shorter_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; component c; component d;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]]; v[a % 2] = a > 1 ? (a > 4 ? [4, 5, 6] : c.q) : [10, 11, 12];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\nc = S(2); c.i <== a; d = S(4); d.i <== a + 1; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 2\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 3\nwires: 12\nlabels: 13\n\u001b[32mWritten successfully:\u001b[0m ./al66_row_unknown_index_second_arm_shorter_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al66_row_unknown_index_second_arm_shorter_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al66_row_unknown_index_second_arm_shorter_o1.circom",
+        "al66_row_unknown_index_second_arm_shorter_o1.r1cs",
+        "al66_row_unknown_index_second_arm_shorter_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "al67_row_unknown_index_deep_loop_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al67_row_unknown_index_deep_loop_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; signal output p[3]; component c; component d;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]];\nfor (var j = 0; j < 2; j++) {\n  v[(a + j) % 2] = (a >> 0) & 1 == 1 ? ((a >> 1) & 1 == 1 ? ((a >> 2) & 1 == 1 ? c.q : [4, 5, j]) : d.q) : (2 > 1 ? [10, 11, 12 + j] : c.q);\n}\nsignal w[2][3];\nw[a % 2] <-- 2 > 1 ? ((a >> 1) & 1 == 1 ? d.q : (2 > 1 ? [16, 17, 18] : c.q)) : [19, 20, 21];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\np[0] <-- w[0][a % 3]; p[1] <-- w[1][(a + 1) % 3]; p[2] <-- w[a % 2][2];\nc = S(2); c.i <== a; d = S(4); d.i <== a + 1; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 2\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 6\nwires: 15\nlabels: 22\n\u001b[32mWritten successfully:\u001b[0m ./al67_row_unknown_index_deep_loop_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al67_row_unknown_index_deep_loop_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al67_row_unknown_index_deep_loop_o1.circom",
+        "al67_row_unknown_index_deep_loop_o1.r1cs",
+        "al67_row_unknown_index_deep_loop_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "al68_row_unknown_index_wasm_c_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al68_row_unknown_index_wasm_c_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; signal output p[3]; signal output r[3]; component c; component d;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]];\nv[a % 2] = a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12];\nsignal w[2][3];\nw[(a + 1) % 2] <-- (a >> 0) & 1 == 1 ? ((a >> 2) & 1 == 1 ? c.q : d.q) : [13, 14, 15];\nvar u[2][2][3];\nu[a % 2][(a >> 1) % 2] = a > 2 ? c.q : d.q;\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\np[0] <-- w[0][a % 3]; p[1] <-- w[1][(a + 1) % 3]; p[2] <-- w[(a + 1) % 2][2];\nr[0] <-- u[0][1][a % 3]; r[1] <-- u[1][a % 2][(a + 1) % 3]; r[2] <-- u[a % 2][0][2] + u[1][1][1];\nc = S(2); c.i <== a; d = S(4); d.i <== a + 1; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 2\nlinear constraints: 5\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 9\nwires: 18\nlabels: 25\n\u001b[32mWritten successfully:\u001b[0m ./al68_row_unknown_index_wasm_c_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al68_row_unknown_index_wasm_c_o1.sym\n\u001b[32mWritten successfully:\u001b[0m ./al68_row_unknown_index_wasm_c_o1_cpp/al68_row_unknown_index_wasm_c_o1.cpp and ./al68_row_unknown_index_wasm_c_o1_cpp/al68_row_unknown_index_wasm_c_o1.dat\n\u001b[32mWritten successfully:\u001b[0m ./al68_row_unknown_index_wasm_c_o1_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mWritten successfully:\u001b[0m ./al68_row_unknown_index_wasm_c_o1_js/al68_row_unknown_index_wasm_c_o1.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al68_row_unknown_index_wasm_c_o1.circom",
+        "al68_row_unknown_index_wasm_c_o1.r1cs",
+        "al68_row_unknown_index_wasm_c_o1.sym",
+        "al68_row_unknown_index_wasm_c_o1_cpp/Makefile",
+        "al68_row_unknown_index_wasm_c_o1_cpp/al68_row_unknown_index_wasm_c_o1.cpp",
+        "al68_row_unknown_index_wasm_c_o1_cpp/al68_row_unknown_index_wasm_c_o1.dat",
+        "al68_row_unknown_index_wasm_c_o1_cpp/calcwit.cpp",
+        "al68_row_unknown_index_wasm_c_o1_cpp/calcwit.hpp",
+        "al68_row_unknown_index_wasm_c_o1_cpp/circom.hpp",
+        "al68_row_unknown_index_wasm_c_o1_cpp/fr.asm",
+        "al68_row_unknown_index_wasm_c_o1_cpp/fr.cpp",
+        "al68_row_unknown_index_wasm_c_o1_cpp/fr.hpp",
+        "al68_row_unknown_index_wasm_c_o1_cpp/main.cpp",
+        "al68_row_unknown_index_wasm_c_o1_js/al68_row_unknown_index_wasm_c_o1.wasm",
+        "al68_row_unknown_index_wasm_c_o1_js/generate_witness.js",
+        "al68_row_unknown_index_wasm_c_o1_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "al69_row_unknown_index_deep_wasm_c_o2.circom",
+        "--O2",
+        "--r1cs",
+        "--sym",
+        "--wasm",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al69_row_unknown_index_deep_wasm_c_o2.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[3]; signal output p[3]; component c; component d;\nvar v[2][3] = [[7, 8, 9], [1, 2, 3]];\nfor (var j = 0; j < 2; j++) {\n  v[(a + j) % 2] = (a >> 0) & 1 == 1 ? ((a >> 1) & 1 == 1 ? ((a >> 2) & 1 == 1 ? c.q : [4, 5, j]) : d.q) : (2 > 1 ? [10, 11, 12 + j] : c.q);\n}\nsignal w[2][3];\nw[a % 2] <-- 2 > 1 ? ((a >> 1) & 1 == 1 ? d.q : (2 > 1 ? [16, 17, 18] : c.q)) : [19, 20, 21];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][(a + 1) % 3]; o[2] <-- v[a % 2][2];\np[0] <-- w[0][a % 3]; p[1] <-- w[1][(a + 1) % 3]; p[2] <-- w[a % 2][2];\nc = S(2); c.i <== a; d = S(4); d.i <== a + 1; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 3\nnon-linear constraints: 2\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 6\nwires: 10\nlabels: 22\n\u001b[32mWritten successfully:\u001b[0m ./al69_row_unknown_index_deep_wasm_c_o2.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al69_row_unknown_index_deep_wasm_c_o2.sym\n\u001b[32mWritten successfully:\u001b[0m ./al69_row_unknown_index_deep_wasm_c_o2_cpp/al69_row_unknown_index_deep_wasm_c_o2.cpp and ./al69_row_unknown_index_deep_wasm_c_o2_cpp/al69_row_unknown_index_deep_wasm_c_o2.dat\n\u001b[32mWritten successfully:\u001b[0m ./al69_row_unknown_index_deep_wasm_c_o2_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mWritten successfully:\u001b[0m ./al69_row_unknown_index_deep_wasm_c_o2_js/al69_row_unknown_index_deep_wasm_c_o2.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al69_row_unknown_index_deep_wasm_c_o2.circom",
+        "al69_row_unknown_index_deep_wasm_c_o2.r1cs",
+        "al69_row_unknown_index_deep_wasm_c_o2.sym",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/Makefile",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/al69_row_unknown_index_deep_wasm_c_o2.cpp",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/al69_row_unknown_index_deep_wasm_c_o2.dat",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/calcwit.cpp",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/calcwit.hpp",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/circom.hpp",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/fr.asm",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/fr.cpp",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/fr.hpp",
+        "al69_row_unknown_index_deep_wasm_c_o2_cpp/main.cpp",
+        "al69_row_unknown_index_deep_wasm_c_o2_js/al69_row_unknown_index_deep_wasm_c_o2.wasm",
+        "al69_row_unknown_index_deep_wasm_c_o2_js/generate_witness.js",
+        "al69_row_unknown_index_deep_wasm_c_o2_js/witness_calculator.js"
+      ]
+    },
+    {
+      "args": [
+        "al70_call_argument_nested_later_switch_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al70_call_argument_nested_later_switch_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\nfunction sum(L) { var s = 0; for (var i = 0; i < 3; i++) s += L[i]; return s; }\ntemplate M(){ signal input a; signal output o; component c; var L[3] = [1, 2, 3];\no <-- sum(a > 1 ? (a > 4 ? c.q : L) : L);\nc = S(3); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"al70_call_argument_nested_later_switch_o1.circom\":3:63\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function sum(L) { var s = 0; for (var i = 0; i < 3; i++) s += \u001b[0m\u001b[31mL[i]\u001b[0m; return s; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->sum\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "al70_call_argument_nested_later_switch_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "al71_call_argument_later_switch_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al71_call_argument_later_switch_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\nfunction sum(L) { var s = 0; for (var i = 0; i < 3; i++) s += L[i]; return s; }\ntemplate M(){ signal input a; signal output o; component c; var L[3] = [1, 2, 3];\no <-- sum(a > 1 ? c.q : L);\nc = S(3); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Out of bounds exception\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"al71_call_argument_later_switch_o1.circom\":3:63\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m3\u001b[0m \u001b[0m\u001b[34m│\u001b[0m function sum(L) { var s = 0; for (var i = 0; i < 3; i++) s += \u001b[0m\u001b[31mL[i]\u001b[0m; return s; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                               \u001b[0m\u001b[31m^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n     ->sum\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "al71_call_argument_later_switch_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "al72_inline_array_nested_later_switch_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al72_inline_array_nested_later_switch_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[2]; component c;\nvar v[2][3] = [a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12], [1, 2, 3]];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][1];\nc = S(3); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "class C: Circom panics (execute.rs:1032, index out of bounds) on an inline array whose first element is an inline switch with an unknown condition, one NonQuadratic cell, narrower than the row after it, here with a whole signal of a component created later in a nested arm; okcircom refuses at arrays/elaborate.zig, saying the reference crashes",
+      "exit": 101,
+      "stdout": "",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:1032:56:\nindex out of bounds: the len is 1 but the index is 1\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "al72_inline_array_nested_later_switch_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "al73_inline_array_nested_later_switch_signal_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "listed",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al73_inline_array_nested_later_switch_signal_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate S(n){ signal input i; signal output q[n]; q[0] <== i * i + 30; for (var k = 1; k < n; k++) q[k] <== q[k-1] + k; }\ntemplate M(){ signal input a; signal output o[2]; component c;\nsignal v[2][3]; v <-- [a > 1 ? (a > 4 ? c.q : [4, 5, 6]) : [10, 11, 12], [1, 2, 3]];\no[0] <-- v[0][a % 3]; o[1] <-- v[1][1];\nc = S(3); c.i <== a; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "reason": "class C: Circom panics (execute.rs:1032, index out of bounds) on an inline array whose first element is an inline switch with an unknown condition, one NonQuadratic cell, narrower than the row after it, here with a whole signal of a component created later in a nested arm; okcircom refuses at arrays/elaborate.zig, saying the reference crashes",
+      "exit": 101,
+      "stdout": "",
+      "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:1032:56:\nindex out of bounds: the len is 1 but the index is 1\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+      "files": [
+        "al73_inline_array_nested_later_switch_signal_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "al74_row_unknown_index_mismatched_length_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al74_row_unknown_index_mismatched_length_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate M(){ signal input a; signal output o[3]; signal w[2][3]; w[a % 2] <-- [1, 2, 3]; o[0] <-- w[0][0]; o[1] <-- w[1][1]; o[2] <-- w[a % 2][2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Typing error found: mismatched dimensions.\n Expected length: 2, given 3\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"al74_row_unknown_index_mismatched_length_o1.circom\":2:67\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal output o[3]; signal w[2][3]; \u001b[0m\u001b[31mw[a % 2] <-- [1, 2, 3]\u001b[0m; o[0] <-- w[0][0]; o[1] <-- w[1][1]; o[2] <-- w[a % 2][2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                   \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "al74_row_unknown_index_mismatched_length_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "al75_row_unknown_index_known_switch_mismatched_length_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al75_row_unknown_index_known_switch_mismatched_length_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate M(){ signal input a; signal output o[3]; signal w[2][3]; w[a % 2] <-- 2 > 1 ? [1, 2, 3] : [4, 5, 6]; o[0] <-- w[0][0]; o[1] <-- w[1][1]; o[2] <-- w[a % 2][2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 1,
+      "stdout": "",
+      "stderr": "\u001b[0m\u001b[1m\u001b[38;5;9merror[T3001]\u001b[0m\u001b[1m: Typing error found: mismatched dimensions.\n Expected length: 2, given 3\u001b[0m\n  \u001b[0m\u001b[34m┌─\u001b[0m \"al75_row_unknown_index_known_switch_mismatched_length_o1.circom\":2:67\n  \u001b[0m\u001b[34m│\u001b[0m\n\u001b[0m\u001b[34m2\u001b[0m \u001b[0m\u001b[34m│\u001b[0m template M(){ signal input a; signal output o[3]; signal w[2][3]; \u001b[0m\u001b[31mw[a % 2] <-- 2 > 1 ? [1, 2, 3] : [4, 5, 6]\u001b[0m; o[0] <-- w[0][0]; o[1] <-- w[1][1]; o[2] <-- w[a % 2][2]; }\n  \u001b[0m\u001b[34m│\u001b[0m                                                                   \u001b[0m\u001b[31m^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\u001b[0m \u001b[0m\u001b[31mfound here\u001b[0m\n  \u001b[0m\u001b[34m│\u001b[0m\n  \u001b[0m\u001b[34m=\u001b[0m call trace:\n    ->M\n\n\u001b[31mprevious errors were found\u001b[0m\n",
+      "files": [
+        "al75_row_unknown_index_known_switch_mismatched_length_o1.circom"
+      ]
+    },
+    {
+      "args": [
+        "al76_row_unknown_index_known_switch_over_unknown_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "al76_row_unknown_index_known_switch_over_unknown_o1.circom",
+            "bytes": "pragma circom 2.1.0;\ntemplate M(){ signal input a; signal output o[3]; signal w[2][3]; w[a % 2] <-- 2 > 1 ? (a > 2 ? [1, 2, 3] : [7, 8, 9]) : [4, 5, 6]; o[0] <-- w[0][0]; o[1] <-- w[1][1]; o[2] <-- w[a % 2][2]; }\ncomponent main = M();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 0\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 3\nwires: 4\nlabels: 11\n\u001b[32mWritten successfully:\u001b[0m ./al76_row_unknown_index_known_switch_over_unknown_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./al76_row_unknown_index_known_switch_over_unknown_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "al76_row_unknown_index_known_switch_over_unknown_o1.circom",
+        "al76_row_unknown_index_known_switch_over_unknown_o1.r1cs",
+        "al76_row_unknown_index_known_switch_over_unknown_o1.sym"
+      ]
     }
   ]
 }

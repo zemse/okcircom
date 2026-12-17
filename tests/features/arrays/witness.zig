@@ -4,8 +4,8 @@
 //! later or waiting for tagged inputs, whole arrays and bus fields of components created later, also of fewer
 //! or more cells than the variable or signal array they are stored to, or read in an arm of a switch nested in
 //! such an arm at any depth or in the arm a known condition selects, switches whose known condition takes
-//! their second arm keeping the length of the first, constant indexes past a signal of one, call arms stored
-//! into signal arrays), and whole signals of a mixed component array read through an unknown index. Each case under `witness/` was captured from the pinned
+//! their second arm keeping the length of the first, switches stored through an unknown index into a row,
+//! constant indexes past a signal of one, call arms stored into signal arrays), and whole signals of a mixed component array read through an unknown index. Each case under `witness/` was captured from the pinned
 //! reference's `--wasm` witness by `tools/witness_reference/capture.sh` and must give the reference's `.wtns`
 //! bytes. Run from `tests/all.zig`, which links the witness lanes the lane's own tests do not.
 const std = @import("std");
@@ -69,6 +69,11 @@ const cases = [_]Case{
     embed("arm_known_second_o0"),
     embed("arm_known_second_o1"),
     embed("arm_later_longer_taken_o1"),
+    embed("arm_unknown_row_o0"),
+    embed("arm_unknown_row_o1"),
+    embed("arm_unknown_row_deep_o0"),
+    embed("arm_unknown_row_deep_o1"),
+    embed("arm_unknown_row_known_o1"),
     embed("unknown_mixed_index_o0"),
     embed("unknown_mixed_index_o1"),
     embed("unknown_mixed_index_first_o1"),

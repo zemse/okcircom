@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_unknown_row_known_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of an inline switch whose known condition selects one with an unknown condition, stored through an unknown index into a row of a signal array"
+}

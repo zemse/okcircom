@@ -1,0 +1,5 @@
+{
+  "case_id": "arm_unknown_row_deep_o1",
+  "mode": "O1",
+  "provenance": "Written for the arrays lane witness regression of inline switches nested three levels deep stored through an unknown index in a loop, whole arrays of components created later of fewer and more cells than the row in their arms, and known conditions selecting a switch stored through an unknown index into a signal array"
+}

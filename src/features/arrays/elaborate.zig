@@ -1337,9 +1337,60 @@ fn storeNode(ex: *Executor, frame: *Frame, variable: *Variable, at: []const usiz
     return storeVariable(ex, frame, variable, at, value, span);
 }
 
+/// An inline switch stored through unknown indexes `items` into a row of `target`'s: the reference's code is
+/// `if (c) target[i] = yes; else target[i] = no;` as at known indexes, so it runs as `storeFolded` on a
+/// variable holding the row `items` select at run time (zero for a signal, whose cells left are unset), whose
+/// cells are then stored to that row. Constraint generation stores its one `NonQuadratic` cell through the
+/// unknown indexes. The value constraint generation checks, when the switch is not folded.
+fn storeSwitchUnknown(ex: *Executor, frame: *Frame, target: Target, items: []const Index, value_node: api.NodeId, span: api.Span) api.Failure!?Value {
+    const dims = target.dims();
+    if (items.len > dims.len) return ex.malformed(span);
+    const rest = dims[items.len..];
+    const stride = try count(ex, rest, span);
+    const flat = try flatIndex(ex, frame, dims, items, span);
+    const first = try zeroLocals(ex, frame, stride);
+    if (target == .variable) {
+        var row: usize = 0;
+        while (stride > 0 and row < target.variable.cells.len) : (row += stride) {
+            const parent = try open(ex, frame, try selects(ex, frame, flat, 0, row, span));
+            for (0..stride) |cell| {
+                const out = try loadLocal(ex, frame, target.variable.first_local + @as(u32, @intCast(row + cell)));
+                try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(cell))), .value = out } });
+            }
+            close(frame, parent);
+        }
+    }
+    const cells = try ex.scratch.alloc(Expression, stride);
+    @memset(cells, .non_quadratic);
+    var row_variable: Variable = .{ .dims = rest, .cells = cells, .first_local = first };
+    const stored = try storeFolded(ex, frame, .{ .variable = &row_variable }, &.{}, value_node, span) orelse try ex.eval(frame, value_node);
+    // A folded store has already happened and returns no cells.
+    var copies: std.ArrayList(Copy) = .empty;
+    if (stored.cells.len > 0) _ = insertPlan(ex.scratch, rest, &.{}, stored.dims, 0, &copies) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // Type checking rejects a value with more dimensions than the row (T2061).
+        error.OutOfBounds => return ex.malformed(span),
+    };
+    for (copies.items) |copy| try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(first + @as(u32, @intCast(copy.target))), .value = stored.cells[copy.source].register } });
+    const row_value = try loadLocals(ex, frame, first, rest, stride);
+    var at: usize = 0;
+    const total = try count(ex, dims, span);
+    while (stride > 0 and at < total) : (at += stride) {
+        const parent = try open(ex, frame, try selects(ex, frame, flat, 0, at, span));
+        for (row_value.cells, 0..) |cell, position| try target.store(ex, frame, at + position, cell.register, span);
+        close(frame, parent);
+    }
+    if (target == .variable) @memset(target.variable.cells, .non_quadratic);
+    return if (stored.cells.len > 0) stored else null;
+}
+
 fn assignVariable(ex: *Executor, frame: *Frame, variable: *Variable, access: Access, value_node: api.NodeId, span: api.Span) api.Failure!void {
     const items = try indexes(ex, frame, access.before, span);
     if (try numbers(ex, items)) |at| return storeNode(ex, frame, variable, at, value_node, span);
+    if (items.len <= variable.dims.len and try rowSwitch(ex, variable.dims[items.len..], value_node)) {
+        _ = try storeSwitchUnknown(ex, frame, .{ .variable = variable }, items, value_node, span);
+        return;
+    }
     const value = try element(ex, frame, value_node);
     return storeUnknown(ex, frame, variable, items, value.witness orelse value.value, span);
 }
@@ -1424,6 +1475,17 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
         if (signal.kind == .input) return ex.fail(.assignment_input, span);
         break :blk try storeFolded(ex, frame, .{ .signal = .{ .signal = signal, .origin = origin } }, at, value_node, span);
     } else null;
+    if (known_at == null and signal.kind != .input and items.len <= signal.dims.len and try rowSwitch(ex, signal.dims[items.len..], value_node)) {
+        const switched = try storeSwitchUnknown(ex, frame, .{ .signal = .{ .signal = signal, .origin = origin } }, items, value_node, span);
+        const state = try ex.currentState(frame, span);
+        if (switched) |value| {
+            if (value.dims.len > signal.dims.len) return ex.fail(.out_of_bounds, span);
+            for (value.dims, signal.dims[0..value.dims.len]) |given, length| if (given != length) return ex.failDetail(.mismatched_dimensions, span, .{ .lengths = .{ length, given } });
+        }
+        try ex.markAssigned(signal.states, state, span);
+        if (origin == .constrained) return ex.unsupported(span, "constraints through unknown indexes are not supported");
+        return;
+    }
     // Through unknown indexes a folded value is checked as its one cell and stored whole.
     const unknown_value: ?Element = if (known_at == null) try element(ex, frame, value_node) else null;
     const value = folded orelse if (unknown_value) |result| result.value else try ex.eval(frame, value_node);
@@ -1451,7 +1513,7 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
     }
     if (items.len > signal.dims.len) return ex.malformed(span);
     if (value.dims.len > signal.dims.len) return ex.fail(.out_of_bounds, span);
-    for (value.dims, signal.dims[0..value.dims.len]) |given, length| if (given != length) return ex.fail(.mismatched_dimensions, span);
+    for (value.dims, signal.dims[0..value.dims.len]) |given, length| if (given != length) return ex.failDetail(.mismatched_dimensions, span, .{ .lengths = .{ length, given } });
     try ex.markAssigned(signal.states, state, span);
     // Type checking rejects constraints through unknown indexes (T20462).
     if (origin == .constrained) return ex.unsupported(span, "constraints through unknown indexes are not supported");

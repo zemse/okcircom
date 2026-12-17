@@ -341,6 +341,8 @@ pub const Symbol = struct {
 /// With `fit`, a signal of other length fills as many first cells of the row its loads are stored to as both have.
 /// `first` is its first load's register, by which an inline switch knows the read that is its arm, `group` then
 /// that switch, one more than its index in `Frame.groups`; `cells` is the signal's cell count once resolved.
+/// With `unsized`, its lengths were not known where it was read, so it is one load, and okcircom refuses it
+/// when it would resolve: constraint generation, which sees the switch as one cell, may fail first.
 pub const PendingRead = struct {
     cell: *ComponentCell,
     signal: Lookup,
@@ -351,6 +353,7 @@ pub const PendingRead = struct {
     first: ?ir.Register = null,
     group: u32 = 0,
     cells: usize = 0,
+    unsized: bool = false,
     resolved: bool = false,
 };
 
@@ -1264,7 +1267,7 @@ pub const Executor = struct {
         }
         try self.statements(&frame, items);
         try self.offerFinish(&frame);
-        for (frame.reads.items) |pending| if (!pending.resolved) return self.fail(.uninitialized_component, pending.span);
+        for (frame.reads.items) |pending| if (!pending.resolved) return if (pending.unsized) self.unsupported(pending.span, arm_arrays) else self.fail(.uninitialized_component, pending.span);
         // `environment_check_all_components_assigned`, in declaration order.
         for (frame.components.items) |component| {
             for (component.cells) |cell| {
@@ -1837,11 +1840,13 @@ pub const Executor = struct {
     /// A `pendingRead` of signal `member` at known indexes `after` of `cell` of `component`, its dimensions the
     /// ones `laterWire` and `laterDims` find.
     pub fn laterRead(self: *Executor, frame: *Frame, component: *Component, cell: *ComponentCell, member: api.NameId, after: []const usize, span: api.Span) api.Failure!Value {
-        const dims: []const usize = dims: {
+        const dims: ?[]const usize = dims: {
             const wire = try self.laterWire(frame, component.name, &.{member}) orelse break :dims &.{};
-            break :dims try self.laterDims(frame, wire, after.len) orelse return self.unsupported(span, arm_arrays);
+            break :dims try self.laterDims(frame, wire, after.len);
         };
-        return self.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try self.scratch.dupe(usize, after) } }, dims, span);
+        const value = try self.pendingRead(frame, cell, .{ .member = .{ .name = member, .after = try self.scratch.dupe(usize, after) } }, dims orelse &.{}, span);
+        if (dims == null) frame.reads.items[frame.reads.items.len - 1].unsized = true;
+        return value;
     }
 
     /// The arm of an inline switch `value` is, given the lengths of `Frame.reads` and `Frame.groups` before its
@@ -1944,6 +1949,7 @@ pub const Executor = struct {
         var found = false;
         for (frame.reads.items) |*pending| {
             if (pending.cell != cell or pending.resolved) continue;
+            if (pending.unsized) return self.unsupported(pending.span, arm_arrays);
             // The stores taking the loads are in their blocks before any is read back.
             if (!found) try frame.emitter.flush(self.scratch);
             found = true;
