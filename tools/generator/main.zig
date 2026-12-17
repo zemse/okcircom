@@ -793,7 +793,7 @@ test "where the reference panics, okcircom must write the same stdout and output
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    const stderr = "\nthread 'main' (67409396) panicked at program_structure/src/abstract_syntax_tree/ast.rs:437:13:\nreduces_to knowledge is been look at without being initialized\n";
+    const stderr = "\nthread 'main' ({thread}) panicked at program_structure/src/abstract_syntax_tree/ast.rs:437:13:\nreduces_to knowledge is been look at without being initialized\n";
     const location = codegen.panicLocation(stderr).?;
     const theirs: Outcome = .{ .class = .crash, .exit_code = 101, .stderr = stderr };
     var ours: Outcome = .{ .class = .rejected, .exit_code = 1, .stderr = "okcircom: error[semantic/unsupported_feature]: circom panics on a parallel operator over an expression at main.circom:44:26\n" };
