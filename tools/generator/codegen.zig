@@ -691,6 +691,7 @@ test "a reference panic is located and okcircom must write what it wrote, then r
     const arena = arena_state.allocator();
     const stderr = "\nthread 'main' ({thread}) panicked at compiler/src/intermediate_representation/translate.rs:824:9:\ninternal error: entered unreachable code: This expression is syntactic sugar\n";
     try std.testing.expectEqualStrings("compiler/src/intermediate_representation/translate.rs:824:9", panicLocation(stderr).?);
+    try std.testing.expectEqualStrings("a.rs:1:2", panicLocation("\nthread 'main' (16493894) panicked at a.rs:1:2:\nboom\n").?);
     try std.testing.expectEqual(@as(?[]const u8, null), panicLocation("error[T3001]: panicked at nothing\n"));
     const files = [_]File{ .{ .path = "main_c.r1cs", .bytes = "r" }, .{ .path = "main_c.sym", .bytes = "s" } };
     const theirs: Ran = .{ .class = .crash, .exit_code = 101, .stdout = "template instances: 1\n", .stderr = stderr, .files = &files };
