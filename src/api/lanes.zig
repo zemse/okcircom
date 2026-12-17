@@ -28,7 +28,7 @@ pub const entries = [_]Entry{
     .{ .name = "witness_io", .bucket = "B25", .source = "src/witness/io/root.zig", .tests = "tests/witness/io/root.zig", .dependencies = &.{ "witness_runtime", "field" } },
     .{ .name = "witness_reference", .bucket = "B25", .source = "tools/witness_reference/root.zig", .tests = "tools/witness_reference/root.zig" },
     .{ .name = "witness_codegen", .bucket = "B33", .source = "src/witness/codegen/root.zig", .tests = "tests/witness/codegen/root.zig", .dependencies = &.{ "witness_plan", "field", "witness_runtime", "witness_io" } },
-    .{ .name = "wasm", .bucket = "B39", .source = "src/wasm/root.zig", .tests = "tests/wasm/root.zig", .dependencies = &.{ "elaborate", "functions", "buses", "output" } },
+    .{ .name = "wasm", .bucket = "B39", .source = "src/wasm/root.zig", .tests = "tests/wasm/root.zig", .dependencies = &.{ "elaborate", "functions", "buses", "output", "field" } },
     .{ .name = "bench", .bucket = "B28", .source = "tools/bench/root.zig", .tests = "tests/bench/root.zig", .dependencies = &.{ "reference", "artifact_diff" } },
     .{ .name = "profile", .bucket = "B29", .source = "tools/profile/root.zig", .tests = "tools/profile/root.zig", .dependencies = &.{"bench"} },
     .{ .name = "foundation", .bucket = "B04", .source = "tests/corpus/foundation/root.zig", .tests = "tests/corpus/foundation/root.zig", .dependencies = &.{ "reference", "artifact_diff" } },

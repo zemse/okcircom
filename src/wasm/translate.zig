@@ -8,7 +8,6 @@ const std = @import("std");
 const api = @import("api");
 const ir = @import("ir.zig");
 const functions = @import("functions.zig");
-const constants = @import("functions").constants;
 const decimal = @import("output").decimal;
 
 const Inst = ir.Inst;
@@ -403,24 +402,9 @@ pub const Translator = struct {
     /// `translate_code` of a function instance: parameters take the first variables.
     pub fn runFunction(self: *Translator, instance: functions.Instance) Error!Output {
         self.function_mode = true;
-        // `handle_function_constants`: every read of a constant variable becomes a copy of its initializer,
-        // a node of its own, so `sugar_cleaner` extracts a call, a switch or an array at each read.
-        // The expansion depends only on the definition, so its instances share one copy of the program.
-        const expanded = self.functions.expanded.get(instance.node) orelse expanded: {
-            var expansions: constants.Expansions = .empty;
-            try constants.expandOptions(self.arena, self.input.program, instance.node, self.input.no_init, &expansions);
-            var result: functions.Functions.Expanded = .{ .nodes = self.input.program.nodes, .body = self.input.body };
-            if (expansions.count() > 0) {
-                var expander: Expander = .{ .arena = self.arena, .expansions = &expansions };
-                try expander.nodes.appendSlice(self.arena, self.input.program.nodes);
-                result.body = expander.copy(self.input.body) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    error.Unsupported => return self.unsupported("a function constant that expands without end"),
-                };
-                result.nodes = expander.nodes.items;
-            }
-            try self.functions.expanded.put(self.arena, instance.node, result);
-            break :expanded result;
+        const expanded = self.functions.expand(self.arena, self.input.program, instance.node, self.input.no_init) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.Unsupported => return self.unsupported("a function constant that expands without end"),
         };
         self.input.body = expanded.body;
         self.input.program.nodes = expanded.nodes;
@@ -675,7 +659,7 @@ pub const Translator = struct {
         var dims: std.ArrayList(usize) = .empty;
         for (d.dimensions) |dim| {
             if (self.function_mode) {
-                try dims.append(self.arena, functions.constantDimension(self.input.program, dim) orelse return self.unsupported("a function variable dimension that is not a literal"));
+                try dims.append(self.arena, functions.constantDimension(self.input.program, dim) orelse return self.unsupported("a function variable dimension that is not constant"));
                 continue;
             }
             const value = self.knownValue(dim) orelse return self.unsupported("a variable dimension unknown at generation");
@@ -1461,7 +1445,7 @@ pub const Translator = struct {
         for (c.arguments, definition.parameters) |arg, name| {
             try params.append(self.arena, .{ .name = self.nameText(name), .dims = try self.typeOf(arg) });
         }
-        return self.functions.instance(self.arena, self.input.program, root, params.items) catch |err| {
+        return self.functions.instance(self.arena, self.input.program, root, params.items, self.input.no_init) catch |err| {
             if (err == error.Unsupported) return self.unsupported("a function result shape outside the subset");
             return err;
         };
@@ -1873,49 +1857,6 @@ pub const Translator = struct {
 };
 
 /// Copies a function body with the reads `expansions` names replaced by copies of their initializers.
-const Expander = struct {
-    arena: std.mem.Allocator,
-    expansions: *const constants.Expansions,
-    nodes: std.ArrayList(api.Node) = .empty,
-    depth: usize = 0,
-
-    fn copy(self: *Expander, id: api.NodeId) Error!api.NodeId {
-        if (self.depth >= 1024) return error.Unsupported;
-        self.depth += 1;
-        defer self.depth -= 1;
-        const original = self.nodes.items[id.index()];
-        const data: Data = if (self.expansions.get(id)) |expansion| switch (expansion) {
-            .zero => .{ .literal = .{ .little_endian = @splat(0) } },
-            .node => |target| return self.copy(target),
-        } else try self.value(Data, original.data);
-        const new = api.NodeId.fromIndex(self.nodes.items.len) catch return error.Unsupported;
-        try self.nodes.append(self.arena, .{ .span = original.span, .data = data });
-        return new;
-    }
-
-    fn value(self: *Expander, comptime T: type, v: T) Error!T {
-        if (T == api.NodeId) return self.copy(v);
-        switch (@typeInfo(T)) {
-            .@"union" => switch (v) {
-                inline else => |payload, tag| return @unionInit(T, @tagName(tag), try self.value(@TypeOf(payload), payload)),
-            },
-            .@"struct" => |info| {
-                var out = v;
-                inline for (info.field_names, info.field_types) |name, Inner| @field(out, name) = try self.value(Inner, @field(v, name));
-                return out;
-            },
-            .optional => |optional| return if (v) |inner| try self.value(optional.child, inner) else null,
-            .pointer => |pointer| {
-                if (pointer.size != .slice or pointer.child == u8) return v;
-                const out = try self.arena.alloc(pointer.child, v.len);
-                for (out, v) |*slot, item| slot.* = try self.value(pointer.child, item);
-                return out;
-            },
-            else => return v,
-        }
-    }
-};
-
 fn binaryOp(self: *Translator, op: api.Operator) Error!ir.Op {
     return switch (op) {
         .add => .add,
