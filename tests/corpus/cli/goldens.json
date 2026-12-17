@@ -20030,6 +20030,210 @@
         "al59_known_second_arm_wasm_c_o2_js/generate_witness.js",
         "al59_known_second_arm_wasm_c_o2_js/witness_calculator.js"
       ]
+    },
+    {
+      "args": [
+        "cw01_array_eq_call_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "cw01_array_eq_call_o0.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction g(x) { return [x, x + 1]; }\ntemplate T() { signal input a; signal output o[2]; o[0] <== a; o[1] <== a + 1; [o[0], o[1]] === g(a); }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 4\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./cw01_array_eq_call_o0.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./cw01_array_eq_call_o0.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "cw01_array_eq_call_o0.circom",
+        "cw01_array_eq_call_o0.r1cs",
+        "cw01_array_eq_call_o0.sym"
+      ]
+    },
+    {
+      "args": [
+        "cw02_array_eq_call_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "cw02_array_eq_call_o1.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction g(x) { return [x, x + 1]; }\ntemplate T() { signal input a; signal output o[2]; o[0] <== a; o[1] <== a + 1; [o[0], o[1]] === g(a); }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./cw02_array_eq_call_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./cw02_array_eq_call_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "cw02_array_eq_call_o1.circom",
+        "cw02_array_eq_call_o1.r1cs",
+        "cw02_array_eq_call_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "cw03_array_eq_call_nonlinear_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "cw03_array_eq_call_nonlinear_o0.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction g(x) { return [x * x, x + 1]; }\ntemplate T() { signal input a; signal x; signal y; x <== a * a; y <== a + 1; [x, y] === g(a); }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 2\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 0\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./cw03_array_eq_call_nonlinear_o0.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./cw03_array_eq_call_nonlinear_o0.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "cw03_array_eq_call_nonlinear_o0.circom",
+        "cw03_array_eq_call_nonlinear_o0.r1cs",
+        "cw03_array_eq_call_nonlinear_o0.sym"
+      ]
+    },
+    {
+      "args": [
+        "cw04_array_eq_call_rows_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "cw04_array_eq_call_rows_o1.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction g(x) { return [[x, x + 1], [x * 2, x * 3]]; }\ntemplate T() { signal input a; signal output o[2][2]; o[0][0] <== a; o[0][1] <== a + 1; o[1][0] <== 2 * a; o[1][1] <== 3 * a; [[o[0][0], o[0][1]], [o[1][0], o[1][1]]] === g(a); }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 6\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 4\nwires: 5\nlabels: 6\n\u001b[32mWritten successfully:\u001b[0m ./cw04_array_eq_call_rows_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./cw04_array_eq_call_rows_o1.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "cw04_array_eq_call_rows_o1.circom",
+        "cw04_array_eq_call_rows_o1.r1cs",
+        "cw04_array_eq_call_rows_o1.sym"
+      ]
+    },
+    {
+      "args": [
+        "cw05_call_eq_array_o2.circom",
+        "--O2",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "cw05_call_eq_array_o2.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction g(x) { return [x, x + 1]; }\ntemplate T() { signal input a; signal output o[2]; o[0] <== a; o[1] <== a + 1; g(a) === [o[0], o[1]]; }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./cw05_call_eq_array_o2.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./cw05_call_eq_array_o2.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "cw05_call_eq_array_o2.circom",
+        "cw05_call_eq_array_o2.r1cs",
+        "cw05_call_eq_array_o2.sym"
+      ]
+    },
+    {
+      "args": [
+        "cw06_array_eq_call_unconstrained_o0.circom",
+        "--O0",
+        "--r1cs",
+        "--sym"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "cw06_array_eq_call_unconstrained_o0.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction g(x) { return [x, x + 1]; }\ntemplate T() { signal input a; signal output o[2]; o[0] <-- a; o[1] <-- a + 1; [o[0], o[1]] === g(a); }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 2\npublic inputs: 0\nprivate inputs: 1\npublic outputs: 2\nwires: 4\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./cw06_array_eq_call_unconstrained_o0.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./cw06_array_eq_call_unconstrained_o0.sym\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "cw06_array_eq_call_unconstrained_o0.circom",
+        "cw06_array_eq_call_unconstrained_o0.r1cs",
+        "cw06_array_eq_call_unconstrained_o0.sym"
+      ]
+    },
+    {
+      "args": [
+        "cw07_array_eq_call_wasm_c_o1.circom",
+        "--O1",
+        "--r1cs",
+        "--sym",
+        "--wasm",
+        "--c"
+      ],
+      "expect": "exact",
+      "bucket": "",
+      "setup": {
+        "files": [
+          {
+            "path": "cw07_array_eq_call_wasm_c_o1.circom",
+            "bytes": "pragma circom 2.2.3;\nfunction g(x) { return [x, x + 1]; }\ntemplate T() { signal input a; signal output o[2]; o[0] <-- a; o[1] <-- a + 1; [o[0], o[1]] === g(a); }\ncomponent main = T();\n"
+          }
+        ],
+        "directories": []
+      },
+      "exit": 0,
+      "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\nnon-linear constraints: 0\nlinear constraints: 1\npublic inputs: 0\nprivate inputs: 1 (none belong to witness)\npublic outputs: 2\nwires: 3\nlabels: 4\n\u001b[32mWritten successfully:\u001b[0m ./cw07_array_eq_call_wasm_c_o1.r1cs\n\u001b[32mWritten successfully:\u001b[0m ./cw07_array_eq_call_wasm_c_o1.sym\n\u001b[32mWritten successfully:\u001b[0m ./cw07_array_eq_call_wasm_c_o1_cpp/cw07_array_eq_call_wasm_c_o1.cpp and ./cw07_array_eq_call_wasm_c_o1_cpp/cw07_array_eq_call_wasm_c_o1.dat\n\u001b[32mWritten successfully:\u001b[0m ./cw07_array_eq_call_wasm_c_o1_cpp/main.cpp, circom.hpp, calcwit.hpp, calcwit.cpp, fr.hpp, fr.cpp, fr.asm and Makefile\n\u001b[32mWritten successfully:\u001b[0m ./cw07_array_eq_call_wasm_c_o1_js/cw07_array_eq_call_wasm_c_o1.wasm\n\u001b[32mEverything went okay\u001b[0m\n",
+      "stderr": "",
+      "files": [
+        "cw07_array_eq_call_wasm_c_o1.circom",
+        "cw07_array_eq_call_wasm_c_o1.r1cs",
+        "cw07_array_eq_call_wasm_c_o1.sym",
+        "cw07_array_eq_call_wasm_c_o1_cpp/Makefile",
+        "cw07_array_eq_call_wasm_c_o1_cpp/calcwit.cpp",
+        "cw07_array_eq_call_wasm_c_o1_cpp/calcwit.hpp",
+        "cw07_array_eq_call_wasm_c_o1_cpp/circom.hpp",
+        "cw07_array_eq_call_wasm_c_o1_cpp/cw07_array_eq_call_wasm_c_o1.cpp",
+        "cw07_array_eq_call_wasm_c_o1_cpp/cw07_array_eq_call_wasm_c_o1.dat",
+        "cw07_array_eq_call_wasm_c_o1_cpp/fr.asm",
+        "cw07_array_eq_call_wasm_c_o1_cpp/fr.cpp",
+        "cw07_array_eq_call_wasm_c_o1_cpp/fr.hpp",
+        "cw07_array_eq_call_wasm_c_o1_cpp/main.cpp",
+        "cw07_array_eq_call_wasm_c_o1_js/cw07_array_eq_call_wasm_c_o1.wasm",
+        "cw07_array_eq_call_wasm_c_o1_js/generate_witness.js",
+        "cw07_array_eq_call_wasm_c_o1_js/witness_calculator.js"
+      ]
     }
   ]
 }
