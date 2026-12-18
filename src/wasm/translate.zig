@@ -404,7 +404,7 @@ pub const Translator = struct {
         self.function_mode = true;
         const expanded = self.functions.expand(self.arena, self.input.program, instance.node, self.input.no_init) catch |err| switch (err) {
             error.OutOfMemory => return error.OutOfMemory,
-            error.Unsupported => return self.unsupported("a function constant that expands without end"),
+            else => |e| return self.unsupported(functions.refusal(e, "a function constant that expands without end")),
         };
         self.input.body = expanded.body;
         self.input.program.nodes = expanded.nodes;
@@ -659,7 +659,10 @@ pub const Translator = struct {
         var dims: std.ArrayList(usize) = .empty;
         for (d.dimensions) |dim| {
             if (self.function_mode) {
-                try dims.append(self.arena, functions.constantDimension(self.input.program, dim) orelse return self.unsupported("a function variable dimension that is not constant"));
+                try dims.append(self.arena, functions.dimension(self.functions, self.arena, self.input.program, dim, self.input.no_init) catch |err| switch (err) {
+                    error.OutOfMemory => return error.OutOfMemory,
+                    else => |e| return self.unsupported(functions.refusal(e, "a function variable dimension that is not constant")),
+                });
                 continue;
             }
             const value = self.knownValue(dim) orelse return self.unsupported("a variable dimension unknown at generation");
@@ -1394,7 +1397,10 @@ pub const Translator = struct {
                 if (d.kind != .variable) return true;
                 var dims: std.ArrayList(usize) = .empty;
                 for (d.dimensions) |dim| {
-                    const value = if (self.function_mode) functions.constantDimension(self.input.program, dim) orelse return false else std.math.cast(usize, self.knownValue(dim) orelse return false) orelse return false;
+                    const value = if (self.function_mode) functions.dimension(self.functions, self.arena, self.input.program, dim, self.input.no_init) catch |err| switch (err) {
+                        error.OutOfMemory => return error.OutOfMemory,
+                        else => return false,
+                    } else std.math.cast(usize, self.knownValue(dim) orelse return false) orelse return false;
                     try dims.append(self.arena, value);
                 }
                 try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = 0, .dims = dims.items, .size = product(dims.items) });
@@ -1445,9 +1451,9 @@ pub const Translator = struct {
         for (c.arguments, definition.parameters) |arg, name| {
             try params.append(self.arena, .{ .name = self.nameText(name), .dims = try self.typeOf(arg) });
         }
-        return self.functions.instance(self.arena, self.input.program, root, params.items, self.input.no_init) catch |err| {
-            if (err == error.Unsupported) return self.unsupported("a function result shape outside the subset");
-            return err;
+        return self.functions.instance(self.arena, self.input.program, root, params.items, self.input.no_init) catch |err| switch (err) {
+            error.OutOfMemory => return error.OutOfMemory,
+            else => |e| return self.unsupported(functions.refusal(e, "a function result shape outside the subset")),
         };
     }
 
@@ -1899,6 +1905,10 @@ pub fn product(dims: []const usize) usize {
     var p: usize = 1;
     for (dims) |d| p *= d;
     return p;
+}
+
+test {
+    std.testing.refAllDecls(functions);
 }
 
 test "the Montgomery form is n * 2^b mod p at every prime" {

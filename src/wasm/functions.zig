@@ -7,7 +7,18 @@ const field = @import("field");
 const constants = @import("functions").constants;
 const ir = @import("ir.zig");
 
-pub const Error = error{ OutOfMemory, Unsupported };
+/// `EndlessExpansion`: a constant expands without end; `LengthCall`: an array length calls a function whose
+/// compile-time run is outside what `Evaluator` runs; `Unsupported`: anything else outside the subset.
+pub const Error = error{ OutOfMemory, Unsupported, EndlessExpansion, LengthCall };
+
+/// What a refusal says for each error, `other` for a plain `Unsupported`.
+pub fn refusal(err: error{ EndlessExpansion, LengthCall, Unsupported }, other: []const u8) []const u8 {
+    return switch (err) {
+        error.EndlessExpansion => "a function constant that expands without end",
+        error.LengthCall => "a function array length whose compile-time call is outside the subset",
+        error.Unsupported => other,
+    };
+}
 
 pub const Param = struct { name: []const u8, dims: []const usize };
 
@@ -33,7 +44,7 @@ pub const Functions = struct {
     /// `handle_function_constants`: every read of a constant variable becomes a copy of its initializer,
     /// a node of its own, so `sugar_cleaner` extracts a call, a switch or an array at each read.
     /// The expansion depends only on the definition, so its instances share one copy of the program.
-    /// Unsupported where an expansion does not end.
+    /// `EndlessExpansion` where an expansion does not end.
     pub fn expand(self: *Functions, arena: std.mem.Allocator, program: api.Program, node: api.NodeId, no_init: bool) Error!Expanded {
         if (self.expanded.get(node)) |known| return known;
         var expansions: constants.Expansions = .empty;
@@ -42,7 +53,10 @@ pub const Functions = struct {
         if (expansions.count() > 0) {
             var expander: Expander = .{ .arena = arena, .expansions = &expansions };
             try expander.nodes.appendSlice(arena, program.nodes);
-            result.body = try expander.copy(result.body);
+            result.body = expander.copy(result.body) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                error.Unsupported => return error.EndlessExpansion,
+            };
             result.nodes = expander.nodes.items;
         }
         try self.expanded.put(arena, node, result);
@@ -96,34 +110,15 @@ pub fn find(program: api.Program, name: []const u8) ?api.NodeId {
 }
 
 /// A declaration dimension in a function: `execute_constant_expression` of the expanded dimension, which
-/// holds no variable once `handle_function_constants` checked it; null for a call, which the reference
-/// would execute, and for a value that is no `usize`.
-pub fn constantDimension(program: api.Program, id: api.NodeId) ?usize {
-    const value = constant(program, id) orelse return null;
-    return std.math.cast(usize, value);
-}
-
-fn constant(program: api.Program, id: api.NodeId) ?u256 {
-    const n = program.nodes[id.index()];
-    switch (n.data) {
-        .number, .literal => return literal(program, id) catch null,
-        .binary => |b| {
-            const l = constant(program, b.left) orelse return null;
-            const r = constant(program, b.right) orelse return null;
-            const value = field.binary(b.op, element(l), element(r)) catch return null;
-            return std.mem.readInt(u256, &value.little_endian, .little);
-        },
-        .unary => |u| {
-            const operand = constant(program, u.operand) orelse return null;
-            const value = field.unary(u.op, element(operand)) catch return null;
-            return std.mem.readInt(u256, &value.little_endian, .little);
-        },
-        .conditional => |choice| {
-            const condition = constant(program, choice.condition) orelse return null;
-            return constant(program, if (condition != 0) choice.yes else choice.no);
-        },
-        else => return null,
-    }
+/// holds no variable once `handle_function_constants` checked it. `manage_functions` runs it with no variable
+/// in scope, so a call runs its callee at compile time. Unsupported for a value that is no `usize`.
+pub fn dimension(functions: *Functions, arena: std.mem.Allocator, program: api.Program, id: api.NodeId, no_init: bool) Error!usize {
+    var evaluator: Evaluator = .{ .arena = arena, .program = program, .functions = functions, .no_init = no_init };
+    const value = evaluator.scalar(id) catch |err| switch (err) {
+        error.Unsupported => return if (evaluator.called) error.LengthCall else error.Unsupported,
+        else => return err,
+    };
+    return std.math.cast(usize, value) orelse error.Unsupported;
 }
 
 fn element(value: u256) api.FieldElement {
@@ -201,7 +196,7 @@ const Inference = struct {
             },
             .declaration => |d| {
                 var dims: std.ArrayList(usize) = .empty;
-                for (d.dimensions) |dim| try dims.append(self.arena, constantDimension(self.program, dim) orelse return error.Unsupported);
+                for (d.dimensions) |dim| try dims.append(self.arena, try dimension(self.functions, self.arena, self.program, dim, self.no_init));
                 try self.scope.append(self.arena, .{ .name = self.program.names[d.name.index()], .dims = dims.items });
                 return null;
             },
@@ -278,6 +273,227 @@ const Inference = struct {
     }
 };
 
+/// `execute_expression` and `execute_statement` (execute.rs) over known values, as `manage_functions` runs a
+/// call in an array length: each callee runs its expanded body in a frame of its own. A cell without a value
+/// (`--no_init`), a `log`, which `--verbose` prints, a false `assert`, a failing operator, anything but a
+/// variable and a run longer than `max_steps` statements are Unsupported.
+const Evaluator = struct {
+    arena: std.mem.Allocator,
+    program: api.Program,
+    functions: *Functions,
+    no_init: bool,
+    /// The variables of the running frame, innermost last; `frame` is where the frame starts.
+    scope: std.ArrayList(Variable) = .empty,
+    frame: usize = 0,
+    depth: usize = 0,
+    steps: usize = 0,
+    /// A call was run, so a failure is the call's.
+    called: bool = false,
+
+    const max_steps = 1 << 20;
+    const max_depth = 128;
+    const max_cells = 1 << 20;
+
+    const Value = struct { dims: []const usize, cells: []?u256 };
+    const Variable = struct { name: []const u8, value: Value };
+
+    fn node(self: *Evaluator, id: api.NodeId) api.Node {
+        return self.program.nodes[id.index()];
+    }
+
+    fn lookup(self: *Evaluator, name: api.NameId) Error!*Variable {
+        const wanted = self.program.names[name.index()];
+        var i = self.scope.items.len;
+        while (i > self.frame) {
+            i -= 1;
+            if (std.mem.eql(u8, self.scope.items[i].name, wanted)) return &self.scope.items[i];
+        }
+        return error.Unsupported;
+    }
+
+    fn scalar(self: *Evaluator, id: api.NodeId) Error!u256 {
+        const value = try self.expression(id);
+        if (value.dims.len != 0) return error.Unsupported;
+        return value.cells[0] orelse error.Unsupported;
+    }
+
+    fn single(self: *Evaluator, value: u256) Error!Value {
+        const cells = try self.arena.alloc(?u256, 1);
+        cells[0] = value;
+        return .{ .dims = &.{}, .cells = cells };
+    }
+
+    fn expression(self: *Evaluator, id: api.NodeId) Error!Value {
+        switch (self.node(id).data) {
+            .number, .literal => return self.single(try literal(self.program, id)),
+            .name => |name| return (try self.lookup(name)).value,
+            .index => |ix| {
+                const base = try self.expression(ix.base);
+                const at = try self.position(base.dims, ix.index);
+                const stride = product(base.dims[1..]);
+                return .{ .dims = base.dims[1..], .cells = base.cells[at * stride ..][0..stride] };
+            },
+            .binary => |b| {
+                const l = try self.scalar(b.left);
+                const r = try self.scalar(b.right);
+                const value = field.binary(b.op, element(l), element(r)) catch return error.Unsupported;
+                return self.single(std.mem.readInt(u256, &value.little_endian, .little));
+            },
+            .unary => |u| {
+                const operand = try self.scalar(u.operand);
+                const value = field.unary(u.op, element(operand)) catch return error.Unsupported;
+                return self.single(std.mem.readInt(u256, &value.little_endian, .little));
+            },
+            .conditional => |choice| return self.expression(if (try self.scalar(choice.condition) != 0) choice.yes else choice.no),
+            .parallel => |value| return self.expression(value),
+            .array_literal => |items| {
+                const first = try self.expression(items[0]);
+                const cells = try self.arena.alloc(?u256, items.len * first.cells.len);
+                for (items, 0..) |item, k| {
+                    const value = if (k == 0) first else try self.expression(item);
+                    if (!std.mem.eql(usize, value.dims, first.dims)) return error.Unsupported;
+                    @memcpy(cells[k * first.cells.len ..][0..first.cells.len], value.cells);
+                }
+                return .{ .dims = try std.mem.concat(self.arena, usize, &.{ &.{items.len}, first.dims }), .cells = cells };
+            },
+            .call => |c| return self.call(c.callee, c.arguments),
+            else => return error.Unsupported,
+        }
+    }
+
+    fn position(self: *Evaluator, dims: []const usize, index: api.NodeId) Error!usize {
+        if (dims.len == 0) return error.Unsupported;
+        const at = std.math.cast(usize, try self.scalar(index)) orelse return error.Unsupported;
+        if (at >= dims[0]) return error.Unsupported;
+        return at;
+    }
+
+    /// `execute_function_call`: the arguments, then the callee's expanded body in a new frame.
+    fn call(self: *Evaluator, callee: api.NodeId, arguments: []const api.NodeId) Error!Value {
+        self.called = true;
+        const target = self.node(callee);
+        if (target.data != .name) return error.Unsupported;
+        const root = find(self.program, self.program.names[target.data.name.index()]) orelse return error.Unsupported;
+        const definition = self.node(root).data.function;
+        if (definition.parameters.len != arguments.len or self.depth >= max_depth) return error.Unsupported;
+        var values: std.ArrayList(Value) = .empty;
+        for (arguments) |argument| try values.append(self.arena, try self.expression(argument));
+        const expanded = try self.functions.expand(self.arena, self.program, root, self.no_init);
+        const nodes = self.program.nodes;
+        const frame = self.frame;
+        const mark = self.scope.items.len;
+        self.program.nodes = expanded.nodes;
+        self.frame = mark;
+        self.depth += 1;
+        defer {
+            self.program.nodes = nodes;
+            self.frame = frame;
+            self.scope.shrinkRetainingCapacity(mark);
+            self.depth -= 1;
+        }
+        for (definition.parameters, values.items) |parameter, value| {
+            try self.scope.append(self.arena, .{ .name = self.program.names[parameter.index()], .value = try self.copy(value) });
+        }
+        return (try self.statement(expanded.body)) orelse error.Unsupported;
+    }
+
+    fn copy(self: *Evaluator, value: Value) Error!Value {
+        return .{ .dims = value.dims, .cells = try self.arena.dupe(?u256, value.cells) };
+    }
+
+    /// The value a `return` gives, null when the statement ends without one.
+    fn statement(self: *Evaluator, id: api.NodeId) Error!?Value {
+        self.steps += 1;
+        if (self.steps > max_steps) return error.Unsupported;
+        switch (self.node(id).data) {
+            .block => |items| {
+                const mark = self.scope.items.len;
+                defer self.scope.shrinkRetainingCapacity(mark);
+                for (items) |item| if (try self.statement(item)) |value| return value;
+                return null;
+            },
+            .initialization => |items| {
+                for (items) |item| if (try self.statement(item)) |value| return value;
+                return null;
+            },
+            .declaration => |d| {
+                if (d.kind != .variable) return error.Unsupported;
+                var dims: std.ArrayList(usize) = .empty;
+                var size: usize = 1;
+                for (d.dimensions) |dim| {
+                    const length = std.math.cast(usize, try self.scalar(dim)) orelse return error.Unsupported;
+                    size = std.math.mul(usize, size, length) catch return error.Unsupported;
+                    if (size > max_cells) return error.Unsupported;
+                    try dims.append(self.arena, length);
+                }
+                const cells = try self.arena.alloc(?u256, size);
+                @memset(cells, if (d.zeroed and !self.no_init) 0 else null);
+                try self.scope.append(self.arena, .{ .name = self.program.names[d.name.index()], .value = .{ .dims = dims.items, .cells = cells } });
+                if (d.initializer) |value| try self.store(self.scope.items[self.scope.items.len - 1].value, try self.expression(value));
+                return null;
+            },
+            .assignment => |a| {
+                if (a.kind != .variable) return error.Unsupported;
+                const value = try self.expression(a.value);
+                try self.store(try self.place(a.target), value);
+                return null;
+            },
+            .if_statement => |branch| {
+                if (try self.scalar(branch.condition) != 0) return self.statement(branch.yes);
+                return if (branch.no) |no| self.statement(no) else null;
+            },
+            .while_statement => |loop| {
+                while (try self.scalar(loop.condition) != 0) {
+                    if (try self.statement(loop.body)) |value| return value;
+                }
+                return null;
+            },
+            .for_statement => |loop| {
+                const mark = self.scope.items.len;
+                defer self.scope.shrinkRetainingCapacity(mark);
+                if (try self.statement(loop.initializer)) |value| return value;
+                while (try self.scalar(loop.condition) != 0) {
+                    if (try self.statement(loop.body)) |value| return value;
+                    if (try self.statement(loop.step)) |value| return value;
+                }
+                return null;
+            },
+            .return_statement => |value| return try self.copy(try self.expression(value orelse return error.Unsupported)),
+            .assert_statement => |argument| {
+                if (try self.scalar(argument) == 0) return error.Unsupported;
+                return null;
+            },
+            else => return error.Unsupported,
+        }
+    }
+
+    /// The cells an assignment target names.
+    fn place(self: *Evaluator, id: api.NodeId) Error!Value {
+        switch (self.node(id).data) {
+            .name => |name| return (try self.lookup(name)).value,
+            .index => |ix| {
+                const base = try self.place(ix.base);
+                const at = try self.position(base.dims, ix.index);
+                const stride = product(base.dims[1..]);
+                return .{ .dims = base.dims[1..], .cells = base.cells[at * stride ..][0..stride] };
+            },
+            else => return error.Unsupported,
+        }
+    }
+
+    fn store(self: *Evaluator, into: Value, value: Value) Error!void {
+        _ = self;
+        if (!std.mem.eql(usize, into.dims, value.dims)) return error.Unsupported;
+        @memmove(into.cells, value.cells);
+    }
+};
+
+fn product(dims: []const usize) usize {
+    var size: usize = 1;
+    for (dims) |d| size *= d;
+    return size;
+}
+
 const Data = @FieldType(api.Node, "data");
 
 /// Copies a body with each expanded read replaced by a fresh copy of its expansion.
@@ -323,3 +539,97 @@ const Expander = struct {
         }
     }
 };
+
+/// A program built node by node for the tests below.
+const TestProgram = struct {
+    arena: std.mem.Allocator,
+    nodes: std.ArrayList(api.Node) = .empty,
+    names: std.ArrayList([]const u8) = .empty,
+    roots: std.ArrayList(api.NodeId) = .empty,
+
+    fn add(self: *TestProgram, data: Data) !api.NodeId {
+        const id = try api.NodeId.fromIndex(self.nodes.items.len);
+        // Spans differ, as a block's statements of one declaration share theirs.
+        const at: u32 = @intCast(self.nodes.items.len);
+        try self.nodes.append(self.arena, .{ .span = .{ .source = try api.SourceId.fromIndex(0), .start = at, .end = at }, .data = data });
+        return id;
+    }
+
+    fn name(self: *TestProgram, text: []const u8) !api.NameId {
+        for (self.names.items, 0..) |known, k| if (std.mem.eql(u8, known, text)) return api.NameId.fromIndex(k);
+        try self.names.append(self.arena, text);
+        return api.NameId.fromIndex(self.names.items.len - 1);
+    }
+
+    fn number(self: *TestProgram, value: u256) !api.NodeId {
+        return self.add(.{ .literal = element(value) });
+    }
+
+    fn read(self: *TestProgram, text: []const u8) !api.NodeId {
+        return self.add(.{ .name = try self.name(text) });
+    }
+
+    fn function(self: *TestProgram, text: []const u8, parameters: []const []const u8, statements: []const api.NodeId) !api.NodeId {
+        const ids = try self.arena.alloc(api.NameId, parameters.len);
+        for (ids, parameters) |*id, parameter| id.* = try self.name(parameter);
+        const body = try self.add(.{ .block = try self.arena.dupe(api.NodeId, statements) });
+        const root = try self.add(.{ .function = .{ .name = try self.name(text), .parameters = ids, .body = body } });
+        try self.roots.append(self.arena, root);
+        return root;
+    }
+
+    fn program(self: *TestProgram) api.Program {
+        return .{ .sources = &.{}, .names = self.names.items, .nodes = self.nodes.items, .roots = self.roots.items };
+    }
+};
+
+test "each refusal names its construct" {
+    try std.testing.expectEqualStrings("a function constant that expands without end", refusal(error.EndlessExpansion, "other"));
+    try std.testing.expectEqualStrings("a function array length whose compile-time call is outside the subset", refusal(error.LengthCall, "other"));
+    try std.testing.expectEqualStrings("other", refusal(error.Unsupported, "other"));
+}
+
+test "a constant chain deeper than the expander follows expands without end" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var t: TestProgram = .{ .arena = arena };
+    // var a0 = 1; var a1 = a0; ... var a1100 = a1099; return a1100;
+    var statements: std.ArrayList(api.NodeId) = .empty;
+    var previous = try t.number(1);
+    for (0..1101) |k| {
+        const text = try std.fmt.allocPrint(arena, "a{d}", .{k});
+        try statements.append(arena, try t.add(.{ .declaration = .{ .kind = .variable, .name = try t.name(text), .dimensions = &.{}, .initializer = previous } }));
+        previous = try t.read(text);
+    }
+    try statements.append(arena, try t.add(.{ .return_statement = previous }));
+    const root = try t.function("f", &.{}, statements.items);
+    var functions: Functions = .{};
+    try std.testing.expectError(error.EndlessExpansion, functions.expand(arena, t.program(), root, false));
+    try std.testing.expectError(error.EndlessExpansion, functions.instance(arena, t.program(), root, &.{}, false));
+}
+
+test "a function array length runs its call at compile time" {
+    var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var t: TestProgram = .{ .arena = arena };
+    // function f(x) { var s = 0; for (var i = 0; i < x; i = i + 1) s = s + i; return s; }
+    const s_declared = try t.add(.{ .declaration = .{ .kind = .variable, .name = try t.name("s"), .dimensions = &.{}, .initializer = try t.number(0) } });
+    const i_declared = try t.add(.{ .declaration = .{ .kind = .variable, .name = try t.name("i"), .dimensions = &.{}, .initializer = try t.number(0) } });
+    const condition = try t.add(.{ .binary = .{ .op = .less, .left = try t.read("i"), .right = try t.read("x") } });
+    const step = try t.add(.{ .assignment = .{ .kind = .variable, .target = try t.read("i"), .value = try t.add(.{ .binary = .{ .op = .add, .left = try t.read("i"), .right = try t.number(1) } }) } });
+    const sum = try t.add(.{ .assignment = .{ .kind = .variable, .target = try t.read("s"), .value = try t.add(.{ .binary = .{ .op = .add, .left = try t.read("s"), .right = try t.read("i") } }) } });
+    const loop = try t.add(.{ .for_statement = .{ .initializer = i_declared, .condition = condition, .step = step, .body = sum } });
+    _ = try t.function("f", &.{"x"}, &.{ s_declared, loop, try t.add(.{ .return_statement = try t.read("s") }) });
+    // function g(x) { log(x); return x; }
+    _ = try t.function("g", &.{"x"}, &.{ try t.add(.{ .log_statement = try arena.dupe(api.NodeId, &.{try t.read("x")}) }), try t.add(.{ .return_statement = try t.read("x") }) });
+    const call_f = try t.add(.{ .call = .{ .callee = try t.read("f"), .arguments = try arena.dupe(api.NodeId, &.{try t.number(4)}) } });
+    const length = try t.add(.{ .binary = .{ .op = .add, .left = call_f, .right = try t.number(1) } });
+    const call_g = try t.add(.{ .call = .{ .callee = try t.read("g"), .arguments = try arena.dupe(api.NodeId, &.{try t.number(2)}) } });
+    const variable = try t.read("x");
+    var functions: Functions = .{};
+    try std.testing.expectEqual(@as(usize, 7), try dimension(&functions, arena, t.program(), length, false));
+    try std.testing.expectError(error.LengthCall, dimension(&functions, arena, t.program(), call_g, false));
+    try std.testing.expectError(error.Unsupported, dimension(&functions, arena, t.program(), variable, false));
+}
