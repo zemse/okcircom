@@ -204,45 +204,64 @@ const Assembly = struct {
         return .{ .terms = terms };
     }
 
-    /// Visits the subtrees `tasks` left on up to `lanes` threads; each fills its own range.
+    /// Visits the subtrees `tasks` left on up to `lanes` threads; each fills its own range. The tasks go in one run
+    /// per lane, of about equal rows and terms, which its lane takes first and the others after their own: lanes
+    /// that fault in fresh pages near each other contend in the kernel.
     fn run(self: *Assembly, tasks: []const Task, lanes: usize) api.Failure!void {
         const Work = struct {
             assembly: *Assembly,
             tasks: []const Task,
             failures: []?api.Failure,
-            next: std.atomic.Value(usize) = .init(0),
+            /// Per run, its next task and its end.
+            next: []std.atomic.Value(usize),
+            ends: []const usize,
 
-            fn work(state: *@This()) void {
+            fn work(state: *@This(), first: usize) void {
                 // Each lane allocates through an arena of its own over the shared one, whose memory it stays in, so
                 // lanes do not contend for the shared arena's nodes.
                 var lane: std.heap.ArenaAllocator = .init(state.assembly.arena);
-                while (true) {
-                    const index = state.next.fetchAdd(1, .monotonic);
-                    if (index >= state.tasks.len) return;
-                    const task = state.tasks[index];
-                    var at = task.at;
-                    if (task.chunk) |chunk| {
-                        const node = state.assembly.nodes[task.node];
-                        const begin = @as(usize, chunk) * chunk_rows;
-                        state.assembly.fill(&at, node, begin, @min(node.rows.len, begin + chunk_rows), task.offset);
-                        continue;
+                var run_index = first;
+                for (0..state.ends.len) |_| {
+                    defer run_index = (run_index + 1) % state.ends.len;
+                    while (true) {
+                        const index = state.next[run_index].fetchAdd(1, .monotonic);
+                        if (index >= state.ends[run_index]) break;
+                        const task = state.tasks[index];
+                        var at = task.at;
+                        if (task.chunk) |chunk| {
+                            const node = state.assembly.nodes[task.node];
+                            const begin = @as(usize, chunk) * chunk_rows;
+                            state.assembly.fill(&at, node, begin, @min(node.rows.len, begin + chunk_rows), task.offset);
+                            continue;
+                        }
+                        _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, null) catch |err| {
+                            state.failures[index] = err;
+                        };
                     }
-                    _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, null) catch |err| {
-                        state.failures[index] = err;
-                    };
                 }
             }
         };
         const failures = try self.arena.alloc(?api.Failure, tasks.len);
         @memset(failures, null);
-        var work: Work = .{ .assembly = self, .tasks = tasks, .failures = failures };
-        const threads = try self.arena.alloc(std.Thread, @min(lanes, tasks.len) -| 1);
+        const count = @min(lanes, tasks.len);
+        // Tasks fill in order, so a task's first row and term place it.
+        const next = try self.arena.alloc(std.atomic.Value(usize), count);
+        const ends = try self.arena.alloc(usize, count);
+        const total = self.rows.len + self.terms.len;
+        var index: usize = 0;
+        for (next, ends, 1..) |*start, *end, run_index| {
+            start.* = .init(index);
+            while (index < tasks.len and (tasks[index].at.row + tasks[index].at.term) * count < total * run_index) index += 1;
+            end.* = if (run_index == count) tasks.len else index;
+        }
+        var work: Work = .{ .assembly = self, .tasks = tasks, .failures = failures, .next = next, .ends = ends };
+        const threads = try self.arena.alloc(std.Thread, count -| 1);
         var started: usize = 0;
-        for (threads) |*thread| {
-            thread.* = std.Thread.spawn(.{}, Work.work, .{&work}) catch break;
+        for (threads, 1..) |*thread, first| {
+            thread.* = std.Thread.spawn(.{}, Work.work, .{ &work, first }) catch break;
             started += 1;
         }
-        work.work();
+        work.work(0);
         for (threads[0..started]) |thread| thread.join();
         for (failures) |failure| if (failure) |err| return err;
     }
