@@ -1449,6 +1449,41 @@ const Aliased = struct {
 
 const Kind = enum { constant_equality, equality, linear, non_linear };
 
+/// `Reading.kinds` into the kind lists, in raw row order: an equality row by its raw index, any other by its slot.
+/// A chunk of `row_chunk` rows fills its part of each list from `Reading.kinds_in`, and lists in `kept` its
+/// equalities between protected signals, with their C terms copied.
+const Sorting = struct {
+    reading: *const Reading,
+    constraints: []const api.Constraint,
+    forbidden: Forbidden,
+    lists: [4][]u32,
+    /// Per chunk.
+    kept: []std.ArrayList(EqualitySource.Kept),
+
+    fn fill(self: *Sorting, gpa: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        if (begin == end) return;
+        const chunk = begin / row_chunk;
+        var next = self.reading.kinds_in[chunk];
+        var slot = self.reading.slots[chunk];
+        for (self.reading.kinds[begin..end], begin..) |kind, index| {
+            const at = &next[@backingInt(kind)];
+            if (kind == .equality) {
+                self.lists[@backingInt(kind)][at.*] = @intCast(index);
+                at.* += 1;
+                const pair = self.reading.pairs[index];
+                if (self.forbidden.has(pair[0]) and self.forbidden.has(pair[1])) {
+                    const c = try gpa.dupe(api.Term, self.constraints[index].c.terms);
+                    try self.kept[chunk].append(gpa, .{ .index = @intCast(index), .c = .{ .terms = c } });
+                }
+                continue;
+            }
+            self.lists[@backingInt(kind)][at.*] = @intCast(slot);
+            at.* += 1;
+            slot += 1;
+        }
+    }
+};
+
 /// The raw rows are read in at most this many bands, each at least `band_min_rows` long.
 const read_bands = 8;
 const band_min_rows = 100 * parallel_rows;
@@ -1462,6 +1497,8 @@ const Reading = struct {
     kinds: []Kind,
     /// Per chunk of `row_chunk` raw rows, how many get a slot, then the first slot.
     slots: []usize,
+    /// Per chunk, how many rows of each kind it holds, then the first position of each in its kind's list.
+    kinds_in: [][4]u32,
     rows: []Row = &.{},
 
     fn classify(self: *Reading, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
@@ -1474,6 +1511,7 @@ const Reading = struct {
             if (equalityOf(raw)) |signals| {
                 pair.* = signals;
                 kind.* = .equality;
+                self.kinds_in[position / row_chunk][@backingInt(Kind.equality)] += 1;
                 continue;
             }
             self.slots[position / row_chunk] += 1;
@@ -1483,6 +1521,7 @@ const Reading = struct {
                 if (entry.signal == expression.constant) break true;
             } else false;
             kind.* = if (linear and raw.c.terms.len == @as(usize, if (constant) 2 else 1)) .constant_equality else if (linear) .linear else .non_linear;
+            self.kinds_in[position / row_chunk][@backingInt(kind.*)] += 1;
         }
     }
 
@@ -1987,8 +2026,10 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .pairs = try gpa.alloc([2]api.SignalId, circuit.constraints.len),
         .kinds = try gpa.alloc(Kind, circuit.constraints.len),
         .slots = try gpa.alloc(usize, (circuit.constraints.len + row_chunk - 1) / row_chunk),
+        .kinds_in = try gpa.alloc([4]u32, (circuit.constraints.len + row_chunk - 1) / row_chunk),
     };
     @memset(reading.slots, 0);
+    @memset(reading.kinds_in, @splat(0));
     try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.classify);
     api.phases.end("o2.classify", phase);
     phase = api.phases.begin();
@@ -2021,27 +2062,23 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.read", phase);
     phase = api.phases.begin();
     // Equality rows by raw index, the others by slot.
-    var lists: o1.Classified = .{};
+    var totals: [4]u32 = @splat(0);
+    for (reading.kinds_in) |*first| for (first, &totals) |*count, *total| {
+        total.* += count.*;
+        count.* = total.* - count.*;
+    };
+    var sorting: Sorting = .{ .reading = &reading, .constraints = circuit.constraints, .forbidden = forbidden, .lists = undefined, .kept = try gpa.alloc(std.ArrayList(EqualitySource.Kept), reading.slots.len) };
+    for (&sorting.lists, totals) |*list, total| list.* = try gpa.alloc(u32, total);
+    @memset(sorting.kept, .empty);
+    try forRows(lanes.items, gpa, circuit.constraints.len, &sorting, Sorting.fill);
+    const lists: o1.Classified = .{
+        .constant_equalities = .fromOwnedSlice(sorting.lists[@backingInt(Kind.constant_equality)]),
+        .equalities = .fromOwnedSlice(sorting.lists[@backingInt(Kind.equality)]),
+        .linear = .fromOwnedSlice(sorting.lists[@backingInt(Kind.linear)]),
+        .non_linear = .fromOwnedSlice(sorting.lists[@backingInt(Kind.non_linear)]),
+    };
     var kept_equalities: std.ArrayList(EqualitySource.Kept) = .empty;
-    var slot: u32 = 0;
-    for (reading.kinds, 0..) |kind, index| {
-        if (kind == .equality) {
-            try lists.equalities.append(gpa, @intCast(index));
-            const pair = reading.pairs[index];
-            if (forbidden.has(pair[0]) and forbidden.has(pair[1])) {
-                const c = try gpa.dupe(api.Term, circuit.constraints[index].c.terms);
-                try kept_equalities.append(gpa, .{ .index = @intCast(index), .c = .{ .terms = c } });
-            }
-            continue;
-        }
-        try switch (kind) {
-            .constant_equality => lists.constant_equalities.append(gpa, slot),
-            .linear => lists.linear.append(gpa, slot),
-            .non_linear => lists.non_linear.append(gpa, slot),
-            .equality => unreachable,
-        };
-        slot += 1;
-    }
+    for (sorting.kept) |kept| try kept_equalities.appendSlice(gpa, kept.items);
     const equalities: EqualitySource = .{ .pairs = reading.pairs, .kept = kept_equalities.items };
     api.phases.end("o2.lists", phase);
     api.phases.count("o2.rows", circuit.constraints.len);
