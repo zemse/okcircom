@@ -122,7 +122,8 @@ const Assembly = struct {
     protected: std.ArrayList(api.SignalId) = .empty,
 
     /// Visits one component subtree at `offset`, filling from `at` on; returns its witness instance. With
-    /// `tasks`, subtrees of at most `grain` rows and terms are left there, `at` moved past them.
+    /// `tasks`, subtrees of at most `grain` rows and terms and the chunks of a node of more than `chunk_rows` rows are
+    /// left there, `at` moved past them.
     fn visit(self: *Assembly, arena: std.mem.Allocator, at: *Cursor, node_index: u32, offset: u32, path: []const u8, tasks: ?*std.ArrayList(Task)) api.Failure!api.InstanceId {
         const node = self.nodes[node_index];
         const instance = try api.InstanceId.fromIndex(at.instance);
@@ -155,10 +156,13 @@ const Assembly = struct {
             for (signals, custom.ordered) |*signal, local| signal.* = @fromBackingInt(offset + local);
             if (self.gates[node_index]) |gate| try self.uses.append(arena, .{ .gate = gate, .signals = signals });
         }
-        for (node.rows, node.spans) |row, span| {
-            self.rows[at.row] = .{ .a = self.shifted(at, row.a, offset), .b = self.shifted(at, row.b, offset), .c = self.shifted(at, row.c, offset), .span = span };
-            at.row += 1;
-        }
+        const own = self.subtree[node_index];
+        if (tasks) |list| if (own.chunks.len > 0) {
+            for (own.chunks, 0..) |start, chunk| try list.append(arena, .{ .node = node_index, .offset = offset, .path = path, .at = .{ .row = at.row + chunk * chunk_rows, .term = at.term + start }, .chunk = @intCast(chunk) });
+            at.row += node.rows.len;
+            at.term += own.own_terms;
+        };
+        if (tasks == null or own.chunks.len == 0) self.fill(at, node, 0, node.rows.len, offset);
         const children = try arena.alloc(api.InstanceId, if (self.plan) node.edges.len else 0);
         for (node.edges, 0..) |edge, position| {
             const child_path = try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, edge.label });
@@ -179,6 +183,14 @@ const Assembly = struct {
         for (node.slot_edges, components) |edge, *slot| slot.* = children[edge];
         self.instances[instance.index()] = .{ .body = try ir.BodyId.fromIndex(node_index), .signals = owned, .components = components };
         return instance;
+    }
+
+    /// Fills the rows `begin..end` of `node` at `offset`.
+    fn fill(self: *Assembly, at: *Cursor, node: execute.Node, begin: usize, end: usize, offset: u32) void {
+        for (node.rows[begin..end], node.spans[begin..end]) |row, span| {
+            self.rows[at.row] = .{ .a = self.shifted(at, row.a, offset), .b = self.shifted(at, row.b, offset), .c = self.shifted(at, row.c, offset), .span = span };
+            at.row += 1;
+        }
     }
 
     /// `apply_offset`: the constant key stays zero.
@@ -209,6 +221,12 @@ const Assembly = struct {
                     if (index >= state.tasks.len) return;
                     const task = state.tasks[index];
                     var at = task.at;
+                    if (task.chunk) |chunk| {
+                        const node = state.assembly.nodes[task.node];
+                        const begin = @as(usize, chunk) * chunk_rows;
+                        state.assembly.fill(&at, node, begin, @min(node.rows.len, begin + chunk_rows), task.offset);
+                        continue;
+                    }
                     _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, null) catch |err| {
                         state.failures[index] = err;
                     };
@@ -233,11 +251,15 @@ const Assembly = struct {
 /// Where a visit writes next: its row, term and witness instance.
 const Cursor = struct { row: usize = 0, term: usize = 0, instance: usize = 0 };
 
-/// A subtree left for a lane: its node, signal offset, path and where it starts filling.
-const Task = struct { node: u32, offset: u32, path: []const u8, at: Cursor };
+/// A subtree left for a lane: its node, signal offset, path and where it starts filling; with `chunk`, only
+/// that chunk of the node's own rows.
+const Task = struct { node: u32, offset: u32, path: []const u8, at: Cursor, chunk: ?u32 = null };
 
 /// Lanes that fill the raw circuit's subtrees.
 const max_lanes = 12;
+
+/// A node with more rows of its own than this leaves them to lanes in chunks of this many.
+const chunk_rows = 1 << 13;
 
 /// The rows, terms and witness instances of the whole tree, counted per node over its subtree; a node's
 /// children finish, so are numbered, before it.
@@ -245,12 +267,21 @@ const Sizes = struct {
     rows: usize = 0,
     terms: usize = 0,
     instances: usize = 0,
+    /// The node's own terms and, past `chunk_rows` rows of its own, where each chunk's terms start in them.
+    own_terms: usize = 0,
+    chunks: []const usize = &.{},
 
     fn of(arena: std.mem.Allocator, nodes: []const execute.Node) error{OutOfMemory}![]const Sizes {
         const subtree = try arena.alloc(Sizes, nodes.len);
         for (nodes, subtree, 0..) |node, *slot, index| {
             slot.* = .{ .rows = node.rows.len, .instances = 1 };
-            for (node.rows) |row| slot.terms += row.a.count() + row.b.count() + row.c.count();
+            const chunks = try arena.alloc(usize, if (node.rows.len > chunk_rows) std.math.divCeil(usize, node.rows.len, chunk_rows) catch unreachable else 0);
+            for (node.rows, 0..) |row, position| {
+                if (position % chunk_rows == 0 and chunks.len > 0) chunks[position / chunk_rows] = slot.terms;
+                slot.terms += row.a.count() + row.b.count() + row.c.count();
+            }
+            slot.own_terms = slot.terms;
+            slot.chunks = chunks;
             for (node.edges) |edge| {
                 std.debug.assert(edge.child < index);
                 const child = subtree[edge.child];
@@ -326,9 +357,13 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, nodes: []const ex
     assembly.grain = (sizes.rows + sizes.terms) / (lanes * 16);
     var tasks: std.ArrayList(Task) = .empty;
     var at: Cursor = .{};
+    const top = api.phases.begin();
     const main_instance = try assembly.visit(arena, &at, root, 0, "main", if (parallel) &tasks else null);
+    api.phases.end("assemble.top", top);
     std.debug.assert(at.row == sizes.rows and at.term == sizes.terms and at.instance == sizes.instances);
+    const filled = api.phases.begin();
     if (tasks.items.len > 0) try assembly.run(tasks.items, lanes);
+    api.phases.end("assemble.lanes", filled);
 
     const base = 1 + main.outputs + main.public_inputs;
     const protected = try arena.alloc(api.SignalId, base + assembly.protected.items.len);
