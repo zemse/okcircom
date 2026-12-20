@@ -113,6 +113,8 @@ const State = struct {
     signal_to_cluster: []u32,
     /// Scratch for one cluster, reset after it: what `simplifyCluster` keeps is copied to `gpa`.
     cluster: *std.heap.ArenaAllocator,
+    /// Scratch for `nonOverlapping`, this thread's.
+    signals: *Signals,
     /// Worker lanes for `parallelPass`; empty runs every pass on this thread.
     lanes: []Lane = &.{},
     /// Whether the lanes keep what a pass makes in their read arenas rather than their result arenas.
@@ -717,24 +719,129 @@ fn normalize(gpa: std.mem.Allocator, holder: *std.AutoArrayHashMapUnmanaged(api.
     return normalized;
 }
 
-/// `create_nonoverlapping_substitutions` (`order` null: ascending signal) or `_4` (`order`: newest first):
-/// each right-hand side with the earlier ones substituted in.
-fn nonOverlapping(gpa: std.mem.Allocator, normalized: *std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution), order: ?[]const api.SignalId) api.Failure!std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) {
-    var done: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
-    try done.ensureTotalCapacity(gpa, normalized.count());
-    var snapshot: std.ArrayList(api.SignalId) = .empty;
-    const count = normalized.count();
-    for (0..count) |step| {
-        const signal = if (order) |newest_last| newest_last[newest_last.len - 1 - step] else normalized.keys()[step];
-        var substitution = normalized.get(signal) orelse return error.InvalidCircuit;
-        snapshot.clearRetainingCapacity();
-        try snapshot.appendSlice(gpa, substitution.to.keys());
-        for (snapshot.items) |key| {
-            if (done.get(key)) |applied| try substitution.compose(gpa, applied);
+/// Signal-indexed scratch of `nonOverlapping`, zero outside it, allocated at its first use.
+const Signals = struct {
+    entries: []Entry = &.{},
+    /// Which runs of `page` entries are zeroed; a lane touches few of them, so the others are never written.
+    ready: std.DynamicBitSetUnmanaged = .{},
+
+    const Entry = struct {
+        /// One past the position of the signal's done substitution.
+        done: u32 = 0,
+        /// One past the position of the signal's entry in the right-hand side being composed.
+        slot: u32 = 0,
+    };
+    const page = 2048;
+
+    fn ensure(self: *Signals, count: usize) error{OutOfMemory}!void {
+        if (self.entries.len == count) return;
+        std.debug.assert(self.entries.len == 0);
+        self.ready = try .initEmpty(std.heap.page_allocator, std.math.divCeil(usize, count, page) catch unreachable);
+        errdefer self.ready.deinit(std.heap.page_allocator);
+        self.entries = try std.heap.page_allocator.alloc(Entry, count);
+    }
+
+    inline fn at(self: *Signals, signal: api.SignalId) *Entry {
+        const part = signal.index() / page;
+        if (!self.ready.isSet(part)) {
+            self.ready.set(part);
+            @memset(self.entries[part * page .. @min(self.entries.len, (part + 1) * page)], .{});
         }
-        done.putAssumeCapacity(signal, substitution);
+        return &self.entries[signal.index()];
+    }
+
+    fn deinit(self: *Signals) void {
+        if (self.entries.len != 0) {
+            std.heap.page_allocator.free(self.entries);
+            self.ready.deinit(std.heap.page_allocator);
+        }
+        self.* = .{};
+    }
+};
+
+/// `create_nonoverlapping_substitutions` (`order` null: ascending signal) or `_4` (`order`: newest first):
+/// each right-hand side with the earlier ones substituted in, in that order, each at exactly its size in `keep`.
+fn nonOverlapping(gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, signal_count: usize, normalized: *const std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution), order: ?[]const api.SignalId) api.Failure![]Substitution {
+    try signals.ensure(signal_count);
+    const done = try gpa.alloc(Substitution, normalized.count());
+    var filled: usize = 0;
+    defer for (done[0..filled]) |substitution| {
+        signals.at(substitution.from).done = 0;
+    };
+    var composing: Composing = .{};
+    for (done, 0..) |*substitution, step| {
+        const signal = if (order) |newest_last| newest_last[newest_last.len - 1 - step] else normalized.keys()[step];
+        const to = (normalized.getPtr(signal) orelse return error.InvalidCircuit).to;
+        substitution.* = .{ .from = signal, .to = try composing.run(gpa, keep, signals, done[0..filled], to) };
+        signals.at(signal).done = @intCast(step + 1);
+        filled = step + 1;
     }
     return done;
+}
+
+/// A right-hand side being composed, its entries in order. A removed signal leaves its entry behind: an entry is
+/// live while `Signals.slot` of its signal points at it.
+const Composing = struct {
+    keys: std.ArrayList(api.SignalId) = .empty,
+    values: std.ArrayList(u256) = .empty,
+
+    /// `to` with every done substitution of a signal it had composed in, in the order of its signals
+    /// (`apply_substitution` each: raw, so zero entries stay), at exactly its size in `keep`.
+    fn run(self: *Composing, gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, done: []const Substitution, to: Map) api.Failure!Map {
+        const first = for (to.keys(), 0..) |key, at| {
+            if (signals.at(key).done != 0) break at;
+        } else return expression.cloneExact(keep, to);
+        self.keys.clearRetainingCapacity();
+        self.values.clearRetainingCapacity();
+        try self.keys.appendSlice(gpa, to.keys());
+        try self.values.appendSlice(gpa, to.values());
+        for (self.keys.items, 1..) |key, at| signals.at(key).slot = @intCast(at);
+        defer for (self.keys.items) |key| {
+            signals.at(key).slot = 0;
+        };
+        for (to.keys()[first..]) |key| {
+            const position = signals.at(key).done;
+            if (position == 0) continue;
+            const applied = done[position - 1].to;
+            try self.add(gpa, signals, expression.constant, 0);
+            const at = signals.at(key).slot;
+            if (at == 0) continue;
+            signals.at(key).slot = 0;
+            const prepared = try field.prepare(self.values.items[at - 1]);
+            for (applied.keys(), applied.values()) |signal, coefficient| try self.add(gpa, signals, signal, try field.mulPrepared(coefficient, prepared));
+            if (!applied.contains(expression.constant)) try self.add(gpa, signals, expression.constant, 0);
+        }
+        var result: Map = .empty;
+        var live: usize = 0;
+        for (self.keys.items, 1..) |key, at| live += @intFromBool(signals.at(key).slot == at);
+        try result.entries.setCapacity(keep, live);
+        result.entries.len = live;
+        live = 0;
+        for (self.keys.items, self.values.items, 1..) |key, value, at| {
+            if (signals.at(key).slot != at) continue;
+            result.keys()[live] = key;
+            result.values()[live] = value;
+            live += 1;
+        }
+        try result.reIndex(keep);
+        return result;
+    }
+
+    /// `addTerm`: adds into the live entry of `signal`, or appends one.
+    fn add(self: *Composing, gpa: std.mem.Allocator, signals: *Signals, signal: api.SignalId, value: u256) error{OutOfMemory}!void {
+        const at = signals.at(signal).slot;
+        if (at != 0) {
+            self.values.items[at - 1] = field.add(self.values.items[at - 1], value);
+            return;
+        }
+        try self.keys.append(gpa, signal);
+        try self.values.append(gpa, value);
+        signals.at(signal).slot = @intCast(self.keys.items.len);
+    }
+};
+
+fn lessFrom(_: void, left: Substitution, right: Substitution) bool {
+    return left.from.index() < right.from.index();
 }
 
 /// `full_simplification` of one cluster, appending its substitutions by ascending signal and its rows over
@@ -744,21 +851,21 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
     defer _ = state.cluster.reset(.{ .retain_with_limit = cluster_retained });
     const fewest_occurrences = rows.len >= min_cluster and rows.len < max_cluster and !state.old_heuristics;
     var holder: std.AutoArrayHashMapUnmanaged(api.SignalId, Held) = .empty;
-    var done: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = undefined;
+    var done: []Substitution = undefined;
     if (fewest_occurrences) {
         var order: std.ArrayList(api.SignalId) = .empty;
         try process4(state, rows, &holder, &order, pass);
         for (order.items) |signal| state.eliminated.unset(signal.index());
-        var normalized = try normalize(gpa, &holder);
-        done = try nonOverlapping(gpa, &normalized, order.items);
+        const normalized = try normalize(gpa, &holder);
+        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &normalized, order.items);
     } else {
         try process3(state, rows, &holder, pass);
-        var normalized = try normalize(gpa, &holder);
-        done = try nonOverlapping(gpa, &normalized, null);
+        const normalized = try normalize(gpa, &holder);
+        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &normalized, null);
     }
-    sortBySignal(Substitution, &done);
-    for (done.values()) |substitution| {
-        const kept: Substitution = .{ .from = substitution.from, .to = try expression.cloneExact(state.gpa, substitution.to) };
+    // Signals are unique, so an unstable sort gives the one order a stable sort would.
+    std.mem.sortUnstable(Substitution, done, {}, lessFrom);
+    for (done) |kept| {
         try pass.substitutions.append(state.gpa, kept);
         try state.log.append(state.log_list, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.out, kept.to) });
     }
@@ -787,6 +894,7 @@ const Lane = struct {
     log: std.heap.ArenaAllocator,
     /// `State.eliminated` for this lane; a cluster unsets what it sets, so the lane reuses it.
     eliminated: std.DynamicBitSetUnmanaged = .{},
+    signals: Signals = .{},
     cluster_rows: std.ArrayList(Row) = .empty,
 
     fn init(signal_count: usize, log: std.mem.Allocator) error{OutOfMemory}!Lane {
@@ -797,6 +905,7 @@ const Lane = struct {
     }
 
     fn deinit(self: *Lane) void {
+        self.signals.deinit();
         self.cluster.deinit();
         self.results.deinit();
         self.read.deinit();
@@ -826,6 +935,7 @@ fn worker(shared: *Shared, lane: *Lane) void {
     state.out = lane.log.allocator();
     state.log_list = state.gpa;
     state.cluster = &lane.cluster;
+    state.signals = &lane.signals;
     state.eliminated = lane.eliminated;
     state.lanes = &.{};
     while (true) {
@@ -2256,6 +2366,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     phase = api.phases.begin();
     var cluster = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer cluster.deinit();
+    var signals: Signals = .{};
+    defer signals.deinit();
     var state: State = .{
         .gpa = gpa,
         .forbidden = forbidden,
@@ -2267,6 +2379,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .eliminated = try .initEmpty(gpa, signal_count),
         .signal_to_cluster = try gpa.alloc(u32, signal_count),
         .cluster = &cluster,
+        .signals = &signals,
     };
     try setAll(u32, lanes.items, gpa, state.signal_to_cluster, none);
     state.lanes = lanes.items;
@@ -2712,6 +2825,56 @@ test "sortBySignal orders a large map by ascending signal with values kept besid
     }
 }
 
+test "nonOverlapping composes entry for entry as one apply_substitution after another, zero entries kept" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var prng: std.Random.DefaultPrng = .init(11);
+    const random = prng.random();
+    const signal_count = 40;
+    const values = [_]u256{ 0, 1, 2, 5, field.neg(1), field.neg(3) };
+    var signals: Signals = .{};
+    defer signals.deinit();
+    for (0..300) |_| {
+        // Substitutions for some of signals 1 to 29, over any signal but their own, the constant often first,
+        // so composing removes signals, cancels entries to zero and brings removed signals back.
+        var normalized: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
+        for (1..30) |index| {
+            if (random.uintLessThan(u32, 3) == 0) continue;
+            var to: Map = .empty;
+            if (random.boolean()) try to.put(arena, expression.constant, values[random.uintLessThan(usize, values.len)]);
+            for (0..random.intRangeAtMost(usize, 1, 6)) |_| {
+                const signal = random.intRangeLessThan(u32, 1, signal_count);
+                if (signal == index) continue;
+                try expression.addTerm(arena, &to, signalId(signal), values[random.uintLessThan(usize, values.len)]);
+            }
+            try normalized.put(arena, signalId(@intCast(index)), .{ .from = signalId(@intCast(index)), .to = to });
+        }
+        const order = try arena.dupe(api.SignalId, normalized.keys());
+        random.shuffle(api.SignalId, order);
+        for ([_]?[]const api.SignalId{ null, order }) |pinned| {
+            // The reference: a snapshot of each right-hand side's signals, then `compose` for each done one.
+            var expected: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
+            for (0..normalized.count()) |step| {
+                const signal = if (pinned) |newest_last| newest_last[newest_last.len - 1 - step] else normalized.keys()[step];
+                var substitution = try normalized.get(signal).?.clone(arena);
+                const snapshot = try arena.dupe(api.SignalId, substitution.to.keys());
+                for (snapshot) |key| if (expected.get(key)) |applied| try substitution.compose(arena, applied);
+                try expected.put(arena, signal, substitution);
+            }
+            const done = try nonOverlapping(arena, arena, &signals, signal_count, &normalized, pinned);
+            try testing.expectEqual(expected.count(), done.len);
+            for (expected.values(), done) |want, got| {
+                try testing.expectEqual(want.from, got.from);
+                try testing.expectEqualSlices(api.SignalId, want.to.keys(), got.to.keys());
+                try testing.expectEqualSlices(u256, want.to.values(), got.to.values());
+                for (got.to.keys(), got.to.values()) |signal, value| try testing.expectEqual(value, got.to.get(signal).?);
+            }
+            for (0..signal_count) |index| try testing.expectEqual(Signals.Entry{}, signals.at(signalId(@intCast(index))).*);
+        }
+    }
+}
+
 test "Fewest picks what a scan of C picks while merges take signals out and put new ones in" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
@@ -2722,6 +2885,7 @@ test "Fewest picks what a scan of C picks while merges take signals out and put 
     var cluster = std.heap.ArenaAllocator.init(testing.allocator);
     defer cluster.deinit();
     var log: std.ArrayList(api.Substitution) = .empty;
+    var signals: Signals = .{};
     var state: State = .{
         .gpa = arena,
         .forbidden = .{ .bits = try .initEmpty(arena, signal_count) },
@@ -2733,6 +2897,7 @@ test "Fewest picks what a scan of C picks while merges take signals out and put 
         .eliminated = try .initEmpty(arena, signal_count),
         .signal_to_cluster = &.{},
         .cluster = &cluster,
+        .signals = &signals,
     };
     var occurrences: Occurrences = .empty;
     for (1..signal_count) |index| {
@@ -2794,6 +2959,8 @@ test "buildClusters on the lanes lists the clusters o1.buildClusters lists on on
     var lanes: [4]Lane = undefined;
     for (&lanes) |*lane| lane.* = try .init(signal_count, arena);
     defer for (&lanes) |*lane| lane.deinit();
+    var signals: Signals = .{};
+    defer signals.deinit();
     for ([_][]Lane{ &.{}, lanes[0..2], &lanes }) |pass_lanes| {
         var state: State = .{
             .gpa = arena,
@@ -2806,6 +2973,7 @@ test "buildClusters on the lanes lists the clusters o1.buildClusters lists on on
             .eliminated = try .initEmpty(arena, signal_count),
             .signal_to_cluster = try arena.alloc(u32, signal_count),
             .cluster = &cluster,
+            .signals = &signals,
             .lanes = pass_lanes,
         };
         @memset(state.signal_to_cluster, none);
