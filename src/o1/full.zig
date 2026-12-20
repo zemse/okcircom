@@ -188,7 +188,8 @@ fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: ap
 /// earlier substitution (`treat_constraint_3`/`_4`), which rescales all of C, changes `scale` and rewrites only the
 /// signals of the earlier right-hand side. Entries keep the reference's order in a doubly linked list.
 const Work = struct {
-    slots: std.AutoHashMapUnmanaged(api.SignalId, u32) = .empty,
+    /// One past each live signal's node in `Signals.slot`, cleared by `release`.
+    table: *Signals,
     keys: std.ArrayList(api.SignalId) = .empty,
     values: std.ArrayList(u256) = .empty,
     prev: std.ArrayList(u32) = .empty,
@@ -205,14 +206,13 @@ const Work = struct {
     zeroes: bool = false,
 
     fn load(self: *Work, gpa: std.mem.Allocator, c: Map) error{OutOfMemory}!void {
-        self.slots.clearRetainingCapacity();
+        self.release();
         inline for (.{ &self.keys, &self.values, &self.prev, &self.next, &self.live, &self.at }) |list| list.clearRetainingCapacity();
         self.head = none;
         self.tail = none;
         self.scale = 1;
         self.inverse = 1;
         self.zeroes = false;
-        try self.slots.ensureTotalCapacity(gpa, @intCast(c.count()));
         for (c.keys(), c.values()) |signal, value| {
             self.link(try self.node(gpa, signal, value), self.tail);
             if (value == 0) self.zeroes = true;
@@ -224,7 +224,17 @@ const Work = struct {
     }
 
     fn contains(self: *const Work, signal: api.SignalId) bool {
-        return self.slots.contains(signal);
+        return self.table.at(signal).slot != 0;
+    }
+
+    fn slot(self: *const Work, signal: api.SignalId) ?u32 {
+        const at = self.table.at(signal).slot;
+        return if (at == 0) null else at - 1;
+    }
+
+    /// Clears the live signals' slots.
+    fn release(self: *Work) void {
+        for (self.live.items) |id| self.table.at(self.keys.items[id]).slot = 0;
     }
 
     fn signals(self: *const Work) WorkSignals {
@@ -239,7 +249,7 @@ const Work = struct {
         try self.next.append(gpa, none);
         try self.at.append(gpa, @intCast(self.live.items.len));
         try self.live.append(gpa, id);
-        try self.slots.put(gpa, signal, id);
+        self.table.at(signal).slot = id + 1;
         return id;
     }
 
@@ -269,7 +279,7 @@ const Work = struct {
             self.live.items[position] = last;
             self.at.items[last] = position;
         }
-        _ = self.slots.remove(self.keys.items[id]);
+        self.table.at(self.keys.items[id]).slot = 0;
     }
 
     fn coefficient(self: *const Work, id: u32) error{NonCanonical}!u256 {
@@ -305,7 +315,7 @@ const Work = struct {
             var placed: u32 = none;
             for (held.to.keys(), held.to.values()) |signal, value| {
                 const added = try field.mulPrepared(value, factor);
-                if (self.slots.get(signal)) |id| {
+                if (self.slot(signal)) |id| {
                     const merged = field.add(self.values.items[id], added);
                     if (merged == 0) {
                         self.remove(id);
@@ -327,7 +337,7 @@ const Work = struct {
         std.debug.assert(held.to.count() == 1 and held.to.keys()[0] == expression.constant);
         self.dropZeroes(true);
         const number = try field.mulPrepared(held.to.values()[0], factor);
-        if (self.slots.get(expression.constant)) |id| {
+        if (self.slot(expression.constant)) |id| {
             const merged = field.add(self.values.items[id], number);
             if (merged == 0) self.remove(id) else self.values.items[id] = merged;
         } else if (number != 0) {
@@ -520,14 +530,16 @@ fn fewest(state: *const State, occurrences: *const Occurrences, signals_of_c: an
 const Fewest = struct {
     heap: std.ArrayList(Choice) = .empty,
 
-    const Choice = struct { rank: u128, signal: api.SignalId };
+    const Choice = struct { rank: u64, signal: api.SignalId };
 
     /// Eliminated signals first, lowest first, then fewest occurrences, largest first; null for a protected signal.
-    fn rank(state: *const State, occurrences: *const Occurrences, signal: api.SignalId) api.Failure!?u128 {
+    fn rank(state: *const State, occurrences: *const Occurrences, signal: api.SignalId) api.Failure!?u64 {
         if (!state.takeable(signal)) return null;
         if (state.eliminated.isSet(signal.index())) return signal.index();
         const seen = occurrences.get(signal) orelse return error.InvalidCircuit;
-        return (@as(u128, 1) << 64) | (@as(u128, seen) << 32) | (std.math.maxInt(u32) - @as(u32, @intCast(signal.index())));
+        // A count is at most the cluster's rows, below `max_cluster`.
+        std.debug.assert(seen < 1 << 31);
+        return (1 << 63) | (@as(u64, seen) << 32) | (std.math.maxInt(u32) - @as(u32, @intCast(signal.index())));
     }
 
     /// Fills the heap with the signals `signals_of_c` yields.
@@ -637,7 +649,8 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
     // with moves to `lazy`, which rescales by a factor and needs the held coefficients inverted.
     var work: Map = .empty;
     var spare: Map = .empty;
-    var lazy: Work = .{};
+    var lazy: Work = .{ .table = state.signals };
+    defer lazy.release();
     var choice: Fewest = .{};
     var added: std.ArrayList(api.SignalId) = .empty;
     // The inverses of the held coefficients, by holder position, as far as a lazy merge has needed them.
@@ -675,7 +688,7 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
                 if (is_lazy) {
                     if (position >= held_inverses.items.len) try invert(gpa, holder, &held_inverses);
                     const nodes = lazy.keys.items.len;
-                    try lazy.merge(gpa, held, held_inverses.items[position], lazy.slots.get(out).?);
+                    try lazy.merge(gpa, held, held_inverses.items[position], lazy.slot(out).?);
                     if (heaped) try choice.push(gpa, state, &occurrences, lazy.keys.items[nodes..]);
                 } else {
                     added.clearRetainingCapacity();
@@ -687,7 +700,7 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
             }
             state.eliminated.set(out.index());
             occurrences.remove(out);
-            try holder.put(gpa, out, if (is_lazy) try lazy.clear(gpa, lazy.slots.get(out).?) else try clear(gpa, work, out));
+            try holder.put(gpa, out, if (is_lazy) try lazy.clear(gpa, lazy.slot(out).?) else try clear(gpa, work, out));
             break;
         }
     }
