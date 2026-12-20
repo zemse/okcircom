@@ -1562,44 +1562,96 @@ const Constants = struct {
     }
 };
 
-/// Most entries a factor holds in `Fused`.
-const fused_max = 32;
+/// Entries a factor of `Fused` holds in place and finds by scanning; a longer factor moves to the work allocator and
+/// finds its signals by an index.
+const fused_small = 32;
 
 /// A row under the frames as `o1.applyAliases`, `Frame.apply` and `constraint.fix` leave it, worked on each factor's
-/// entries in insertion order: a substituted entry leaves a hole and a lookup scans the factor, so a short row costs
-/// its terms and substitutions only. A factor that would hold more than `fused_max` entries gives the row back to
-/// those functions, which then start from the row as it was.
+/// entries in insertion order: a substituted entry leaves a hole, so the others keep their positions, and a lookup
+/// scans a short factor or reads a long one's index. A row that `fix` would fold between frames goes back to those
+/// functions, which then start from the row as it was.
 const Fused = struct {
     factors: [3]Factor = undefined,
     /// The signals of the row a pass's frame maps.
-    found: [3 * fused_max]api.SignalId = undefined,
+    found: std.ArrayList(api.SignalId) = .empty,
+    /// Where long factors, their indexes and `found` grow; the caller resets it before each row.
+    gpa: std.mem.Allocator = undefined,
 
     const hole: api.SignalId = @fromBackingInt(none);
 
     const Factor = struct {
-        keys: [fused_max]api.SignalId,
-        values: [fused_max]u256,
+        small_keys: [fused_small]api.SignalId,
+        small_values: [fused_small]u256,
+        /// The entries, in `small_*` or grown in the work allocator.
+        keys: []api.SignalId,
+        values: []u256,
         len: usize,
+        /// Each signal's position, for a factor longer than `fused_small`.
+        index: std.AutoHashMapUnmanaged(api.SignalId, u32),
+        indexed: bool,
+
+        fn load(self: *Factor, gpa: std.mem.Allocator, map: Map) error{OutOfMemory}!void {
+            self.len = map.count();
+            self.indexed = false;
+            if (self.len <= fused_small) {
+                self.keys = &self.small_keys;
+                self.values = &self.small_values;
+            } else {
+                self.keys = try gpa.alloc(api.SignalId, 2 * self.len);
+                self.values = try gpa.alloc(u256, 2 * self.len);
+            }
+            @memcpy(self.keys[0..self.len], map.keys());
+            @memcpy(self.values[0..self.len], map.values());
+            if (self.len > fused_small) try self.reIndex(gpa);
+        }
+
+        fn reIndex(self: *Factor, gpa: std.mem.Allocator) error{OutOfMemory}!void {
+            self.index = .empty;
+            self.indexed = true;
+            try self.index.ensureTotalCapacity(gpa, @intCast(self.len));
+            for (self.keys[0..self.len], 0..) |signal, at| if (signal != hole) self.index.putAssumeCapacity(signal, @intCast(at));
+        }
 
         fn find(self: *const Factor, signal: api.SignalId) ?usize {
+            if (self.indexed) return if (self.index.get(signal)) |at| at else null;
             return std.mem.indexOfScalar(api.SignalId, self.keys[0..self.len], signal);
         }
 
-        /// `expression.addTerm`, or false when the factor is full.
-        fn add(self: *Factor, signal: api.SignalId, value: u256) bool {
+        fn append(self: *Factor, gpa: std.mem.Allocator, signal: api.SignalId, value: u256) error{OutOfMemory}!void {
+            if (self.len == self.keys.len) {
+                const keys = try gpa.alloc(api.SignalId, 2 * self.len);
+                const values = try gpa.alloc(u256, 2 * self.len);
+                @memcpy(keys[0..self.len], self.keys[0..self.len]);
+                @memcpy(values[0..self.len], self.values[0..self.len]);
+                self.keys = keys;
+                self.values = values;
+            }
+            self.keys[self.len] = signal;
+            self.values[self.len] = value;
+            self.len += 1;
+            if (self.indexed) {
+                try self.index.put(gpa, signal, @intCast(self.len - 1));
+            } else if (self.len > fused_small) {
+                try self.reIndex(gpa);
+            }
+        }
+
+        /// `expression.addTerm`.
+        fn add(self: *Factor, gpa: std.mem.Allocator, signal: api.SignalId, value: u256) error{OutOfMemory}!void {
             if (self.find(signal)) |at| {
                 self.values[at] = field.add(self.values[at], value);
-                return true;
+                return;
             }
-            if (self.len == fused_max) return false;
-            self.keys[self.len] = signal;
-            self.values[self.len] = field.add(0, value);
-            self.len += 1;
-            return true;
+            try self.append(gpa, signal, field.add(0, value));
+        }
+
+        fn drop(self: *Factor, at: usize) void {
+            if (self.indexed) _ = self.index.remove(self.keys[at]);
+            self.keys[at] = hole;
         }
 
         /// `expression.removeZeroes`, the holes with the zero entries.
-        fn removeZeroes(self: *Factor) void {
+        fn removeZeroes(self: *Factor, gpa: std.mem.Allocator) error{OutOfMemory}!void {
             var kept: usize = 0;
             for (self.keys[0..self.len], self.values[0..self.len]) |signal, value| {
                 if (signal == hole or value == 0) continue;
@@ -1608,6 +1660,7 @@ const Fused = struct {
                 kept += 1;
             }
             self.len = kept;
+            if (self.indexed) try self.reIndex(gpa);
         }
 
         fn constantOnly(self: *const Factor) bool {
@@ -1615,7 +1668,7 @@ const Fused = struct {
         }
 
         /// The factor at exactly its size, as `expression.cloneExact`; it holds no hole.
-        fn map(self: *const Factor, gpa: std.mem.Allocator) error{OutOfMemory}!Map {
+        fn exact(self: *const Factor, gpa: std.mem.Allocator) error{OutOfMemory}!Map {
             var copy: Map = .empty;
             if (self.len == 0) return copy;
             try copy.entries.setCapacity(gpa, self.len);
@@ -1630,43 +1683,33 @@ const Fused = struct {
     /// The frame of one pass: the single-assignment frame as each signal's representative, or a `Frame`.
     const Source = union(enum) { aliases: []const ?api.SignalId, frame: *const Frame };
 
-    /// Takes `row`, or returns false when a factor is longer than `fused_max`.
-    fn load(self: *Fused, row: Row) bool {
-        for (&self.factors, [_]Map{ row.a, row.b, row.c }) |*factor, map| {
-            if (map.count() > fused_max) return false;
-            factor.len = map.count();
-            @memcpy(factor.keys[0..factor.len], map.keys());
-            @memcpy(factor.values[0..factor.len], map.values());
-        }
-        return true;
+    /// Takes `row`, growing in `gpa`.
+    fn load(self: *Fused, gpa: std.mem.Allocator, row: Row) error{OutOfMemory}!void {
+        self.gpa = gpa;
+        self.found = .empty;
+        for (&self.factors, [_]Map{ row.a, row.b, row.c }) |*factor, map| try factor.load(gpa, map);
     }
 
     /// Substitutes every signal of the row that `source` maps, ascending, as `constraint.substitute` does: each
     /// factor gets its constant entry, then a factor holding the signal drops it and adds its right-hand side scaled.
-    /// With `fix`, the row is fixed after when any substitution applied. Returns false when a factor overflows.
+    /// With `fix`, the row is fixed after when any substitution applied. Returns false when that fix would fold.
     fn pass(self: *Fused, source: Source, fix: bool) api.Failure!bool {
-        var count: usize = 0;
+        self.found.clearRetainingCapacity();
         for (&self.factors) |*factor| for (factor.keys[0..factor.len]) |signal| {
             if (signal == hole) continue;
             const mapped = switch (source) {
                 .aliases => |representative| representative[signal.index()] != null,
                 .frame => |frame| frame.slots[signal.index()] != none,
             };
-            if (!mapped) continue;
-            self.found[count] = signal;
-            count += 1;
+            if (mapped) try self.found.append(self.gpa, signal);
         };
-        if (count == 0) return true;
-        std.mem.sortUnstable(api.SignalId, self.found[0..count], {}, lessSignal);
+        if (self.found.items.len == 0) return true;
+        std.mem.sortUnstable(api.SignalId, self.found.items, {}, lessSignal);
         for (&self.factors) |*factor| {
-            if (factor.find(expression.constant) != null) continue;
-            if (factor.len == fused_max) return false;
-            factor.keys[factor.len] = expression.constant;
-            factor.values[factor.len] = 0;
-            factor.len += 1;
+            if (factor.find(expression.constant) == null) try factor.append(self.gpa, expression.constant, 0);
         }
         var previous = hole;
-        for (self.found[0..count]) |signal| {
+        for (self.found.items) |signal| {
             if (signal == previous) continue;
             previous = signal;
             var alias = [1]api.SignalId{undefined};
@@ -1683,14 +1726,12 @@ const Fused = struct {
             for (&self.factors) |*factor| {
                 const at = factor.find(signal) orelse continue;
                 const prepared = try field.prepare(factor.values[at]);
-                factor.keys[at] = hole;
-                for (keys, values) |key, coefficient| {
-                    if (!factor.add(key, try field.mulPrepared(coefficient, prepared))) return false;
-                }
+                factor.drop(at);
+                for (keys, values) |key, coefficient| try factor.add(self.gpa, key, try field.mulPrepared(coefficient, prepared));
             }
         }
         if (fix) {
-            for (&self.factors) |*factor| factor.removeZeroes();
+            for (&self.factors) |*factor| try factor.removeZeroes(self.gpa);
             if (self.factors[0].len == 0 or self.factors[1].len == 0) {
                 self.factors[0].len = 0;
                 self.factors[1].len = 0;
@@ -1701,20 +1742,21 @@ const Fused = struct {
         return true;
     }
 
-    /// The row into `gpa` at its size, fixed first with `fix`; a fold is done by `constraint.fix` in `work`.
-    fn finish(self: *Fused, gpa: std.mem.Allocator, work: std.mem.Allocator, fix: bool) api.Failure!Row {
+    /// The row into `gpa` at its size, fixed first with `fix`; a fold is done by `constraint.fix` in the work
+    /// allocator.
+    fn finish(self: *Fused, gpa: std.mem.Allocator, fix: bool) api.Failure!Row {
         if (fix) {
-            for (&self.factors) |*factor| factor.removeZeroes();
+            for (&self.factors) |*factor| try factor.removeZeroes(self.gpa);
             if (self.factors[0].len == 0 or self.factors[1].len == 0) {
                 self.factors[0].len = 0;
                 self.factors[1].len = 0;
             } else if (self.factors[0].constantOnly() or self.factors[1].constantOnly()) {
-                var row: Row = .{ .a = try self.factors[0].map(work), .b = try self.factors[1].map(work), .c = try self.factors[2].map(work) };
-                try constraint.fix(work, &row);
+                var row: Row = .{ .a = try self.factors[0].exact(self.gpa), .b = try self.factors[1].exact(self.gpa), .c = try self.factors[2].exact(self.gpa) };
+                try constraint.fix(self.gpa, &row);
                 return exactRow(gpa, row);
             }
         }
-        return .{ .a = try self.factors[0].map(gpa), .b = try self.factors[1].map(gpa), .c = try self.factors[2].map(gpa) };
+        return .{ .a = try self.factors[0].exact(gpa), .b = try self.factors[1].exact(gpa), .c = try self.factors[2].exact(gpa) };
     }
 };
 
@@ -1755,9 +1797,10 @@ const LinearFraming = struct {
         for (self.members[begin..end]) |index| {
             const row = &self.rows[index];
             if (!self.rewrites(row.*)) continue;
-            if (fused.load(row.*) and try fused.pass(.{ .aliases = self.representative }, true) and try fused.pass(.{ .frame = self.constant_frame }, true)) {
-                _ = work.reset(.retain_capacity);
-                row.* = try fused.finish(read, work.allocator(), false);
+            _ = work.reset(.retain_capacity);
+            try fused.load(work.allocator(), row.*);
+            if (try fused.pass(.{ .aliases = self.representative }, true) and try fused.pass(.{ .frame = self.constant_frame }, true)) {
+                row.* = try fused.finish(read, false);
                 continue;
             }
             var rewrite: Rewrite = .init(work);
@@ -1796,18 +1839,12 @@ const Framing = struct {
                 row.* = try exactRow(gpa, row.*);
                 continue;
             }
-            if (fused.load(row.*) and try fused.pass(.{ .aliases = self.representative }, false) and try fused.pass(.{ .frame = self.constant_frame }, false) and try fused.pass(.{ .frame = self.linear_frame }, false)) {
-                _ = work.reset(.retain_capacity);
-                row.* = try fused.finish(gpa, work.allocator(), true);
-                continue;
-            }
-            var rewrite: Rewrite = .init(work);
-            try copyRow(rewrite.gpa, &rewrite.row, row.*);
-            _ = try o1.applyAliases(rewrite.gpa, &rewrite.row, self.representative, &rewrite.alias, &rewrite.signals);
-            _ = try self.constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals);
-            _ = try self.linear_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals);
-            try constraint.fix(rewrite.gpa, &rewrite.row);
-            row.* = try exactRow(gpa, rewrite.row);
+            _ = work.reset(.retain_capacity);
+            try fused.load(work.allocator(), row.*);
+            _ = try fused.pass(.{ .aliases = self.representative }, false);
+            _ = try fused.pass(.{ .frame = self.constant_frame }, false);
+            _ = try fused.pass(.{ .frame = self.linear_frame }, false);
+            row.* = try fused.finish(gpa, true);
         }
     }
 
@@ -2637,7 +2674,7 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
     const arena = arena_state.allocator();
     var prng: std.Random.DefaultPrng = .init(5);
     const random = prng.random();
-    const signal_count = 48;
+    const signal_count = 160;
     const values = [_]u256{ 0, 1, 2, 7, field.neg(1), field.neg(2) };
     // Signals 1 to 15 are kept; each of the others is aliased to a kept signal, set to a constant, or mapped to a
     // combination of kept signals, zero coefficients among them.
@@ -2666,7 +2703,7 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
     var fused_rows: usize = 0;
     for (0..4000) |round| {
         var row: Row = .{ .a = .empty, .b = .empty, .c = .empty };
-        const width: usize = if (round % 50 == 0) fused_max + 3 else 6;
+        const width: usize = if (round % 25 == 0) 90 else 6;
         for ([_]*Map{ &row.a, &row.b, &row.c }, 0..) |map, factor| {
             if (factor < 2 and round % 7 == factor) {
                 try map.put(arena, expression.constant, values[1 + random.uintLessThan(usize, values.len - 1)]);
@@ -2693,11 +2730,11 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
             const expected = try exactRow(arena, rewrite.row);
 
             var fused: Fused = .{};
-            if (!fused.load(row)) continue;
+            try fused.load(work.allocator(), row);
             if (!try fused.pass(.{ .aliases = representative }, linear)) continue;
             if (!try fused.pass(.{ .frame = &constant_frame }, linear)) continue;
-            if (!linear and !try fused.pass(.{ .frame = &linear_frame }, false)) continue;
-            const got = try fused.finish(arena, work.allocator(), !linear);
+            if (!linear) _ = try fused.pass(.{ .frame = &linear_frame }, false);
+            const got = try fused.finish(arena, !linear);
             fused_rows += 1;
             for ([_]Map{ expected.a, expected.b, expected.c }, [_]Map{ got.a, got.b, got.c }) |want, have| {
                 try testing.expectEqualSlices(api.SignalId, want.keys(), have.keys());
