@@ -679,6 +679,7 @@ const parallel_pass_rows = 10_000;
 /// One worker of `parallelPass`. Its arenas live until O2 ends, since the frames and rounds read the substitutions
 /// and rows it keeps; the log's terms go to `log`, so the join takes only the entries.
 const Lane = struct {
+    /// A cluster's scratch, and the framings' work arena while no cluster is simplified.
     cluster: std.heap.ArenaAllocator,
     results: std.heap.ArenaAllocator,
     /// The rows of the band being read, then the first linear pass and the framing's scratch; see `run`.
@@ -1120,7 +1121,7 @@ fn forParts(lanes: []Lane, gpa: std.mem.Allocator, parts: usize, context: anytyp
 fn forRows(lanes: []Lane, gpa: std.mem.Allocator, count: usize, context: anytype, comptime body: fn (@TypeOf(context), std.mem.Allocator, usize, usize) api.Failure!void) api.Failure!void {
     const Context = @TypeOf(context);
     const Body = struct {
-        fn call(self: Context, results: std.mem.Allocator, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        fn call(self: Context, results: std.mem.Allocator, _: std.mem.Allocator, _: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
             return body(self, results, begin, end);
         }
     };
@@ -1128,9 +1129,14 @@ fn forRows(lanes: []Lane, gpa: std.mem.Allocator, count: usize, context: anytype
 }
 
 /// `forRows` over the rows `[first, end)`, chunked from `first`, whose body also gets `read` on this thread or the
-/// lane's read arena.
-fn forReadRows(lanes: []Lane, gpa: std.mem.Allocator, read: std.mem.Allocator, first: usize, end: usize, context: anytype, comptime body: fn (@TypeOf(context), std.mem.Allocator, std.mem.Allocator, usize, usize) api.Failure!void) api.Failure!void {
-    if (lanes.len < 2 or end - first < @max(parallel_rows, 1)) return body(context, gpa, read, first, end);
+/// lane's read arena, and a work arena: a new one on this thread, or the lane's cluster arena, which no cluster uses
+/// meanwhile, so a chunk reuses the pages the lane's earlier chunks touched.
+fn forReadRows(lanes: []Lane, gpa: std.mem.Allocator, read: std.mem.Allocator, first: usize, end: usize, context: anytype, comptime body: fn (@TypeOf(context), std.mem.Allocator, std.mem.Allocator, *std.heap.ArenaAllocator, usize, usize) api.Failure!void) api.Failure!void {
+    if (lanes.len < 2 or end - first < @max(parallel_rows, 1)) {
+        var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        defer work.deinit();
+        return body(context, gpa, read, &work, first, end);
+    }
     const Context = @TypeOf(context);
     const Chunks = struct {
         context: Context,
@@ -1140,7 +1146,7 @@ fn forReadRows(lanes: []Lane, gpa: std.mem.Allocator, read: std.mem.Allocator, f
 
         fn work(self: *const @This(), lane: *Lane, chunk: usize) void {
             const begin = self.first + chunk * row_chunk;
-            body(self.context, lane.results.allocator(), lane.read.allocator(), begin, @min(begin + row_chunk, self.end)) catch |err| {
+            body(self.context, lane.results.allocator(), lane.read.allocator(), &lane.cluster, begin, @min(begin + row_chunk, self.end)) catch |err| {
                 self.failures[chunk] = err;
             };
         }
@@ -1426,7 +1432,7 @@ const Reading = struct {
         }
     }
 
-    fn read(self: *Reading, _: std.mem.Allocator, into: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+    fn read(self: *Reading, _: std.mem.Allocator, into: std.mem.Allocator, _: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
         if (begin == end) return;
         var slot = self.slots[begin / row_chunk];
         for (self.constraints[begin..end], self.kinds[begin..end]) |raw, kind| {
@@ -1434,6 +1440,162 @@ const Reading = struct {
             self.rows[slot] = .{ .a = try mapOf(into, raw.a), .b = try mapOf(into, raw.b), .c = try mapOf(into, raw.c) };
             slot += 1;
         }
+    }
+};
+
+/// Most entries a factor holds in `Fused`.
+const fused_max = 32;
+
+/// A row under the frames as `o1.applyAliases`, `Frame.apply` and `constraint.fix` leave it, worked on each factor's
+/// entries in insertion order: a substituted entry leaves a hole and a lookup scans the factor, so a short row costs
+/// its terms and substitutions only. A factor that would hold more than `fused_max` entries gives the row back to
+/// those functions, which then start from the row as it was.
+const Fused = struct {
+    factors: [3]Factor = undefined,
+    /// The signals of the row a pass's frame maps.
+    found: [3 * fused_max]api.SignalId = undefined,
+
+    const hole: api.SignalId = @fromBackingInt(none);
+
+    const Factor = struct {
+        keys: [fused_max]api.SignalId,
+        values: [fused_max]u256,
+        len: usize,
+
+        fn find(self: *const Factor, signal: api.SignalId) ?usize {
+            return std.mem.indexOfScalar(api.SignalId, self.keys[0..self.len], signal);
+        }
+
+        /// `expression.addTerm`, or false when the factor is full.
+        fn add(self: *Factor, signal: api.SignalId, value: u256) bool {
+            if (self.find(signal)) |at| {
+                self.values[at] = field.add(self.values[at], value);
+                return true;
+            }
+            if (self.len == fused_max) return false;
+            self.keys[self.len] = signal;
+            self.values[self.len] = field.add(0, value);
+            self.len += 1;
+            return true;
+        }
+
+        /// `expression.removeZeroes`, the holes with the zero entries.
+        fn removeZeroes(self: *Factor) void {
+            var kept: usize = 0;
+            for (self.keys[0..self.len], self.values[0..self.len]) |signal, value| {
+                if (signal == hole or value == 0) continue;
+                self.keys[kept] = signal;
+                self.values[kept] = value;
+                kept += 1;
+            }
+            self.len = kept;
+        }
+
+        fn constantOnly(self: *const Factor) bool {
+            return self.len == 1 and self.keys[0] == expression.constant;
+        }
+
+        /// The factor at exactly its size, as `expression.cloneExact`; it holds no hole.
+        fn map(self: *const Factor, gpa: std.mem.Allocator) error{OutOfMemory}!Map {
+            var copy: Map = .empty;
+            if (self.len == 0) return copy;
+            try copy.entries.setCapacity(gpa, self.len);
+            copy.entries.len = self.len;
+            @memcpy(copy.keys(), self.keys[0..self.len]);
+            @memcpy(copy.values(), self.values[0..self.len]);
+            try copy.reIndex(gpa);
+            return copy;
+        }
+    };
+
+    /// The frame of one pass: the single-assignment frame as each signal's representative, or a `Frame`.
+    const Source = union(enum) { aliases: []const ?api.SignalId, frame: *const Frame };
+
+    /// Takes `row`, or returns false when a factor is longer than `fused_max`.
+    fn load(self: *Fused, row: Row) bool {
+        for (&self.factors, [_]Map{ row.a, row.b, row.c }) |*factor, map| {
+            if (map.count() > fused_max) return false;
+            factor.len = map.count();
+            @memcpy(factor.keys[0..factor.len], map.keys());
+            @memcpy(factor.values[0..factor.len], map.values());
+        }
+        return true;
+    }
+
+    /// Substitutes every signal of the row that `source` maps, ascending, as `constraint.substitute` does: each
+    /// factor gets its constant entry, then a factor holding the signal drops it and adds its right-hand side scaled.
+    /// With `fix`, the row is fixed after when any substitution applied. Returns false when a factor overflows.
+    fn pass(self: *Fused, source: Source, fix: bool) api.Failure!bool {
+        var count: usize = 0;
+        for (&self.factors) |*factor| for (factor.keys[0..factor.len]) |signal| {
+            if (signal == hole) continue;
+            const mapped = switch (source) {
+                .aliases => |representative| representative[signal.index()] != null,
+                .frame => |frame| frame.slots[signal.index()] != none,
+            };
+            if (!mapped) continue;
+            self.found[count] = signal;
+            count += 1;
+        };
+        if (count == 0) return true;
+        std.mem.sortUnstable(api.SignalId, self.found[0..count], {}, lessSignal);
+        for (&self.factors) |*factor| {
+            if (factor.find(expression.constant) != null) continue;
+            if (factor.len == fused_max) return false;
+            factor.keys[factor.len] = expression.constant;
+            factor.values[factor.len] = 0;
+            factor.len += 1;
+        }
+        var previous = hole;
+        for (self.found[0..count]) |signal| {
+            if (signal == previous) continue;
+            previous = signal;
+            var alias = [1]api.SignalId{undefined};
+            const keys: []const api.SignalId, const values: []const u256 = switch (source) {
+                .aliases => |representative| blk: {
+                    alias[0] = representative[signal.index()].?;
+                    break :blk .{ &alias, &.{1} };
+                },
+                .frame => |frame| blk: {
+                    const to = frame.values.items[frame.slots[signal.index()]];
+                    break :blk .{ to.keys(), to.values() };
+                },
+            };
+            for (&self.factors) |*factor| {
+                const at = factor.find(signal) orelse continue;
+                const prepared = try field.prepare(factor.values[at]);
+                factor.keys[at] = hole;
+                for (keys, values) |key, coefficient| {
+                    if (!factor.add(key, try field.mulPrepared(coefficient, prepared))) return false;
+                }
+            }
+        }
+        if (fix) {
+            for (&self.factors) |*factor| factor.removeZeroes();
+            if (self.factors[0].len == 0 or self.factors[1].len == 0) {
+                self.factors[0].len = 0;
+                self.factors[1].len = 0;
+            } else if (self.factors[0].constantOnly() or self.factors[1].constantOnly()) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /// The row into `gpa` at its size, fixed first with `fix`; a fold is done by `constraint.fix` in `work`.
+    fn finish(self: *Fused, gpa: std.mem.Allocator, work: std.mem.Allocator, fix: bool) api.Failure!Row {
+        if (fix) {
+            for (&self.factors) |*factor| factor.removeZeroes();
+            if (self.factors[0].len == 0 or self.factors[1].len == 0) {
+                self.factors[0].len = 0;
+                self.factors[1].len = 0;
+            } else if (self.factors[0].constantOnly() or self.factors[1].constantOnly()) {
+                var row: Row = .{ .a = try self.factors[0].map(work), .b = try self.factors[1].map(work), .c = try self.factors[2].map(work) };
+                try constraint.fix(work, &row);
+                return exactRow(gpa, row);
+            }
+        }
+        return .{ .a = try self.factors[0].map(gpa), .b = try self.factors[1].map(gpa), .c = try self.factors[2].map(gpa) };
     }
 };
 
@@ -1451,27 +1613,35 @@ const LinearFraming = struct {
 
     /// On the lanes in parts of `linear_part` rows; the failure of the lowest failing part is returned.
     fn run(self: *LinearFraming, lanes: []Lane, gpa: std.mem.Allocator, read: std.mem.Allocator) api.Failure!void {
-        if (lanes.len < 2 or self.members.len <= linear_part) return self.apply(read, 0, self.members.len);
+        if (lanes.len < 2 or self.members.len <= linear_part) {
+            var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            defer work.deinit();
+            return self.apply(read, &work, 0, self.members.len);
+        }
         self.failures = try gpa.alloc(?api.Failure, (self.members.len + linear_part - 1) / linear_part);
         @memset(self.failures, null);
-        try forParts(lanes, gpa, self.failures.len, self, work);
+        try forParts(lanes, gpa, self.failures.len, self, part);
         for (self.failures) |failure| if (failure) |err| return err;
     }
 
-    fn work(self: *LinearFraming, lane: *Lane, part: usize) void {
-        const begin = part * linear_part;
-        self.apply(lane.read.allocator(), begin, @min(begin + linear_part, self.members.len)) catch |err| {
-            self.failures[part] = err;
+    fn part(self: *LinearFraming, lane: *Lane, index: usize) void {
+        const begin = index * linear_part;
+        self.apply(lane.read.allocator(), &lane.cluster, begin, @min(begin + linear_part, self.members.len)) catch |err| {
+            self.failures[index] = err;
         };
     }
 
-    fn apply(self: *const LinearFraming, read: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
-        var work_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-        defer work_arena.deinit();
+    fn apply(self: *const LinearFraming, read: std.mem.Allocator, work: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
+        var fused: Fused = .{};
         for (self.members[begin..end]) |index| {
             const row = &self.rows[index];
             if (!self.rewrites(row.*)) continue;
-            var rewrite: Rewrite = .init(&work_arena);
+            if (fused.load(row.*) and try fused.pass(.{ .aliases = self.representative }, true) and try fused.pass(.{ .frame = self.constant_frame }, true)) {
+                _ = work.reset(.retain_capacity);
+                row.* = try fused.finish(read, work.allocator(), false);
+                continue;
+            }
+            var rewrite: Rewrite = .init(work);
             try copyRow(rewrite.gpa, &rewrite.row, row.*);
             if (try o1.applyAliases(rewrite.gpa, &rewrite.row, self.representative, &rewrite.alias, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
             if (try self.constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
@@ -1498,9 +1668,8 @@ const Framing = struct {
 
     /// A row that a frame rewrites is rewritten in `work`, any other is fixed with `read`; either is copied back into
     /// `gpa` at its size, so nothing of it is left where it was read.
-    fn apply(self: *Framing, gpa: std.mem.Allocator, read: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
-        var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-        defer work.deinit();
+    fn apply(self: *Framing, gpa: std.mem.Allocator, read: std.mem.Allocator, work: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
+        var fused: Fused = .{};
         for (self.members[begin..end]) |index| {
             const row = &self.rows[index];
             if (!self.rewrites(row.*)) {
@@ -1508,7 +1677,12 @@ const Framing = struct {
                 row.* = try exactRow(gpa, row.*);
                 continue;
             }
-            var rewrite: Rewrite = .init(&work);
+            if (fused.load(row.*) and try fused.pass(.{ .aliases = self.representative }, false) and try fused.pass(.{ .frame = self.constant_frame }, false) and try fused.pass(.{ .frame = self.linear_frame }, false)) {
+                _ = work.reset(.retain_capacity);
+                row.* = try fused.finish(gpa, work.allocator(), true);
+                continue;
+            }
+            var rewrite: Rewrite = .init(work);
             try copyRow(rewrite.gpa, &rewrite.row, row.*);
             _ = try o1.applyAliases(rewrite.gpa, &rewrite.row, self.representative, &rewrite.alias, &rewrite.signals);
             _ = try self.constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals);
@@ -2336,6 +2510,83 @@ test "without the linear pass, the rows, wires and log are O1's" {
             try testing.expectEqualDeep(expected.log, full.log);
         }
     }
+}
+
+test "a row under the frames on Fused is the row the substitutions and fix leave, entry for entry" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var prng: std.Random.DefaultPrng = .init(5);
+    const random = prng.random();
+    const signal_count = 48;
+    const values = [_]u256{ 0, 1, 2, 7, field.neg(1), field.neg(2) };
+    // Signals 1 to 15 are kept; each of the others is aliased to a kept signal, set to a constant, or mapped to a
+    // combination of kept signals, zero coefficients among them.
+    const representative = try arena.alloc(?api.SignalId, signal_count);
+    @memset(representative, null);
+    var constant_frame: Frame = try .init(arena, signal_count);
+    var linear_frame: Frame = try .init(arena, signal_count);
+    for (16..signal_count) |index| {
+        switch (index % 4) {
+            0 => representative[index] = signalId(random.intRangeLessThan(u32, 1, 16)),
+            1 => {
+                var to: Map = .empty;
+                if (index % 8 != 1) try to.put(arena, expression.constant, values[random.uintLessThan(usize, values.len)]);
+                try constant_frame.put(arena, signalId(index), to);
+            },
+            2 => {
+                var to: Map = .empty;
+                for (0..1 + random.uintAtMost(usize, 4)) |_| try to.put(arena, signalId(random.uintLessThan(u32, 16)), values[random.uintLessThan(usize, values.len)]);
+                try linear_frame.put(arena, signalId(index), to);
+            },
+            else => {},
+        }
+    }
+    var work = std.heap.ArenaAllocator.init(testing.allocator);
+    defer work.deinit();
+    var fused_rows: usize = 0;
+    for (0..4000) |round| {
+        var row: Row = .{ .a = .empty, .b = .empty, .c = .empty };
+        const width: usize = if (round % 50 == 0) fused_max + 3 else 6;
+        for ([_]*Map{ &row.a, &row.b, &row.c }, 0..) |map, factor| {
+            if (factor < 2 and round % 7 == factor) {
+                try map.put(arena, expression.constant, values[1 + random.uintLessThan(usize, values.len - 1)]);
+                continue;
+            }
+            for (0..random.uintAtMost(usize, width)) |_| try map.put(arena, signalId(random.uintLessThan(u32, signal_count)), values[random.uintLessThan(usize, values.len)]);
+        }
+        // As `Framing.apply`, then as `LinearFraming.apply` on the row's C.
+        for ([_]bool{ false, true }) |linear| {
+            if (linear) {
+                row.a = .empty;
+                row.b = .empty;
+            }
+            var rewrite: Rewrite = .init(&work);
+            try copyRow(rewrite.gpa, &rewrite.row, row);
+            const aliased = try o1.applyAliases(rewrite.gpa, &rewrite.row, representative, &rewrite.alias, &rewrite.signals);
+            if (linear and aliased) try constraint.fix(rewrite.gpa, &rewrite.row);
+            const constants = try constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals);
+            if (linear and constants) try constraint.fix(rewrite.gpa, &rewrite.row);
+            if (!linear) {
+                _ = try linear_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals);
+                try constraint.fix(rewrite.gpa, &rewrite.row);
+            }
+            const expected = try exactRow(arena, rewrite.row);
+
+            var fused: Fused = .{};
+            if (!fused.load(row)) continue;
+            if (!try fused.pass(.{ .aliases = representative }, linear)) continue;
+            if (!try fused.pass(.{ .frame = &constant_frame }, linear)) continue;
+            if (!linear and !try fused.pass(.{ .frame = &linear_frame }, false)) continue;
+            const got = try fused.finish(arena, work.allocator(), !linear);
+            fused_rows += 1;
+            for ([_]Map{ expected.a, expected.b, expected.c }, [_]Map{ got.a, got.b, got.c }) |want, have| {
+                try testing.expectEqualSlices(api.SignalId, want.keys(), have.keys());
+                try testing.expectEqualSlices(u256, want.values(), have.values());
+            }
+        }
+    }
+    try testing.expect(fused_rows > 6000);
 }
 
 test "the equality clusters on the lanes are o1.buildClusters' clusters in its order, each with its rows ascending" {
