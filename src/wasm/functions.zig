@@ -131,7 +131,10 @@ fn element(value: u256) api.FieldElement {
 pub fn literal(program: api.Program, id: api.NodeId) error{Unsupported}!u256 {
     const n = program.nodes[id.index()];
     switch (n.data) {
-        .literal => |l| return @as(u256, @intCast(std.mem.readInt(u256, &l.little_endian, .little) % api.modulus())),
+        .literal => |l| {
+            const value = api.readLittle(&l.little_endian);
+            return if (value < api.modulus()) value else value % api.modulus();
+        },
         .number => |spelling| {
             const source = for (program.sources) |s| {
                 if (s.id == spelling.source) break s;
@@ -139,13 +142,9 @@ pub fn literal(program: api.Program, id: api.NodeId) error{Unsupported}!u256 {
             const bytes = spelling.bytes(source) catch return error.Unsupported;
             const hex = std.mem.startsWith(u8, bytes, "0x") or std.mem.startsWith(u8, bytes, "0X");
             const digits = if (hex) bytes[2..] else bytes;
-            const base: u8 = if (hex) 16 else 10;
-            var value: u512 = 0;
-            for (digits) |c| {
-                const d = std.fmt.charToDigit(c, base) catch return error.Unsupported;
-                value = (value * base + d) % api.modulus();
-            }
-            return @intCast(value);
+            if (digits.len == 0) return 0;
+            const value = field.parse(digits, if (hex) 16 else 10) catch return error.Unsupported;
+            return api.readLittle(&value.little_endian);
         },
         else => return error.Unsupported,
     }

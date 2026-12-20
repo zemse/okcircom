@@ -131,13 +131,13 @@ fn powIn(comptime prime: api.Prime, a: u256, b: u256) error{NonCanonical}!u256 {
 }
 
 fn residue(value: api.FieldElement) error{NonCanonical}!u256 {
-    return std.mem.readInt(u256, &(try api.FieldElement.fromCanonical(value.little_endian)).little_endian, .little);
+    return api.readLittle(&(try api.FieldElement.fromCanonical(value.little_endian)).little_endian);
 }
 
 fn element(value: u256) api.FieldElement {
     std.debug.assert(value < api.modulus());
     var bytes: [32]u8 = undefined;
-    std.mem.writeInt(u256, &bytes, value, .little);
+    api.writeLittle(&bytes, value);
     return .{ .little_endian = bytes };
 }
 
@@ -158,10 +158,12 @@ noinline fn parseOther(bytes: []const u8, radix: u8) api.ParseError!api.FieldEle
 fn parseIn(comptime prime: api.Prime, bytes: []const u8, radix: u8) api.ParseError!api.FieldElement {
     const F = Modular(prime);
     if (bytes.len == 0 or (radix != 2 and radix != 10 and radix != 16)) return error.InvalidSource;
+    // Below `small`, `value * radix + digit` stays below the modulus and needs no reduction.
+    const small = (F.modulus - 16) / 16;
     var value: u256 = 0;
     for (bytes) |byte| {
         const digit = std.fmt.charToDigit(byte, radix) catch return error.InvalidSource;
-        value = F.add(F.scale(value, radix), digit);
+        value = if (value <= small) value * radix + digit else F.add(F.scale(value, radix), digit);
     }
     return element(value);
 }
@@ -250,4 +252,26 @@ test "the active prime selects the modulus" {
     try std.testing.expectEqual(top - 1, add(top, top));
     const parsed = try parse("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", 16);
     try std.testing.expectEqual(std.math.maxInt(u256) - api.Prime.secq256r1.modulus(), std.mem.readInt(u256, &parsed.little_endian, .little));
+}
+
+test "parse agrees with a wide reduction across the threshold where digits start to reduce" {
+    const previous = api.prime;
+    defer api.prime = previous;
+    var prng = std.Random.DefaultPrng.init(17);
+    const random = prng.random();
+    for ([_]api.Prime{ .bn128, .goldilocks, .secq256r1 }) |prime| {
+        api.prime = prime;
+        for ([_]u8{ 2, 10, 16 }) |radix| for (0..200) |_| {
+            var spelling: [90]u8 = undefined;
+            const len = random.intRangeAtMost(usize, 1, spelling.len);
+            var expected: u512 = 0;
+            for (spelling[0..len]) |*c| {
+                const digit = random.uintLessThan(u8, radix);
+                c.* = std.fmt.digitToChar(digit, .lower);
+                expected = (expected * radix + digit) % prime.modulus();
+            }
+            const parsed = try parse(spelling[0..len], radix);
+            try std.testing.expectEqual(@as(u256, @intCast(expected)), api.readLittle(&parsed.little_endian));
+        };
+    }
 }
