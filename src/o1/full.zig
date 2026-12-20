@@ -146,24 +146,37 @@ fn sortBySignal(comptime V: type, map: *std.AutoArrayHashMapUnmanaged(api.Signal
 /// (`treat_constraint_3`/`_4`): the C of the scaled difference of both right-hand sides, cleaned of zero
 /// entries, written into `into` in one pass. Entry order is the reference's: the earlier right-hand side
 /// first unless it is a lone constant, then the new signals of C. `added`, if given, receives the signals not in C.
-fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: api.SignalId, added: ?*std.ArrayList(api.SignalId)) api.Failure!void {
-    const coefficient = c.get(out) orelse return error.InvalidCircuit;
+/// C's signals are found through `Signals.slot`, which is zero again on return.
+fn mergeConflict(gpa: std.mem.Allocator, table: *Signals, into: *Map, held: Held, c: Map, out: api.SignalId, added: ?*std.ArrayList(api.SignalId)) api.Failure!void {
+    for (c.keys(), 1..) |signal, at| table.at(signal).slot = @intCast(at);
+    defer for (c.keys()) |signal| {
+        table.at(signal).slot = 0;
+    };
+    const at_out = table.at(out).slot;
+    if (at_out == 0) return error.InvalidCircuit;
+    const coefficient = c.values()[at_out - 1];
     if (coefficient == 0) return error.InvalidCircuit;
     const right = try field.prepare(field.neg(coefficient));
     const left = try field.prepare(held.coefficient);
     into.clearRetainingCapacity();
     try into.ensureTotalCapacity(gpa, held.to.count() + c.count());
     if (held.to.count() > 1) {
+        // A signal of C met in the earlier right-hand side loses its slot, so the pass over C skips it.
         for (held.to.keys(), held.to.values()) |signal, value| {
             var merged = try field.mulPrepared(value, right);
-            const own = if (signal != out) c.get(signal) else null;
+            const own: ?u256 = if (signal == out) null else own: {
+                const entry = table.at(signal);
+                if (entry.slot == 0) break :own null;
+                defer entry.slot = 0;
+                break :own c.values()[entry.slot - 1];
+            };
             if (own) |known| merged = field.sub(merged, try field.mulPrepared(known, left));
             if (merged == 0) continue;
             into.putAssumeCapacity(signal, merged);
             if (added) |list| if (own == null and signal != out) try list.append(gpa, signal);
         }
         for (c.keys(), c.values()) |signal, value| {
-            if (signal == out or held.to.contains(signal)) continue;
+            if (signal == out or table.at(signal).slot == 0) continue;
             const merged = field.neg(try field.mulPrepared(value, left));
             if (merged != 0) into.putAssumeCapacity(signal, merged);
         }
@@ -178,7 +191,7 @@ fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: ap
         if (signal == expression.constant) merged = field.add(merged, number);
         if (merged != 0) into.putAssumeCapacity(signal, merged);
     }
-    if (!c.contains(expression.constant) and number != 0) {
+    if (table.at(expression.constant).slot == 0 and number != 0) {
         into.putAssumeCapacity(expression.constant, number);
         if (added) |list| try list.append(gpa, expression.constant);
     }
@@ -188,7 +201,7 @@ fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: ap
 /// earlier substitution (`treat_constraint_3`/`_4`), which rescales all of C, changes `scale` and rewrites only the
 /// signals of the earlier right-hand side. Entries keep the reference's order in a doubly linked list.
 const Work = struct {
-    /// One past each live signal's node in `Signals.slot`, cleared by `release`.
+    /// One past each live signal's node in `Signals.slot`, cleared by `release` before any other use of the slots.
     table: *Signals,
     keys: std.ArrayList(api.SignalId) = .empty,
     values: std.ArrayList(u256) = .empty,
@@ -232,9 +245,10 @@ const Work = struct {
         return if (at == 0) null else at - 1;
     }
 
-    /// Clears the live signals' slots.
+    /// Clears the live signals' slots and forgets them.
     fn release(self: *Work) void {
         for (self.live.items) |id| self.table.at(self.keys.items[id]).slot = 0;
+        self.live.clearRetainingCapacity();
     }
 
     fn signals(self: *const Work) WorkSignals {
@@ -451,7 +465,7 @@ fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
                 break;
             };
             if (holder.get(out)) |held| {
-                try mergeConflict(gpa, &spare, held, work, out, null);
+                try mergeConflict(gpa, state.signals, &spare, held, work, out, null);
                 std.mem.swap(Map, &work, &spare);
                 continue;
             }
@@ -662,6 +676,8 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
         try copyInto(gpa, &work, rows[index].c);
         forget(state, &occurrences, rows[index].c);
         var is_lazy = false;
+        // `mergeConflict` finds C's signals through the slots a lazy C holds.
+        defer if (is_lazy) lazy.release();
         var heaped = false;
         while (if (is_lazy) lazy.count() != 0 else work.count() != 0) {
             if (!heaped and (if (is_lazy) lazy.count() else work.count()) >= fewest_heap_min) {
@@ -692,7 +708,7 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
                     if (heaped) try choice.push(gpa, state, &occurrences, lazy.keys.items[nodes..]);
                 } else {
                     added.clearRetainingCapacity();
-                    try mergeConflict(gpa, &spare, held, work, out, if (heaped) &added else null);
+                    try mergeConflict(gpa, state.signals, &spare, held, work, out, if (heaped) &added else null);
                     std.mem.swap(Map, &work, &spare);
                     if (heaped) try choice.push(gpa, state, &occurrences, added.items);
                 }
