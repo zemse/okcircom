@@ -1,9 +1,11 @@
 //! B14: final wire numbering. Compacts a raw circuit and its O1 result into the artifact circuit the B06
 //! writers serialize, as the reference does when it rebuilds the witness (`rebuild_witness` with
-//! `remove_unused`) and exports R1CS and symbols.
+//! `remove_unused`) and exports R1CS and symbols. The maps are filled on the lanes, so each allocator passed in
+//! must be thread-safe.
 const std = @import("std");
 const api = @import("api");
 const witness_plan = @import("witness_plan");
+const lanes = @import("output").lanes;
 
 pub const bootstrap_stub = false;
 
@@ -55,15 +57,32 @@ pub fn numberKeptNames(allocator: std.mem.Allocator, raw: api.RawCircuit, simpli
     }
     const arena = owned.arena.allocator();
     owned.value = try assemble(arena, raw, simplified.constraints, kept, names, rows);
-    for (owned.value.constraints) |row| {
-        for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| {
-            for (combination.terms) |term| {
-                if (term.signal.index() >= raw.signals.len or owned.value.signal_to_wire[term.signal.index()] == null) return error.InvalidCircuit;
+    const terms: Terms = .{ .rows = owned.value.constraints, .signal_to_wire = owned.value.signal_to_wire, .plan = .of(owned.value.constraints.len, row_chunk) };
+    try lanes.run(allocator, terms.plan, &terms, Terms.check);
+    return owned;
+}
+
+/// Rows per chunk of `Terms.check`, and signals per chunk of `Assembly.fill`.
+const row_chunk = 2048;
+const signal_chunk = 1 << 16;
+
+/// The rows `numberKeptNames` checks on the lanes, a chunk of rows at a time.
+const Terms = struct {
+    rows: []const api.Constraint,
+    signal_to_wire: []const ?api.WireId,
+    plan: lanes.Plan,
+
+    /// Fails on a term whose signal has no wire.
+    fn check(self: *const Terms, _: std.mem.Allocator, chunk: usize) api.Failure!void {
+        for (self.rows[self.plan.begin(chunk)..self.plan.end(chunk)]) |row| {
+            for ([_]api.LinearCombination{ row.a, row.b, row.c }) |combination| {
+                for (combination.terms) |term| {
+                    if (term.signal.index() >= self.signal_to_wire.len or self.signal_to_wire[term.signal.index()] == null) return error.InvalidCircuit;
+                }
             }
         }
     }
-    return owned;
-}
+};
 
 /// The O1 signals that keep a wire, ascending; position is the final wire ID. Rejects a result that
 /// eliminates a protected signal, lists a survivor twice, substitutes a survivor or keeps a row term on a
@@ -111,43 +130,80 @@ pub fn extraction(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) ap
     return witness_plan.wireSignals(allocator, count, circuit.signal_to_wire);
 }
 
+/// The counts' checks; `assemble` checks each signal's ID.
 fn checkRaw(raw: api.RawCircuit) api.Failure!void {
     _ = try api.SignalId.fromIndex(raw.signals.len);
     if (raw.signals.len == 0 or raw.signals[0].kind != .constant) return error.InvalidCircuit;
-    for (raw.signals, 0..) |signal, index| if (signal.id.index() != index) return error.InvalidCircuit;
     const io = @as(u64, raw.public_outputs) + raw.public_inputs + raw.private_inputs;
     if (io >= raw.signals.len or raw.label_count < raw.signals.len) return error.InvalidCircuit;
 }
 
 /// Builds an artifact: `kept` ascending gives the wires, rows are copied unless `borrowed` says so, every
 /// non-constant signal keeps its symbol with its original label and full name, copied unless `names` borrows it.
+/// Rejects a signal whose ID is not its index.
 fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Constraint, kept: []const api.SignalId, names: Names, borrowed: Rows) api.Failure!api.ArtifactCircuit {
-    const signal_to_wire = try arena.alloc(?api.WireId, raw.signals.len);
-    @memset(signal_to_wire, null);
-    const wire_to_label = try arena.alloc(u64, kept.len);
-    for (kept, wire_to_label, 0..) |signal, *label, wire| {
-        signal_to_wire[signal.index()] = try api.WireId.fromIndex(wire);
-        label.* = raw.signals[signal.index()].label;
-    }
-    const symbols = try arena.alloc(api.Symbol, raw.signals.len - 1);
-    for (symbols, raw.signals[1..]) |*symbol, signal| symbol.* = .{
-        .label = signal.label,
-        .wire = signal_to_wire[signal.id.index()],
-        .instance = signal.instance,
-        .name = if (names == .borrow) signal.name else try arena.dupe(u8, signal.name),
+    const assembly: Assembly = .{
+        .raw = raw,
+        .kept = kept,
+        .names = names,
+        .arena = arena,
+        .signal_to_wire = try arena.alloc(?api.WireId, raw.signals.len),
+        .wire_to_label = try arena.alloc(u64, kept.len),
+        .symbols = try arena.alloc(api.Symbol, raw.signals.len - 1),
+        .plan = .of(raw.signals.len, signal_chunk),
     };
+    try lanes.run(arena, assembly.plan, &assembly, Assembly.fill);
     return .{
         .constraints = if (borrowed == .borrow) rows else try copyRows(arena, rows),
-        .signal_to_wire = signal_to_wire,
-        .wire_to_label = wire_to_label,
-        .symbols = symbols,
+        .signal_to_wire = assembly.signal_to_wire,
+        .wire_to_label = assembly.wire_to_label,
+        .symbols = assembly.symbols,
         .public_outputs = raw.public_outputs,
         .public_inputs = raw.public_inputs,
         .private_inputs = raw.private_inputs,
         .label_count = raw.label_count,
-        .custom_gates = if (raw.custom_gates) |custom| try copyCustomGates(arena, custom, signal_to_wire) else null,
+        .custom_gates = if (raw.custom_gates) |custom| try copyCustomGates(arena, custom, assembly.signal_to_wire) else null,
     };
 }
+
+/// The maps `assemble` fills on the lanes, a chunk of signals at a time.
+const Assembly = struct {
+    raw: api.RawCircuit,
+    kept: []const api.SignalId,
+    names: Names,
+    arena: std.mem.Allocator,
+    signal_to_wire: []?api.WireId,
+    wire_to_label: []u64,
+    symbols: []api.Symbol,
+    plan: lanes.Plan,
+
+    /// The chunk's signals' wires and symbols, and the labels of its kept signals' wires.
+    fn fill(self: *const Assembly, _: std.mem.Allocator, chunk: usize) api.Failure!void {
+        const begin = self.plan.begin(chunk);
+        // The first kept signal at or past `begin`.
+        var wire: usize = 0;
+        var end: usize = self.kept.len;
+        while (wire < end) {
+            const middle = wire + (end - wire) / 2;
+            if (self.kept[middle].index() < begin) wire = middle + 1 else end = middle;
+        }
+        for (self.raw.signals[begin..self.plan.end(chunk)], begin..) |signal, index| {
+            if (signal.id.index() != index) return error.InvalidCircuit;
+            self.signal_to_wire[index] = if (wire < self.kept.len and self.kept[wire].index() == index) kept: {
+                self.wire_to_label[wire] = signal.label;
+                wire += 1;
+                break :kept try api.WireId.fromIndex(wire - 1);
+            } else null;
+            if (index == 0) continue;
+            self.symbols[index - 1] = .{
+                .label = signal.label,
+                .wire = self.signal_to_wire[index],
+                .instance = signal.instance,
+                .name = if (self.names == .borrow) signal.name else try self.arena.dupe(u8, signal.name),
+            };
+        }
+    }
+};
 
 /// Copies `rows` and their terms into `arena`.
 fn copyRows(arena: std.mem.Allocator, rows: []const api.Constraint) api.Failure![]api.Constraint {
@@ -174,6 +230,48 @@ fn copyCustomGates(arena: std.mem.Allocator, custom: api.CustomGates, signal_to_
         copy.* = .{ .gate = use.gate, .signals = try arena.dupe(api.SignalId, use.signals) };
     }
     return .{ .gates = gates, .uses = uses };
+}
+
+test "maps filled on the lanes match one pass in signal order" {
+    const allocator = std.testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const count = 3 * signal_chunk + 77;
+    const signals = try arena.alloc(api.Signal, count);
+    for (signals, 0..) |*signal, index| signal.* = .{ .id = @fromBackingInt(@intCast(index)), .label = 2 * index, .instance = @fromBackingInt(@intCast(index % 5)), .name = "x", .kind = if (index == 0) .constant else .internal };
+    var kept: std.ArrayList(api.SignalId) = .empty;
+    for (0..count) |index| if (index % 3 == 0 or index == count - 1) try kept.append(arena, @fromBackingInt(@intCast(index)));
+    const term = struct {
+        fn of(signal: usize) api.Term {
+            return .{ .signal = @fromBackingInt(@intCast(signal)), .coefficient = .{ .little_endian = @splat(0) } };
+        }
+    }.of;
+    const rows = try arena.alloc(api.Constraint, 3 * row_chunk);
+    for (rows, 0..) |*row, index| row.* = .{ .a = .{ .terms = try arena.dupe(api.Term, &.{term(3 * (index % (count / 3)))}) }, .b = .{ .terms = &.{} }, .c = .{ .terms = &.{} } };
+    const raw: api.RawCircuit = .{ .signals = signals, .constraints = &.{}, .protected_signals = &.{}, .public_outputs = 0, .public_inputs = 0, .private_inputs = 0, .label_count = 2 * count };
+    const simplified: api.O1Result = .{ .constraints = rows, .substitutions = &.{}, .surviving_signals = &.{} };
+    var numbered = try numberKeptNames(arena, raw, simplified, kept.items, .borrow, .borrow);
+    defer numbered.deinit();
+    const circuit = numbered.value;
+    var wire: usize = 0;
+    for (circuit.signal_to_wire, 0..) |found, index| {
+        const expected: ?api.WireId = if (wire < kept.items.len and kept.items[wire].index() == index) @fromBackingInt(@intCast(wire)) else null;
+        try std.testing.expectEqual(expected, found);
+        if (expected != null) {
+            try std.testing.expectEqual(@as(u64, 2 * index), circuit.wire_to_label[wire]);
+            wire += 1;
+        }
+        if (index == 0) continue;
+        try std.testing.expectEqual(api.Symbol{ .label = 2 * index, .wire = expected, .instance = @fromBackingInt(@intCast(index % 5)), .name = "x" }, circuit.symbols[index - 1]);
+    }
+    try std.testing.expectEqual(kept.items.len, wire);
+    // A signal out of place, and a term without a wire, in a later chunk.
+    signals[2 * signal_chunk + 5].id = @fromBackingInt(1);
+    try std.testing.expectError(error.InvalidCircuit, numberKeptNames(arena, raw, simplified, kept.items, .borrow, .borrow));
+    signals[2 * signal_chunk + 5].id = @fromBackingInt(2 * signal_chunk + 5);
+    rows[2 * row_chunk + 9].c.terms = try arena.dupe(api.Term, &.{term(1)});
+    try std.testing.expectError(error.InvalidCircuit, numberKeptNames(arena, raw, simplified, kept.items, .borrow, .borrow));
 }
 
 test "lane root" {

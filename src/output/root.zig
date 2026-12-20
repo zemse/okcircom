@@ -16,6 +16,8 @@ pub const json = @import("json.zig");
 pub const decimal = @import("decimal.zig");
 /// `--json-bin`: the `--json` rows in binary form, and its reader.
 pub const constraints_bin = @import("constraints_bin.zig");
+/// Chunked loops on worker threads.
+pub const lanes = @import("lanes.zig");
 
 pub fn checkSupport() api.Failure!void {}
 
@@ -92,7 +94,7 @@ test {
     _ = json;
     _ = decimal;
     _ = constraints_bin;
-    _ = @import("lanes.zig");
+    _ = lanes;
 }
 
 test "support is enabled and declarations compile" {
