@@ -83,6 +83,58 @@ pub fn place(offsets: []u64, lengths: []const u64, start: u64) api.Failure!u64 {
     return end;
 }
 
+/// Bytes `stream` renders before one write: macOS defers smaller writes scattered by many threads and flushes them
+/// at half the rate of larger ones.
+const piece_length = 8 << 20;
+
+/// Renders every chunk laid out at `offsets` with `lengths` by `render(context, scratch, chunk, bytes)`, which fills
+/// `bytes`, the chunk's exact length, and hands them to `out.put(offset, bytes)`: on the lanes, consecutive chunks of
+/// `piece_length` bytes or more in all (less for a small file) rendered into one buffer and put at once. Fails as
+/// `run` over the chunks.
+pub fn stream(gpa: std.mem.Allocator, plan: Plan, lengths: []const u64, offsets: []const u64, context: anytype, comptime render: fn (@TypeOf(context), std.mem.Allocator, usize, []u8) api.Failure!void, out: anytype) api.Failure!void {
+    const Context = @TypeOf(context);
+    const Pieces = struct {
+        context: Context,
+        out: @TypeOf(out),
+        lengths: []const u64,
+        offsets: []const u64,
+        /// Piece `p` is chunks `starts[p]..starts[p + 1]`.
+        starts: []const usize,
+
+        fn fill(self: *const @This(), scratch: std.mem.Allocator, piece: usize) api.Failure!void {
+            const first, const end = .{ self.starts[piece], self.starts[piece + 1] };
+            if (first == end) return;
+            const length = self.offsets[end - 1] + self.lengths[end - 1] - self.offsets[first];
+            const bytes = try scratch.alloc(u8, std.math.cast(usize, length) orelse return error.CapacityExceeded);
+            defer scratch.free(bytes);
+            for (first..end) |chunk| {
+                const at: usize = @intCast(self.offsets[chunk] - self.offsets[first]);
+                try render(self.context, scratch, chunk, bytes[at..][0..@intCast(self.lengths[chunk])]);
+            }
+            self.out.put(self.offsets[first], bytes);
+        }
+    };
+    var starts: std.ArrayList(usize) = .empty;
+    defer starts.deinit(gpa);
+    try starts.append(gpa, 0);
+    if (plan.chunks > 1) {
+        // A small file still splits across the lanes.
+        const total = offsets[lengths.len - 1] + lengths[lengths.len - 1] - offsets[0];
+        const least = @min(piece_length, total / lanes());
+        var length: u64 = 0;
+        for (lengths[0 .. lengths.len - 1], 1..) |chunk, end| {
+            length += chunk;
+            if (length < least) continue;
+            try starts.append(gpa, end);
+            length = 0;
+        }
+    }
+    try starts.append(gpa, lengths.len);
+    const pieces: Pieces = .{ .context = context, .out = out, .lengths = lengths, .offsets = offsets, .starts = starts.items };
+    const count = starts.items.len - 1;
+    try run(gpa, .{ .count = count, .size = 1, .chunks = count }, &pieces, Pieces.fill);
+}
+
 /// A writer that hands its bytes to `out.put(offset, bytes)` at consecutive offsets from `offset`, a buffer at
 /// a time; `flush` sends the rest. It must not move once written to.
 pub fn Placed(comptime Out: type) type {
@@ -136,6 +188,32 @@ test "every chunk runs once and the lowest failing chunk wins" {
     for (hits) |hit| try std.testing.expectEqual(@as(u32, 1), hit.load(.monotonic));
     try std.testing.expectEqual(@as(usize, 39_000), plan.begin(39));
     try std.testing.expectEqual(@as(usize, 40_000), plan.end(39));
+}
+
+test "stream puts every chunk's bytes at its offset once" {
+    const Chunks = struct {
+        fn render(_: void, _: std.mem.Allocator, chunk: usize, bytes: []u8) api.Failure!void {
+            @memset(bytes, @intCast(chunk));
+        }
+    };
+    const Sink = struct {
+        bytes: [1000]u8 = @splat(0xff),
+        puts: std.atomic.Value(u32) = .init(0),
+        pub fn put(self: *@This(), offset: u64, bytes: []const u8) void {
+            _ = self.puts.fetchAdd(1, .monotonic);
+            @memcpy(self.bytes[offset..][0..bytes.len], bytes);
+        }
+    };
+    var lengths: [40]u64 = undefined;
+    for (&lengths, 0..) |*length, chunk| length.* = chunk % 7;
+    var offsets: [40]u64 = undefined;
+    const end = try place(&offsets, &lengths, 5);
+    var sink: Sink = .{};
+    try stream(std.testing.allocator, .{ .count = 40_000, .size = 1000, .chunks = 40 }, &lengths, &offsets, {}, Chunks.render, &sink);
+    try std.testing.expect(sink.puts.load(.monotonic) <= 40);
+    for (sink.bytes[0..5]) |byte| try std.testing.expectEqual(@as(u8, 0xff), byte);
+    for (lengths, offsets, 0..) |length, offset, chunk| for (sink.bytes[offset..][0..length]) |byte| try std.testing.expectEqual(@as(u8, @intCast(chunk)), byte);
+    try std.testing.expectEqual(@as(u8, 0xff), sink.bytes[end]);
 }
 
 test "a placed writer sends every byte at its offset" {

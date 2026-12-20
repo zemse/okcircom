@@ -258,9 +258,14 @@ const Rows = struct {
     }
 
     fn write(self: *const Rows, scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
-        var writer: std.Io.Writer = .fixed(self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
+        try self.renderInto(scratch, chunk, self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
+    }
+
+    /// Checks the chunk's rows and writes them into `bytes`, their exact length.
+    fn renderInto(self: *const Rows, scratch: std.mem.Allocator, chunk: usize, bytes: []u8) api.Failure!void {
+        var writer: std.Io.Writer = .fixed(bytes);
         try self.render(scratch, chunk, &writer);
-        std.debug.assert(writer.end == writer.buffer.len);
+        std.debug.assert(writer.end == bytes.len);
     }
 
     /// Checks the chunk's rows and writes them.
@@ -350,27 +355,14 @@ fn place(circuit: api.ArtifactCircuit, rows: *Rows, wires: u32) api.Failure!Layo
 }
 
 /// The bytes `encode` produces for a `measure`d circuit, handed in pieces to `out.put(offset, bytes)`: the rows
-/// rendered chunk by chunk on the lanes, the rest a buffer at a time on this thread.
+/// rendered on the lanes several chunks a piece (`lanes.stream`), the rest a buffer at a time on this thread.
 pub fn stream(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, layout: Layout, out: anytype) api.Failure!void {
     var buffer: [1 << 16]u8 = undefined;
     var head: lanes.Placed(@TypeOf(out)) = .init(out, 0, &buffer);
     writeStart(&head.writer, circuit, layout.rows_end - layout.start) catch return error.Io;
     head.writer.flush() catch return error.Io;
-    const Chunks = struct {
-        rows: Rows,
-        out: @TypeOf(out),
-
-        fn fill(self: *const @This(), scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
-            const bytes = try scratch.alloc(u8, std.math.cast(usize, self.rows.lengths[chunk]) orelse return error.CapacityExceeded);
-            defer scratch.free(bytes);
-            var writer: std.Io.Writer = .fixed(bytes);
-            try self.rows.render(scratch, chunk, &writer);
-            std.debug.assert(writer.end == bytes.len);
-            self.out.put(self.rows.offsets[chunk], bytes);
-        }
-    };
-    const chunks: Chunks = .{ .rows = .{ .circuit = circuit, .plan = layout.plan, .lengths = layout.lengths, .offsets = layout.offsets }, .out = out };
-    try lanes.run(allocator, layout.plan, &chunks, Chunks.fill);
+    const rows: Rows = .{ .circuit = circuit, .plan = layout.plan, .lengths = layout.lengths, .offsets = layout.offsets };
+    try lanes.stream(allocator, layout.plan, layout.lengths, layout.offsets, &rows, Rows.renderInto, out);
     var tail: lanes.Placed(@TypeOf(out)) = .init(out, layout.rows_end, &buffer);
     writeRest(&tail.writer, circuit, layout.wires, layout.custom) catch return error.Io;
     tail.writer.flush() catch return error.Io;

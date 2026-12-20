@@ -107,22 +107,16 @@ pub fn measure(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names
     return .{ .plan = plan, .lengths = records.lengths, .offsets = records.offsets, .length = length };
 }
 
-/// The bytes `encode` produces for a `measure`d circuit and the same `names`, rendered chunk by chunk on the
-/// lanes and handed to `out.put(offset, bytes)`.
+/// The bytes `encode` produces for a `measure`d circuit and the same `names`, rendered on the lanes and handed to
+/// `out.put(offset, bytes)` in pieces of several chunks (`lanes.stream`).
 pub fn stream(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names: ?Names, layout: Layout, out: anytype) api.Failure!void {
-    const Chunks = struct {
-        records: Records,
-        out: @TypeOf(out),
+    const records: Records = .{ .circuit = circuit, .names = names, .plan = layout.plan, .lengths = layout.lengths, .offsets = layout.offsets };
+    try lanes.stream(allocator, layout.plan, layout.lengths, layout.offsets, &records, renderInto, out);
+}
 
-        fn fill(self: *const @This(), scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
-            const bytes = try scratch.alloc(u8, std.math.cast(usize, self.records.lengths[chunk]) orelse return error.CapacityExceeded);
-            defer scratch.free(bytes);
-            try self.records.render(chunk, bytes);
-            self.out.put(self.records.offsets[chunk], bytes);
-        }
-    };
-    const chunks: Chunks = .{ .records = .{ .circuit = circuit, .names = names, .plan = layout.plan, .lengths = layout.lengths, .offsets = layout.offsets }, .out = out };
-    try lanes.run(allocator, layout.plan, &chunks, Chunks.fill);
+/// `Records.render` for `lanes.stream`.
+fn renderInto(records: *const Records, _: std.mem.Allocator, chunk: usize, bytes: []u8) api.Failure!void {
+    try records.render(chunk, bytes);
 }
 
 /// Writes `label,wire,component,name\n` per symbol in the supplied order, with `-1` for an eliminated wire.

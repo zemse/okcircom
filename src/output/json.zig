@@ -135,9 +135,14 @@ const Substitutions = struct {
     }
 
     fn fill(self: *const Substitutions, allocator: std.mem.Allocator, chunk: usize) api.Failure!void {
-        var sink: Fill = .{ .buffer = self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]] };
+        try self.renderInto(allocator, chunk, self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
+    }
+
+    /// Writes the chunk into `bytes`, its exact length.
+    fn renderInto(self: *const Substitutions, allocator: std.mem.Allocator, chunk: usize, bytes: []u8) api.Failure!void {
+        var sink: Fill = .{ .buffer = bytes };
         try self.emit(allocator, chunk, &sink);
-        std.debug.assert(sink.end == sink.buffer.len);
+        std.debug.assert(sink.end == bytes.len);
     }
 
     /// Counts every chunk and places it after the opening brace; returns the file's length.
@@ -146,23 +151,6 @@ const Substitutions = struct {
         return std.math.cast(usize, try lanes.place(self.offsets, self.lengths, 1) + 2) orelse error.CapacityExceeded;
     }
 };
-
-/// Each chunk rendered into its lane's scratch and handed to `out.put` at its offset.
-fn Streamed(comptime Out: type) type {
-    return struct {
-        chunked: *const Substitutions,
-        out: Out,
-
-        fn fill(self: *const @This(), scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
-            const buffer = try scratch.alloc(u8, std.math.cast(usize, self.chunked.lengths[chunk]) orelse return error.CapacityExceeded);
-            defer scratch.free(buffer);
-            var sink: Fill = .{ .buffer = buffer };
-            try self.chunked.emit(scratch, chunk, &sink);
-            std.debug.assert(sink.end == buffer.len);
-            self.out.put(self.chunked.offsets[chunk], buffer);
-        }
-    };
-}
 
 /// Renders with `emit` twice: once to count the bytes, once into one buffer of exactly that length.
 fn render(allocator: std.mem.Allocator, context: anytype, comptime emit: anytype) api.Failure!api.Owned([]const u8) {
@@ -215,8 +203,7 @@ pub fn streamSubstitutions(allocator: std.mem.Allocator, log: []const api.Substi
     var chunked: Substitutions = .{ .log = log, .plan = plan, .lengths = lengths, .offsets = offsets };
     const length = try chunked.measure(allocator);
     out.put(0, "{");
-    const streamed: Streamed(@TypeOf(out)) = .{ .chunked = &chunked, .out = out };
-    try lanes.run(allocator, plan, &streamed, Streamed(@TypeOf(out)).fill);
+    try lanes.stream(allocator, plan, chunked.lengths, chunked.offsets, &chunked, Substitutions.renderInto, out);
     out.put(length - 2, "\n}");
     return length;
 }
@@ -299,7 +286,7 @@ test "a log past the lane threshold renders as one pass in log order" {
     try std.testing.expectEqualStrings(expected.written(), owned.value);
     const Pieces = struct {
         buffer: []u8,
-        fn put(self: *const @This(), offset: u64, bytes: []const u8) void {
+        pub fn put(self: *const @This(), offset: u64, bytes: []const u8) void {
             @memcpy(self.buffer[offset..][0..bytes.len], bytes);
         }
     };
