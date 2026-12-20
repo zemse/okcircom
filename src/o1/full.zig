@@ -143,8 +143,8 @@ fn sortBySignal(comptime V: type, map: *std.AutoArrayHashMapUnmanaged(api.Signal
 /// `clear_signal_from_linear_not_normalized` of C for `out`, merged with an earlier substitution for `out`
 /// (`treat_constraint_3`/`_4`): the C of the scaled difference of both right-hand sides, cleaned of zero
 /// entries, written into `into` in one pass. Entry order is the reference's: the earlier right-hand side
-/// first unless it is a lone constant, then the new signals of C.
-fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: api.SignalId) api.Failure!void {
+/// first unless it is a lone constant, then the new signals of C. `added`, if given, receives the signals not in C.
+fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: api.SignalId, added: ?*std.ArrayList(api.SignalId)) api.Failure!void {
     const coefficient = c.get(out) orelse return error.InvalidCircuit;
     if (coefficient == 0) return error.InvalidCircuit;
     const right = try field.prepare(field.neg(coefficient));
@@ -154,10 +154,11 @@ fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: ap
     if (held.to.count() > 1) {
         for (held.to.keys(), held.to.values()) |signal, value| {
             var merged = try field.mulPrepared(value, right);
-            if (signal != out) if (c.get(signal)) |own| {
-                merged = field.sub(merged, try field.mulPrepared(own, left));
-            };
-            if (merged != 0) into.putAssumeCapacity(signal, merged);
+            const own = if (signal != out) c.get(signal) else null;
+            if (own) |known| merged = field.sub(merged, try field.mulPrepared(known, left));
+            if (merged == 0) continue;
+            into.putAssumeCapacity(signal, merged);
+            if (added) |list| if (own == null and signal != out) try list.append(gpa, signal);
         }
         for (c.keys(), c.values()) |signal, value| {
             if (signal == out or held.to.contains(signal)) continue;
@@ -175,7 +176,10 @@ fn mergeConflict(gpa: std.mem.Allocator, into: *Map, held: Held, c: Map, out: ap
         if (signal == expression.constant) merged = field.add(merged, number);
         if (merged != 0) into.putAssumeCapacity(signal, merged);
     }
-    if (!c.contains(expression.constant) and number != 0) into.putAssumeCapacity(expression.constant, number);
+    if (!c.contains(expression.constant) and number != 0) {
+        into.putAssumeCapacity(expression.constant, number);
+        if (added) |list| try list.append(gpa, expression.constant);
+    }
 }
 
 /// The C of the row being eliminated. A signal's coefficient is `scale` times its stored value, so a merge with an
@@ -215,6 +219,10 @@ const Work = struct {
 
     fn count(self: *const Work) usize {
         return self.live.items.len;
+    }
+
+    fn contains(self: *const Work, signal: api.SignalId) bool {
+        return self.slots.contains(signal);
     }
 
     fn signals(self: *const Work) WorkSignals {
@@ -431,7 +439,7 @@ fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
                 break;
             };
             if (holder.get(out)) |held| {
-                try mergeConflict(gpa, &spare, held, work, out);
+                try mergeConflict(gpa, &spare, held, work, out, null);
                 std.mem.swap(Map, &work, &spare);
                 continue;
             }
@@ -485,6 +493,84 @@ fn fewest(state: *const State, occurrences: *const Occurrences, signals_of_c: an
     return eliminated orelse found;
 }
 
+/// `fewest` for a long C, whose signals wait in a heap in its order of preference. The counts and the eliminated
+/// signals stay put while one row is worked, so a merge pushes only the signals it adds, and a signal that left C
+/// is skipped when it surfaces.
+const Fewest = struct {
+    heap: std.ArrayList(Choice) = .empty,
+
+    const Choice = struct { rank: u128, signal: api.SignalId };
+
+    /// Eliminated signals first, lowest first, then fewest occurrences, largest first; null for a protected signal.
+    fn rank(state: *const State, occurrences: *const Occurrences, signal: api.SignalId) api.Failure!?u128 {
+        if (!state.takeable(signal)) return null;
+        if (state.eliminated.isSet(signal.index())) return signal.index();
+        const seen = occurrences.get(signal) orelse return error.InvalidCircuit;
+        return (@as(u128, 1) << 64) | (@as(u128, seen) << 32) | (std.math.maxInt(u32) - @as(u32, @intCast(signal.index())));
+    }
+
+    /// Fills the heap with the signals `signals_of_c` yields.
+    fn load(self: *Fewest, gpa: std.mem.Allocator, state: *const State, occurrences: *const Occurrences, signals_of_c: anytype) api.Failure!void {
+        self.heap.clearRetainingCapacity();
+        var signals = signals_of_c;
+        while (signals.next()) |signal| {
+            const ranked = try rank(state, occurrences, signal) orelse continue;
+            try self.heap.append(gpa, .{ .rank = ranked, .signal = signal });
+        }
+        var at = self.heap.items.len / 2;
+        while (at > 0) {
+            at -= 1;
+            self.down(at);
+        }
+    }
+
+    /// Pushes the signals a merge added to C.
+    fn push(self: *Fewest, gpa: std.mem.Allocator, state: *const State, occurrences: *const Occurrences, added: []const api.SignalId) api.Failure!void {
+        for (added) |signal| {
+            const ranked = try rank(state, occurrences, signal) orelse continue;
+            try self.heap.append(gpa, .{ .rank = ranked, .signal = signal });
+            var at = self.heap.items.len - 1;
+            const items = self.heap.items;
+            while (at > 0) {
+                const parent = (at - 1) / 2;
+                if (items[parent].rank <= items[at].rank) break;
+                std.mem.swap(Choice, &items[parent], &items[at]);
+                at = parent;
+            }
+        }
+    }
+
+    /// The preferred signal `c` holds; it leaves the heap, as it leaves C once merged or eliminated.
+    fn next(self: *Fewest, c: anytype) ?api.SignalId {
+        while (self.heap.items.len != 0) {
+            const top = self.heap.items[0].signal;
+            const last = self.heap.pop().?;
+            if (self.heap.items.len != 0) {
+                self.heap.items[0] = last;
+                self.down(0);
+            }
+            if (c.contains(top)) return top;
+        }
+        return null;
+    }
+
+    fn down(self: *Fewest, start: usize) void {
+        const items = self.heap.items;
+        var at = start;
+        while (true) {
+            const left = 2 * at + 1;
+            if (left >= items.len) return;
+            const child = if (left + 1 < items.len and items[left + 1].rank < items[left].rank) left + 1 else left;
+            if (items[at].rank <= items[child].rank) return;
+            std.mem.swap(Choice, &items[at], &items[child]);
+            at = child;
+        }
+    }
+};
+
+/// A C of at least this many signals picks through `Fewest` rather than a scan.
+const fewest_heap_min = 64;
+
 /// `substitution_process_4`: first every signal occurring in one row only, ascending, from that row; then the
 /// remaining rows from the last. `order` receives the eliminated signals, oldest first.
 fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), order: *std.ArrayList(api.SignalId), pass: *Pass) api.Failure!void {
@@ -526,6 +612,8 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
     var work: Map = .empty;
     var spare: Map = .empty;
     var lazy: Work = .{};
+    var choice: Fewest = .{};
+    var added: std.ArrayList(api.SignalId) = .empty;
     // The inverses of the held coefficients, by holder position, as far as a lazy merge has needed them.
     var held_inverses: std.ArrayList(u256) = .empty;
     var index = rows.len;
@@ -535,8 +623,15 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
         try copyInto(gpa, &work, rows[index].c);
         forget(state, &occurrences, rows[index].c);
         var is_lazy = false;
+        var heaped = false;
         while (if (is_lazy) lazy.count() != 0 else work.count() != 0) {
-            const found = if (is_lazy)
+            if (!heaped and (if (is_lazy) lazy.count() else work.count()) >= fewest_heap_min) {
+                if (is_lazy) try choice.load(gpa, state, &occurrences, lazy.signals()) else try choice.load(gpa, state, &occurrences, MapSignals{ .keys = work.keys() });
+                heaped = true;
+            }
+            const found = if (heaped)
+                (if (is_lazy) choice.next(&lazy) else choice.next(&work))
+            else if (is_lazy)
                 try fewest(state, &occurrences, lazy.signals())
             else
                 try fewest(state, &occurrences, MapSignals{ .keys = work.keys() });
@@ -553,10 +648,14 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
                 }
                 if (is_lazy) {
                     if (position >= held_inverses.items.len) try invert(gpa, holder, &held_inverses);
+                    const nodes = lazy.keys.items.len;
                     try lazy.merge(gpa, held, held_inverses.items[position], lazy.slots.get(out).?);
+                    if (heaped) try choice.push(gpa, state, &occurrences, lazy.keys.items[nodes..]);
                 } else {
-                    try mergeConflict(gpa, &spare, held, work, out);
+                    added.clearRetainingCapacity();
+                    try mergeConflict(gpa, &spare, held, work, out, if (heaped) &added else null);
                     std.mem.swap(Map, &work, &spare);
+                    if (heaped) try choice.push(gpa, state, &occurrences, added.items);
                 }
                 continue;
             }
@@ -2610,6 +2709,63 @@ test "sortBySignal orders a large map by ascending signal with values kept besid
         try testing.expectEqual(signal.index() * 3, value);
         if (position > 0) try testing.expect(map.keys()[position - 1].index() < signal.index());
         try testing.expectEqual(value, map.get(signal).?);
+    }
+}
+
+test "Fewest picks what a scan of C picks while merges take signals out and put new ones in" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var prng: std.Random.DefaultPrng = .init(13);
+    const random = prng.random();
+    const signal_count = 400;
+    var cluster = std.heap.ArenaAllocator.init(testing.allocator);
+    defer cluster.deinit();
+    var log: std.ArrayList(api.Substitution) = .empty;
+    var state: State = .{
+        .gpa = arena,
+        .forbidden = .{ .bits = try .initEmpty(arena, signal_count) },
+        .old_heuristics = false,
+        .signal_count = signal_count,
+        .log = &log,
+        .log_list = arena,
+        .out = arena,
+        .eliminated = try .initEmpty(arena, signal_count),
+        .signal_to_cluster = &.{},
+        .cluster = &cluster,
+    };
+    var occurrences: Occurrences = .empty;
+    for (1..signal_count) |index| {
+        // Few distinct counts, so ties between signals are common.
+        switch (index % 7) {
+            0 => state.forbidden.bits.set(index),
+            1 => state.eliminated.set(index),
+            else => try occurrences.put(arena, signalId(@intCast(index)), random.uintLessThan(u32, 4)),
+        }
+    }
+    var choice: Fewest = .{};
+    for (0..50) |_| {
+        var c: Map = .empty;
+        for (0..random.intRangeAtMost(usize, 1, 150)) |_| try c.put(arena, signalId(random.intRangeLessThan(u32, 1, signal_count)), 1);
+        try choice.load(arena, &state, &occurrences, MapSignals{ .keys = c.keys() });
+        while (true) {
+            const want = try fewest(&state, &occurrences, MapSignals{ .keys = c.keys() });
+            try testing.expectEqual(want, choice.next(&c));
+            const out = want orelse break;
+            // A merge: `out` and some other signals leave, some signals come in, perhaps ones that left before.
+            _ = c.orderedRemove(out);
+            for (0..random.uintLessThan(usize, 3)) |_| if (c.count() > 0) {
+                _ = c.orderedRemove(c.keys()[random.uintLessThan(usize, c.count())]);
+            };
+            var added: std.ArrayList(api.SignalId) = .empty;
+            for (0..random.uintLessThan(usize, 4)) |_| {
+                const signal = signalId(random.intRangeLessThan(u32, 1, signal_count));
+                if (signal == out or c.contains(signal)) continue;
+                try c.put(arena, signal, 1);
+                try added.append(arena, signal);
+            }
+            try choice.push(arena, &state, &occurrences, added.items);
+        }
     }
 }
 
