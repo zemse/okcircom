@@ -69,7 +69,7 @@ fn writeObject(sink: anytype, entries: []Entry) api.Failure!void {
 }
 
 fn residue(coefficient: api.FieldElement) u256 {
-    return std.mem.readInt(u256, &coefficient.little_endian, .little);
+    return api.readLittle(&coefficient.little_endian);
 }
 
 fn fill(entries: *std.ArrayList(Entry), allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, value: api.LinearCombination) api.Failure!void {

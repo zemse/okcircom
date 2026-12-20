@@ -393,11 +393,24 @@ pub const FieldElement = struct {
     little_endian: [32]u8,
 
     pub fn fromCanonical(bytes: [32]u8) error{NonCanonical}!FieldElement {
-        if (std.mem.readInt(u256, &bytes, .little) >= modulus())
+        if (readLittle(&bytes) >= modulus())
             return error.NonCanonical;
         return .{ .little_endian = bytes };
     }
 };
+
+/// `std.mem.readInt(u256, bytes, .little)` in four 64-bit loads; the compiler reads a `u256` from bytes one byte at
+/// a time.
+pub inline fn readLittle(bytes: *const [32]u8) u256 {
+    var value: u256 = 0;
+    inline for (0..4) |word| value |= @as(u256, std.mem.readInt(u64, bytes[word * 8 ..][0..8], .little)) << (word * 64);
+    return value;
+}
+
+/// `std.mem.writeInt(u256, bytes, value, .little)` in four 64-bit stores.
+pub inline fn writeLittle(bytes: *[32]u8, value: u256) void {
+    inline for (0..4) |word| std.mem.writeInt(u64, bytes[word * 8 ..][0..8], @truncate(value >> (word * 64)), .little);
+}
 
 pub const Term = struct {
     signal: SignalId,

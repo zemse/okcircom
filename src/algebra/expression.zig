@@ -347,19 +347,15 @@ pub fn unary(gpa: std.mem.Allocator, op: api.Operator, value: Expression) api.Fa
     };
 }
 
-const little_host = @import("builtin").cpu.arch.endian() == .little;
-
 pub inline fn element(value: u256) api.FieldElement {
     std.debug.assert(value < api.modulus());
-    if (little_host) return .{ .little_endian = @bitCast(value) };
     var bytes: [32]u8 = undefined;
-    std.mem.writeInt(u256, &bytes, value, .little);
+    api.writeLittle(&bytes, value);
     return .{ .little_endian = bytes };
 }
 
 pub inline fn residue(value: api.FieldElement) u256 {
-    if (little_host) return @bitCast(value.little_endian);
-    return std.mem.readInt(u256, &value.little_endian, .little);
+    return api.readLittle(&value.little_endian);
 }
 
 // Substitutions.
