@@ -107,6 +107,18 @@ pub const Generator = struct {
     states: std.AutoHashMapUnmanaged(*Frame, State) = .empty,
     /// Template-frame calls under evaluation, innermost last.
     calls: std.ArrayList(Call) = .empty,
+    /// The last frame looked up in `frames` and `states`, cleared whenever either map changes.
+    last: ?Lookup = null,
+
+    const Lookup = struct { frame: *Frame, analysis: ?*translate.Analysis, state: ?*State };
+
+    /// `frames` and `states` of `frame`; the executor runs one frame's statements and expressions in a row.
+    fn lookup(self: *Generator, frame: *Frame) Lookup {
+        if (self.last) |last| if (last.frame == frame) return last;
+        const found: Lookup = .{ .frame = frame, .analysis = self.frames.get(frame), .state = self.states.getPtr(frame) };
+        self.last = found;
+        return found;
+    }
 
     /// `can_be_simplified` of a call (execute.rs `execute_function_call`): false once its body itself, not
     /// a function it calls, runs a `log` or an `assert` over an unknown value. `body` is the frame of the
@@ -149,13 +161,13 @@ pub const Generator = struct {
 
     fn enter(raw: *anyopaque, frame: *Frame, id: api.NodeId) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
-        if (!self.isCall(id) or !self.frames.contains(frame)) return;
+        if (!self.isCall(id) or self.lookup(frame).analysis == null) return;
         try self.calls.append(self.arena, .{});
     }
 
     /// The innermost template-frame call whose body `frame` runs, if any.
     fn ownCall(self: *Generator, frame: *Frame) ?*Call {
-        if (self.frames.contains(frame) or self.calls.items.len == 0) return null;
+        if (self.calls.items.len == 0 or self.lookup(frame).analysis != null) return null;
         const call = &self.calls.items[self.calls.items.len - 1];
         if (call.body == null) call.body = frame;
         return if (call.body == frame) call else null;
@@ -164,6 +176,7 @@ pub const Generator = struct {
     fn begin(raw: *anyopaque, executor: *Executor, frame: *Frame) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
         self.program = executor.program;
+        self.last = null;
         const analysis = try self.arena.create(translate.Analysis);
         analysis.* = .{};
         try self.frames.put(self.arena, frame, analysis);
@@ -184,13 +197,14 @@ pub const Generator = struct {
             .assert_statement => |argument| try self.asserted.put(self.arena, argument, {}),
             else => {},
         };
-        const analysis = self.frames.get(frame) orelse return;
+        const found = self.lookup(frame);
+        const analysis = found.analysis orelse return;
         try analysis.reached.put(self.arena, id, {});
-        if (self.states.getPtr(frame)) |state| {
+        if (found.state) |state| {
             try self.attribute(frame, state);
             state.statement = id;
         }
-        if (self.states.getPtr(frame)) |state| if (state.parameters == null and state.first != null and state.first.? == id) {
+        if (found.state) |state| if (state.parameters == null and state.first != null and state.first.? == id) {
             state.parameters = self.parameterValues(frame, state.source.?) catch |err| switch (err) {
                 error.OutOfMemory => return error.OutOfMemory,
                 error.Unsupported => null,
@@ -201,13 +215,13 @@ pub const Generator = struct {
     /// `Analysis::computed`: a single known number joins the values seen, anything else is top.
     fn expression(raw: *anyopaque, frame: *Frame, id: api.NodeId, value: Value) error{OutOfMemory}!void {
         const self: *Generator = @ptrCast(@alignCast(raw));
-        if (self.asserted.contains(id) and (value.cells.len != 1 or value.cells[0].value != .number)) if (self.ownCall(frame)) |call| {
+        if ((value.cells.len != 1 or value.cells[0].value != .number) and self.asserted.contains(id)) if (self.ownCall(frame)) |call| {
             call.dirty = true;
         };
         // Only a call or a single cell changes anything, so most values skip the frame lookup.
         const call_value = self.isCall(id);
         if (!call_value and (value.dims.len != 0 or value.cells.len != 1)) return;
-        const analysis = self.frames.get(frame) orelse return;
+        const analysis = self.lookup(frame).analysis orelse return;
         var simplifiable = true;
         if (call_value) {
             const call = self.calls.pop() orelse return;
@@ -238,6 +252,7 @@ pub const Generator = struct {
             return self.fail("templates with tagged inputs");
         };
         _ = self.frames.remove(frame);
+        self.last = null;
         if (index != self.instances.items.len) return self.fail("instances finished out of order");
         if (self.states.getPtr(frame)) |state| try self.attribute(frame, state);
         self.add(executor, frame, index, analysis) catch |err| switch (err) {
