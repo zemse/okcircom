@@ -131,6 +131,24 @@ test "foundation O0 rows simplify to the O1 goldens exactly" {
     for (fates) |count| try testing.expect(count != 0);
 }
 
+test "the O2 engine without its linear pass gives the foundation cases simplify's rows, wires and log" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for (accepted) |case| {
+        const loaded = try load(arena, case);
+        const expected = loaded.simplified.value;
+        const full = (try lane.simplifyFull(arena, loaded.raw.value, .{ .linear = false })).value;
+        try testing.expectEqual(expected.result.constraints.len, full.result.constraints.len);
+        for (expected.result.constraints, full.result.constraints) |want, got| {
+            inline for (.{ "a", "b", "c" }) |factor| try testing.expectEqualSlices(api.Term, @field(want, factor).terms, @field(got, factor).terms);
+        }
+        try testing.expectEqualSlices(api.SignalId, expected.witness, full.witness);
+        try testing.expectEqual(expected.private_inputs_witness, full.private_inputs_witness);
+        try testing.expectEqualDeep(expected.log, full.log);
+    }
+}
+
 test "the golden comparison rejects reordered rows and changed survivors" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
@@ -521,6 +539,39 @@ test "malformed circuits are rejected" {
     duplicate.constraints = &.{};
     duplicate.signals = &.{};
     try testing.expectError(error.InvalidCircuit, lane.simplify(arena, duplicate));
+}
+
+test "the O2 engine without its linear pass rejects what simplify rejects, the first failing row first" {
+    var state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer state.deinit();
+    const arena = state.allocator();
+    var cases: std.ArrayList(api.RawCircuit) = .empty;
+    try cases.append(arena, try circuit(arena, .{ .internals = 1 }, &.{.{ .c = &.{ .{ 2, 1 }, .{ 1, -1 } } }}));
+    try cases.append(arena, try circuit(arena, .{ .internals = 1 }, &.{.{ .c = &.{ .{ 1, 0 }, .{ 0, 3 } } }}));
+    try cases.append(arena, try circuit(arena, .{ .internals = 1 }, &.{.{ .c = &.{ .{ 1, 1 }, .{ 1, 2 } } }}));
+    var empty = try circuit(arena, .{ .internals = 1 }, &.{});
+    empty.signals = &.{};
+    try cases.append(arena, empty);
+    // Rows far apart, so the lanes read them in different chunks: a non-canonical coefficient, then a signal out
+    // of range, in both orders.
+    for ([_]bool{ false, true }) |swapped| {
+        const specs = try arena.alloc(Spec, 40_000);
+        for (specs, 0..) |*spec, index| spec.* = if (index % 2 == 0) .{ .c = &.{ .{ 1, 1 }, .{ 2, -1 } } } else .{ .a = &.{.{ 1, 1 }}, .b = &.{.{ 2, 1 }}, .c = &.{.{ 3, 1 }} };
+        var raw = try circuit(arena, .{ .outputs = 1, .internals = 2 }, specs);
+        const rows = @constCast(raw.constraints);
+        const out_of_range = try lc(arena, &.{.{ 9, 1 }});
+        const non_canonical = try arena.dupe(api.Term, rows[1].c.terms);
+        non_canonical[0].coefficient = .{ .little_endian = @splat(0xff) };
+        rows[if (swapped) 30_001 else 12_001].c = .{ .terms = non_canonical };
+        rows[if (swapped) 12_001 else 30_001].c = out_of_range;
+        raw.constraints = rows;
+        try cases.append(arena, raw);
+    }
+    for (cases.items) |raw| {
+        const expected = if (lane.simplify(arena, raw)) |_| error.TestUnexpectedResult else |err| err;
+        try testing.expect(expected != error.TestUnexpectedResult);
+        try testing.expectError(expected, lane.simplifyFull(arena, raw, .{ .linear = false }));
+    }
 }
 
 test "simplify publishes a standalone owned result" {

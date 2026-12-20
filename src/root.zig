@@ -111,7 +111,7 @@ pub const Report = struct {
 };
 
 pub const Compiled = struct {
-    /// Without symbols after an O2 compilation that did not keep its elaboration, unless `streamed`: `sym` holds them.
+    /// Without symbols after an O1 or O2 compilation that did not keep its elaboration, unless `streamed`: `sym` holds them.
     circuit: api.ArtifactCircuit,
     /// Final-wire witness extraction map: entry `w` is the original signal whose value is wire `w`.
     wire_signals: []const api.SignalId,
@@ -141,7 +141,7 @@ pub const Streamed = struct {
     sym: output.SymbolsLayout,
     /// Where `.sym` takes its symbols' names from, when they carry none.
     names: ?output.SymbolNames,
-    /// The elaboration `names` borrow, handed over by an O2 compilation that did not keep it; whoever writes
+    /// The elaboration `names` borrow, handed over by an O1 or O2 compilation that did not keep it; whoever writes
     /// `.sym` frees it.
     elaborated: ?api.Owned(api.Elaborated) = null,
 };
@@ -392,9 +392,9 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         o.generator.parallel = try wasm.generate.Parallel.of(o.generator.arena, program.value);
     };
     var printed: Printed = .{};
-    // Only a kept elaboration needs its witness plan; the artifacts read its body count. An O2 circuit's
+    // Only a kept elaboration needs its witness plan; the artifacts read its body count. An O1 or O2 circuit's
     // symbols borrow the names, so without `keep` they are built only for `.sym`.
-    const borrowed = options.optimization == .O2;
+    const borrowed = options.optimization != .O0;
     var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = keep != null or !borrowed });
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
@@ -402,7 +402,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     };
     const template_instances = elaborated.value.witness.bodies.len;
     var substitutions: []const api.Substitution = &.{};
-    // Without `keep`, O2 frees the raw rows once it read them.
+    // Without `keep`, O1 and O2 free the raw rows once they read them.
     const release: o1.full.Options.Release = .{ .context = &elaborated.value, .call = struct {
         fn call(context: *anyopaque) void {
             const value: *api.Elaborated = @ptrCast(@alignCast(context));
@@ -415,7 +415,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         return err;
     };
     api.phases.end("simplify", simplify_start);
-    // Without `keep`, the elaboration is freed before serialization, or once `.sym` is written when an O2
+    // Without `keep`, the elaboration is freed before serialization, or once `.sym` is written when an O1 or O2
     // circuit's symbols borrow its names.
     var freed = false;
     if (keep == null and !borrowed) {
@@ -821,7 +821,7 @@ fn panicAfterInstances(tracker: *const Tracker, instances: usize, warnings: []co
     return err;
 }
 
-/// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O2 circuit's
+/// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O1 or O2 circuit's
 /// symbol names are `raw`'s under `names` `.borrow`; its rows are published in `arena` and not copied again.
 /// `prefix` takes the O2 log's stable prefixes while O2 runs.
 fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names, release: ?o1.full.Options.Release, prefix: ?o1.full.Options.Prefix) api.Failure!api.ArtifactCircuit {
@@ -835,40 +835,13 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
             tracker.end(.numbering);
             return numbered.value;
         },
-        .O1 => {
-            tracker.begin(.o1);
-            const o1_start = api.phases.begin();
-            if (log) |out| {
-                var logged = o1.simplifyLogged(allocator, raw) catch |err| return tracker.fail(.o1, err, "", null);
-                defer logged.deinit();
-                api.phases.end("o1", o1_start);
-                tracker.end(.o1);
-                out.* = try o1.copySubstitutions(arena, logged.value.log);
-                tracker.begin(.numbering);
-                const numbering_start = api.phases.begin();
-                const numbered = numbering.number(arena, raw, logged.value.result) catch |err| return tracker.fail(.numbering, err, "", null);
-                api.phases.end("numbering", numbering_start);
-                tracker.end(.numbering);
-                return numbered.value;
-            }
-            var simplified = o1.simplify(allocator, raw) catch |err| return tracker.fail(.o1, err, "", null);
-            defer simplified.deinit();
-            api.phases.end("o1", o1_start);
-            tracker.end(.o1);
-            tracker.begin(.numbering);
-            const numbering_start = api.phases.begin();
-            const numbered = numbering.number(arena, raw, simplified.value) catch |err| return tracker.fail(.numbering, err, "", null);
-            api.phases.end("numbering", numbering_start);
-            tracker.end(.numbering);
-            return numbered.value;
-        },
-        .O2 => {
+        .O1, .O2 => {
             tracker.begin(.o1);
             const o1_start = api.phases.begin();
             // The log and the rows go straight to `arena`, whose allocator is thread-safe.
-            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release, .log = if (log != null) arena else null, .out = arena, .prefix = prefix }) catch |err| return tracker.fail(.o1, err, "", null);
+            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .linear = options.optimization == .O2, .release = release, .log = if (log != null) arena else null, .out = arena, .prefix = prefix }) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
-            api.phases.end("o2", o1_start);
+            if (options.optimization == .O2) api.phases.end("o2", o1_start) else api.phases.end("o1", o1_start);
             tracker.end(.o1);
             if (log) |out| out.* = simplified.value.log;
             tracker.begin(.numbering);

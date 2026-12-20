@@ -26,6 +26,9 @@ pub const Options = struct {
     rounds: usize = std.math.maxInt(usize),
     /// `--use_old_simplification_heuristics`: never the fewest-occurrences elimination.
     old_heuristics: bool = false,
+    /// False for `--O1` (the reference's `flag_s`): no linear pass and no rounds, the linear rows kept after the
+    /// retained equalities and constants.
+    linear: bool = true,
     /// Called once the circuit's rows are read for the last time, before the equality frame: the caller may free them.
     release: ?Release = null,
     /// Where the log and its terms go instead of `out`. The lanes allocate from it at once, so it must be thread-safe.
@@ -1395,7 +1398,7 @@ const EqualitySource = struct {
     }
 };
 
-/// Runs O2 on `circuit`. The result and witness are allocated in `out`, the log in `options.log` or `out`, and
+/// Runs O2 on `circuit`, or O1 without `options.linear`. The result and witness are allocated in `out`, the log in `options.log` or `out`, and
 /// everything else in `gpa`; all are intended to be arenas. The lanes allocate the log from `options.log` or `out`
 /// at once, so that allocator must be thread-safe.
 pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircuit, options: Options) api.Failure!Full {
@@ -1585,12 +1588,16 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
 
     // First linear pass over the classified linear rows. Its substitutions serve only the linear frame, so the lanes
     // keep them in their read arenas, unmapped after the framing.
+    // Under O1 the linear rows are all remaining rows of a pass that substitutes nothing.
     var linear_rows: std.ArrayList(Row) = try .initCapacity(gpa, lists.linear.items.len);
     for (lists.linear.items) |index| linear_rows.appendAssumeCapacity(rows[index]);
-    state.lanes_read = true;
-    const first = try linearPass(&state, linear_rows.items);
-    state.lanes_read = false;
-    if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
+    var first: Pass = .{ .remaining = linear_rows };
+    if (options.linear) {
+        state.lanes_read = true;
+        first = try linearPass(&state, linear_rows.items);
+        state.lanes_read = false;
+        if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
+    }
     api.phases.end("o2.first", phase);
     phase = api.phases.begin();
     var linear_frame: Frame = try .init(gpa, signal_count);
@@ -1635,7 +1642,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     var storage: std.ArrayList(Row) = .fromOwnedSlice(rows);
     storage.shrinkRetainingCapacity(kept);
-    var rounds = options.rounds;
+    var rounds = if (options.linear) options.rounds else 0;
     if (rounds > 0) rounds -= 1;
     api.phases.end("o2.framing", phase);
     phase = api.phases.begin();
@@ -2045,6 +2052,59 @@ test "buildClusters on the lanes lists the clusters o1.buildClusters lists on on
             try testing.expectEqual(expected.len, clusters.len);
             for (expected, clusters) |want, got| try testing.expectEqualSlices(u32, want, got);
             for (state.signal_to_cluster) |slot| try testing.expectEqual(none, slot);
+        }
+    }
+}
+
+/// `count` random rows over `signal_count` signals, four of them outputs and four private inputs: equalities, some
+/// between protected signals, constants, linear rows of up to six signals and non-linear rows.
+fn mixedCircuit(arena: std.mem.Allocator, signal_count: u32, count: usize, seed: u64) !api.RawCircuit {
+    var prng = std.Random.DefaultPrng.init(seed);
+    const random = prng.random();
+    const minus = field.neg(1);
+    const rows = try arena.alloc(api.Constraint, count);
+    for (rows) |*row| {
+        var picked: [6]u32 = undefined;
+        const width: usize = switch (random.uintLessThan(u32, 10)) {
+            0...2 => 2,
+            3 => 1,
+            4, 5 => 3 + random.uintAtMost(usize, 3),
+            else => 6,
+        };
+        for (picked[0..width], 0..) |*signal, index| {
+            signal.* = random.intRangeLessThan(u32, 1, if (width == 2 and random.uintLessThan(u32, 8) == 0) 9 else signal_count);
+            while (std.mem.indexOfScalar(u32, picked[0..index], signal.*) != null) signal.* = random.intRangeLessThan(u32, 1, signal_count);
+        }
+        const terms = try arena.alloc(api.Term, width + 1);
+        for (terms[0..width], picked[0..width]) |*entry, signal| entry.* = term(signal, random.intRangeAtMost(u256, 1, 1000));
+        terms[width] = term(0, random.intRangeAtMost(u256, 1, 1000));
+        row.* = switch (width) {
+            2 => .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(try arena.dupe(api.Term, &.{ term(picked[0], 1), term(picked[1], minus) })) },
+            1 => .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(terms[0..2]) },
+            6 => .{ .a = lc(terms[0..2]), .b = lc(terms[2..3]), .c = lc(terms[3..7]) },
+            else => .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(terms[0 .. width + random.uintAtMost(usize, 1)]) },
+        };
+    }
+    return testCircuit(arena, signal_count, 4, 4, rows);
+}
+
+test "without the linear pass, the rows, wires and log are O1's" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const threads = api.threads;
+    defer api.threads = threads;
+    // The larger circuit reads and lists its equalities on the lanes, unless on one thread.
+    for ([_]usize{ 0, 1 }) |lanes| {
+        api.threads = lanes;
+        for ([_][2]u32{ .{ 60, 200 }, .{ 2000, 3 * parallel_rows } }, 0..) |size, seed| {
+            const circuit = try mixedCircuit(arena, size[0], size[1], seed);
+            const expected = try o1.run(arena, circuit);
+            const full = try run(arena, arena, circuit, .{ .linear = false });
+            try testing.expectEqualDeep(expected.result.constraints, full.result.constraints);
+            try testing.expectEqualSlices(api.SignalId, expected.witness, full.witness);
+            try testing.expectEqual(expected.private_inputs_witness, full.private_inputs_witness);
+            try testing.expectEqualDeep(expected.log, full.log);
         }
     }
 }
