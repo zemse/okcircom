@@ -1264,6 +1264,57 @@ const Reading = struct {
     }
 };
 
+/// Linear rows per part of `LinearFraming.run` on the lanes: a long row costs quadratically in its terms to rewrite.
+const linear_part = 64;
+
+/// The linear rows under the equality and constant frames. A row they rewrite is rewritten in a work arena and
+/// copied back at its size into `read` or its lane's read arena, which are reset after the framing.
+const LinearFraming = struct {
+    rows: []Row,
+    members: []const u32,
+    representative: []const ?api.SignalId,
+    constant_frame: *const Frame,
+    failures: []?api.Failure = &.{},
+
+    /// On the lanes in parts of `linear_part` rows; the failure of the lowest failing part is returned.
+    fn run(self: *LinearFraming, lanes: []Lane, gpa: std.mem.Allocator, read: std.mem.Allocator) api.Failure!void {
+        if (lanes.len < 2 or self.members.len <= linear_part) return self.apply(read, 0, self.members.len);
+        self.failures = try gpa.alloc(?api.Failure, (self.members.len + linear_part - 1) / linear_part);
+        @memset(self.failures, null);
+        try forParts(lanes, gpa, self.failures.len, self, work);
+        for (self.failures) |failure| if (failure) |err| return err;
+    }
+
+    fn work(self: *LinearFraming, lane: *Lane, part: usize) void {
+        const begin = part * linear_part;
+        self.apply(lane.read.allocator(), begin, @min(begin + linear_part, self.members.len)) catch |err| {
+            self.failures[part] = err;
+        };
+    }
+
+    fn apply(self: *const LinearFraming, read: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        var work_arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        defer work_arena.deinit();
+        for (self.members[begin..end]) |index| {
+            const row = &self.rows[index];
+            if (!self.rewrites(row.*)) continue;
+            var rewrite: Rewrite = .init(&work_arena);
+            try copyRow(rewrite.gpa, &rewrite.row, row.*);
+            if (try o1.applyAliases(rewrite.gpa, &rewrite.row, self.representative, &rewrite.alias, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
+            if (try self.constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
+            row.* = try exactRow(read, rewrite.row);
+        }
+    }
+
+    /// Whether either frame maps a signal of `row`.
+    fn rewrites(self: *const LinearFraming, row: Row) bool {
+        for ([_]Map{ row.a, row.b, row.c }) |map| for (map.keys()) |signal| {
+            if (self.representative[signal.index()] != null or self.constant_frame.slots[signal.index()] != none) return true;
+        };
+        return false;
+    }
+};
+
 /// The non-linear rows under the equality, constant and linear frames, each fixed.
 const Framing = struct {
     rows: []Row,
@@ -1547,25 +1598,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         }
     }
     if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
-    // The linear rows under the equality and constant frames; a row they rewrite is rewritten in `work` and
-    // copied back at its size into `read`, which is reset after the framing.
-    var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
-    defer work.deinit();
-    for (lists.linear.items) |index| {
-        const row = &rows[index];
-        const rewritten = rewritten: {
-            for ([_]Map{ row.a, row.b, row.c }) |map| for (map.keys()) |signal| {
-                if (representative[signal.index()] != null or constant_frame.slots[signal.index()] != none) break :rewritten true;
-            };
-            break :rewritten false;
-        };
-        if (!rewritten) continue;
-        var rewrite: Rewrite = .init(&work);
-        try copyRow(rewrite.gpa, &rewrite.row, row.*);
-        if (try o1.applyAliases(rewrite.gpa, &rewrite.row, representative, &rewrite.alias, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
-        if (try constant_frame.apply(rewrite.gpa, &rewrite.row, &rewrite.signals)) try constraint.fix(rewrite.gpa, &rewrite.row);
-        row.* = try exactRow(read.allocator(), rewrite.row);
-    }
+    var linear_framing: LinearFraming = .{ .rows = rows, .members = lists.linear.items, .representative = representative, .constant_frame = &constant_frame };
+    try linear_framing.run(lanes.items, gpa, read.allocator());
 
     api.phases.end("o2.frames", phase);
     phase = api.phases.begin();
@@ -2094,7 +2128,7 @@ test "without the linear pass, the rows, wires and log are O1's" {
     const arena = arena_state.allocator();
     const threads = api.threads;
     defer api.threads = threads;
-    // The larger circuit reads and lists its equalities on the lanes, unless on one thread.
+    // The larger circuit reads, lists its equalities and frames its linear rows on the lanes, unless on one thread.
     for ([_]usize{ 0, 1 }) |lanes| {
         api.threads = lanes;
         for ([_][2]u32{ .{ 60, 200 }, .{ 2000, 3 * parallel_rows } }, 0..) |size, seed| {
