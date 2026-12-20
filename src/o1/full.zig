@@ -574,8 +574,8 @@ const Fewest = struct {
 const fewest_heap_min = 64;
 
 /// `substitution_process_4`: first every signal occurring in one row only, ascending, from that row; then the
-/// remaining rows from the last. `order` receives the eliminated signals, oldest first.
-fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), order: *std.ArrayList(api.SignalId), pass: *Pass) api.Failure!void {
+/// remaining rows from the last. `holder` receives the eliminated signals in that order.
+fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held), pass: *Pass) api.Failure!void {
     const gpa = state.cluster.allocator();
     for (rows) |row| if (!row.isLinear()) return error.InvalidCircuit;
     // Rows the first phase took, which the second skips.
@@ -607,7 +607,6 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
         try holder.put(gpa, signal, try clear(gpa, actual, signal));
         _ = occurrences.remove(signal);
         state.eliminated.set(signal.index());
-        try order.append(gpa, signal);
     }
     // A row's C is worked in `work` and merged into `spare`, until a C long against the substitution it merges
     // with moves to `lazy`, which rescales by a factor and needs the held coefficients inverted.
@@ -664,7 +663,6 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
             state.eliminated.set(out.index());
             _ = occurrences.remove(out);
             try holder.put(gpa, out, if (is_lazy) try lazy.clear(gpa, lazy.slots.get(out).?) else try clear(gpa, work, out));
-            try order.append(gpa, out);
             break;
         }
     }
@@ -700,23 +698,18 @@ fn inverses(gpa: std.mem.Allocator, values: []const u256) api.Failure![]u256 {
     return result;
 }
 
-/// `normalize_substitutions`: each right-hand side divided by its coefficient, by ascending signal.
-fn normalize(gpa: std.mem.Allocator, holder: *std.AutoArrayHashMapUnmanaged(api.SignalId, Held)) api.Failure!std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) {
-    sortBySignal(Held, holder);
+/// `normalize_substitutions`: the factor each held right-hand side is scaled by, its coefficient's inverse, by holder
+/// position; `nonOverlapping` scales them.
+fn normalize(gpa: std.mem.Allocator, holder: *const std.AutoArrayHashMapUnmanaged(api.SignalId, Held)) api.Failure![]const u256 {
     const coefficients = try gpa.alloc(u256, holder.count());
     for (holder.values(), coefficients) |held, *coefficient| coefficient.* = held.coefficient;
-    const inverse = try inverses(gpa, coefficients);
-    var normalized: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
-    try normalized.ensureTotalCapacity(gpa, holder.count());
-    for (holder.keys(), holder.values(), inverse) |signal, held, factor| {
+    const factors = try inverses(gpa, coefficients);
+    for (holder.keys(), holder.values()) |signal, held| {
         // A held right-hand side has a constant entry, so it is a number or linear, and either scales entrywise.
         std.debug.assert(held.to.contains(expression.constant));
         if (held.to.contains(signal)) return error.InvalidCircuit;
-        var to = try held.to.clone(gpa);
-        try expression.scale(&to, factor);
-        normalized.putAssumeCapacity(signal, .{ .from = signal, .to = to });
     }
-    return normalized;
+    return factors;
 }
 
 /// Signal-indexed scratch of `nonOverlapping`, zero outside it, allocated at its first use.
@@ -759,44 +752,55 @@ const Signals = struct {
     }
 };
 
-/// `create_nonoverlapping_substitutions` (`order` null: ascending signal) or `_4` (`order`: newest first):
-/// each right-hand side with the earlier ones substituted in, in that order, each at exactly its size in `keep`.
-fn nonOverlapping(gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, signal_count: usize, normalized: *const std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution), order: ?[]const api.SignalId) api.Failure![]Substitution {
+/// `create_nonoverlapping_substitutions` (`steps` by ascending signal) or `_4` (`steps` newest first): each held
+/// right-hand side normalized by its factor, with the earlier ones substituted in, in that order, each at exactly its
+/// size in `keep`. `steps` lists holder positions.
+fn nonOverlapping(gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, signal_count: usize, holder: *const std.AutoArrayHashMapUnmanaged(api.SignalId, Held), factors: []const u256, steps: []const u32) api.Failure![]Substitution {
     try signals.ensure(signal_count);
-    const done = try gpa.alloc(Substitution, normalized.count());
+    const done = try gpa.alloc(Substitution, steps.len);
     var filled: usize = 0;
     defer for (done[0..filled]) |substitution| {
         signals.at(substitution.from).done = 0;
     };
     var composing: Composing = .{};
-    for (done, 0..) |*substitution, step| {
-        const signal = if (order) |newest_last| newest_last[newest_last.len - 1 - step] else normalized.keys()[step];
-        const to = (normalized.getPtr(signal) orelse return error.InvalidCircuit).to;
-        substitution.* = .{ .from = signal, .to = try composing.run(gpa, keep, signals, done[0..filled], to) };
-        signals.at(signal).done = @intCast(step + 1);
-        filled = step + 1;
+    for (done, steps, 1..) |*substitution, position, step| {
+        const signal = holder.keys()[position];
+        substitution.* = .{ .from = signal, .to = try composing.run(gpa, keep, signals, done[0..filled], holder.values()[position].to, factors[position]) };
+        signals.at(signal).done = @intCast(step);
+        filled = step;
     }
     return done;
 }
 
-/// A right-hand side being composed, its entries in order. A removed signal leaves its entry behind: an entry is
-/// live while `Signals.slot` of its signal points at it.
+/// A right-hand side being composed, its entries in order, `Signals.slot` of each signal pointing at its live entry.
+/// A removed signal leaves its entry behind, marked in `removed`.
 const Composing = struct {
     keys: std.ArrayList(api.SignalId) = .empty,
     values: std.ArrayList(u256) = .empty,
+    removed: std.ArrayList(bool) = .empty,
+    live: usize = 0,
 
-    /// `to` with every done substitution of a signal it had composed in, in the order of its signals
-    /// (`apply_substitution` each: raw, so zero entries stay), at exactly its size in `keep`.
-    fn run(self: *Composing, gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, done: []const Substitution, to: Map) api.Failure!Map {
+    /// `to` scaled by `factor` (`scale`), with every done substitution of a signal it had composed in, in the order of
+    /// its signals (`apply_substitution` each: raw, so zero entries stay), at exactly its size in `keep`.
+    fn run(self: *Composing, gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, done: []const Substitution, to: Map, factor: u256) api.Failure!Map {
         const first = for (to.keys(), 0..) |key, at| {
             if (signals.at(key).done != 0) break at;
-        } else return expression.cloneExact(keep, to);
+        } else {
+            var result = try expression.cloneExact(keep, to);
+            try expression.scale(&result, factor);
+            return result;
+        };
         self.keys.clearRetainingCapacity();
         self.values.clearRetainingCapacity();
+        self.removed.clearRetainingCapacity();
         try self.keys.appendSlice(gpa, to.keys());
-        try self.values.appendSlice(gpa, to.values());
+        try self.values.ensureTotalCapacity(gpa, to.count());
+        try self.removed.appendNTimes(gpa, false, to.count());
+        self.live = to.count();
+        const prepared_factor = try field.prepare(factor);
+        for (to.values()) |value| self.values.appendAssumeCapacity(try field.mulPrepared(value, prepared_factor));
         for (self.keys.items, 1..) |key, at| signals.at(key).slot = @intCast(at);
-        defer for (self.keys.items) |key| {
+        errdefer for (self.keys.items) |key| {
             signals.at(key).slot = 0;
         };
         for (to.keys()[first..]) |key| {
@@ -804,24 +808,26 @@ const Composing = struct {
             if (position == 0) continue;
             const applied = done[position - 1].to;
             try self.add(gpa, signals, expression.constant, 0);
-            const at = signals.at(key).slot;
-            if (at == 0) continue;
-            signals.at(key).slot = 0;
-            const prepared = try field.prepare(self.values.items[at - 1]);
+            const entry = signals.at(key);
+            if (entry.slot == 0) continue;
+            const at = entry.slot - 1;
+            entry.slot = 0;
+            self.removed.items[at] = true;
+            self.live -= 1;
+            const prepared = try field.prepare(self.values.items[at]);
             for (applied.keys(), applied.values()) |signal, coefficient| try self.add(gpa, signals, signal, try field.mulPrepared(coefficient, prepared));
             if (!applied.contains(expression.constant)) try self.add(gpa, signals, expression.constant, 0);
         }
         var result: Map = .empty;
-        var live: usize = 0;
-        for (self.keys.items, 1..) |key, at| live += @intFromBool(signals.at(key).slot == at);
-        try result.entries.setCapacity(keep, live);
-        result.entries.len = live;
-        live = 0;
-        for (self.keys.items, self.values.items, 1..) |key, value, at| {
-            if (signals.at(key).slot != at) continue;
-            result.keys()[live] = key;
-            result.values()[live] = value;
-            live += 1;
+        try result.entries.setCapacity(keep, self.live);
+        result.entries.len = self.live;
+        var kept: usize = 0;
+        for (self.keys.items, self.values.items, self.removed.items) |key, value, removed| {
+            if (removed) continue;
+            signals.at(key).slot = 0;
+            result.keys()[kept] = key;
+            result.values()[kept] = value;
+            kept += 1;
         }
         try result.reIndex(keep);
         return result;
@@ -829,14 +835,16 @@ const Composing = struct {
 
     /// `addTerm`: adds into the live entry of `signal`, or appends one.
     fn add(self: *Composing, gpa: std.mem.Allocator, signals: *Signals, signal: api.SignalId, value: u256) error{OutOfMemory}!void {
-        const at = signals.at(signal).slot;
-        if (at != 0) {
-            self.values.items[at - 1] = field.add(self.values.items[at - 1], value);
+        const entry = signals.at(signal);
+        if (entry.slot != 0) {
+            self.values.items[entry.slot - 1] = field.add(self.values.items[entry.slot - 1], value);
             return;
         }
         try self.keys.append(gpa, signal);
         try self.values.append(gpa, value);
-        signals.at(signal).slot = @intCast(self.keys.items.len);
+        try self.removed.append(gpa, false);
+        self.live += 1;
+        entry.slot = @intCast(self.keys.items.len);
     }
 };
 
@@ -853,15 +861,24 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
     var holder: std.AutoArrayHashMapUnmanaged(api.SignalId, Held) = .empty;
     var done: []Substitution = undefined;
     if (fewest_occurrences) {
-        var order: std.ArrayList(api.SignalId) = .empty;
-        try process4(state, rows, &holder, &order, pass);
-        for (order.items) |signal| state.eliminated.unset(signal.index());
-        const normalized = try normalize(gpa, &holder);
-        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &normalized, order.items);
+        try process4(state, rows, &holder, pass);
+        for (holder.keys()) |signal| state.eliminated.unset(signal.index());
+        const factors = try normalize(gpa, &holder);
+        // `process4` holds the substitutions in elimination order: newest first is the holder backwards.
+        const newest_first = try gpa.alloc(u32, holder.count());
+        for (newest_first, 0..) |*position, step| position.* = @intCast(holder.count() - 1 - step);
+        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &holder, factors, newest_first);
     } else {
         try process3(state, rows, &holder, pass);
-        const normalized = try normalize(gpa, &holder);
-        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &normalized, null);
+        const factors = try normalize(gpa, &holder);
+        const ascending = try gpa.alloc(u32, holder.count());
+        for (ascending, 0..) |*position, step| position.* = @intCast(step);
+        std.mem.sortUnstable(u32, ascending, holder.keys(), struct {
+            fn less(keys: []const api.SignalId, left: u32, right: u32) bool {
+                return keys[left].index() < keys[right].index();
+            }
+        }.less);
+        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &holder, factors, ascending);
     }
     // Signals are unique, so an unstable sort gives the one order a stable sort would.
     std.mem.sortUnstable(Substitution, done, {}, lessFrom);
@@ -2836,9 +2853,9 @@ test "nonOverlapping composes entry for entry as one apply_substitution after an
     var signals: Signals = .{};
     defer signals.deinit();
     for (0..300) |_| {
-        // Substitutions for some of signals 1 to 29, over any signal but their own, the constant often first,
-        // so composing removes signals, cancels entries to zero and brings removed signals back.
-        var normalized: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
+        // Held substitutions for some of signals 1 to 29, over any signal but their own and the constant, first or
+        // last, so composing removes signals, cancels entries to zero and brings removed signals back.
+        var holder: std.AutoArrayHashMapUnmanaged(api.SignalId, Held) = .empty;
         for (1..30) |index| {
             if (random.uintLessThan(u32, 3) == 0) continue;
             var to: Map = .empty;
@@ -2848,21 +2865,27 @@ test "nonOverlapping composes entry for entry as one apply_substitution after an
                 if (signal == index) continue;
                 try expression.addTerm(arena, &to, signalId(signal), values[random.uintLessThan(usize, values.len)]);
             }
-            try normalized.put(arena, signalId(@intCast(index)), .{ .from = signalId(@intCast(index)), .to = to });
+            try expression.ensureConstant(arena, &to);
+            try holder.put(arena, signalId(@intCast(index)), .{ .coefficient = random.intRangeAtMost(u256, 1, 9), .to = to });
         }
-        const order = try arena.dupe(api.SignalId, normalized.keys());
-        random.shuffle(api.SignalId, order);
-        for ([_]?[]const api.SignalId{ null, order }) |pinned| {
-            // The reference: a snapshot of each right-hand side's signals, then `compose` for each done one.
+        const factors = try normalize(arena, &holder);
+        const ascending = try arena.alloc(u32, holder.count());
+        for (ascending, 0..) |*position, step| position.* = @intCast(step);
+        const shuffled = try arena.dupe(u32, ascending);
+        random.shuffle(u32, shuffled);
+        for ([_][]const u32{ ascending, shuffled }) |steps| {
+            // The reference: each right-hand side cloned and scaled, a snapshot of its signals, then `compose` for
+            // each done one.
             var expected: std.AutoArrayHashMapUnmanaged(api.SignalId, Substitution) = .empty;
-            for (0..normalized.count()) |step| {
-                const signal = if (pinned) |newest_last| newest_last[newest_last.len - 1 - step] else normalized.keys()[step];
-                var substitution = try normalized.get(signal).?.clone(arena);
+            for (steps) |position| {
+                const signal = holder.keys()[position];
+                var substitution: Substitution = .{ .from = signal, .to = try holder.values()[position].to.clone(arena) };
+                try expression.scale(&substitution.to, factors[position]);
                 const snapshot = try arena.dupe(api.SignalId, substitution.to.keys());
                 for (snapshot) |key| if (expected.get(key)) |applied| try substitution.compose(arena, applied);
                 try expected.put(arena, signal, substitution);
             }
-            const done = try nonOverlapping(arena, arena, &signals, signal_count, &normalized, pinned);
+            const done = try nonOverlapping(arena, arena, &signals, signal_count, &holder, factors, steps);
             try testing.expectEqual(expected.count(), done.len);
             for (expected.values(), done) |want, got| {
                 try testing.expectEqual(want.from, got.from);
