@@ -2272,15 +2272,26 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
 
     api.phases.end("o2.publish.tail", phase);
     const witness_start = api.phases.begin();
-    // `rebuild_witness` with `remove_unused`.
-    var witness: std.ArrayList(api.SignalId) = .empty;
-    for (0..signal_count) |index| {
-        if (deleted.isSet(index)) continue;
-        if (!forbidden.bits.isSet(index) and !occurring.present.isSet(index)) {
-            deleted.set(index);
-            continue;
+    // `rebuild_witness` with `remove_unused`: a signal not deleted keeps its wire when it is forbidden or occurs, and
+    // is deleted otherwise, a word of signals at a time.
+    const word_bits = @bitSizeOf(usize);
+    const words = (signal_count + word_bits - 1) / word_bits;
+    const tail: usize = if (signal_count % word_bits == 0) std.math.maxInt(usize) else (@as(usize, 1) << @intCast(signal_count % word_bits)) - 1;
+    var wires: usize = 0;
+    for (deleted.masks[0..words], forbidden.bits.masks[0..words], occurring.present.masks[0..words], 1..) |*gone, banned, present, next| {
+        const valid = if (next == words) tail else std.math.maxInt(usize);
+        const keep = ~gone.* & (banned | present) & valid;
+        gone.* = ~keep & valid;
+        wires += @popCount(keep);
+    }
+    const witness = try out.alloc(api.SignalId, wires);
+    var listed: usize = 0;
+    for (deleted.masks[0..words], 1..) |gone, next| {
+        var keep = ~gone & if (next == words) tail else std.math.maxInt(usize);
+        while (keep != 0) : (keep &= keep - 1) {
+            witness[listed] = signalId((next - 1) * word_bits + @ctz(keep));
+            listed += 1;
         }
-        try witness.append(out, signalId(index));
     }
     const first_input = @as(usize, circuit.public_outputs) + 1;
     const last_input = @as(usize, circuit.public_outputs) + circuit.public_inputs + circuit.private_inputs;
@@ -2311,8 +2322,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.publish", phase);
     api.phases.count("o2.rows.out", row_count);
     return .{
-        .result = .{ .constraints = publishing.published, .substitutions = &.{}, .surviving_signals = witness.items },
-        .witness = witness.items,
+        .result = .{ .constraints = publishing.published, .substitutions = &.{}, .surviving_signals = witness },
+        .witness = witness,
         .private_inputs_witness = circuit.private_inputs - deleted_inputs,
         .log = log.items,
     };
