@@ -60,7 +60,12 @@ pub const Request = struct {
     observed: ?*Observed = null,
     /// Lay out `.r1cs` and `.sym` in `Compiled.streamed` instead of encoding them, for the CLI to write in pieces.
     stream_outputs: bool = false,
+    /// Takes the O2 substitution log's stable prefixes while O2 runs, with `substitution_log`.
+    log_stream: ?LogStream = null,
 };
+
+/// `o1.full.Options.prefix` for a compilation; `stop` is called before a failed compilation frees the log.
+pub const LogStream = struct { prefix: o1.full.Options.Prefix, stop: *const fn (*anyopaque) void };
 
 /// The wasm and C producers' generator; with `parallel` it also takes the program's `parallel` marks, which
 /// only the C producer reads. A successful compilation leaves it the sources and the parsed program, alive
@@ -272,7 +277,7 @@ pub fn compile(allocator: std.mem.Allocator, program: api.Program, options: api.
 pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report) api.Failure!api.Owned(Compiled) {
     var sources = try resolveSources(allocator, io, request, report);
     errdefer sources.deinit();
-    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, null, request.substitution_log, request.observed, request.stream_outputs);
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, null, request.substitution_log, request.observed, request.stream_outputs, request.log_stream);
     if (request.observed) |o| o.sources = sources else sources.deinit();
     return compiled;
 }
@@ -296,7 +301,7 @@ pub fn compileWitnessFiles(allocator: std.mem.Allocator, io: std.Io, request: Re
     var sources = try resolveSources(allocator, io, request, report);
     errdefer sources.deinit();
     var elaborated: api.Owned(api.Elaborated) = undefined;
-    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated, request.substitution_log, request.observed, request.stream_outputs);
+    const compiled = try compileKeeping(allocator, sources.value, request.options, request.clock, report, &registered_features, &elaborated, request.substitution_log, request.observed, request.stream_outputs, request.log_stream);
     return .{ .sources = sources, .compiled = compiled, .elaborated = elaborated };
 }
 
@@ -358,17 +363,19 @@ pub fn compileSources(allocator: std.mem.Allocator, sources: []const api.Source,
 /// `compileSources` dispatching to `features` instead of the registered handlers: the test adapter that
 /// lets a feature lane run its handlers through the whole pipeline.
 pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features) api.Failure!api.Owned(Compiled) {
-    return compileKeeping(allocator, sources, options, clock, report, features, null, false, null, false);
+    return compileKeeping(allocator, sources, options, clock, report, features, null, false, null, false, null);
 }
 
 /// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from,
 /// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`; `observed` sees the elaboration.
 /// With `stream_outputs`, `.r1cs` and `.sym` are checked and laid out in `Compiled.streamed`, not encoded.
-fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed, stream_outputs: bool) api.Failure!api.Owned(Compiled) {
+/// `log_stream` takes the O2 log's prefixes as `Request.log_stream` says.
+fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed, stream_outputs: bool, log_stream: ?LogStream) api.Failure!api.Owned(Compiled) {
     if (api.prime != options.field) api.prime = options.field;
     api.threads = options.threads;
     var owned = try api.Owned(Compiled).init(allocator);
     errdefer owned.deinit();
+    errdefer if (log_stream) |stream| stream.stop(stream.prefix.context);
     const arena = owned.arena.allocator();
     var tracker: Tracker = try .init(options, clock, report);
     tracker.sources = sources;
@@ -403,7 +410,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         }
     }.call };
     const simplify_start = api.phases.begin();
-    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, .borrow, if (keep == null) release else null) catch |err| {
+    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, .borrow, if (keep == null) release else null, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null) catch |err| {
         elaborated.deinit();
         return err;
     };
@@ -706,7 +713,7 @@ fn parseCode(err: api.Failure) []const u8 {
 fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
     var elaborated = try elaborateProgram(allocator, tracker, parsed, features, null, null);
     defer elaborated.deinit();
-    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null, .copy, null);
+    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null, .copy, null, null);
 }
 
 /// What constraint generation printed in a successful run: its warnings and, under `--verbose`, its `log` lines.
@@ -816,7 +823,8 @@ fn panicAfterInstances(tracker: *const Tracker, instances: usize, warnings: []co
 
 /// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O2 circuit's
 /// symbol names are `raw`'s under `names` `.borrow`; its rows are published in `arena` and not copied again.
-fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names, release: ?o1.full.Options.Release) api.Failure!api.ArtifactCircuit {
+/// `prefix` takes the O2 log's stable prefixes while O2 runs.
+fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names, release: ?o1.full.Options.Release, prefix: ?o1.full.Options.Prefix) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
             tracker.begin(.numbering);
@@ -858,7 +866,7 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
             tracker.begin(.o1);
             const o1_start = api.phases.begin();
             // The log and the rows go straight to `arena`, whose allocator is thread-safe.
-            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release, .log = if (log != null) arena else null, .out = arena }) catch |err| return tracker.fail(.o1, err, "", null);
+            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release, .log = if (log != null) arena else null, .out = arena, .prefix = prefix }) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
             api.phases.end("o2", o1_start);
             tracker.end(.o1);
@@ -1002,6 +1010,10 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     defer if (witnessed) |*built| built.deinit();
     var plain: ?api.Owned(Compiled) = null;
     defer if (plain) |*owner| owner.deinit();
+    var emission: Emission = .{ .allocator = allocator, .io = io, .command = cmd, .threads = request.options.threads };
+    defer emission.deinit();
+    // O2 hands the substitution log over a stable prefix at a time, which is written while O2 goes on.
+    if (cmd.simplification_substitution and request.options.optimization == .O2 and request.options.threads != 1) request.log_stream = emission.logStream();
     const compile_start = api.phases.begin();
     if (cmd.wtns != null) {
         witnessed = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
@@ -1010,8 +1022,6 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     }
     api.phases.end("compile", compile_start);
     const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
-    var emission: Emission = .{ .allocator = allocator, .io = io, .command = cmd, .threads = request.options.threads };
-    defer emission.deinit();
     const start_start = api.phases.begin();
     try emission.start(compiled);
     api.phases.end("emit.start", start_start);
@@ -1315,8 +1325,9 @@ fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled
 /// published one by one in Circom's order. `start` stages on a thread while the wasm and C producers run: the
 /// lanes write each chunk of the substitutions file at its offset as they render it, while `.r1cs` and `.sym`
 /// are written on a thread of their own, rendered chunk by chunk at their offsets when the compilation laid
-/// them out (`Compiled.streamed`). `finish` writes the rest and commits, and reports a failure of either step;
-/// `published` says which files are in place.
+/// them out (`Compiled.streamed`). Under `logStream` the staging and the substitutions file start during O2,
+/// each prefix O2 hands over written by a thread of its own after the one before. `finish` writes the rest and
+/// commits, and reports a failure of either step; `published` says which files are in place.
 const Emission = struct {
     allocator: std.mem.Allocator,
     io: std.Io,
@@ -1338,6 +1349,14 @@ const Emission = struct {
     /// The staged substitutions file while its chunks are written, and whether a write to it failed.
     substitutions: ?std.Io.File = null,
     substitutions_failed: std.atomic.Value(bool) = .init(false),
+    /// Whether `take` staged the directory and the substitutions file.
+    staged_early: bool = false,
+    /// The thread writing the last prefix `take` handed over, and how many log entries were handed.
+    early: ?std.Thread = null,
+    handed: usize = 0,
+    /// The log entries whose lines are written, and where those lines end.
+    lines: usize = 0,
+    lines_end: u64 = 1,
     /// The compilation's circuit and layouts, when `.r1cs` and `.sym` are streamed; this owns their elaboration.
     circuit: api.ArtifactCircuit = undefined,
     streamed: ?Streamed = null,
@@ -1373,7 +1392,8 @@ const Emission = struct {
         self.streamed = compiled.streamed;
         // Only `.sym` reads the elaboration.
         if (!self.command.sym) self.release();
-        try self.add(requested(self.command, compiled, null, .{})[0..3]);
+        // `take` added the substitutions file.
+        try self.add(requested(self.command, compiled, null, .{})[self.count..3]);
         if (self.streamed) |layouts| for (self.artifacts[0..self.count]) |*artifact| switch (artifact.metadata.kind) {
             .r1cs => artifact.metadata.byte_length = layouts.r1cs.length,
             .sym => artifact.metadata.byte_length = layouts.sym.length,
@@ -1391,18 +1411,17 @@ const Emission = struct {
 
     fn work(self: *Emission) void {
         api.threads = self.threads;
-        const stage_start = api.phases.begin();
-        self.stage();
-        api.phases.end("emit.stage", stage_start);
-        if (!self.command.simplification_substitution) return self.writeStaged();
-        // The substitutions file is created first, keeping the publication order.
-        if (self.failure == null) self.substitutions = self.directory.create(self.artifacts[0].metadata) catch |err| blk: {
-            self.failure = err;
-            break :blk null;
-        };
+        if (!self.staged_early) {
+            const stage_start = api.phases.begin();
+            self.stage();
+            api.phases.end("emit.stage", stage_start);
+            if (!self.command.simplification_substitution) return self.writeStaged();
+            // The substitutions file is created first, keeping the publication order.
+            self.createSubstitutions();
+        }
         const writer: ?std.Thread = if (self.failure == null and self.staged > 1 and self.threads != 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
         const render_start = api.phases.begin();
-        const length = output.json.streamSubstitutions(self.allocator, self.log, self);
+        const length = self.streamRest();
         api.phases.end("emit.substitutions", render_start);
         if (self.substitutions) |file| {
             const sync_start = api.phases.begin();
@@ -1417,6 +1436,75 @@ const Emission = struct {
             return;
         };
         if (self.substitutions_failed.load(.monotonic) and self.failure == null) self.failure = error.Io;
+    }
+
+    fn createSubstitutions(self: *Emission) void {
+        if (self.failure != null) return;
+        self.substitutions = self.directory.create(self.artifacts[0].metadata) catch |err| {
+            self.failure = err;
+            return;
+        };
+        self.put(0, "{");
+    }
+
+    /// The lines of the log entries no prefix thread wrote, after theirs, then the closing line; returns the
+    /// file's length.
+    fn streamRest(self: *Emission) api.Failure!usize {
+        self.joinEarly();
+        if (self.render_failure) |err| return err;
+        const end = try output.json.streamSubstitutionLines(self.allocator, self.log, self.lines, self.lines_end, self);
+        self.put(end, "\n}");
+        return std.math.cast(usize, end + 2) orelse error.CapacityExceeded;
+    }
+
+    fn logStream(self: *Emission) LogStream {
+        return .{ .prefix = .{ .context = self, .call = take }, .stop = stopEarly };
+    }
+
+    /// Takes a stable prefix of the O2 log on O2's thread: stages the directory and the substitutions file at the
+    /// first, then writes what is new on a thread that waits for the one before. Leaves a prefix to `streamRest`
+    /// when it cannot.
+    fn take(context: *anyopaque, log: []const api.Substitution) void {
+        const self: *Emission = @ptrCast(@alignCast(context));
+        if (log.len == self.handed) return;
+        if (!self.staged_early) {
+            self.add(&.{.{ true, .json_substitutions, substitutions_suffix, "" }}) catch return;
+            self.staged_early = true;
+            const stage_start = api.phases.begin();
+            self.stage();
+            api.phases.end("emit.stage", stage_start);
+            self.createSubstitutions();
+        }
+        if (self.substitutions == null) return;
+        self.early = std.Thread.spawn(.{}, streamPrefix, .{ self, self.early, log, self.handed }) catch return;
+        self.handed = log.len;
+    }
+
+    /// Writes the lines of `log[begin..]` once the thread before, if any, wrote those before them.
+    fn streamPrefix(self: *Emission, before: ?std.Thread, log: []const api.Substitution, begin: usize) void {
+        api.threads = self.threads;
+        if (before) |thread| thread.join();
+        if (self.render_failure != null or self.substitutions_failed.load(.monotonic)) return;
+        std.debug.assert(begin == self.lines);
+        const render_start = api.phases.begin();
+        self.lines_end = output.json.streamSubstitutionLines(self.allocator, log, begin, self.lines_end, self) catch |err| {
+            self.render_failure = err;
+            return;
+        };
+        self.lines = log.len;
+        api.phases.end("emit.substitutions.early", render_start);
+    }
+
+    fn joinEarly(self: *Emission) void {
+        if (self.early) |thread| thread.join();
+        self.early = null;
+    }
+
+    /// Before a failed compilation frees the log: the prefix threads drop their writes and are waited for.
+    fn stopEarly(context: *anyopaque) void {
+        const self: *Emission = @ptrCast(@alignCast(context));
+        self.substitutions_failed.store(true, .monotonic);
+        self.joinEarly();
     }
 
     /// Writes a rendered piece of the substitutions file, from any lane; after a failed write the rest are dropped.
@@ -1571,6 +1659,9 @@ const Emission = struct {
     /// Removes what is still staged unless `finish` committed it.
     fn deinit(self: *Emission) void {
         self.join();
+        self.joinEarly();
+        if (self.substitutions) |file| file.close(self.io);
+        self.substitutions = null;
         self.release();
         if (self.dir) |dir| {
             if (!self.committed) self.directory.publication().abortFn(&self.directory);
@@ -1635,4 +1726,29 @@ test "failures report their stage and location" {
     try std.testing.expectEqual(api.Stage.semantic, report.stage);
     try std.testing.expectEqualStrings("custom_gate_constraint", report.code);
     try std.testing.expect(std.mem.startsWith(u8, report.location(), "custom.circom:2:"));
+}
+
+test "a compilation failing after O2 handed the substitution log over leaves nothing staged or published" {
+    const allocator = std.testing.allocator;
+    var tmp = std.testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const output_dir = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
+    defer allocator.free(output_dir);
+    const command: cli.Command = .{ .entry = "main.circom", .include_dirs = &.{}, .simplification = .{ .O2 = 0 }, .prime = .bn128, .sanity_check = 0, .output_dir = output_dir, .stem = "main", .r1cs = true, .sym = true, .json = false, .simplification_substitution = true, .wasm = false, .wat = false, .c = false, .no_asm = false, .no_init = false, .verbose = false, .inspect = false, .old_heuristics = false, .irout = false, .inputs = false, .parallel = false, .wtns = null, .strict_witness = false, .zig = false, .rust = false, .json_bin = false };
+    const log = try allocator.alloc(api.Substitution, 25_000);
+    defer allocator.free(log);
+    const term: api.Term = .{ .signal = @fromBackingInt(1), .coefficient = .{ .little_endian = @splat(7) } };
+    for (log, 0..) |*substitution, index| substitution.* = .{ .signal = @fromBackingInt(@as(u32, @intCast(index + 2))), .value = .{ .terms = (&term)[0..1] } };
+    var emission: Emission = .{ .allocator = allocator, .io = std.testing.io, .command = command };
+    const stream = emission.logStream();
+    stream.prefix.call(stream.prefix.context, log[0..10]);
+    stream.prefix.call(stream.prefix.context, log);
+    try std.testing.expect(emission.staged_early and emission.handed == log.len);
+    var entries = tmp.dir.iterate();
+    try std.testing.expect(try entries.next(std.testing.io) != null);
+    // As `compileKeeping` on a failure: the writers stop before the log is freed, then the staging goes.
+    stream.stop(stream.prefix.context);
+    emission.deinit();
+    entries = tmp.dir.iterate();
+    try std.testing.expectEqual(@as(?std.Io.Dir.Entry, null), try entries.next(std.testing.io));
 }

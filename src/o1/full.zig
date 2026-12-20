@@ -32,8 +32,42 @@ pub const Options = struct {
     log: ?std.mem.Allocator = null,
     /// Where `simplifyFull` allocates the result and witness instead of its own arena, which keeps a log without `log`.
     out: ?std.mem.Allocator = null,
+    /// Called on this thread with the log so far whenever it grew by entries nothing later changes or moves: the
+    /// equality substitutions, then the constant ones, then the first linear pass's.
+    prefix: ?Prefix = null,
 
     pub const Release = struct { context: *anyopaque, call: *const fn (*anyopaque) void };
+    pub const Prefix = struct { context: *anyopaque, call: *const fn (*anyopaque, []const api.Substitution) void };
+};
+
+/// `child` with frees dropped and growth that copies rather than frees, so a list grown in it leaves its entries
+/// where another thread reads them: `std.ArrayList` frees what it outgrows only when `remap` fails, and a free
+/// overwrites the memory in safe builds before the allocator sees it.
+const Keeping = struct {
+    child: std.mem.Allocator,
+
+    fn allocator(self: *Keeping) std.mem.Allocator {
+        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = std.mem.Allocator.noFree } };
+    }
+
+    fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+        const self: *Keeping = @ptrCast(@alignCast(context));
+        return self.child.rawAlloc(len, alignment, ret_addr);
+    }
+
+    fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+        const self: *Keeping = @ptrCast(@alignCast(context));
+        return new_len >= memory.len and self.child.rawResize(memory, alignment, new_len, ret_addr);
+    }
+
+    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+        const self: *Keeping = @ptrCast(@alignCast(context));
+        if (new_len < memory.len) return null;
+        if (self.child.rawResize(memory, alignment, new_len, ret_addr)) return memory.ptr;
+        const moved = self.child.rawAlloc(new_len, alignment, ret_addr) orelse return null;
+        @memcpy(moved[0..memory.len], memory);
+        return moved;
+    }
 };
 
 pub const Full = struct {
@@ -1377,6 +1411,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
 
     const log_out = options.log orelse out;
+    // A handed prefix is read while the log grows, so its list grows in `keeping`.
+    var keeping: Keeping = .{ .child = log_out };
+    const log_list = if (options.prefix != null) keeping.allocator() else log_out;
     const lane_count = api.laneCount(max_lanes);
     var lanes: std.ArrayList(Lane) = .empty;
     defer for (lanes.items) |*lane| lane.deinit();
@@ -1476,11 +1513,12 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         const scratch = equality.allocator();
         const clusters = try o1.buildClusters(scratch, equalities, lists.equalities.items, signal_count);
         if (lanes.items.len > 1 and lists.equalities.items.len >= @max(parallel_rows, 1)) {
-            try parallelEqualities(lanes.items, gpa, scratch, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+            try parallelEqualities(lanes.items, gpa, scratch, log_list, equalities, clusters, forbidden, representative, &retained_equalities, &log);
         } else {
-            try o1.simplifyEqualities(gpa, scratch, log_out, equalities, clusters, forbidden, representative, &retained_equalities, &log);
+            try o1.simplifyEqualities(gpa, scratch, log_list, equalities, clusters, forbidden, representative, &retained_equalities, &log);
         }
     }
+    if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
     api.phases.end("o2.equalities", phase);
     phase = api.phases.begin();
@@ -1502,9 +1540,10 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
             const cleared = try constraint.clearSignal(gpa, rows[index], signal);
             try constant_frame.put(gpa, signal, cleared.to);
             deleted.set(signal.index());
-            try log.append(log_out, .{ .signal = signal, .value = try algebra.combinationFrom(log_out, cleared.to) });
+            try log.append(log_list, .{ .signal = signal, .value = try algebra.combinationFrom(log_out, cleared.to) });
         }
     }
+    if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
     // The linear rows under the equality and constant frames; a row they rewrite is rewritten in `work` and
     // copied back at its size into `read`, which is reset after the framing.
     var work = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -1535,7 +1574,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .old_heuristics = options.old_heuristics,
         .signal_count = signal_count,
         .log = &log,
-        .log_list = log_out,
+        .log_list = log_list,
         .out = log_out,
         .eliminated = try .initEmpty(gpa, signal_count),
         .signal_to_cluster = try gpa.alloc(u32, signal_count),
@@ -1551,6 +1590,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     state.lanes_read = true;
     const first = try linearPass(&state, linear_rows.items);
     state.lanes_read = false;
+    if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
     api.phases.end("o2.first", phase);
     phase = api.phases.begin();
     var linear_frame: Frame = try .init(gpa, signal_count);
@@ -1871,6 +1911,34 @@ fn groupCircuit(arena: std.mem.Allocator, groups: u32) !api.RawCircuit {
         try rows.append(arena, .{ .a = lc(try arena.dupe(api.Term, &.{term(x, 1)})), .b = lc(try arena.dupe(api.Term, &.{term(x + 2, 1)})), .c = lc(try arena.dupe(api.Term, &.{term(x + 3, 1)})) });
     }
     return testCircuit(arena, 7 + 4 * groups, 4, 0, rows.items);
+}
+
+test "every prefix handed over stays where it was, as the log's first entries" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Handed = struct {
+        arena: std.mem.Allocator,
+        prefixes: std.ArrayList([]const api.Substitution) = .empty,
+        fn call(context: *anyopaque, log: []const api.Substitution) void {
+            const self: *@This() = @ptrCast(@alignCast(context));
+            self.prefixes.append(self.arena, log) catch @panic("OOM");
+        }
+    };
+    // The larger circuits list their equalities and run their first linear pass on the lanes.
+    for ([_]api.RawCircuit{ try groupCircuit(arena, 6), try groupCircuit(arena, parallel_rows), try chainCircuit(arena, min_cluster + 40, min_cluster + 40) }) |circuit| {
+        const expected = try run(arena, arena, circuit, .{});
+        var handed: Handed = .{ .arena = arena };
+        const full = try run(arena, arena, circuit, .{ .prefix = .{ .context = &handed, .call = Handed.call } });
+        try testing.expectEqualDeep(expected.log, full.log);
+        try testing.expectEqual(@as(usize, 3), handed.prefixes.items.len);
+        var length: usize = 0;
+        for (handed.prefixes.items) |prefix| {
+            try testing.expect(prefix.len >= length);
+            length = prefix.len;
+            try testing.expectEqualDeep(full.log[0..prefix.len], prefix);
+        }
+    }
 }
 
 test "the raw rows are not read once released" {

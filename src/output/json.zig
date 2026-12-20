@@ -116,6 +116,8 @@ const substitution_chunk = 4096;
 /// `substitutions` in chunks of the log: each chunk's length, then each chunk at its offset.
 const Substitutions = struct {
     log: []const api.Substitution,
+    /// The position of `log[0]` in the whole log: only the whole log's first line has no comma.
+    base: usize = 0,
     plan: lanes.Plan,
     lengths: []u64,
     offsets: []u64,
@@ -125,7 +127,7 @@ const Substitutions = struct {
         var entries: std.ArrayList(Entry) = .empty;
         defer entries.deinit(allocator);
         const begin = self.plan.begin(chunk);
-        for (self.log[begin..self.plan.end(chunk)], begin..) |substitution, index| try emitSubstitution(allocator, substitution, index == 0, sink, &entries);
+        for (self.log[begin..self.plan.end(chunk)], self.base + begin..) |substitution, index| try emitSubstitution(allocator, substitution, index == 0, sink, &entries);
     }
 
     fn count(self: *const Substitutions, allocator: std.mem.Allocator, chunk: usize) api.Failure!void {
@@ -145,10 +147,10 @@ const Substitutions = struct {
         std.debug.assert(sink.end == bytes.len);
     }
 
-    /// Counts every chunk and places it after the opening brace; returns the file's length.
-    fn measure(self: *Substitutions, allocator: std.mem.Allocator) api.Failure!usize {
+    /// Counts every chunk and places it from `start`; returns where the last one ends.
+    fn measure(self: *Substitutions, allocator: std.mem.Allocator, start: u64) api.Failure!u64 {
         try lanes.run(allocator, self.plan, self, count);
-        return std.math.cast(usize, try lanes.place(self.offsets, self.lengths, 1) + 2) orelse error.CapacityExceeded;
+        return lanes.place(self.offsets, self.lengths, start);
     }
 };
 
@@ -180,7 +182,7 @@ pub fn substitutions(allocator: std.mem.Allocator, log: []const api.Substitution
     const offsets = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(offsets);
     var chunked: Substitutions = .{ .log = log, .plan = plan, .lengths = lengths, .offsets = offsets };
-    const length = try chunked.measure(allocator);
+    const length = std.math.cast(usize, try chunked.measure(allocator, 1) + 2) orelse return error.CapacityExceeded;
     var owner = try api.Owned([]const u8).init(allocator);
     errdefer owner.deinit();
     chunked.buffer = try owner.arena.allocator().alloc(u8, length);
@@ -195,17 +197,24 @@ pub fn substitutions(allocator: std.mem.Allocator, log: []const api.Substitution
 /// rendered, from any lane and in any order, the opening brace first and the closing line last. Returns the
 /// file's length; fails as `substitutions` does, possibly after some pieces were put.
 pub fn streamSubstitutions(allocator: std.mem.Allocator, log: []const api.Substitution, out: anytype) api.Failure!usize {
-    const plan: lanes.Plan = .of(log.len, substitution_chunk);
+    out.put(0, "{");
+    const end = try streamSubstitutionLines(allocator, log, 0, 1, out);
+    out.put(end, "\n}");
+    return std.math.cast(usize, end + 2) orelse error.CapacityExceeded;
+}
+
+/// The lines of `streamSubstitutions` for `log[begin..]`, from `offset`, where the lines before them end: a file
+/// can be streamed a stable prefix of the log at a time. Returns where they end.
+pub fn streamSubstitutionLines(allocator: std.mem.Allocator, log: []const api.Substitution, begin: usize, offset: u64, out: anytype) api.Failure!u64 {
+    const plan: lanes.Plan = .of(log.len - begin, substitution_chunk);
     const lengths = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(lengths);
     const offsets = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(offsets);
-    var chunked: Substitutions = .{ .log = log, .plan = plan, .lengths = lengths, .offsets = offsets };
-    const length = try chunked.measure(allocator);
-    out.put(0, "{");
-    try lanes.stream(allocator, plan, chunked.lengths, chunked.offsets, &chunked, Substitutions.renderInto, out);
-    out.put(length - 2, "\n}");
-    return length;
+    var chunked: Substitutions = .{ .log = log[begin..], .base = begin, .plan = plan, .lengths = lengths, .offsets = offsets };
+    const end = try chunked.measure(allocator, offset);
+    if (end > offset) try lanes.stream(allocator, plan, chunked.lengths, chunked.offsets, &chunked, Substitutions.renderInto, out);
+    return end;
 }
 
 fn element(value: u256) api.FieldElement {
@@ -294,5 +303,18 @@ test "a log past the lane threshold renders as one pass in log order" {
     defer allocator.free(streamed);
     @memset(streamed, 0);
     try std.testing.expectEqual(owned.value.len, try streamSubstitutions(allocator, log, &Pieces{ .buffer = streamed }));
+    try std.testing.expectEqualStrings(owned.value, streamed);
+    // A prefix at a time, as O2 hands them over.
+    @memset(streamed, 0);
+    const pieces: Pieces = .{ .buffer = streamed };
+    pieces.put(0, "{");
+    var end: u64 = 1;
+    var begin: usize = 0;
+    for ([_]usize{ 0, 3, 12_000, 12_001, 24_999, log.len }) |prefix| {
+        end = try streamSubstitutionLines(allocator, log[0..prefix], begin, end, &pieces);
+        begin = prefix;
+    }
+    pieces.put(end, "\n}");
+    try std.testing.expectEqual(owned.value.len, end + 2);
     try std.testing.expectEqualStrings(owned.value, streamed);
 }
