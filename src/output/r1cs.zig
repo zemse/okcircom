@@ -198,14 +198,49 @@ fn writeSorted(writer: *std.Io.Writer, value: api.LinearCombination, entries: []
 
 /// The checks `check` makes before the rows; returns the wire count.
 fn checkWires(circuit: api.ArtifactCircuit) api.Failure!u32 {
-    const wires = try wireCount(circuit);
-    if (wires == 0 or circuit.wire_to_label[0] != 0) return error.InvalidCircuit;
-    if (@as(u64, circuit.public_outputs) + circuit.public_inputs >= wires or wires > circuit.label_count) return error.InvalidCircuit;
-    for (circuit.wire_to_label) |label| if (label >= circuit.label_count) return error.InvalidCircuit;
-    for (circuit.signal_to_wire) |wire| if (wire) |id| if (id.index() >= wires) return error.InvalidCircuit;
+    const wires = try checkCounts(circuit);
+    const count = @max(circuit.signal_to_wire.len, circuit.wire_to_label.len);
+    const maps: Maps = .{ .circuit = circuit, .wires = wires, .plan = .{ .count = count, .size = @max(count, 1), .chunks = 1 } };
+    try maps.check(undefined, 0);
     _ = std.math.cast(u32, circuit.constraints.len) orelse return error.CapacityExceeded;
     return wires;
 }
+
+/// `checkWires` with the maps checked on the lanes.
+fn checkWiresOn(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!u32 {
+    const wires = try checkCounts(circuit);
+    const maps: Maps = .{ .circuit = circuit, .wires = wires, .plan = .of(@max(circuit.signal_to_wire.len, circuit.wire_to_label.len), map_chunk) };
+    try lanes.run(allocator, maps.plan, &maps, Maps.check);
+    _ = std.math.cast(u32, circuit.constraints.len) orelse return error.CapacityExceeded;
+    return wires;
+}
+
+/// The checks `checkWires` makes before the maps'; returns the wire count.
+fn checkCounts(circuit: api.ArtifactCircuit) api.Failure!u32 {
+    const wires = try wireCount(circuit);
+    if (wires == 0 or circuit.wire_to_label[0] != 0) return error.InvalidCircuit;
+    if (@as(u64, circuit.public_outputs) + circuit.public_inputs >= wires or wires > circuit.label_count) return error.InvalidCircuit;
+    return wires;
+}
+
+/// Entries per chunk of `Maps.check`.
+const map_chunk = 1 << 16;
+
+/// `signal_to_wire` and `wire_to_label` checked a chunk of entries at a time: every label below the label count and
+/// every wire below the wire count.
+const Maps = struct {
+    circuit: api.ArtifactCircuit,
+    wires: u32,
+    plan: lanes.Plan,
+
+    fn check(self: *const Maps, _: std.mem.Allocator, chunk: usize) api.Failure!void {
+        const labels = self.circuit.wire_to_label;
+        const signals = self.circuit.signal_to_wire;
+        const begin, const end = .{ self.plan.begin(chunk), self.plan.end(chunk) };
+        for (labels[@min(begin, labels.len)..@min(end, labels.len)]) |label| if (label >= self.circuit.label_count) return error.InvalidCircuit;
+        for (signals[@min(begin, signals.len)..@min(end, signals.len)]) |wire| if (wire) |id| if (id.index() >= self.wires) return error.InvalidCircuit;
+    }
+};
 
 /// Rows per chunk of the constraints section.
 const row_chunk = 2048;
@@ -297,7 +332,7 @@ const Rows = struct {
 /// The file `Encoder.write` produces, with the rows checked and written in chunks on the lanes. A failure may come
 /// from a later row than the first failing one, which `Encoder.check` finds.
 pub fn encode(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!api.Owned([]const u8) {
-    const wires = try checkWires(circuit);
+    const wires = try checkWiresOn(allocator, circuit);
     const plan: lanes.Plan = .of(circuit.constraints.len, row_chunk);
     const lengths = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(lengths);
@@ -337,7 +372,7 @@ pub const Layout = struct {
 
 /// Checks `circuit` as `encode` does and lays out the file it writes, in `allocator`, without writing it.
 pub fn measure(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) api.Failure!Layout {
-    const wires = try checkWires(circuit);
+    const wires = try checkWiresOn(allocator, circuit);
     const plan: lanes.Plan = .of(circuit.constraints.len, row_chunk);
     var rows: Rows = .{ .circuit = circuit, .plan = plan, .lengths = try allocator.alloc(u64, plan.chunks), .offsets = try allocator.alloc(u64, plan.chunks) };
     try lanes.run(allocator, plan, &rows, Rows.check);
@@ -462,6 +497,36 @@ test "streamed pieces match the encoded file past the lane threshold" {
     wide[39] = term(100, 7);
     try std.testing.expectError(error.InvalidCircuit, encode(allocator, circuit));
     try std.testing.expectError(error.InvalidCircuit, measure(arena, circuit));
+}
+
+test "maps checked on the lanes fail as one pass does" {
+    const allocator = std.testing.allocator;
+    var arena_state: std.heap.ArenaAllocator = .init(allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const wires = 3 * map_chunk + 5;
+    const signal_to_wire = try arena.alloc(?api.WireId, wires + 7);
+    const wire_to_label = try arena.alloc(u64, wires);
+    for (signal_to_wire, 0..) |*wire, index| wire.* = if (index < wires) @fromBackingInt(@intCast(index)) else null;
+    for (wire_to_label, 0..) |*label, index| label.* = index;
+    const circuit: api.ArtifactCircuit = .{ .constraints = &.{}, .signal_to_wire = signal_to_wire, .wire_to_label = wire_to_label, .symbols = &.{}, .public_outputs = 1, .public_inputs = 1, .private_inputs = 1, .label_count = wires };
+    const layout = try measure(arena, circuit);
+    var expected = try encode(allocator, circuit);
+    defer expected.deinit();
+    try std.testing.expectEqual(@as(u64, expected.value.len), layout.length);
+    var encoder: Encoder = .init(allocator);
+    defer encoder.deinit();
+    try std.testing.expectEqual(layout.length, try encoder.check(circuit));
+    // A label past the label count, then a wire past the wire count, in a later chunk.
+    wire_to_label[2 * map_chunk + 3] = wires;
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, circuit));
+    try std.testing.expectError(error.InvalidCircuit, encode(allocator, circuit));
+    try std.testing.expectError(error.InvalidCircuit, encoder.check(circuit));
+    wire_to_label[2 * map_chunk + 3] = 0;
+    signal_to_wire[wires + 6] = @fromBackingInt(wires);
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, circuit));
+    try std.testing.expectError(error.InvalidCircuit, encode(allocator, circuit));
+    try std.testing.expectError(error.InvalidCircuit, encoder.check(circuit));
 }
 
 /// A test sink for `stream`: each piece copied into `buffer` at its offset.
