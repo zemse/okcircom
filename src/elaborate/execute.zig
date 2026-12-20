@@ -1287,6 +1287,7 @@ pub const Executor = struct {
     // ------------------------------------------------------------------ statements
 
     pub fn statement(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!void {
+        if (api.phases.enabled) api.phases.statements += 1;
         if (self.observer()) |o| try o.statement(o.context, frame, id);
         const node = try self.get(id);
         try self.enter(node.span);
@@ -2213,6 +2214,7 @@ pub const Executor = struct {
     }
 
     pub fn eval(self: *Executor, frame: *Frame, id: api.NodeId) api.Failure!Value {
+        if (api.phases.enabled) api.phases.expressions += 1;
         if (self.observer()) |o| if (frame.speculative == 0) try o.enter(o.context, frame, id);
         const value = try self.evalNode(frame, id);
         if (self.observer()) |o| if (frame.speculative == 0) try o.expression(o.context, frame, id, value);

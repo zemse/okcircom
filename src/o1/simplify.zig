@@ -391,6 +391,7 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
         forbidden.bits.set(signal.index());
     }
 
+    var phase = api.phases.begin();
     const rows = try gpa.alloc(Row, circuit.constraints.len);
     for (circuit.constraints, rows) |raw, *row| {
         row.* = .{ .a = try algebra.mapFrom(gpa, raw.a), .b = try algebra.mapFrom(gpa, raw.b), .c = try algebra.mapFrom(gpa, raw.c) };
@@ -400,6 +401,8 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
     }
 
     const lists = try classify(gpa, rows);
+    api.phases.end("o1.read", phase);
+    phase = api.phases.begin();
     var signals: std.ArrayList(api.SignalId) = .empty;
     const fates = try gpa.alloc(Fate, signal_count);
     @memset(fates, .kept);
@@ -428,6 +431,8 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
         if (try applyFrame(gpa, &rows[index], equality_frame, &signals)) try constraint.fix(gpa, &rows[index]);
     }
 
+    api.phases.end("o1.equalities", phase);
+    phase = api.phases.begin();
     // Constant-assignment frame: a later constant for the same signal replaces an earlier one.
     var retained_constants: std.ArrayList(Retained) = .empty;
     const constant_frame = try gpa.alloc(?Map, signal_count);
@@ -448,6 +453,8 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
         if (try applyFrame(gpa, &rows[index], constant_frame, &signals)) try constraint.fix(gpa, &rows[index]);
     }
 
+    api.phases.end("o1.constants", phase);
+    phase = api.phases.begin();
     // Non-linear rows: both frames, then cleanup and reclassification.
     var non_linear: std.ArrayList(Retained) = .empty;
     var became_linear: std.ArrayList(Retained) = .empty;
@@ -459,6 +466,8 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
         try (if (row.isLinear()) &became_linear else &non_linear).append(gpa, .{ .row = row.*, .raw = index });
     }
 
+    api.phases.end("o1.non_linear", phase);
+    phase = api.phases.begin();
     // Storage order, final cleanup of the linear groups, then empty-row removal.
     var final: std.ArrayList(Retained) = .empty;
     var origins: std.ArrayList(Origin) = .empty;
@@ -524,6 +533,13 @@ pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed
         const span = if (member.raw) |raw| circuit.constraints[raw].span else null;
         row.* = try algebra.publish(gpa, member.row, span);
     }
+    api.phases.end("o1.publish", phase);
+    api.phases.count("o1.rows", rows.len);
+    api.phases.count("o1.rows.equality", lists.equalities.items.len);
+    api.phases.count("o1.rows.constant", lists.constant_equalities.items.len);
+    api.phases.count("o1.rows.linear", lists.linear.items.len);
+    api.phases.count("o1.rows.non_linear", lists.non_linear.items.len);
+    api.phases.count("o1.rows.out", published.len);
     return .{
         .result = .{ .constraints = published, .substitutions = substitutions.items, .surviving_signals = survivors.items },
         .origins = origins.items,

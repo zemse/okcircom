@@ -4,6 +4,8 @@ const circom = @import("circom");
 const main_options = @import("main_options");
 
 pub fn main(init: std.process.Init) u8 {
+    // `OKCIRCOM_PHASES=path` appends the run's phase timings to `path`; read once, before anything runs.
+    if (init.environ_map.get("OKCIRCOM_PHASES")) |path| circom.api.phases.start(init.io, path);
     // In Debug std.start's allocator unwinds 7 frames on every allocation; this one still reports leaks.
     var debug_allocator: std.heap.SafeAllocator = .init(std.heap.page_allocator, .{ .stack_trace_frames = main_options.alloc_trace_frames });
     defer if (builtin.mode == .debug) {
@@ -29,7 +31,9 @@ pub fn main(init: std.process.Init) u8 {
     };
     const args = arena.alloc([]const u8, if (all.len > 0) all.len - 1 else 0) catch return circom.exit_failure;
     for (args, 1..) |*arg, index| arg.* = all[index];
-    return circom.runConsole(gpa, init.io, console, args, &stdout.interface, &stderr.interface);
+    const status = circom.runConsole(gpa, init.io, console, args, &stdout.interface, &stderr.interface);
+    circom.api.phases.finish(gpa);
+    return status;
 }
 
 /// clap's `bin_name`: the file name of `argv[0]`, or its app name `circom compiler` when there is none.

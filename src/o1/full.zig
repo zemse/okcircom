@@ -805,7 +805,15 @@ fn linearPass(state: *State, rows: []const Row) api.Failure!Pass {
     // A small pass, as in most later rounds, keeps them in `state.gpa` rather than paying a map and unmap.
     const scratch = if (rows.len < parallel_rows) state.gpa else arena.allocator();
     var pass: Pass = .{};
+    const clusters_start = api.phases.begin();
     const clusters = try buildClusters(state, scratch, rows);
+    if (state.lanes_read and api.phases.enabled) {
+        api.phases.end("o2.first.clusters", clusters_start);
+        var widest: usize = 0;
+        for (clusters) |cluster| widest = @max(widest, cluster.len);
+        api.phases.count("o2.first.clusters", clusters.len);
+        api.phases.count("o2.first.max_cluster_rows", widest);
+    }
     if (state.lanes.len > 1 and clusters.len > 1 and rows.len >= parallel_pass_rows) return parallelPass(state, scratch, rows, clusters);
     var cluster_rows: std.ArrayList(Row) = .empty;
     for (clusters) |cluster| {
@@ -1378,6 +1386,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
 
     // Equality rows stay as their two signals; every other row gets its maps.
+    var phase = api.phases.begin();
     var reading: Reading = .{
         .constraints = circuit.constraints,
         .signal_count = signal_count,
@@ -1387,6 +1396,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     };
     @memset(reading.slots, 0);
     try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.classify);
+    api.phases.end("o2.classify", phase);
+    phase = api.phases.begin();
     var slot_count: usize = 0;
     for (reading.slots) |*first| {
         slot_count += first.*;
@@ -1413,6 +1424,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         read = .init(std.heap.page_allocator);
     }
     const rows = reading.rows;
+    api.phases.end("o2.read", phase);
+    phase = api.phases.begin();
     // Equality rows by raw index, the others by slot.
     var lists: o1.Classified = .{};
     var kept_equalities: std.ArrayList(EqualitySource.Kept) = .empty;
@@ -1436,8 +1449,17 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         slot += 1;
     }
     const equalities: EqualitySource = .{ .pairs = reading.pairs, .kept = kept_equalities.items };
+    api.phases.end("o2.lists", phase);
+    api.phases.count("o2.rows", circuit.constraints.len);
+    api.phases.count("o2.rows.equality", lists.equalities.items.len);
+    api.phases.count("o2.rows.constant", lists.constant_equalities.items.len);
+    api.phases.count("o2.rows.linear", lists.linear.items.len);
+    api.phases.count("o2.rows.non_linear", lists.non_linear.items.len);
+    phase = api.phases.begin();
     // Every row is a map of its own or a kept equality's copy from here on.
     if (options.release) |release| release.call(release.context);
+    api.phases.end("o2.release", phase);
+    phase = api.phases.begin();
 
     var signals: std.ArrayList(api.SignalId) = .empty;
     var deleted: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
@@ -1460,6 +1482,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         }
     }
     for (representative, 0..) |target, index| if (target != null) deleted.set(index);
+    api.phases.end("o2.equalities", phase);
+    phase = api.phases.begin();
     var alias: Map = .empty;
     for (lists.constant_equalities.items) |index| {
         if (try o1.applyAliases(gpa, &rows[index], representative, &alias, &signals)) try constraint.fix(gpa, &rows[index]);
@@ -1501,6 +1525,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         row.* = try exactRow(read.allocator(), rewrite.row);
     }
 
+    api.phases.end("o2.frames", phase);
+    phase = api.phases.begin();
     var cluster = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer cluster.deinit();
     var state: State = .{
@@ -1525,6 +1551,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     state.lanes_read = true;
     const first = try linearPass(&state, linear_rows.items);
     state.lanes_read = false;
+    api.phases.end("o2.first", phase);
+    phase = api.phases.begin();
     var linear_frame: Frame = try .init(gpa, signal_count);
     for (first.substitutions.items) |substitution| {
         deleted.set(substitution.from.index());
@@ -1569,16 +1597,25 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     storage.shrinkRetainingCapacity(kept);
     var rounds = options.rounds;
     if (rounds > 0) rounds -= 1;
+    api.phases.end("o2.framing", phase);
+    phase = api.phases.begin();
 
     var occurring: Occurring = try .init(lanes.items, gpa, signal_count, storage.items);
+    api.phases.end("o2.occurring", phase);
+    phase = api.phases.begin();
     var current = linear.items;
+    var passes: u64 = 0;
     while (rounds > 0 and current.len > 0) {
+        passes += 1;
         const pass = try linearPass(&state, current);
         for (pass.substitutions.items) |substitution| deleted.set(substitution.from.index());
         try lconst.appendSlice(gpa, pass.remaining.items);
         current = try applyToStorage(gpa, storage.items, &occurring, pass.substitutions.items);
         rounds -= 1;
     }
+    api.phases.end("o2.rounds", phase);
+    api.phases.count("o2.rounds", passes);
+    phase = api.phases.begin();
     // No cluster is simplified after the rounds: the cluster arenas they retain are unmapped before publishing.
     for (lanes.items) |*lane| _ = lane.cluster.reset(.free_all);
     _ = cluster.reset(.free_all);
@@ -1629,6 +1666,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     publishing.blocks = try gpa.alloc([]api.Term, publishing.terms.len);
     for (publishing.blocks, publishing.terms) |*block, terms| block.* = try out.alloc(api.Term, terms);
     try forRows(lanes.items, gpa, storage.items.len, &publishing, Publishing.fill);
+    api.phases.end("o2.publish", phase);
+    api.phases.count("o2.rows.out", row_count);
     return .{
         .result = .{ .constraints = publishing.published, .substitutions = &.{}, .surviving_signals = witness.items },
         .witness = witness.items,

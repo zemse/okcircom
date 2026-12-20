@@ -19,9 +19,15 @@ pub fn simplify(allocator: std.mem.Allocator, circuit: api.RawCircuit) api.Failu
     var owned = try api.Owned(api.O1Result).init(allocator);
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
-    defer scratch.deinit();
+    defer {
+        const free_start = api.phases.begin();
+        scratch.deinit();
+        api.phases.end("o1.free", free_start);
+    }
     const detailed = try simplification.run(scratch.allocator(), circuit);
+    const copy_start = api.phases.begin();
     owned.value = try copyResult(owned.arena.allocator(), detailed.result);
+    api.phases.end("o1.copy", copy_start);
     return owned;
 }
 
@@ -52,10 +58,16 @@ pub fn simplifyLogged(allocator: std.mem.Allocator, circuit: api.RawCircuit) api
     var owned = try api.Owned(Logged).init(allocator);
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
-    defer scratch.deinit();
+    defer {
+        const free_start = api.phases.begin();
+        scratch.deinit();
+        api.phases.end("o1.free", free_start);
+    }
     const detailed = try simplification.run(scratch.allocator(), circuit);
     const arena = owned.arena.allocator();
+    const copy_start = api.phases.begin();
     owned.value = .{ .result = try copyResult(arena, detailed.result), .log = try copySubstitutions(arena, detailed.log) };
+    api.phases.end("o1.copy", copy_start);
     return owned;
 }
 
@@ -65,7 +77,11 @@ pub fn simplifyFull(allocator: std.mem.Allocator, circuit: api.RawCircuit, optio
     var owned = try api.Owned(full.Full).init(allocator);
     errdefer owned.deinit();
     var scratch = std.heap.ArenaAllocator.init(allocator);
-    defer scratch.deinit();
+    defer {
+        const free_start = api.phases.begin();
+        scratch.deinit();
+        api.phases.end("o2.free", free_start);
+    }
     var own = options;
     if (own.out != null and own.log == null) own.log = owned.arena.allocator();
     owned.value = try full.run(scratch.allocator(), options.out orelse owned.arena.allocator(), circuit, own);

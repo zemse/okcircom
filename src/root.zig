@@ -304,6 +304,7 @@ fn resolveSources(allocator: std.mem.Allocator, io: std.Io, request: Request, re
     const tracker: Tracker = try .init(request.options, request.clock, report);
     tracker.begin(.source);
     var missing: ?source.Missing = if (report) |out| if (out.arena) |arena| .{ .arena = arena } else null else null;
+    const source_start = api.phases.begin();
     const sources = source.resolveNaming(allocator, io, .{
         .entry = request.entry,
         .include_dirs = request.include_dirs,
@@ -343,6 +344,7 @@ fn resolveSources(allocator: std.mem.Allocator, io: std.Io, request: Request, re
         };
         return tracker.fail(.source, err, "", diagnostic);
     };
+    api.phases.end("source", source_start);
     tracker.end(.source);
     return sources;
 }
@@ -400,29 +402,39 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
             value.release();
         }
     }.call };
+    const simplify_start = api.phases.begin();
     var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, .borrow, if (keep == null) release else null) catch |err| {
         elaborated.deinit();
         return err;
     };
+    api.phases.end("simplify", simplify_start);
     // Without `keep`, the elaboration is freed before serialization, or once `.sym` is written when an O2
     // circuit's symbols borrow its names.
     var freed = false;
     if (keep == null and !borrowed) {
+        const free_start = api.phases.begin();
         elaborated.deinit();
+        api.phases.end("elaborate.free", free_start);
         freed = true;
     }
     errdefer if (!freed) elaborated.deinit();
 
     tracker.begin(.output);
+    const extraction_start = api.phases.begin();
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+    api.phases.end("extraction", extraction_start);
     // Symbols borrowing the elaboration's (empty) names are written with names from their parts.
     const names: ?output.SymbolNames = if (freed) null else if (elaborated.value.circuit.names) |names| .{ .names = names, .signals = elaborated.value.circuit.signals } else null;
     var r1cs: []const u8 = "";
     var sym: []const u8 = "";
     var streamed: ?Streamed = null;
     if (stream_outputs) {
+        const r1cs_start = api.phases.begin();
         const r1cs_layout = output.r1csLayout(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
+        api.phases.end("r1cs.layout", r1cs_start);
+        const sym_start = api.phases.begin();
         const sym_layout = output.symbolsLayout(arena, circuit, names) catch |err| return tracker.fail(.output, err, "", null);
+        api.phases.end("sym.layout", sym_start);
         streamed = .{ .r1cs = r1cs_layout, .sym = sym_layout, .names = names };
     } else {
         r1cs = (output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null)).value;
@@ -615,6 +627,7 @@ fn writeWasm(io: std.Io, js_folder: []const u8, stem: []const u8, files: WasmFil
 
 fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const api.Source) api.Failure!api.Owned(api.Program) {
     tracker.begin(.parse);
+    const parse_start = api.phases.begin();
     var scratch_state = std.heap.ArenaAllocator.init(allocator);
     defer scratch_state.deinit();
     const tokens = try scratch_state.allocator().alloc([]const api.Token, sources.len);
@@ -622,7 +635,10 @@ fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const
     if (try firstFileFailure(allocator, kept, scratch_state.allocator(), sources, tokens, 0)) |rejection|
         return tracker.fail(.parse, rejection.err, parseCode(rejection.err), rejection.diagnostic);
     var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = if (tracker.report) |out| out.arena else null };
+    const tree_start = api.phases.begin();
     const program = semantic.parseWith(allocator, sources, tokens, &diagnostic, tracker.no_init) catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
+    api.phases.end("parse.tree", tree_start);
+    api.phases.end("parse", parse_start);
     tracker.end(.parse);
     return program;
 }
@@ -634,9 +650,14 @@ const Rejection = struct { err: api.Failure, diagnostic: api.Diagnostic };
 /// source into `tokens` and returns the first failure in that order, where the first `versioned` sources
 /// reach their version checks, as do the ones before a source circom's parser rejects. Reports live in `kept`.
 fn firstFileFailure(allocator: std.mem.Allocator, kept: ?std.mem.Allocator, scratch: std.mem.Allocator, sources: []const api.Source, tokens: [][]const api.Token, versioned: usize) api.Failure!?Rejection {
+    var checking: u64 = 0;
+    var lexing: u64 = 0;
     for (sources, tokens, 0..) |src, *list, index| {
         // B41c: circom's parser runs first, so its reports, recovered or fatal, are the ones printed.
-        switch (try lexer.lalrpop.check(kept orelse scratch, src)) {
+        const check_start = api.phases.begin();
+        const checked = try lexer.lalrpop.check(kept orelse scratch, src);
+        checking += api.phases.begin() - check_start;
+        switch (checked) {
             .accepted, .unknown => {},
             .rejected => |found| return try versionFailure(allocator, kept, sources[0..index], tokens[0..index]) orelse .{ .err = error.InvalidSource, .diagnostic = .{
                 .kind = .invalid_source,
@@ -647,10 +668,14 @@ fn firstFileFailure(allocator: std.mem.Allocator, kept: ?std.mem.Allocator, scra
             } },
         }
         var lexical: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
+        const lex_start = api.phases.begin();
         // The token list lives in the scratch arena, never deinitialized separately.
         const lexed = lexer.tokenizeReport(scratch, src, &lexical) catch |err| return .{ .err = err, .diagnostic = lexical };
         list.* = lexed.value;
+        lexing += api.phases.begin() - lex_start;
     }
+    api.phases.count("parse.lalrpop_ns", checking);
+    api.phases.count("parse.lex_ns", lexing);
     return versionFailure(allocator, kept, sources[0..versioned], tokens[0..versioned]);
 }
 
@@ -702,6 +727,7 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     const kept = if (tracker.report) |out| out.arena else null;
     var lowered: ?api.Owned(api.Program) = null;
     defer if (lowered) |*owner| owner.deinit();
+    const lower_start = api.phases.begin();
     for (&features.lowering.values) |*lowering| {
         const hook = lowering.lowerFn orelse continue;
         var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = kept };
@@ -713,12 +739,16 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
         }
     }
     const program = if (lowered) |owner| owner.value else parsed;
+    api.phases.end("lower", lower_start);
+    const semantic_start = api.phases.begin();
     var checked: semantic.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports };
     var typed = semantic.analyzeWith(allocator, program, &checked, &features.semantic) catch |err| return tracker.fail(.semantic, err, @tagName(checked.code), checked.diagnostic);
     defer typed.deinit();
+    api.phases.end("semantic", semantic_start);
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
+    const checks_start = api.phases.begin();
     // What the reference panics on once it printed `template instances` is found while elaboration runs.
     var watch_state: std.heap.ArenaAllocator = .init(allocator);
     defer watch_state.deinit();
@@ -728,8 +758,10 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     // the instances' code. The lengths need no elaboration, so they are checked before it, but reported only
     // after it succeeds.
     const lengths = try functions.panics.dimensionPanic(allocator, program, tracker.no_init);
+    api.phases.end("elaborate.checks", checks_start);
     // Circom prints the type analysis warnings (CG01) before constraint generation runs.
     var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = if (watching) watch.observer() else observer, .warnings = checked.warnings };
+    const elaborate_start = api.phases.begin();
     var elaborated = elaborate.elaborateBuilding(allocator, typed.value, &executed, &features.elaboration, build) catch |err| {
         // The logs live in the compilation's arena, freed with the failure.
         if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
@@ -748,6 +780,7 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
         return panicAfterInstances(tracker, instances, elaborate.inspect.beforeAnalysis(executed.warnings.items), executed.logs.items, found[0], found[1]);
     }
     if (printed) |out| out.* = .{ .warnings = executed.warnings.items, .logs = executed.logs.items };
+    api.phases.end("elaborate", elaborate_start);
     tracker.end(.elaborate);
     return elaborated;
 }
@@ -787,40 +820,53 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
     switch (options.optimization) {
         .O0 => {
             tracker.begin(.numbering);
+            const numbering_start = api.phases.begin();
             // The result lives in `arena`, never deinitialized separately.
             const numbered = numbering.identity(arena, raw) catch |err| return tracker.fail(.numbering, err, "", null);
+            api.phases.end("numbering", numbering_start);
             tracker.end(.numbering);
             return numbered.value;
         },
         .O1 => {
             tracker.begin(.o1);
+            const o1_start = api.phases.begin();
             if (log) |out| {
                 var logged = o1.simplifyLogged(allocator, raw) catch |err| return tracker.fail(.o1, err, "", null);
                 defer logged.deinit();
+                api.phases.end("o1", o1_start);
                 tracker.end(.o1);
                 out.* = try o1.copySubstitutions(arena, logged.value.log);
                 tracker.begin(.numbering);
+                const numbering_start = api.phases.begin();
                 const numbered = numbering.number(arena, raw, logged.value.result) catch |err| return tracker.fail(.numbering, err, "", null);
+                api.phases.end("numbering", numbering_start);
                 tracker.end(.numbering);
                 return numbered.value;
             }
             var simplified = o1.simplify(allocator, raw) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
+            api.phases.end("o1", o1_start);
             tracker.end(.o1);
             tracker.begin(.numbering);
+            const numbering_start = api.phases.begin();
             const numbered = numbering.number(arena, raw, simplified.value) catch |err| return tracker.fail(.numbering, err, "", null);
+            api.phases.end("numbering", numbering_start);
             tracker.end(.numbering);
             return numbered.value;
         },
         .O2 => {
             tracker.begin(.o1);
+            const o1_start = api.phases.begin();
             // The log and the rows go straight to `arena`, whose allocator is thread-safe.
             var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .release = release, .log = if (log != null) arena else null, .out = arena }) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
+            api.phases.end("o2", o1_start);
             tracker.end(.o1);
             if (log) |out| out.* = simplified.value.log;
             tracker.begin(.numbering);
+            const numbering_start = api.phases.begin();
             const numbered = numbering.numberKeptNames(arena, raw, simplified.value.result, simplified.value.witness, names, .borrow) catch |err| return tracker.fail(.numbering, err, "", null);
+            api.phases.end("numbering", numbering_start);
             tracker.end(.numbering);
             return numbered.value;
         },
@@ -956,21 +1002,27 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     defer if (witnessed) |*built| built.deinit();
     var plain: ?api.Owned(Compiled) = null;
     defer if (plain) |*owner| owner.deinit();
+    const compile_start = api.phases.begin();
     if (cmd.wtns != null) {
         witnessed = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     } else {
         plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     }
+    api.phases.end("compile", compile_start);
     const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
     var emission: Emission = .{ .allocator = allocator, .io = io, .command = cmd, .threads = request.options.threads };
     defer emission.deinit();
+    const start_start = api.phases.begin();
     try emission.start(compiled);
+    api.phases.end("emit.start", start_start);
     // A construct the reference panics on: its line, printed once the files the reference writes first are.
     var refusal: ?Refusal = null;
     var wasm_files: ?WasmFiles = null;
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
         const want: WasmWant = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout };
+        const wasm_start = api.phases.begin();
+        defer api.phases.end("wasm", wasm_start);
         wasm_files = wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason) catch |e| refused: {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
@@ -989,6 +1041,8 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var cpp_files: ?cpp.Output = null;
     if (cmd.c and refusal == null) {
         var reason: []const u8 = "";
+        const c_start = api.phases.begin();
+        defer api.phases.end("c", c_start);
         cpp_files = cppFiles(arena, allocator, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| refused: {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
@@ -1004,9 +1058,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     }
     if (refusal) |found| inputs_log = found.inputs_log;
     // Both producers copied their files out.
+    const generator_start = api.phases.begin();
     observed.deinit();
     generator_state.deinit();
     generator_state = .init(allocator);
+    api.phases.end("generator.free", generator_start);
     driver.files.writeChunks(out, compiled.stdout) catch {};
     driver.files.writeChunks(err, compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};
@@ -1034,11 +1090,14 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         };
         name.* = try arena.dupe(u8, project.value.directory);
     }
+    const debug_start = api.phases.begin();
     const debug = debugFiles(arena, cmd, compiled, &emission) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
     };
+    api.phases.end("emit.debug", debug_start);
+    const finish_start = api.phases.begin();
     if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution or cmd.json_bin) emission.finish(compiled, witness_bytes, debug) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         // As Circom, which writes its outputs one after another: those before the failed one stay, with their lines.
@@ -1052,6 +1111,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         console.problem(err, "Could not write the output in the given path", null) catch {};
         return failedRun(err);
     };
+    api.phases.end("emit.finish", finish_start);
     // Circom writes the substitution log during simplification, before every other output.
     for (emission.published()) |artifact| switch (artifact.metadata.kind) {
         .wtns, .constraints_bin => {},
@@ -1070,7 +1130,9 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     if (cpp_files) |files| {
         const c_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ cmd.stem, "_cpp" }));
         // `write_c` drops its error (`map_err(|_| {})`): nothing comes before the trailer.
+        const write_start = api.phases.begin();
         writeCpp(io, c_folder, cmd.stem, files) catch return failedRun(err);
+        api.phases.end("c.write", write_start);
         for (files.notices) |notice| out.writeAll(notice) catch {};
         const c_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".cpp"));
         const dat_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".dat"));
@@ -1081,7 +1143,9 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         const stem = cmd.stem;
         const js_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ stem, "_js" }));
         // As `write_wasm`, which drops its error.
+        const write_start = api.phases.begin();
         writeWasm(io, js_folder, stem, files) catch return failedRun(err);
+        api.phases.end("wasm.write", write_start);
         if (files.wat != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wat"))) catch {};
         if (files.wasm != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wasm"))) catch {};
     }
@@ -1327,7 +1391,9 @@ const Emission = struct {
 
     fn work(self: *Emission) void {
         api.threads = self.threads;
+        const stage_start = api.phases.begin();
         self.stage();
+        api.phases.end("emit.stage", stage_start);
         if (!self.command.simplification_substitution) return self.writeStaged();
         // The substitutions file is created first, keeping the publication order.
         if (self.failure == null) self.substitutions = self.directory.create(self.artifacts[0].metadata) catch |err| blk: {
@@ -1335,10 +1401,14 @@ const Emission = struct {
             break :blk null;
         };
         const writer: ?std.Thread = if (self.failure == null and self.staged > 1 and self.threads != 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
+        const render_start = api.phases.begin();
         const length = output.json.streamSubstitutions(self.allocator, self.log, self);
+        api.phases.end("emit.substitutions", render_start);
         if (self.substitutions) |file| {
+            const sync_start = api.phases.begin();
             if (!self.substitutions_failed.load(.monotonic)) file.sync(self.io) catch self.substitutions_failed.store(true, .monotonic);
             file.close(self.io);
+            api.phases.end("emit.substitutions.sync", sync_start);
             self.substitutions = null;
         }
         if (writer) |thread| thread.join() else self.writeStaged();
@@ -1408,6 +1478,7 @@ const Emission = struct {
             file.failure = error.Io;
             return;
         };
+        const render_start = api.phases.begin();
         (switch (file.kind) {
             .r1cs => output.streamR1cs(self.allocator, self.circuit, layouts.r1cs, file),
             .sym => output.streamSymbols(self.allocator, self.circuit, layouts.names, layouts.sym, file),
@@ -1416,13 +1487,16 @@ const Emission = struct {
             file.failure = err;
             return;
         };
+        if (file.kind == .r1cs) api.phases.end("emit.r1cs", render_start) else api.phases.end("emit.sym", render_start);
         if (file.failed.load(.monotonic)) {
             file.failure = error.Io;
             return;
         }
+        const sync_start = api.phases.begin();
         file.file.sync(self.io) catch {
             file.failure = error.Io;
         };
+        if (file.kind == .r1cs) api.phases.end("emit.r1cs.sync", sync_start) else api.phases.end("emit.sym.sync", sync_start);
     }
 
     /// A staged file written in pieces at their offsets, from any lane; after a failed write the rest are dropped.
@@ -1442,12 +1516,18 @@ const Emission = struct {
     /// Frees the elaboration a streamed `.sym` borrows its names from, once nothing writes from it.
     fn release(self: *Emission) void {
         const layouts = if (self.streamed) |*found| found else return;
-        if (layouts.elaborated) |*owner| owner.deinit();
+        const release_start = api.phases.begin();
+        if (layouts.elaborated) |*owner| {
+            owner.deinit();
+            api.phases.end("emit.release", release_start);
+        }
         layouts.elaborated = null;
     }
 
     fn join(self: *Emission) void {
+        const join_start = api.phases.begin();
         if (self.thread) |thread| thread.join();
+        if (self.thread != null) api.phases.end("emit.join", join_start);
         self.thread = null;
     }
 
@@ -1476,7 +1556,9 @@ const Emission = struct {
             count += 1;
         }
         try self.add(rest[0..count]);
+        const commit_start = api.phases.begin();
         try driver.complete(self.directory.publication(), self.artifacts[0..self.staged], self.artifacts[self.staged..self.count]);
+        api.phases.end("emit.commit", commit_start);
         self.committed = true;
     }
 

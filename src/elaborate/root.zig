@@ -70,8 +70,10 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     var frames: Stack = .{ .child = allocator };
     defer frames.deinit();
     var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .program = program.program, .report = report, .extensions = extensions };
+    const execute_start = api.phases.begin();
     const main = try executor.prepare();
     const root = try executor.run(main);
+    api.phases.end("elaborate.execute", execute_start);
     // `compute_vct`'s errors: with an arena the caller reports them after `template instances`, which leaves
     // out the warnings of `--inspect`.
     if (executor.invalid_length) |span| {
@@ -81,6 +83,7 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     const rows = try owned.arena.allocator().create(std.heap.ArenaAllocator);
     rows.* = .init(allocator);
     owned.value.rows = rows;
+    const assemble_start = api.phases.begin();
     const assembled = try assemble(owned.arena.allocator(), rows.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
     owned.value = assembled;
     owned.value.rows = rows;
@@ -91,6 +94,7 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
         copy.blocks = try copyBlocks(owned.arena.allocator(), function.blocks);
     }
     owned.value.witness.functions = functions;
+    api.phases.end("elaborate.assemble", assemble_start);
     return owned;
 }
 
