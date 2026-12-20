@@ -451,13 +451,32 @@ fn process3(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
     }
 }
 
-const Occurrences = std.AutoHashMapUnmanaged(api.SignalId, u32);
+/// `SignalsInformation`'s occurrence counts, kept in `Signals`.
+const Occurrences = struct {
+    signals: *Signals,
 
-/// `SignalsInformation::remove_constraint`.
-fn forget(state: *const State, occurrences: *Occurrences, c: Map) void {
+    fn get(self: Occurrences, signal: api.SignalId) ?u32 {
+        const seen = self.signals.at(signal).seen;
+        return if (seen == 0) null else seen - 1;
+    }
+
+    fn put(self: Occurrences, signal: api.SignalId, count: u32) void {
+        self.signals.at(signal).seen = count + 1;
+    }
+
+    fn remove(self: Occurrences, signal: api.SignalId) void {
+        self.signals.at(signal).seen = 0;
+    }
+};
+
+/// `SignalsInformation::remove_constraint`. Each row is forgotten once and counted once, so no count drops below zero.
+fn forget(state: *const State, occurrences: *const Occurrences, c: Map) void {
     for (c.keys()) |signal| {
         if (!state.takeable(signal)) continue;
-        if (occurrences.getPtr(signal)) |count| count.* -%= 1;
+        const entry = occurrences.signals.at(signal);
+        if (entry.seen == 0) continue;
+        std.debug.assert(entry.seen > 1);
+        entry.seen -= 1;
     }
 }
 
@@ -580,32 +599,38 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
     for (rows) |row| if (!row.isLinear()) return error.InvalidCircuit;
     // Rows the first phase took, which the second skips.
     var taken: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, rows.len);
-    var occurrences: Occurrences = .empty;
-    var first_row: std.AutoHashMapUnmanaged(api.SignalId, u32) = .empty;
+    // The counts and each signal's first row, in `Signals`, which every signal met is cleared of at the end.
+    const occurrences: Occurrences = .{ .signals = state.signals };
+    var met: std.ArrayList(api.SignalId) = .empty;
+    defer for (met.items) |signal| {
+        const entry = state.signals.at(signal);
+        entry.seen = 0;
+        entry.first = 0;
+    };
     for (rows, 0..) |row, position| {
         for (row.c.keys()) |signal| {
             if (!state.takeable(signal)) continue;
-            const entry = try occurrences.getOrPut(gpa, signal);
-            if (entry.found_existing) {
-                entry.value_ptr.* += 1;
+            const entry = state.signals.at(signal);
+            if (entry.seen != 0) {
+                entry.seen += 1;
             } else {
-                entry.value_ptr.* = 1;
-                try first_row.put(gpa, signal, @intCast(position));
+                try met.append(gpa, signal);
+                entry.seen = 2;
+                entry.first = @intCast(position);
             }
         }
     }
     var uniques: std.ArrayList(api.SignalId) = .empty;
-    var iterator = occurrences.iterator();
-    while (iterator.next()) |entry| if (entry.value_ptr.* == 1) try uniques.append(gpa, entry.key_ptr.*);
+    for (met.items) |signal| if (occurrences.get(signal) == 1) try uniques.append(gpa, signal);
     std.mem.sortUnstable(api.SignalId, uniques.items, {}, lessSignal);
     for (uniques.items) |signal| {
-        const position = first_row.get(signal).?;
+        const position = state.signals.at(signal).first;
         if (taken.isSet(position) or rows[position].isEmpty()) continue;
         const actual = rows[position].c;
         taken.set(position);
         forget(state, &occurrences, actual);
         try holder.put(gpa, signal, try clear(gpa, actual, signal));
-        _ = occurrences.remove(signal);
+        occurrences.remove(signal);
         state.eliminated.set(signal.index());
     }
     // A row's C is worked in `work` and merged into `spare`, until a C long against the substitution it merges
@@ -661,7 +686,7 @@ fn process4(state: *State, rows: []const Row, holder: *std.AutoArrayHashMapUnman
                 continue;
             }
             state.eliminated.set(out.index());
-            _ = occurrences.remove(out);
+            occurrences.remove(out);
             try holder.put(gpa, out, if (is_lazy) try lazy.clear(gpa, lazy.slots.get(out).?) else try clear(gpa, work, out));
             break;
         }
@@ -712,7 +737,7 @@ fn normalize(gpa: std.mem.Allocator, holder: *const std.AutoArrayHashMapUnmanage
     return factors;
 }
 
-/// Signal-indexed scratch of `nonOverlapping`, zero outside it, allocated at its first use.
+/// Signal-indexed scratch of `process4` and `nonOverlapping`, zero outside them, allocated at its first use.
 const Signals = struct {
     entries: []Entry = &.{},
     /// Which runs of `page` entries are zeroed; a lane touches few of them, so the others are never written.
@@ -723,6 +748,10 @@ const Signals = struct {
         done: u32 = 0,
         /// One past the position of the signal's entry in the right-hand side being composed.
         slot: u32 = 0,
+        /// One past the signal's occurrence count in `process4`, zero for none.
+        seen: u32 = 0,
+        /// The first row of `process4`'s cluster the signal occurs in.
+        first: u32 = 0,
     };
     const page = 2048;
 
@@ -755,8 +784,7 @@ const Signals = struct {
 /// `create_nonoverlapping_substitutions` (`steps` by ascending signal) or `_4` (`steps` newest first): each held
 /// right-hand side normalized by its factor, with the earlier ones substituted in, in that order, each at exactly its
 /// size in `keep`. `steps` lists holder positions.
-fn nonOverlapping(gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, signal_count: usize, holder: *const std.AutoArrayHashMapUnmanaged(api.SignalId, Held), factors: []const u256, steps: []const u32) api.Failure![]Substitution {
-    try signals.ensure(signal_count);
+fn nonOverlapping(gpa: std.mem.Allocator, keep: std.mem.Allocator, signals: *Signals, holder: *const std.AutoArrayHashMapUnmanaged(api.SignalId, Held), factors: []const u256, steps: []const u32) api.Failure![]Substitution {
     const done = try gpa.alloc(Substitution, steps.len);
     var filled: usize = 0;
     defer for (done[0..filled]) |substitution| {
@@ -857,6 +885,7 @@ fn lessFrom(_: void, left: Substitution, right: Substitution) bool {
 fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!void {
     const gpa = state.cluster.allocator();
     defer _ = state.cluster.reset(.{ .retain_with_limit = cluster_retained });
+    try state.signals.ensure(state.signal_count);
     const fewest_occurrences = rows.len >= min_cluster and rows.len < max_cluster and !state.old_heuristics;
     var holder: std.AutoArrayHashMapUnmanaged(api.SignalId, Held) = .empty;
     var done: []Substitution = undefined;
@@ -867,7 +896,7 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
         // `process4` holds the substitutions in elimination order: newest first is the holder backwards.
         const newest_first = try gpa.alloc(u32, holder.count());
         for (newest_first, 0..) |*position, step| position.* = @intCast(holder.count() - 1 - step);
-        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &holder, factors, newest_first);
+        done = try nonOverlapping(gpa, state.gpa, state.signals, &holder, factors, newest_first);
     } else {
         try process3(state, rows, &holder, pass);
         const factors = try normalize(gpa, &holder);
@@ -878,7 +907,7 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
                 return keys[left].index() < keys[right].index();
             }
         }.less);
-        done = try nonOverlapping(gpa, state.gpa, state.signals, state.signal_count, &holder, factors, ascending);
+        done = try nonOverlapping(gpa, state.gpa, state.signals, &holder, factors, ascending);
     }
     // Signals are unique, so an unstable sort gives the one order a stable sort would.
     std.mem.sortUnstable(Substitution, done, {}, lessFrom);
@@ -2885,7 +2914,8 @@ test "nonOverlapping composes entry for entry as one apply_substitution after an
                 for (snapshot) |key| if (expected.get(key)) |applied| try substitution.compose(arena, applied);
                 try expected.put(arena, signal, substitution);
             }
-            const done = try nonOverlapping(arena, arena, &signals, signal_count, &holder, factors, steps);
+            try signals.ensure(signal_count);
+            const done = try nonOverlapping(arena, arena, &signals, &holder, factors, steps);
             try testing.expectEqual(expected.count(), done.len);
             for (expected.values(), done) |want, got| {
                 try testing.expectEqual(want.from, got.from);
@@ -2922,13 +2952,15 @@ test "Fewest picks what a scan of C picks while merges take signals out and put 
         .cluster = &cluster,
         .signals = &signals,
     };
-    var occurrences: Occurrences = .empty;
+    try signals.ensure(signal_count);
+    defer signals.deinit();
+    const occurrences: Occurrences = .{ .signals = &signals };
     for (1..signal_count) |index| {
         // Few distinct counts, so ties between signals are common.
         switch (index % 7) {
             0 => state.forbidden.bits.set(index),
             1 => state.eliminated.set(index),
-            else => try occurrences.put(arena, signalId(@intCast(index)), random.uintLessThan(u32, 4)),
+            else => occurrences.put(signalId(@intCast(index)), random.uintLessThan(u32, 4)),
         }
     }
     var choice: Fewest = .{};
