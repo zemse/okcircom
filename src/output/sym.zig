@@ -43,6 +43,8 @@ fn nameOf(names: ?Names, symbol: api.Symbol, index: usize) api.Failure![3][]cons
 
 fn checkRange(circuit: api.ArtifactCircuit, names: ?Names, first: usize, end: usize) api.Failure!u64 {
     var length: u64 = 0;
+    // The first part searched last, which symbols of one instance share as their path.
+    var searched: []const u8 = "";
     for (first..end) |index| {
         const symbol = try symbolAt(circuit, names, index);
         if (symbol.label >= circuit.label_count) return error.InvalidCircuit;
@@ -50,7 +52,11 @@ fn checkRange(circuit: api.ArtifactCircuit, names: ?Names, first: usize, end: us
         const name = try nameOf(names, symbol, index);
         const name_length = name[0].len + name[1].len + name[2].len;
         if (name_length == 0) return error.InvalidCircuit;
-        for (name) |part| if (std.mem.indexOfScalar(u8, part, '\n') != null) return error.InvalidCircuit;
+        if (name[0].ptr != searched.ptr or name[0].len != searched.len) {
+            if (std.mem.indexOfScalar(u8, name[0], '\n') != null) return error.InvalidCircuit;
+            searched = name[0];
+        }
+        for (name[1..]) |part| if (std.mem.indexOfScalar(u8, part, '\n') != null) return error.InvalidCircuit;
         const wire_length = if (symbol.wire) |wire| decimal.length(wire.index()) else 2;
         const record = decimal.length(symbol.label) + wire_length + decimal.length(symbol.instance.index()) + name_length + 4;
         length = std.math.add(u64, length, record) catch return error.CapacityExceeded;
@@ -264,6 +270,17 @@ test "names written from their parts match built names past the lane threshold" 
     const streamed = try arena.alloc(u8, expected_wired.value.len);
     try stream(allocator, derived, from_signals, layout, &Pieces{ .buffer = streamed });
     try std.testing.expectEqualStrings(expected_wired.value, streamed);
+    // A newline in an instance's path, searched once for its symbols in a chunk, or in a local name.
+    const path = instances[250].path;
+    instances[250].path = "main.c\n";
+    try std.testing.expectError(error.InvalidCircuit, encode(allocator, derived, from_signals));
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, derived, from_signals));
+    instances[250].path = path;
+    const local = locals[57];
+    locals[57] = "x\n";
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, derived, from_signals));
+    locals[57] = local;
+    _ = try measure(arena, derived, from_signals);
     // A signal past `signal_to_wire` has no wire.
     derived.signal_to_wire = signal_to_wire[0..count];
     try std.testing.expectError(error.InvalidCircuit, encode(allocator, derived, from_signals));
