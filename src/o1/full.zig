@@ -1497,6 +1497,71 @@ const Reading = struct {
     }
 };
 
+/// The constant-equality rows under the single-assignment frame, each then kept when its signal is protected or
+/// solved for it, on the lanes in chunks of `row_chunk` rows. Only the frame, the kept rows and the log, which the
+/// caller fills in row order, depend on the order.
+const Constants = struct {
+    rows: []Row,
+    members: []const u32,
+    representative: []const ?api.SignalId,
+    forbidden: Forbidden,
+    outcomes: []Solved,
+
+    const Solved = union(enum) {
+        kept: Row,
+        cleared: struct { signal: api.SignalId, to: Map, value: api.LinearCombination },
+        /// Under the frame (`aliasing`) or after; a loop on one thread frames every row before it solves any.
+        failed: struct { err: api.Failure, aliasing: bool },
+    };
+
+    /// The failure a loop on one thread would meet first: the lowest row failing under the frame, else the lowest
+    /// row failing after.
+    fn run(self: *Constants, lanes: []Lane, gpa: std.mem.Allocator, log: std.mem.Allocator) api.Failure!void {
+        if (lanes.len < 2 or self.members.len < @max(parallel_rows, 1)) {
+            self.solve(gpa, log, 0, self.members.len);
+        } else {
+            try forParts(lanes, gpa, (self.members.len + row_chunk - 1) / row_chunk, self, part);
+        }
+        var later: ?api.Failure = null;
+        for (self.outcomes) |outcome| if (outcome == .failed) {
+            if (outcome.failed.aliasing) return outcome.failed.err;
+            if (later == null) later = outcome.failed.err;
+        };
+        if (later) |err| return err;
+    }
+
+    fn part(self: *Constants, lane: *Lane, index: usize) void {
+        const begin = index * row_chunk;
+        self.solve(lane.results.allocator(), lane.log.allocator(), begin, @min(begin + row_chunk, self.members.len));
+    }
+
+    /// The rows `[begin, end)`, each stopping at its failure.
+    fn solve(self: *Constants, gpa: std.mem.Allocator, log: std.mem.Allocator, begin: usize, end: usize) void {
+        var alias: Map = .empty;
+        var signals: std.ArrayList(api.SignalId) = .empty;
+        for (self.members[begin..end], self.outcomes[begin..end]) |index, *outcome| {
+            const row = &self.rows[index];
+            const aliased = o1.applyAliases(gpa, row, self.representative, &alias, &signals) catch |err| {
+                outcome.* = .{ .failed = .{ .err = err, .aliasing = true } };
+                continue;
+            };
+            if (aliased) constraint.fix(gpa, row) catch |err| {
+                outcome.* = .{ .failed = .{ .err = err, .aliasing = true } };
+                continue;
+            };
+            outcome.* = self.clear(gpa, log, row.*, &signals) catch |err| .{ .failed = .{ .err = err, .aliasing = false } };
+        }
+    }
+
+    fn clear(self: *const Constants, gpa: std.mem.Allocator, log: std.mem.Allocator, row: Row, signals: *std.ArrayList(api.SignalId)) api.Failure!Solved {
+        try o1.signalsOf(gpa, row, signals);
+        const signal = signals.pop() orelse return error.InvalidCircuit;
+        if (self.forbidden.has(signal)) return .{ .kept = try exactRow(gpa, row) };
+        const cleared = try constraint.clearSignal(gpa, row, signal);
+        return .{ .cleared = .{ .signal = signal, .to = cleared.to, .value = try algebra.combinationFrom(log, cleared.to) } };
+    }
+};
+
 /// Most entries a factor holds in `Fused`.
 const fused_max = 32;
 
@@ -1953,7 +2018,6 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.release", phase);
     phase = api.phases.begin();
 
-    var signals: std.ArrayList(api.SignalId) = .empty;
     var deleted: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
     var log: std.ArrayList(api.Substitution) = .empty;
 
@@ -1986,27 +2050,28 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.equalities.deleted", deleted_start);
     api.phases.end("o2.equalities", phase);
     phase = api.phases.begin();
-    var alias: Map = .empty;
-    for (lists.constant_equalities.items) |index| {
-        if (try o1.applyAliases(gpa, &rows[index], representative, &alias, &signals)) try constraint.fix(gpa, &rows[index]);
-    }
+    var constants: Constants = .{
+        .rows = rows,
+        .members = lists.constant_equalities.items,
+        .representative = representative,
+        .forbidden = forbidden,
+        .outcomes = try gpa.alloc(Constants.Solved, lists.constant_equalities.items.len),
+    };
+    try constants.run(lanes.items, gpa, log_out);
 
     // Constant-assignment frame: a later constant for the same signal replaces an earlier one.
     var lconst: std.ArrayList(Row) = .empty;
     for (retained_equalities.items) |retained| try lconst.append(gpa, retained.row);
     var constant_frame: Frame = try .init(lanes.items, gpa, signal_count);
-    for (lists.constant_equalities.items) |index| {
-        try o1.signalsOf(gpa, rows[index], &signals);
-        const signal = signals.pop() orelse return error.InvalidCircuit;
-        if (forbidden.has(signal)) {
-            try lconst.append(gpa, try exactRow(gpa, rows[index]));
-        } else {
-            const cleared = try constraint.clearSignal(gpa, rows[index], signal);
-            try constant_frame.put(gpa, signal, cleared.to);
-            deleted.set(signal.index());
-            try log.append(log_list, .{ .signal = signal, .value = try algebra.combinationFrom(log_out, cleared.to) });
-        }
-    }
+    for (constants.outcomes) |outcome| switch (outcome) {
+        .kept => |row| try lconst.append(gpa, row),
+        .cleared => |cleared| {
+            try constant_frame.put(gpa, cleared.signal, cleared.to);
+            deleted.set(cleared.signal.index());
+            try log.append(log_list, .{ .signal = cleared.signal, .value = cleared.value });
+        },
+        .failed => unreachable,
+    };
     if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
     api.phases.end("o2.frames.constant", phase);
     const linear_framing_start = api.phases.begin();
@@ -2692,4 +2757,41 @@ test "O2 on the lanes gives what it gives on one thread" {
     try testing.expectEqualSlices(api.SignalId, expected.witness, full.witness);
     try testing.expectEqual(expected.private_inputs_witness, full.private_inputs_witness);
     try testing.expectEqualDeep(expected.log, full.log);
+}
+
+test "the constant rows on the lanes give the frame, log and failure they give on one thread" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const threads = api.threads;
+    defer api.threads = threads;
+    // Each row sets a signal that an equality aliases; every 97th signal is set twice, the later constant replacing
+    // the earlier, and with `failing` one row's signal has a zero coefficient, so its aliased row has no signal.
+    const count = parallel_rows + 3 * row_chunk;
+    for ([_]bool{ false, true }) |failing| {
+        var rows: std.ArrayList(api.Constraint) = .empty;
+        for (0..count) |index| {
+            const signal: u32 = @intCast(4 + 2 * index);
+            const value: u256 = if (failing and index == count - 5) 0 else 1;
+            try rows.append(arena, .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(try arena.dupe(api.Term, &.{ term(signal, 1), term(signal + 1, field.neg(1)) })) });
+            try rows.append(arena, .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(try arena.dupe(api.Term, &.{ term(signal + 1, value), term(0, field.neg(@intCast(index + 1))) })) });
+            if (index % 97 == 0) try rows.append(arena, .{ .a = lc(&.{}), .b = lc(&.{}), .c = lc(try arena.dupe(api.Term, &.{ term(signal + 1, 1), term(0, field.neg(7)) })) });
+        }
+        const circuit = try testCircuit(arena, @intCast(6 + 2 * count), 2, 0, rows.items);
+        api.threads = 1;
+        const expected = run(arena, arena, circuit, .{});
+        api.threads = 4;
+        const full = run(arena, arena, circuit, .{});
+        if (failing) {
+            try testing.expectError(error.InvalidCircuit, expected);
+            try testing.expectError(error.InvalidCircuit, full);
+            continue;
+        }
+        const want = try expected;
+        const got = try full;
+        try testing.expectEqualDeep(want.result.constraints, got.result.constraints);
+        try testing.expectEqualSlices(api.SignalId, want.witness, got.witness);
+        try testing.expectEqualDeep(want.log, got.log);
+        try testing.expect(want.log.len > count);
+    }
 }
