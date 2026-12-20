@@ -152,13 +152,27 @@ fn cloneQuadratic(gpa: std.mem.Allocator, q: Quadratic, a_factor: u256, c_factor
     return .{ .a = a, .b = b, .c = c };
 }
 
-fn withC(gpa: std.mem.Allocator, q: Quadratic, c: Map) Error!Expression {
+fn withC(gpa: std.mem.Allocator, q: Quadratic, c: Map, comptime take: bool) Error!Expression {
     var owned_c = c;
     errdefer owned_c.deinit(gpa);
+    if (take) return .{ .quadratic = .{ .a = q.a, .b = q.b, .c = owned_c } };
     var a = try q.a.clone(gpa);
     errdefer a.deinit(gpa);
     const b = try q.b.clone(gpa);
     return .{ .quadratic = .{ .a = a, .b = b, .c = owned_c } };
+}
+
+/// Frees a taken quadratic's A and B.
+fn dropFactors(gpa: std.mem.Allocator, q: Quadratic) void {
+    var a = q.a;
+    a.deinit(gpa);
+    var b = q.b;
+    b.deinit(gpa);
+}
+
+/// `map` itself when taken, else a copy.
+fn copied(gpa: std.mem.Allocator, map: Map, comptime take: bool) Error!Map {
+    return if (take) map else map.clone(gpa);
 }
 
 // Arithmetic. Symmetric reference match arms are handled once with the operands ordered by state.
@@ -174,8 +188,17 @@ fn rank(e: Expression) u3 {
 }
 
 pub fn add(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Expression {
+    return combine(gpa, left, right, false);
+}
+
+/// `add`, taking ownership of `right` when `take`: its maps become the result's where `add` copies them.
+fn combine(gpa: std.mem.Allocator, left: Expression, right: Expression, comptime take: bool) Error!Expression {
+    // What of `right` is still owned here; a map moved into the result leaves it.
+    var spent = right;
+    defer if (take) spent.deinit(gpa);
     if (left == .linear and right == .linear) {
-        var map = try right.linear.clone(gpa);
+        var map = try copied(gpa, right.linear, take);
+        if (take) spent = .non_quadratic;
         errdefer map.deinit(gpa);
         try addInto(gpa, left.linear, &map);
         return .{ .linear = map };
@@ -186,8 +209,15 @@ pub fn add(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Ex
         try addTerm(gpa, &map, right.signal, 1);
         return .{ .linear = map };
     }
+    if (take and rank(left) <= rank(right)) return combineOrdered(gpa, left, right, &spent, true);
     const low, const high = if (rank(left) <= rank(right)) .{ left, right } else .{ right, left };
+    return combineOrdered(gpa, low, high, &spent, false);
+}
+
+/// `combine` with the operands ordered by state; `take` moves `high`'s maps out of `spent`.
+fn combineOrdered(gpa: std.mem.Allocator, low: Expression, high: Expression, spent: *Expression, comptime take: bool) Error!Expression {
     if (high == .non_quadratic or low == .quadratic) return .non_quadratic;
+    if (take) spent.* = .non_quadratic;
     switch (low) {
         .number => |value| switch (high) {
             .number => |other| return .{ .number = field.add(value, other) },
@@ -199,40 +229,43 @@ pub fn add(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Ex
                 return .{ .linear = map };
             },
             .linear => |coefficients| {
-                var map = try coefficients.clone(gpa);
+                var map = try copied(gpa, coefficients, take);
                 errdefer map.deinit(gpa);
                 try addTerm(gpa, &map, constant, value);
                 return .{ .linear = map };
             },
             .quadratic => |q| {
-                var c = try q.c.clone(gpa);
+                var c = try copied(gpa, q.c, take);
                 errdefer c.deinit(gpa);
+                errdefer if (take) dropFactors(gpa, q);
                 try addTerm(gpa, &c, constant, value);
-                return withC(gpa, q, c);
+                return withC(gpa, q, c, take);
             },
             .non_quadratic => unreachable,
         },
         .signal => |signal| switch (high) {
             .linear => |coefficients| {
-                var map = try coefficients.clone(gpa);
+                var map = try copied(gpa, coefficients, take);
                 errdefer map.deinit(gpa);
                 try addTerm(gpa, &map, signal, 1);
                 return .{ .linear = map };
             },
             .quadratic => |q| {
-                var c = try q.c.clone(gpa);
+                var c = try copied(gpa, q.c, take);
                 errdefer c.deinit(gpa);
+                errdefer if (take) dropFactors(gpa, q);
                 try addTerm(gpa, &c, signal, 1);
-                return withC(gpa, q, c);
+                return withC(gpa, q, c, take);
             },
             else => unreachable,
         },
         .linear => |coefficients| switch (high) {
             .quadratic => |q| {
-                var c = try q.c.clone(gpa);
+                var c = try copied(gpa, q.c, take);
                 errdefer c.deinit(gpa);
+                errdefer if (take) dropFactors(gpa, q);
                 try addInto(gpa, coefficients, &c);
-                return withC(gpa, q, c);
+                return withC(gpa, q, c, take);
             },
             else => unreachable,
         },
@@ -274,9 +307,7 @@ fn product(gpa: std.mem.Allocator, a: Map, b_result: Error!Map) Error!Expression
 
 /// `left + (-1)*right`, so the subtrahend is scaled before the addition.
 pub fn sub(gpa: std.mem.Allocator, left: Expression, right: Expression) Error!Expression {
-    var negated = try mul(gpa, .{ .number = minusOne() }, right);
-    defer negated.deinit(gpa);
-    return add(gpa, left, negated);
+    return combine(gpa, left, try mul(gpa, .{ .number = minusOne() }, right), true);
 }
 
 pub fn negate(gpa: std.mem.Allocator, value: Expression) Error!Expression {
