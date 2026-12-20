@@ -84,7 +84,7 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     rows.* = .init(allocator);
     owned.value.rows = rows;
     const assemble_start = api.phases.begin();
-    const assembled = try assemble(owned.arena.allocator(), rows.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
+    const assembled = try assemble(owned.arena.allocator(), rows.allocator(), scratch.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
     owned.value = assembled;
     owned.value.rows = rows;
     const functions = try owned.arena.allocator().alloc(ir.Function, if (build.plan) executor.functions.items.len else 0);
@@ -114,6 +114,8 @@ const Assembly = struct {
     of: []u32 = &.{},
     /// Per node, its subtree's sizes; a subtree of at most `grain` rows and terms goes to a lane.
     subtree: []const Sizes,
+    /// Per node, its own rows flattened, which every visit of the node copies.
+    flats: []const Flat,
     grain: usize = 0,
     /// B42: per node, its custom gate's index (`find_indexes`; empty without custom nodes), the custom
     /// components met so far and their signals, protected past main's.
@@ -162,7 +164,7 @@ const Assembly = struct {
             at.row += node.rows.len;
             at.term += own.own_terms;
         };
-        if (tasks == null or own.chunks.len == 0) self.fill(at, node, 0, node.rows.len, offset);
+        if (tasks == null or own.chunks.len == 0) self.fill(at, node_index, 0, node.rows.len, offset);
         const children = try arena.alloc(api.InstanceId, if (self.plan) node.edges.len else 0);
         for (node.edges, 0..) |edge, position| {
             const child_path = try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, edge.label });
@@ -185,23 +187,28 @@ const Assembly = struct {
         return instance;
     }
 
-    /// Fills the rows `begin..end` of `node` at `offset`.
-    fn fill(self: *Assembly, at: *Cursor, node: execute.Node, begin: usize, end: usize, offset: u32) void {
-        for (node.rows[begin..end], node.spans[begin..end]) |row, span| {
-            self.rows[at.row] = .{ .a = self.shifted(at, row.a, offset), .b = self.shifted(at, row.b, offset), .c = self.shifted(at, row.c, offset), .span = span };
-            at.row += 1;
-        }
-    }
-
-    /// `apply_offset`: the constant key stays zero.
-    fn shifted(self: *Assembly, at: *Cursor, map: algebra.Map, offset: u32) api.LinearCombination {
-        const terms = self.terms[at.term..][0..map.count()];
-        at.term += terms.len;
-        for (terms, map.keys(), map.values()) |*term, signal, coefficient| term.* = .{
-            .signal = if (signal.index() == 0) signal else @fromBackingInt(@as(u32, @intCast(signal.index())) + offset),
-            .coefficient = algebra.expression.element(coefficient),
+    /// Fills the rows `begin..end` of node `node_index` at `offset`, their terms shifted as `apply_offset`: the
+    /// constant key stays zero.
+    fn fill(self: *Assembly, at: *Cursor, node_index: u32, begin: usize, end: usize, offset: u32) void {
+        const flat = self.flats[node_index];
+        const sizes = self.subtree[node_index];
+        const from = if (begin == 0) 0 else sizes.chunks[begin / chunk_rows];
+        const to = if (end == flat.counts.len) sizes.own_terms else sizes.chunks[end / chunk_rows];
+        const terms = self.terms[at.term..][0 .. to - from];
+        for (terms, flat.terms[from..to]) |*term, local| term.* = .{
+            .signal = if (local.signal.index() == 0) local.signal else @fromBackingInt(@as(u32, @intCast(local.signal.index())) + offset),
+            .coefficient = local.coefficient,
         };
-        return .{ .terms = terms };
+        var next = at.term;
+        for (self.rows[at.row..][0 .. end - begin], flat.counts[begin..end], self.nodes[node_index].spans[begin..end]) |*row, counts, span| {
+            const a = self.terms[next..][0..counts[0]];
+            const b = self.terms[next + counts[0] ..][0..counts[1]];
+            const c = self.terms[next + counts[0] + counts[1] ..][0..counts[2]];
+            row.* = .{ .a = .{ .terms = a }, .b = .{ .terms = b }, .c = .{ .terms = c }, .span = span };
+            next += counts[0] + counts[1] + counts[2];
+        }
+        at.row += end - begin;
+        at.term = next;
     }
 
     /// Visits the subtrees `tasks` left on up to `lanes` threads; each fills its own range. The tasks go in one run
@@ -229,9 +236,8 @@ const Assembly = struct {
                         const task = state.tasks[index];
                         var at = task.at;
                         if (task.chunk) |chunk| {
-                            const node = state.assembly.nodes[task.node];
                             const begin = @as(usize, chunk) * chunk_rows;
-                            state.assembly.fill(&at, node, begin, @min(node.rows.len, begin + chunk_rows), task.offset);
+                            state.assembly.fill(&at, task.node, begin, @min(state.assembly.nodes[task.node].rows.len, begin + chunk_rows), task.offset);
                             continue;
                         }
                         _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, null) catch |err| {
@@ -264,6 +270,66 @@ const Assembly = struct {
         work.work(0);
         for (threads[0..started]) |thread| thread.join();
         for (failures) |failure| if (failure) |err| return err;
+    }
+};
+
+/// A node's own rows with their terms in one run, signals node-local and coefficients encoded, and per row
+/// its a, b and c term counts.
+const Flat = struct {
+    terms: []api.Term,
+    counts: [][3]u32,
+
+    /// Flattens every node's rows, a node of more than `chunk_rows` rows in chunks, on up to `lanes` threads.
+    fn of(scratch: std.mem.Allocator, nodes: []const execute.Node, subtree: []const Sizes, lanes: usize) error{OutOfMemory}![]const Flat {
+        const flats = try scratch.alloc(Flat, nodes.len);
+        var pieces: std.ArrayList([2]u32) = .empty;
+        var total: usize = 0;
+        for (nodes, subtree, flats, 0..) |node, sizes, *flat, index| {
+            flat.* = .{ .terms = try scratch.alloc(api.Term, sizes.own_terms), .counts = try scratch.alloc([3]u32, node.rows.len) };
+            for (0..@max(sizes.chunks.len, 1)) |chunk| try pieces.append(scratch, .{ @intCast(index), @intCast(chunk) });
+            total += sizes.own_terms;
+        }
+        const Work = struct {
+            nodes: []const execute.Node,
+            subtree: []const Sizes,
+            flats: []const Flat,
+            pieces: []const [2]u32,
+            next: std.atomic.Value(usize) = .init(0),
+
+            fn work(state: *@This()) void {
+                while (true) {
+                    const index = state.next.fetchAdd(1, .monotonic);
+                    if (index >= state.pieces.len) return;
+                    const node_index, const chunk = state.pieces[index];
+                    const rows = state.nodes[node_index].rows;
+                    const begin = @as(usize, chunk) * chunk_rows;
+                    const from = if (chunk == 0) 0 else state.subtree[node_index].chunks[chunk];
+                    state.flats[node_index].fill(rows[begin..@min(rows.len, begin + chunk_rows)], begin, from);
+                }
+            }
+        };
+        var work: Work = .{ .nodes = nodes, .subtree = subtree, .flats = flats, .pieces = pieces.items };
+        var threads: [max_lanes - 1]std.Thread = undefined;
+        var started: usize = 0;
+        if (total >= 1 << 16) for (threads[0..@min(lanes, max_lanes, pieces.items.len) -| 1]) |*thread| {
+            thread.* = std.Thread.spawn(.{}, Work.work, .{&work}) catch break;
+            started += 1;
+        };
+        work.work();
+        for (threads[0..started]) |thread| thread.join();
+        return flats;
+    }
+
+    /// Flattens `rows`, the node's from row `begin` on, into its terms from `from` on.
+    fn fill(self: Flat, rows: []const algebra.Constraint, begin: usize, from: usize) void {
+        var next = from;
+        for (rows, self.counts[begin..][0..rows.len]) |row, *counts| {
+            counts.* = .{ @intCast(row.a.count()), @intCast(row.b.count()), @intCast(row.c.count()) };
+            for ([_]algebra.Map{ row.a, row.b, row.c }) |map| {
+                for (self.terms[next..][0..map.count()], map.keys(), map.values()) |*term, signal, coefficient| term.* = .{ .signal = signal, .coefficient = algebra.expression.element(coefficient) };
+                next += map.count();
+            }
+        }
     }
 };
 
@@ -345,7 +411,7 @@ fn sameInstantiation(left: execute.Node, right: execute.Node) bool {
     return true;
 }
 
-fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool) api.Failure!api.Elaborated {
+fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool) api.Failure!api.Elaborated {
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
     _ = try api.SignalId.fromIndex(count);
@@ -354,6 +420,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, nodes: []const ex
     const gates, const gate_indexes = try customGates(arena, nodes);
     const subtree = try Sizes.of(arena, nodes);
     const sizes = subtree[root];
+    const lanes: usize = api.laneCount(max_lanes);
     var assembly: Assembly = .{
         .arena = arena,
         .nodes = nodes,
@@ -367,11 +434,11 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, nodes: []const ex
         .paths = if (names) &.{} else try arena.alloc(api.SignalNames.Instance, sizes.instances),
         .of = if (names) &.{} else try arena.alloc(u32, count),
         .subtree = subtree,
+        .flats = try Flat.of(scratch, nodes, subtree, lanes),
     };
     if (!names) assembly.of[0] = 0;
     // Subtrees fill disjoint ranges, so they go to lanes when names, the bulk of eager allocations, wait and no
     // custom component appends to the ordered lists.
-    const lanes: usize = api.laneCount(max_lanes);
     const parallel = !names and gate_indexes.len == 0 and lanes > 1 and sizes.rows + sizes.terms >= 1 << 16;
     assembly.grain = (sizes.rows + sizes.terms) / (lanes * 16);
     var tasks: std.ArrayList(Task) = .empty;
