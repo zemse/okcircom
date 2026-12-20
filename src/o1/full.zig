@@ -1214,6 +1214,179 @@ fn parallelEqualities(
     for (lanes) |*lane| _ = lane.cluster.reset(.{ .retain_with_limit = cluster_retained });
 }
 
+/// Signals per part of a pass of `EqualityClusters` over the signals.
+const signal_part = 1 << 16;
+
+/// `o1.buildClusters` over the equality rows on the lanes. A cluster is a component of the signals the rows join,
+/// and `build_clusters` lists each by the slot of its newest row, so the clusters here are listed by their last
+/// row. A cluster's rows are ascending rather than in chain order: `o1.equalityCluster` sorts their signals.
+const EqualityClusters = struct {
+    pairs: []const [2]api.SignalId,
+    /// The equality rows, ascending.
+    members: []const u32,
+    /// Per signal, its union-find parent, or `none` at a root, the least signal of its component; then, at a
+    /// root, its cluster.
+    parent: []u32,
+    /// Per root, one past the position in `members` of its component's last row.
+    last: []u32,
+    /// Per position in `members`, its row's root, then its cluster.
+    of: []u32,
+    /// Per part of `row_chunk` positions, how many clusters end in it, then the first of them.
+    heads: []u32,
+    /// Per cluster, its row count, then the next free position in `flat`.
+    cursor: []u32 = &.{},
+    /// Per cluster, where its rows start in `flat`, and the end last.
+    starts: []u32 = &.{},
+    flat: []u32 = &.{},
+    clusters: [][]const u32 = &.{},
+
+    fn run(lanes: []Lane, gpa: std.mem.Allocator, pairs: []const [2]api.SignalId, members: []const u32, signal_count: usize) error{OutOfMemory}![]const []const u32 {
+        const parts = (members.len + row_chunk - 1) / row_chunk;
+        var self: EqualityClusters = .{
+            .pairs = pairs,
+            .members = members,
+            .parent = try gpa.alloc(u32, signal_count),
+            .last = try gpa.alloc(u32, signal_count),
+            .of = try gpa.alloc(u32, members.len),
+            .heads = try gpa.alloc(u32, parts),
+        };
+        try forParts(lanes, gpa, (signal_count + signal_part - 1) / signal_part, &self, blank);
+        try forParts(lanes, gpa, parts, &self, unite);
+        try forParts(lanes, gpa, parts, &self, settle);
+        try forParts(lanes, gpa, parts, &self, ends);
+        var cluster_count: u32 = 0;
+        for (self.heads) |*first| {
+            cluster_count += first.*;
+            first.* = cluster_count - first.*;
+        }
+        self.cursor = try gpa.alloc(u32, cluster_count);
+        @memset(self.cursor, 0);
+        try forParts(lanes, gpa, parts, &self, number);
+        try forParts(lanes, gpa, parts, &self, tally);
+        self.starts = try gpa.alloc(u32, @as(usize, cluster_count) + 1);
+        var start: u32 = 0;
+        for (self.cursor, self.starts[0..cluster_count]) |*next, *first| {
+            first.* = start;
+            start += next.*;
+            next.* = first.*;
+        }
+        self.starts[cluster_count] = start;
+        self.flat = try gpa.alloc(u32, members.len);
+        try forParts(lanes, gpa, parts, &self, fill);
+        self.clusters = try gpa.alloc([]const u32, cluster_count);
+        try forParts(lanes, gpa, (cluster_count + row_chunk - 1) / row_chunk, &self, list);
+        return self.clusters;
+    }
+
+    fn positions(self: *const EqualityClusters, part: usize) []const u32 {
+        const begin = part * row_chunk;
+        return self.members[begin..@min(begin + row_chunk, self.members.len)];
+    }
+
+    fn blank(self: *EqualityClusters, _: *Lane, part: usize) void {
+        const begin = part * signal_part;
+        const end = @min(begin + signal_part, self.parent.len);
+        @memset(self.parent[begin..end], none);
+        @memset(self.last[begin..end], 0);
+    }
+
+    /// The root of `signal`, halving its path; a write lost to another lane only leaves the path longer, since
+    /// every parent is a lesser signal of the same component.
+    fn find(self: *const EqualityClusters, signal: u32) u32 {
+        var current = signal;
+        while (true) {
+            const next = @atomicLoad(u32, &self.parent[current], .monotonic);
+            if (next == none) return current;
+            const after = @atomicLoad(u32, &self.parent[next], .monotonic);
+            if (after == none) return next;
+            @atomicStore(u32, &self.parent[current], after, .monotonic);
+            current = after;
+        }
+    }
+
+    /// Joins the components of each row's two signals, the greater root under the lesser.
+    fn unite(self: *EqualityClusters, _: *Lane, part: usize) void {
+        for (self.positions(part)) |member| {
+            var left: u32 = @intCast(self.pairs[member][0].index());
+            var right: u32 = @intCast(self.pairs[member][1].index());
+            while (true) {
+                left = self.find(left);
+                right = self.find(right);
+                if (left == right) break;
+                const high = @max(left, right);
+                const low = @min(left, right);
+                if (@cmpxchgWeak(u32, &self.parent[high], none, low, .monotonic, .monotonic) == null) break;
+                left = high;
+                right = low;
+            }
+        }
+    }
+
+    fn settle(self: *EqualityClusters, _: *Lane, part: usize) void {
+        const begin = part * row_chunk;
+        for (self.positions(part), self.of[begin..][0..self.positions(part).len], begin..) |member, *of, position| {
+            of.* = self.find(@intCast(self.pairs[member][0].index()));
+            _ = @atomicRmw(u32, &self.last[of.*], .Max, @intCast(position + 1), .monotonic);
+        }
+    }
+
+    fn ends(self: *EqualityClusters, _: *Lane, part: usize) void {
+        const begin = part * row_chunk;
+        var heads: u32 = 0;
+        for (self.of[begin..][0..self.positions(part).len], begin..) |of, position| {
+            if (self.last[of] == position + 1) heads += 1;
+        }
+        self.heads[part] = heads;
+    }
+
+    /// Numbers the clusters by their last rows; no root's parent is read after `settle`.
+    fn number(self: *EqualityClusters, _: *Lane, part: usize) void {
+        const begin = part * row_chunk;
+        var next = self.heads[part];
+        for (self.of[begin..][0..self.positions(part).len], begin..) |of, position| {
+            if (self.last[of] != position + 1) continue;
+            self.parent[of] = next;
+            next += 1;
+        }
+    }
+
+    fn tally(self: *EqualityClusters, _: *Lane, part: usize) void {
+        const begin = part * row_chunk;
+        for (self.of[begin..][0..self.positions(part).len]) |*of| {
+            of.* = self.parent[of.*];
+            _ = @atomicRmw(u32, &self.cursor[of.*], .Add, 1, .monotonic);
+        }
+    }
+
+    fn fill(self: *EqualityClusters, _: *Lane, part: usize) void {
+        const begin = part * row_chunk;
+        for (self.positions(part), self.of[begin..][0..self.positions(part).len]) |member, of| {
+            self.flat[@atomicRmw(u32, &self.cursor[of], .Add, 1, .monotonic)] = member;
+        }
+    }
+
+    /// Each cluster's rows, ascending.
+    fn list(self: *EqualityClusters, _: *Lane, part: usize) void {
+        const begin = part * row_chunk;
+        const end = @min(begin + row_chunk, self.clusters.len);
+        for (self.clusters[begin..end], begin..) |*cluster, index| {
+            const rows = self.flat[self.starts[index]..self.starts[index + 1]];
+            if (rows.len > 1) std.mem.sortUnstable(u32, rows, {}, std.sort.asc(u32));
+            cluster.* = rows;
+        }
+    }
+};
+
+/// Deletes every signal with a representative; a chunk of `row_chunk` signals sets whole words of `deleted`.
+const Aliased = struct {
+    representative: []const ?api.SignalId,
+    deleted: *std.DynamicBitSetUnmanaged,
+
+    fn delete(self: *const Aliased, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+        for (self.representative[begin..end], begin..) |target, index| if (target != null) self.deleted.set(index);
+    }
+};
+
 const Kind = enum { constant_equality, equality, linear, non_linear };
 
 /// The raw rows are read in at most this many bands, each at least `band_min_rows` long.
@@ -1565,15 +1738,24 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         var equality = std.heap.ArenaAllocator.init(std.heap.page_allocator);
         defer equality.deinit();
         const scratch = equality.allocator();
-        const clusters = try o1.buildClusters(scratch, equalities, lists.equalities.items, signal_count);
-        if (lanes.items.len > 1 and lists.equalities.items.len >= @max(parallel_rows, 1)) {
+        const clusters_start = api.phases.begin();
+        const parallel = lanes.items.len > 1 and lists.equalities.items.len >= @max(parallel_rows, 1);
+        const clusters = if (parallel)
+            try EqualityClusters.run(lanes.items, scratch, reading.pairs, lists.equalities.items, signal_count)
+        else
+            try o1.buildClusters(scratch, equalities, lists.equalities.items, signal_count);
+        api.phases.end("o2.equalities.clusters", clusters_start);
+        if (parallel) {
             try parallelEqualities(lanes.items, gpa, scratch, log_list, equalities, clusters, forbidden, representative, &retained_equalities, &log);
         } else {
             try o1.simplifyEqualities(gpa, scratch, log_list, equalities, clusters, forbidden, representative, &retained_equalities, &log);
         }
     }
+    const deleted_start = api.phases.begin();
     if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
-    for (representative, 0..) |target, index| if (target != null) deleted.set(index);
+    const aliased: Aliased = .{ .representative = representative, .deleted = &deleted };
+    try forRows(lanes.items, gpa, signal_count, &aliased, Aliased.delete);
+    api.phases.end("o2.equalities.deleted", deleted_start);
     api.phases.end("o2.equalities", phase);
     phase = api.phases.begin();
     var alias: Map = .empty;
@@ -1598,8 +1780,11 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         }
     }
     if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
+    api.phases.end("o2.frames.constant", phase);
+    const linear_framing_start = api.phases.begin();
     var linear_framing: LinearFraming = .{ .rows = rows, .members = lists.linear.items, .representative = representative, .constant_frame = &constant_frame };
     try linear_framing.run(lanes.items, gpa, read.allocator());
+    api.phases.end("o2.frames.linear", linear_framing_start);
 
     api.phases.end("o2.frames", phase);
     phase = api.phases.begin();
@@ -1640,6 +1825,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         try linear_frame.put(gpa, substitution.from, substitution.to);
     }
     for (first.remaining.items) |row| try lconst.append(gpa, try exactRow(gpa, row));
+    api.phases.end("o2.framing.frame", phase);
+    const bands_start = api.phases.begin();
 
     // Non-linear rows under the three frames; rows that become linear feed the rounds. The others move to the
     // front of `rows`, which nothing reads after this, and are the storage in place.
@@ -1658,11 +1845,14 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         }
     }
     std.debug.assert(member == lists.non_linear.items.len);
+    api.phases.end("o2.framing.bands", bands_start);
+    const split_start = api.phases.begin();
     for (lanes.items) |*lane| {
         _ = lane.read.reset(.free_all);
         lane.cluster_rows = .empty;
     }
     _ = read.reset(.free_all);
+    api.phases.end("o2.framing.free", split_start);
     var kept: usize = 0;
     for (lists.non_linear.items) |index| {
         const row = rows[index];
@@ -1678,6 +1868,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     storage.shrinkRetainingCapacity(kept);
     var rounds = if (options.linear) options.rounds else 0;
     if (rounds > 0) rounds -= 1;
+    api.phases.end("o2.framing.split", split_start);
     api.phases.end("o2.framing", phase);
     phase = api.phases.begin();
 
@@ -1712,6 +1903,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         try storage.append(gpa, row);
     }
 
+    api.phases.end("o2.publish.tail", phase);
+    const witness_start = api.phases.begin();
     // `rebuild_witness` with `remove_unused`.
     var witness: std.ArrayList(api.SignalId) = .empty;
     for (0..signal_count) |index| {
@@ -1730,6 +1923,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     if (deleted_inputs > circuit.private_inputs) return error.InvalidCircuit;
 
+    api.phases.end("o2.publish.witness", witness_start);
     var publishing: Publishing = .{
         .storage = storage.items,
         .rows = try gpa.alloc(usize, (storage.items.len + row_chunk - 1) / row_chunk),
@@ -2128,10 +2322,11 @@ test "without the linear pass, the rows, wires and log are O1's" {
     const arena = arena_state.allocator();
     const threads = api.threads;
     defer api.threads = threads;
-    // The larger circuit reads, lists its equalities and frames its linear rows on the lanes, unless on one thread.
+    // The larger circuits read and frame their rows on the lanes, unless on one thread; the largest also lists its
+    // equality clusters there.
     for ([_]usize{ 0, 1 }) |lanes| {
         api.threads = lanes;
-        for ([_][2]u32{ .{ 60, 200 }, .{ 2000, 3 * parallel_rows } }, 0..) |size, seed| {
+        for ([_][2]u32{ .{ 60, 200 }, .{ 2000, 3 * parallel_rows }, .{ 4000, 4 * parallel_rows } }, 0..) |size, seed| {
             const circuit = try mixedCircuit(arena, size[0], size[1], seed);
             const expected = try o1.run(arena, circuit);
             const full = try run(arena, arena, circuit, .{ .linear = false });
@@ -2141,4 +2336,55 @@ test "without the linear pass, the rows, wires and log are O1's" {
             try testing.expectEqualDeep(expected.log, full.log);
         }
     }
+}
+
+test "the equality clusters on the lanes are o1.buildClusters' clusters in its order, each with its rows ascending" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var prng: std.Random.DefaultPrng = .init(3);
+    const random = prng.random();
+    var lanes: [4]Lane = undefined;
+    for (&lanes) |*lane| lane.* = try .init(1, arena);
+    defer for (&lanes) |*lane| lane.deinit();
+    // A narrow signal range makes large clusters, a wide one mostly one-row clusters.
+    for ([_]u32{ 3_000, 60_000 }) |signal_count| {
+        const pairs = try arena.alloc([2]api.SignalId, 3 * parallel_rows);
+        for (pairs) |*pair| {
+            const first = random.intRangeLessThan(u32, 1, signal_count);
+            var second = random.intRangeLessThan(u32, 1, signal_count);
+            while (second == first) second = random.intRangeLessThan(u32, 1, signal_count);
+            pair.* = .{ signalId(@min(first, second)), signalId(@max(first, second)) };
+        }
+        var members: std.ArrayList(u32) = .empty;
+        for (0..pairs.len) |index| if (index % 5 != 0) try members.append(arena, @intCast(index));
+        const source: EqualitySource = .{ .pairs = pairs, .kept = &.{} };
+        const expected = try o1.buildClusters(arena, source, members.items, signal_count);
+        for ([_][]Lane{ lanes[0..2], &lanes }) |pass_lanes| {
+            const clusters = try EqualityClusters.run(pass_lanes, arena, pairs, members.items, signal_count);
+            try testing.expectEqual(expected.len, clusters.len);
+            for (expected, clusters) |want, got| {
+                const sorted = try arena.dupe(u32, want);
+                std.mem.sortUnstable(u32, sorted, {}, std.sort.asc(u32));
+                try testing.expectEqualSlices(u32, sorted, got);
+            }
+        }
+    }
+}
+
+test "O2 on the lanes gives what it gives on one thread" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const threads = api.threads;
+    defer api.threads = threads;
+    const circuit = try mixedCircuit(arena, 4000, 4 * parallel_rows, 9);
+    api.threads = 1;
+    const expected = try run(arena, arena, circuit, .{});
+    api.threads = 4;
+    const full = try run(arena, arena, circuit, .{});
+    try testing.expectEqualDeep(expected.result.constraints, full.result.constraints);
+    try testing.expectEqualSlices(api.SignalId, expected.witness, full.witness);
+    try testing.expectEqual(expected.private_inputs_witness, full.private_inputs_witness);
+    try testing.expectEqualDeep(expected.log, full.log);
 }
