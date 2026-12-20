@@ -867,9 +867,9 @@ const Frame = struct {
     slots: []u32,
     values: std.ArrayList(Map) = .empty,
 
-    fn init(gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!Frame {
+    fn init(lanes: []Lane, gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!Frame {
         const slots = try gpa.alloc(u32, signal_count);
-        @memset(slots, none);
+        try setAll(u32, lanes, gpa, slots, none);
         return .{ .slots = slots };
     }
 
@@ -920,15 +920,22 @@ const Occurring = struct {
         if (lanes.len < 2 or storage.len < @max(parallel_rows, 1)) return initSerial(gpa, signal_count, storage);
         var present: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
         const offsets = try gpa.alloc(u32, signal_count + 1);
-        @memset(offsets, 0);
+        try setAll(u32, lanes, gpa, offsets, 0);
         var listing: Listing = .{ .storage = storage, .offsets = offsets, .cursor = offsets[1..] };
         try forRows(lanes, gpa, storage.len, &listing, Listing.count);
-        for (offsets[1..], offsets[0 .. offsets.len - 1], 0..) |*offset, previous, index| {
-            if (offset.* != 0) present.set(index);
-            offset.* = std.math.add(u32, offset.*, previous) catch return error.CapacityExceeded;
+        // The counts summed into offsets per part of `signal_part` signals, whole words of `present`, then the
+        // parts' sums, then each part from the sum before it.
+        var summing: Summing = .{ .offsets = offsets, .present = &present, .sums = try gpa.alloc(u64, (signal_count + signal_part - 1) / signal_part), .cursor = try gpa.alloc(u32, signal_count) };
+        try forParts(lanes, gpa, summing.sums.len, &summing, Summing.total);
+        var total: u64 = 0;
+        for (summing.sums) |*sum| {
+            total += sum.*;
+            sum.* = total - sum.*;
         }
+        if (total > std.math.maxInt(u32)) return error.CapacityExceeded;
+        try forParts(lanes, gpa, summing.sums.len, &summing, Summing.prefix);
         listing.first = try gpa.alloc(u32, offsets[signal_count]);
-        listing.cursor = try gpa.dupe(u32, offsets[0..signal_count]);
+        listing.cursor = summing.cursor;
         try forRows(lanes, gpa, storage.len, &listing, Listing.fill);
         try forRows(lanes, gpa, signal_count, &listing, Listing.sort);
         return .{ .offsets = offsets, .first = listing.first, .present = present };
@@ -968,6 +975,37 @@ const Occurring = struct {
         }
         return .{ .offsets = offsets, .first = first, .present = present };
     }
+
+    /// `init`'s sums over the counts in `offsets[1..]`, and each signal's first position in `cursor`.
+    const Summing = struct {
+        offsets: []u32,
+        present: *std.DynamicBitSetUnmanaged,
+        /// Per part, its sum, then the sum of the parts before it.
+        sums: []u64,
+        cursor: []u32,
+
+        fn total(self: *Summing, _: *Lane, part: usize) void {
+            const begin = part * signal_part;
+            const end = @min(begin + signal_part, self.cursor.len);
+            var sum: u64 = 0;
+            for (self.offsets[begin + 1 .. end + 1], begin..) |count, index| {
+                if (count != 0) self.present.set(index);
+                sum += count;
+            }
+            self.sums[part] = sum;
+        }
+
+        fn prefix(self: *Summing, _: *Lane, part: usize) void {
+            const begin = part * signal_part;
+            const end = @min(begin + signal_part, self.cursor.len);
+            var sum: u32 = @intCast(self.sums[part]);
+            for (self.offsets[begin + 1 .. end + 1], self.cursor[begin..end]) |*offset, *first| {
+                first.* = sum;
+                sum += offset.*;
+                offset.* = sum;
+            }
+        }
+    };
 
     /// `init` on the lanes: a row adds itself once to each of its signals at that signal's atomic cursor.
     const Listing = struct {
@@ -1115,6 +1153,25 @@ fn forParts(lanes: []Lane, gpa: std.mem.Allocator, parts: usize, context: anytyp
     for (threads[0..started]) |thread| thread.join();
 }
 
+/// Elements per part of `setAll` and of the passes over the signals.
+const signal_part = 1 << 16;
+
+/// `@memset(items, value)`, on the lanes in parts of `signal_part` elements for a large table, whose new pages each
+/// lane then touches at once.
+fn setAll(comptime T: type, lanes: []Lane, gpa: std.mem.Allocator, items: []T, value: T) error{OutOfMemory}!void {
+    if (lanes.len < 2 or items.len < 2 * signal_part) return @memset(items, value);
+    const Parts = struct {
+        items: []T,
+        value: T,
+
+        fn set(self: *const @This(), _: *Lane, part: usize) void {
+            const begin = part * signal_part;
+            @memset(self.items[begin..@min(begin + signal_part, self.items.len)], self.value);
+        }
+    };
+    try forParts(lanes, gpa, (items.len + signal_part - 1) / signal_part, &Parts{ .items = items, .value = value }, Parts.set);
+}
+
 /// Runs `body(context, allocator, begin, end)` over the rows `[0, count)`: on this thread with `gpa`, or in chunks of
 /// `row_chunk` on the lanes with each lane's result arena. A chunk stops at its first failure; the failure of the
 /// lowest failing chunk is returned, as a loop on one thread would stop at it.
@@ -1219,9 +1276,6 @@ fn parallelEqualities(
     for (parts.lists) |lists| try retained.appendSlice(gpa, lists.retained.items);
     for (lanes) |*lane| _ = lane.cluster.reset(.{ .retain_with_limit = cluster_retained });
 }
-
-/// Signals per part of a pass of `EqualityClusters` over the signals.
-const signal_part = 1 << 16;
 
 /// `o1.buildClusters` over the equality rows on the lanes. A cluster is a component of the signals the rows join,
 /// and `build_clusters` lists each by the slot of its newest row, so the clusters here are listed by their last
@@ -1906,7 +1960,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     // Single-assignment frame, as O1.
     var retained_equalities: std.ArrayList(o1.Retained) = .empty;
     const representative = try gpa.alloc(?api.SignalId, signal_count);
-    @memset(representative, null);
+    try setAll(?api.SignalId, lanes.items, gpa, representative, null);
     {
         // The clusters and their lists are unmapped once the frame and the log hold what they give.
         var equality = std.heap.ArenaAllocator.init(std.heap.page_allocator);
@@ -1940,7 +1994,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     // Constant-assignment frame: a later constant for the same signal replaces an earlier one.
     var lconst: std.ArrayList(Row) = .empty;
     for (retained_equalities.items) |retained| try lconst.append(gpa, retained.row);
-    var constant_frame: Frame = try .init(gpa, signal_count);
+    var constant_frame: Frame = try .init(lanes.items, gpa, signal_count);
     for (lists.constant_equalities.items) |index| {
         try o1.signalsOf(gpa, rows[index], &signals);
         const signal = signals.pop() orelse return error.InvalidCircuit;
@@ -1976,7 +2030,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .signal_to_cluster = try gpa.alloc(u32, signal_count),
         .cluster = &cluster,
     };
-    @memset(state.signal_to_cluster, none);
+    try setAll(u32, lanes.items, gpa, state.signal_to_cluster, none);
     state.lanes = lanes.items;
 
     // First linear pass over the classified linear rows. Its substitutions serve only the linear frame, so the lanes
@@ -1993,7 +2047,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     api.phases.end("o2.first", phase);
     phase = api.phases.begin();
-    var linear_frame: Frame = try .init(gpa, signal_count);
+    var linear_frame: Frame = try .init(lanes.items, gpa, signal_count);
     for (first.substitutions.items) |substitution| {
         deleted.set(substitution.from.index());
         try linear_frame.put(gpa, substitution.from, substitution.to);
@@ -2524,8 +2578,8 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
     // combination of kept signals, zero coefficients among them.
     const representative = try arena.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
-    var constant_frame: Frame = try .init(arena, signal_count);
-    var linear_frame: Frame = try .init(arena, signal_count);
+    var constant_frame: Frame = try .init(&.{}, arena, signal_count);
+    var linear_frame: Frame = try .init(&.{}, arena, signal_count);
     for (16..signal_count) |index| {
         switch (index % 4) {
             0 => representative[index] = signalId(random.intRangeLessThan(u32, 1, 16)),
