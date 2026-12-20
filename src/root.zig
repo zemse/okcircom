@@ -1480,7 +1480,7 @@ const Emission = struct {
         self.handed = log.len;
     }
 
-    /// Writes the lines of `log[begin..]` once the thread before, if any, wrote those before them.
+    /// Writes and syncs the lines of `log[begin..]` once the thread before, if any, wrote those before them.
     fn streamPrefix(self: *Emission, before: ?std.Thread, log: []const api.Substitution, begin: usize) void {
         api.threads = self.threads;
         if (before) |thread| thread.join();
@@ -1493,6 +1493,10 @@ const Emission = struct {
         };
         self.lines = log.len;
         api.phases.end("emit.substitutions.early", render_start);
+        // macOS keeps the written pages until a sync, which would then flush them beside `.r1cs` and `.sym`.
+        const sync_start = api.phases.begin();
+        if (self.substitutions) |file| file.sync(self.io) catch self.substitutions_failed.store(true, .monotonic);
+        api.phases.end("emit.substitutions.early.sync", sync_start);
     }
 
     fn joinEarly(self: *Emission) void {
