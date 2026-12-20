@@ -5,7 +5,7 @@ const lanes = @import("lanes.zig");
 
 /// Validates every record and returns the exact encoded length without writing.
 pub fn check(circuit: api.ArtifactCircuit) api.Failure!u64 {
-    return checkRange(circuit, null, 0, circuit.symbols);
+    return checkRange(circuit, null, 0, circuit.symbols.len);
 }
 
 /// Names for symbols that carry none: symbol `i` is signal `i + 1` of `signals`, and its name is the two
@@ -13,7 +13,25 @@ pub fn check(circuit: api.ArtifactCircuit) api.Failure!u64 {
 pub const Names = struct {
     names: api.SignalNames,
     signals: []const api.Signal,
+    /// The circuit carries no symbols: symbol `i` is signal `i + 1`'s label and instance, with its wire from
+    /// `signal_to_wire`.
+    derived: bool = false,
 };
+
+/// How many symbols `encode` writes.
+fn symbolCount(circuit: api.ArtifactCircuit, names: ?Names) usize {
+    const lazy = names orelse return circuit.symbols.len;
+    return if (lazy.derived) lazy.signals.len -| 1 else circuit.symbols.len;
+}
+
+/// Symbol `index`, the circuit's or, `derived`, its signal's.
+fn symbolAt(circuit: api.ArtifactCircuit, names: ?Names, index: usize) api.Failure!api.Symbol {
+    const lazy = names orelse return circuit.symbols[index];
+    if (!lazy.derived) return circuit.symbols[index];
+    if (index + 1 >= circuit.signal_to_wire.len) return error.InvalidCircuit;
+    const signal = lazy.signals[index + 1];
+    return .{ .label = signal.label, .wire = circuit.signal_to_wire[index + 1], .instance = signal.instance, .name = "" };
+}
 
 /// The pieces of symbol `index`'s name.
 fn nameOf(names: ?Names, symbol: api.Symbol, index: usize) api.Failure![3][]const u8 {
@@ -23,9 +41,10 @@ fn nameOf(names: ?Names, symbol: api.Symbol, index: usize) api.Failure![3][]cons
     return .{ path, ".", local };
 }
 
-fn checkRange(circuit: api.ArtifactCircuit, names: ?Names, first: usize, symbols: []const api.Symbol) api.Failure!u64 {
+fn checkRange(circuit: api.ArtifactCircuit, names: ?Names, first: usize, end: usize) api.Failure!u64 {
     var length: u64 = 0;
-    for (symbols, first..) |symbol, index| {
+    for (first..end) |index| {
+        const symbol = try symbolAt(circuit, names, index);
         if (symbol.label >= circuit.label_count) return error.InvalidCircuit;
         if (symbol.wire) |wire| if (wire.index() >= circuit.wire_to_label.len) return error.InvalidCircuit;
         const name = try nameOf(names, symbol, index);
@@ -51,12 +70,8 @@ const Records = struct {
     offsets: []u64,
     buffer: []u8 = &.{},
 
-    fn symbols(self: *const Records, chunk: usize) []const api.Symbol {
-        return self.circuit.symbols[self.plan.begin(chunk)..self.plan.end(chunk)];
-    }
-
     fn measure(self: *const Records, _: std.mem.Allocator, chunk: usize) api.Failure!void {
-        self.lengths[chunk] = try checkRange(self.circuit, self.names, self.plan.begin(chunk), self.symbols(chunk));
+        self.lengths[chunk] = try checkRange(self.circuit, self.names, self.plan.begin(chunk), self.plan.end(chunk));
     }
 
     fn write(self: *const Records, _: std.mem.Allocator, chunk: usize) api.Failure!void {
@@ -66,7 +81,10 @@ const Records = struct {
     /// Writes the chunk's measured records into `bytes`, its exact length.
     fn render(self: *const Records, chunk: usize, bytes: []u8) api.Failure!void {
         var writer: std.Io.Writer = .fixed(bytes);
-        for (self.symbols(chunk), self.plan.begin(chunk)..) |symbol, index| emit(&writer, symbol, try nameOf(self.names, symbol, index)) catch return error.Io;
+        for (self.plan.begin(chunk)..self.plan.end(chunk)) |index| {
+            const symbol = try symbolAt(self.circuit, self.names, index);
+            emit(&writer, symbol, try nameOf(self.names, symbol, index)) catch return error.Io;
+        }
         std.debug.assert(writer.end == writer.buffer.len);
     }
 };
@@ -74,7 +92,7 @@ const Records = struct {
 /// The file `write` produces, checked and written in chunks on the lanes; fails as `check` does. With `names`,
 /// every symbol's name comes from them.
 pub fn encode(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names: ?Names) api.Failure!api.Owned([]const u8) {
-    const plan: lanes.Plan = .of(circuit.symbols.len, symbol_chunk);
+    const plan: lanes.Plan = .of(symbolCount(circuit, names), symbol_chunk);
     const lengths = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(lengths);
     const offsets = try allocator.alloc(u64, plan.chunks);
@@ -100,7 +118,7 @@ pub const Layout = struct {
 
 /// Checks `circuit` as `encode` does and lays out the file it writes, in `allocator`, without writing it.
 pub fn measure(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names: ?Names) api.Failure!Layout {
-    const plan: lanes.Plan = .of(circuit.symbols.len, symbol_chunk);
+    const plan: lanes.Plan = .of(symbolCount(circuit, names), symbol_chunk);
     var records: Records = .{ .circuit = circuit, .names = names, .plan = plan, .lengths = try allocator.alloc(u64, plan.chunks), .offsets = try allocator.alloc(u64, plan.chunks) };
     try lanes.run(allocator, plan, &records, Records.measure);
     const length = try lanes.place(records.offsets, records.lengths, 0);
@@ -224,6 +242,32 @@ test "names written from their parts match built names past the lane threshold" 
     short.signals = signals[0..count];
     try std.testing.expectError(error.InvalidCircuit, encode(allocator, lazy, short));
     try std.testing.expectError(error.InvalidCircuit, measure(arena, lazy, short));
+    // Derived from the signals and `signal_to_wire`, the circuit carrying no symbols.
+    const signal_to_wire = try arena.alloc(?api.WireId, count + 1);
+    for (signal_to_wire, 0..) |*wire, index| wire.* = if (index % 3 == 0) @fromBackingInt(@intCast(index / 3)) else null;
+    for (built, 1..) |*symbol, index| symbol.* = .{ .label = index, .wire = signal_to_wire[index], .instance = @fromBackingInt(0), .name = symbol.name };
+    var wired = circuit;
+    wired.signal_to_wire = signal_to_wire;
+    wired.wire_to_label = try arena.alloc(u64, count / 3 + 1);
+    var expected_wired = try encode(allocator, wired, null);
+    defer expected_wired.deinit();
+    var derived = wired;
+    derived.symbols = &.{};
+    var from_signals = names;
+    from_signals.derived = true;
+    var written_derived = try encode(allocator, derived, from_signals);
+    defer written_derived.deinit();
+    try std.testing.expectEqualStrings(expected_wired.value, written_derived.value);
+    try std.testing.expect(std.mem.startsWith(u8, written_derived.value, "1,-1,0,main.c[0].x[0]\n2,-1,0,main.c[0].x[1]\n3,1,0,"));
+    const layout = try measure(arena, derived, from_signals);
+    try std.testing.expectEqual(@as(u64, expected_wired.value.len), layout.length);
+    const streamed = try arena.alloc(u8, expected_wired.value.len);
+    try stream(allocator, derived, from_signals, layout, &Pieces{ .buffer = streamed });
+    try std.testing.expectEqualStrings(expected_wired.value, streamed);
+    // A signal past `signal_to_wire` has no wire.
+    derived.signal_to_wire = signal_to_wire[0..count];
+    try std.testing.expectError(error.InvalidCircuit, encode(allocator, derived, from_signals));
+    try std.testing.expectError(error.InvalidCircuit, measure(arena, derived, from_signals));
 }
 
 /// A test sink for `stream`: each piece copied into `buffer` at its offset.

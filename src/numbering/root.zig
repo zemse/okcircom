@@ -40,8 +40,9 @@ pub fn numberKept(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified:
     return numberKeptNames(allocator, raw, simplified, kept, .copy, .copy);
 }
 
-/// Whether symbol names are copied into the artifact or are `raw`'s own, valid while `raw` lives.
-pub const Names = enum { copy, borrow };
+/// Whether symbol names are copied into the artifact or are `raw`'s own, valid while `raw` lives, or whether the
+/// artifact has no symbols, which `.sym` then writes from `raw`'s signals (`output.SymbolNames.derived`).
+pub const Names = enum { copy, borrow, derive };
 
 /// Whether the rows' terms are copied into the artifact or are `simplified`'s own, valid while they live.
 pub const Rows = enum { copy, borrow };
@@ -149,7 +150,7 @@ fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Con
         .arena = arena,
         .signal_to_wire = try arena.alloc(?api.WireId, raw.signals.len),
         .wire_to_label = try arena.alloc(u64, kept.len),
-        .symbols = try arena.alloc(api.Symbol, raw.signals.len - 1),
+        .symbols = if (names == .derive) &.{} else try arena.alloc(api.Symbol, raw.signals.len - 1),
         .plan = .of(raw.signals.len, signal_chunk),
     };
     try lanes.run(arena, assembly.plan, &assembly, Assembly.fill);
@@ -194,7 +195,7 @@ const Assembly = struct {
                 wire += 1;
                 break :kept try api.WireId.fromIndex(wire - 1);
             } else null;
-            if (index == 0) continue;
+            if (index == 0 or self.names == .derive) continue;
             self.symbols[index - 1] = .{
                 .label = signal.label,
                 .wire = self.signal_to_wire[index],

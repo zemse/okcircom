@@ -409,8 +409,10 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
             value.release();
         }
     }.call };
+    // Without `keep`, `.sym` writes an O1 or O2 circuit's symbols from the signals when it builds their names.
+    const derived = keep == null and borrowed and elaborated.value.circuit.names != null;
     const simplify_start = api.phases.begin();
-    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, .borrow, if (keep == null) release else null, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null) catch |err| {
+    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, if (derived) .derive else .borrow, if (keep == null) release else null, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null) catch |err| {
         elaborated.deinit();
         return err;
     };
@@ -431,7 +433,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     const wire_signals = numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null);
     api.phases.end("extraction", extraction_start);
     // Symbols borrowing the elaboration's (empty) names are written with names from their parts.
-    const names: ?output.SymbolNames = if (freed) null else if (elaborated.value.circuit.names) |names| .{ .names = names, .signals = elaborated.value.circuit.signals } else null;
+    const names: ?output.SymbolNames = if (freed) null else if (elaborated.value.circuit.names) |names| .{ .names = names, .signals = elaborated.value.circuit.signals, .derived = derived } else null;
     var r1cs: []const u8 = "";
     var sym: []const u8 = "";
     var streamed: ?Streamed = null;
