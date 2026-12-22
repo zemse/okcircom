@@ -810,6 +810,12 @@ const Signals = struct {
     }
 };
 
+/// Unmaps the tables of this thread and the lanes; a cluster simplified after maps its lane's again.
+fn releaseTables(signals: *Signals, lanes: []Lane) void {
+    signals.deinit();
+    for (lanes) |*lane| lane.signals.deinit();
+}
+
 /// `create_nonoverlapping_substitutions` (`steps` by ascending signal) or `_4` (`steps` newest first): each held
 /// right-hand side normalized by its factor, with the earlier ones substituted in, in that order, each at exactly its
 /// size in `keep`. `steps` lists holder positions.
@@ -2473,6 +2479,10 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     api.phases.end("o2.first", phase);
     phase = api.phases.begin();
+    // Only a cluster reads the signal-indexed tables: they are unmapped for the framing, and the rounds map theirs.
+    releaseTables(&signals, lanes.items);
+    api.phases.end("o2.tables", phase);
+    phase = api.phases.begin();
     var linear_frame: Frame = try .init(lanes.items, gpa, signal_count);
     for (first.substitutions.items) |substitution| {
         deleted.set(substitution.from.index());
@@ -2545,6 +2555,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     // No cluster is simplified after the rounds: the cluster arenas they retain are unmapped before publishing.
     for (lanes.items) |*lane| _ = lane.cluster.reset(.free_all);
     _ = cluster.reset(.free_all);
+    releaseTables(&signals, lanes.items);
 
     for (current) |row| {
         occurring.mark(row);
