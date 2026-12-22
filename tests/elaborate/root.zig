@@ -699,6 +699,33 @@ test "laterWire finds the template each body assigns a component name, the same 
     try testing.expectEqual(@as(u32, 2), ex.walked.count());
 }
 
+test "a frame finds what a linear scan finds through shadowing and truncation" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const gpa = arena.allocator();
+    var frame: lane.Frame = .{ .template = 0, .params = &.{}, .public = &.{}, .is_main = false };
+    var prng: std.Random.DefaultPrng = .init(13);
+    const random = prng.random();
+    for (0..20_000) |step| {
+        switch (random.uintLessThan(u8, 8)) {
+            0 => frame.truncate(random.uintLessThan(usize, frame.symbols.items.len + 1)),
+            else => try frame.declare(gpa, .{ .name = @fromBackingInt(random.uintLessThan(u32, 300)), .data = .{ .signal = @intCast(step) } }),
+        }
+        const name: api.NameId = @fromBackingInt(random.uintLessThan(u32, 300));
+        var expected: ?usize = null;
+        var index = frame.symbols.items.len;
+        while (index > 0) {
+            index -= 1;
+            if (frame.symbols.items[index].name == name) {
+                expected = index;
+                break;
+            }
+        }
+        const found = frame.find(name);
+        try testing.expectEqual(expected, if (found) |symbol| symbol - frame.symbols.items.ptr else null);
+    }
+}
+
 fn elaborateTyped(allocator: std.mem.Allocator, typed: api.TypedProgram) !void {
     var result = try lane.elaborate(allocator, typed);
     result.deinit();

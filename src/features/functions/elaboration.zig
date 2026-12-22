@@ -499,7 +499,7 @@ const Mark = struct {
         emitter.last = self.last;
         frame.unknown = self.unknown;
         frame.conditions = self.conditions;
-        frame.symbols.shrinkRetainingCapacity(self.symbols);
+        frame.truncate(self.symbols);
         frame.marks.shrinkRetainingCapacity(self.marks);
         frame.returned = null;
         if (executor.report) |out| if (self.report) |saved| {
@@ -538,7 +538,7 @@ fn trap(executor: *Executor, frame: *Frame, call: *Call, mark: Mark, err: api.Fa
     if (declared) |symbol| if (symbol.data == .variable) {
         const variable = symbol.data.variable;
         @memset(variable.cells, .non_quadratic);
-        try frame.symbols.append(scratch, symbol);
+        try frame.declare(scratch, symbol);
         const zero = try executor.constant(frame, 0);
         for (0..variable.cells.len) |index| try frame.emitter.emit(scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(index))), .value = zero } });
     };
@@ -1311,7 +1311,7 @@ fn body(executor: *Executor, frame: *Frame, loop: Loop) api.Failure!void {
     try frame.marks.append(executor.scratch, frame.symbols.items.len);
     try executor.statement(frame, loop.body);
     if (frame.returned == null) try executor.statement(frame, step);
-    frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+    frame.truncate(frame.marks.pop().?);
 }
 
 /// An unknown condition: the reference runs the body in unknown mode, then evaluates the condition and
@@ -1364,7 +1364,7 @@ fn loopStatement(executor: *Executor, frame: *Frame, call: ?*Call, item: api.Nod
             try frame.marks.append(executor.scratch, frame.symbols.items.len);
             try executor.statement(frame, loop.initializer);
             try loopOver(executor, frame, call, .{ .condition = loop.condition, .body = loop.body, .step = loop.step }, item.span, unrolling);
-            frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+            frame.truncate(frame.marks.pop().?);
         },
         else => return executor.malformed(item.span),
     }
@@ -1863,7 +1863,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
             .runtime => if (source.value == .number and if (caller.stale) |stale| stale.holds(stale.context, source.register) else false) .non_quadratic else source.value,
         };
         variable.* = .{ .dims = argument.dims, .cells = cells, .first_local = try frame.emitter.local(cells.len) };
-        try frame.symbols.append(local, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
+        try frame.declare(local, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
         parameters += cells.len;
     }
     var call: Call = .{ .frame = &frame, .previous = active, .function = function_id, .parameters = parameters, .generalized = mode == .generalized };

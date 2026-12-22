@@ -133,7 +133,7 @@ const Flatten = struct {
         const index: u32 = @intCast(frame.signals.items.len);
         const name = try executor.canon(node.data.declaration.name, node.span);
         try frame.signals.append(executor.scratch, .{ .name = name, .kind = .output, .dims = &.{}, .first_key = try frame.key(2), .states = states, .layout = &.{ ".a", ".b" } });
-        try frame.symbols.append(executor.scratch, .{ .name = name, .data = .{ .signal = index } });
+        try frame.declare(executor.scratch, .{ .name = name, .data = .{ .signal = index } });
         return true;
     }
 };

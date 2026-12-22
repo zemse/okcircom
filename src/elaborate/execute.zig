@@ -750,7 +750,12 @@ pub const Frame = struct {
     params: []const u256,
     public: []const api.NameId,
     is_main: bool,
+    /// Added with `declare` and removed with `truncate`, which keep `latest` and `shadows`.
     symbols: std.ArrayList(Symbol) = .empty,
+    /// Each indexed symbol's innermost position; `declare` indexes once more than 32 symbols are not.
+    latest: std.AutoHashMapUnmanaged(api.NameId, u32) = .empty,
+    /// One past the position each indexed symbol shadows, zero if none; its length is how many are indexed.
+    shadows: std.ArrayList(u32) = .empty,
     marks: std.ArrayList(usize) = .empty,
     signals: std.ArrayList(OwnSignal) = .empty,
     components: std.ArrayList(*Component) = .empty,
@@ -803,11 +808,31 @@ pub const Frame = struct {
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;
-        while (index > 0) {
+        while (index > self.shadows.items.len) {
             index -= 1;
             if (self.symbols.items[index].name == name) return &self.symbols.items[index];
         }
-        return null;
+        return &self.symbols.items[self.latest.get(name) orelse return null];
+    }
+
+    pub fn declare(self: *Frame, gpa: std.mem.Allocator, symbol: Symbol) error{OutOfMemory}!void {
+        try self.symbols.append(gpa, symbol);
+        if (self.symbols.items.len - self.shadows.items.len <= 32) return;
+        try self.shadows.ensureTotalCapacity(gpa, self.symbols.items.len);
+        for (self.symbols.items[self.shadows.items.len..], self.shadows.items.len..) |indexed, position| {
+            const slot = try self.latest.getOrPut(gpa, indexed.name);
+            self.shadows.appendAssumeCapacity(if (slot.found_existing) slot.value_ptr.* + 1 else 0);
+            slot.value_ptr.* = @intCast(position);
+        }
+    }
+
+    pub fn truncate(self: *Frame, len: usize) void {
+        while (self.shadows.items.len > len) {
+            const name = self.symbols.items[self.shadows.items.len - 1].name;
+            const shadowed = self.shadows.pop().?;
+            if (shadowed == 0) _ = self.latest.remove(name) else self.latest.getPtr(name).?.* = shadowed - 1;
+        }
+        self.symbols.shrinkRetainingCapacity(len);
     }
 
     pub fn key(self: *Frame, count: usize) error{CapacityExceeded}!u32 {
@@ -1255,7 +1280,7 @@ pub const Executor = struct {
             variable.* = .{ .dims = &.{}, .cells = cells, .first_local = try frame.emitter.local(1) };
             const register = try frame.emitter.constant(self.scratch, element(value));
             try frame.emitter.emit(self.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local), .value = register } });
-            try frame.symbols.append(self.scratch, .{ .name = try self.canon(name, span), .data = .{ .variable = variable } });
+            try frame.declare(self.scratch, .{ .name = try self.canon(name, span), .data = .{ .variable = variable } });
         }
         const body = try self.get(definition.body);
         if (body.data != .block) return self.malformed(body.span);
@@ -1316,7 +1341,7 @@ pub const Executor = struct {
             .block => |items| {
                 try frame.marks.append(self.scratch, frame.symbols.items.len);
                 try self.statements(frame, items);
-                frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+                frame.truncate(frame.marks.pop().?);
             },
             .initialization => |items| try self.statements(frame, items),
             .if_statement => |branch| try self.conditional(frame, branch.condition, branch.yes, branch.no),
@@ -1410,7 +1435,7 @@ pub const Executor = struct {
             const component = try self.scratch.create(Component);
             component.* = .{ .name = name, .dims = try self.scratch.dupe(usize, &.{0}), .cells = &.{}, .anonymous = true };
             try frame.components.append(self.scratch, component);
-            try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .component = component } });
+            try frame.declare(self.scratch, .{ .name = name, .data = .{ .component = component } });
             return;
         }
         const dims = try self.dimensions(frame, declaration.dimensions, span);
@@ -1422,7 +1447,7 @@ pub const Executor = struct {
                 const cells = try self.scratch.alloc(Expression, count);
                 @memset(cells, .non_quadratic);
                 variable.* = .{ .dims = dims, .cells = cells, .first_local = try frame.emitter.local(count) };
-                try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .variable = variable } });
+                try frame.declare(self.scratch, .{ .name = name, .data = .{ .variable = variable } });
                 if (declaration.initializer) |initializer| {
                     try self.storeVariable(frame, variable, &.{}, initializer, span);
                 } else {
@@ -1445,7 +1470,7 @@ pub const Executor = struct {
                 @memset(states, if (kind == .input) Assignment{ .assigned = null } else .none);
                 const index: u32 = @intCast(frame.signals.items.len);
                 try frame.signals.append(self.scratch, .{ .name = name, .kind = kind, .dims = dims, .first_key = try frame.key(count), .states = states });
-                try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .signal = index } });
+                try frame.declare(self.scratch, .{ .name = name, .data = .{ .signal = index } });
             },
             .component => {
                 if (frame.unknown) return self.fail(.declaration_in_unknown, span);
@@ -1454,7 +1479,7 @@ pub const Executor = struct {
                 @memset(cells, .{});
                 component.* = .{ .name = name, .dims = dims, .cells = cells };
                 try frame.components.append(self.scratch, component);
-                try frame.symbols.append(self.scratch, .{ .name = name, .data = .{ .component = component } });
+                try frame.declare(self.scratch, .{ .name = name, .data = .{ .component = component } });
                 if (declaration.initializer) |initializer| try self.createComponent(frame, component, &.{}, initializer, span);
             },
         }

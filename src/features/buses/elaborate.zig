@@ -158,7 +158,7 @@ fn instantiate(ex: *Executor, frame: *Frame, state: *State, type_node: api.NodeI
         const cells = try ex.scratch.alloc(Expression, value.cells.len);
         for (cells, value.cells) |*slot, cell| slot.* = cell.value;
         variable.* = .{ .dims = try ex.scratch.dupe(usize, value.dims), .cells = cells, .first_local = try inner.emitter.local(cells.len) };
-        try inner.symbols.append(ex.scratch, .{ .name = try ex.canon(parameter, bus.span), .data = .{ .variable = variable } });
+        try inner.declare(ex.scratch, .{ .name = try ex.canon(parameter, bus.span), .data = .{ .variable = variable } });
     }
     var fields: std.ArrayList(Field) = .empty;
     var size: usize = 0;
@@ -260,7 +260,7 @@ fn declare(ex: *Executor, frame: *Frame, state: *State, declaration: Declaration
     @memset(assignments, if (kind == .input) Assignment{ .assigned = null } else .none);
     const signal: u32 = @intCast(frame.signals.items.len);
     try frame.signals.append(ex.scratch, .{ .name = name, .kind = kind, .dims = own, .layout = layout, .first_key = try frame.key(cells), .states = assignments });
-    try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .signal = signal } });
+    try frame.declare(ex.scratch, .{ .name = name, .data = .{ .signal = signal } });
     try state.wires.put(ex.scratch, @intFromPtr(own.ptr), .{ .instance = index, .dims = dims });
     try declareTags(ex, frame, state, signal, declaration, index, elements, span);
 }

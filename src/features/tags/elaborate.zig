@@ -489,7 +489,7 @@ fn handle(lane: *Lane, ex: *Executor, tags: *FrameTags, id: api.NodeId) api.Fail
                 if (frame.returned != null) break;
                 try run(lane, ex, tags, inner);
             }
-            frame.symbols.shrinkRetainingCapacity(frame.marks.pop().?);
+            frame.truncate(frame.marks.pop().?);
             return true;
         },
         .initialization => |items| {
@@ -1188,7 +1188,7 @@ fn declareTagged(ex: *Executor, tags: *FrameTags, item: api.Node, declaration: D
     @memset(states, if (kind == .input) Assignment{ .assigned = null } else .none);
     const index: u32 = @intCast(frame.signals.items.len);
     try frame.signals.append(ex.scratch, .{ .name = name, .kind = kind, .dims = dims, .first_key = try frame.key(cells), .states = states });
-    try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .signal = index } });
+    try frame.declare(ex.scratch, .{ .name = name, .data = .{ .signal = index } });
 
     const declared = try ex.scratch.alloc(api.NameId, declaration.tags.len);
     for (declaration.tags, declared) |tag, *slot| slot.* = try ex.canon(tag, span);
@@ -1402,7 +1402,7 @@ fn instantiate(lane: *Lane, ex: *Executor, template: u32, params: []const Value,
             const register = try ex.constant(&frame, cell.value.number);
             try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(position))), .value = register } });
         }
-        try frame.symbols.append(ex.scratch, .{ .name = try ex.canon(name, span), .data = .{ .variable = variable } });
+        try frame.declare(ex.scratch, .{ .name = try ex.canon(name, span), .data = .{ .variable = variable } });
     }
     const tags = try ex.scratch.create(FrameTags);
     tags.* = .{ .frame = &frame, .inputs = inputs };

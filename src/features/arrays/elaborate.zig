@@ -1423,7 +1423,7 @@ fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Spa
             const values = try ex.scratch.alloc(Expression, cells);
             @memset(values, .non_quadratic);
             variable.* = .{ .dims = dims, .cells = values, .first_local = try frame.emitter.local(cells) };
-            try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .variable = variable } });
+            try frame.declare(ex.scratch, .{ .name = name, .data = .{ .variable = variable } });
             const zeros = try ex.scratch.alloc(Cell, cells);
             // Under `--no_init` the cells stay `NonQuadratic`; the witness reads zero.
             const zero: Expression = if (declaration.zeroed) .{ .number = 0 } else .non_quadratic;
@@ -1442,7 +1442,7 @@ fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Spa
             @memset(states, if (kind == .input) Assignment{ .assigned = null } else .none);
             const index: u32 = @intCast(frame.signals.items.len);
             try frame.signals.append(ex.scratch, .{ .name = name, .kind = kind, .dims = dims, .first_key = try frame.key(cells), .states = states });
-            try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .signal = index } });
+            try frame.declare(ex.scratch, .{ .name = name, .data = .{ .signal = index } });
         },
         .component => {
             if (frame.unknown) return ex.fail(.declaration_in_unknown, span);
@@ -1451,7 +1451,7 @@ fn declare(ex: *Executor, frame: *Frame, declaration: Declaration, span: api.Spa
             @memset(values, .{});
             component.* = .{ .name = name, .dims = dims, .cells = values };
             try frame.components.append(ex.scratch, component);
-            try frame.symbols.append(ex.scratch, .{ .name = name, .data = .{ .component = component } });
+            try frame.declare(ex.scratch, .{ .name = name, .data = .{ .component = component } });
             if (declaration.initializer) |initializer| {
                 if (try arrayCall(ex, frame, initializer))
                     try createComponent(ex, frame, component, &.{}, initializer, span)
@@ -1849,7 +1849,7 @@ fn executeInstance(ex: *Executor, template: u32, values: []const Value, span: ap
             const constant = try ex.constant(&frame, cell.value.number);
             try frame.emitter.emit(ex.scratch, .{ .store_local = .{ .local = @fromBackingInt(variable.first_local + @as(u32, @intCast(position))), .value = constant } });
         }
-        try frame.symbols.append(ex.scratch, .{ .name = try ex.canon(name, span), .data = .{ .variable = variable } });
+        try frame.declare(ex.scratch, .{ .name = try ex.canon(name, span), .data = .{ .variable = variable } });
     }
     const body = try ex.get(definition.body);
     if (body.data != .block) return ex.malformed(body.span);
