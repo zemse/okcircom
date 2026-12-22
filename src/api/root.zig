@@ -1,4 +1,5 @@
 const std = @import("std");
+const builtin = @import("builtin");
 pub const witness = @import("witness.zig");
 pub const features = @import("features.zig");
 /// `OKCIRCOM_PHASES` timing of the `okcircom` command.
@@ -294,6 +295,7 @@ pub const Elaborated = struct {
         rows.deinit();
         self.rows = null;
         self.circuit.constraints = &.{};
+        settle();
     }
 };
 pub const CompileOptions = struct {
@@ -377,6 +379,15 @@ pub var prime: Prime = .bn128;
 /// copies its spawner's. Unlike `prime` it is read once per stage, never in a hot path, so it is `threadlocal`
 /// and concurrent compilations keep their own.
 pub threadlocal var threads: usize = 0;
+
+/// Brings the footprint up to date after a large unmap. macOS takes unmapped pages off it late, so without this the
+/// faults of the next stage can count first and lift the peak `/usr/bin/time -l` reports past what was ever mapped.
+pub fn settle() void {
+    if (builtin.os.tag != .macos) return;
+    var info: std.c.task_vm_info_data_t = undefined;
+    var size = std.c.TASK.VM.INFO_COUNT;
+    _ = std.c.task_info(std.c.mach_task_self(), std.c.TASK.VM.INFO, @ptrCast(&info), &size);
+}
 
 /// The threads a stage of at most `max` lanes runs on.
 pub fn laneCount(max: usize) usize {

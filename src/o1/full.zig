@@ -814,6 +814,7 @@ const Signals = struct {
 fn releaseTables(signals: *Signals, lanes: []Lane) void {
     signals.deinit();
     for (lanes) |*lane| lane.signals.deinit();
+    api.settle();
 }
 
 /// `create_nonoverlapping_substitutions` (`steps` by ascending signal) or `_4` (`steps` newest first): each held

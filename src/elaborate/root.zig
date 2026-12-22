@@ -460,6 +460,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
         assembly.nodes = nodes;
         state.deinit();
         state.* = .init(std.heap.page_allocator);
+        api.settle();
     }
     if (!names) assembly.of[0] = 0;
     // Subtrees fill disjoint ranges, so they go to lanes when names, the bulk of eager allocations, wait and no
