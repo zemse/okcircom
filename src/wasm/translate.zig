@@ -231,6 +231,10 @@ pub const Translator = struct {
     /// Set with `error.Unsupported`.
     reason: *[]const u8,
     symbols: std.ArrayList(Symbol) = .empty,
+    /// Each indexed symbol name's innermost position; `declare` indexes once more than 32 symbols are not.
+    latest: std.StringHashMapUnmanaged(u32) = .empty,
+    /// One past the position each indexed symbol shadows, zero if none; its length is how many are indexed.
+    shadows: std.ArrayList(u32) = .empty,
     var_stack: usize = 0,
     max_var_stack: usize = 0,
     code: std.ArrayList(*Inst) = .empty,
@@ -298,11 +302,31 @@ pub const Translator = struct {
 
     fn find(self: *Translator, name: []const u8) ?*Symbol {
         var i = self.symbols.items.len;
-        while (i > 0) {
+        while (i > self.shadows.items.len) {
             i -= 1;
             if (std.mem.eql(u8, self.symbols.items[i].name, name)) return &self.symbols.items[i];
         }
-        return null;
+        return &self.symbols.items[self.latest.get(name) orelse return null];
+    }
+
+    fn declare(self: *Translator, symbol: Symbol) error{OutOfMemory}!void {
+        try self.symbols.append(self.arena, symbol);
+        if (self.symbols.items.len - self.shadows.items.len <= 32) return;
+        try self.shadows.ensureTotalCapacity(self.arena, self.symbols.items.len);
+        for (self.symbols.items[self.shadows.items.len..], self.shadows.items.len..) |held, position| {
+            const slot = try self.latest.getOrPut(self.arena, held.name);
+            self.shadows.appendAssumeCapacity(if (slot.found_existing) slot.value_ptr.* + 1 else 0);
+            slot.value_ptr.* = @intCast(position);
+        }
+    }
+
+    fn truncate(self: *Translator, len: usize) void {
+        while (self.shadows.items.len > len) {
+            const name = self.symbols.items[self.shadows.items.len - 1].name;
+            const shadowed = self.shadows.pop().?;
+            if (shadowed == 0) _ = self.latest.remove(name) else self.latest.getPtr(name).?.* = shadowed - 1;
+        }
+        self.symbols.shrinkRetainingCapacity(len);
     }
 
     /// The line of `span` in this template or function.
@@ -354,18 +378,18 @@ pub const Translator = struct {
         // take their own stacks, template arguments the first variables, stored in name order.
         var component_address: usize = 0;
         for (self.input.components, 0..) |component, index| {
-            try self.symbols.append(self.arena, .{ .name = component.name, .kind = .component, .address = component_address, .dims = component.dims, .size = product(component.dims), .component = index, .origin = .{ .message_id = self.input.message_id } });
+            try self.declare(.{ .name = component.name, .kind = .component, .address = component_address, .dims = component.dims, .size = product(component.dims), .component = index, .origin = .{ .message_id = self.input.message_id } });
             component_address += product(component.dims);
         }
         var signal_address: usize = 0;
         for (self.input.wires) |wire| {
-            try self.symbols.append(self.arena, .{ .name = wire.name, .kind = .signal, .address = signal_address, .dims = wire.dims, .size = wire.size, .bus = wire.bus, .output = wire.kind == .output, .origin = .{ .message_id = self.input.message_id } });
+            try self.declare(.{ .name = wire.name, .kind = .signal, .address = signal_address, .dims = wire.dims, .size = wire.size, .bus = wire.bus, .output = wire.kind == .output, .origin = .{ .message_id = self.input.message_id } });
             signal_address += wire.size;
         }
         for (self.input.parameters) |parameter| {
             const size = product(parameter.dims);
             const address = self.reserveVariable(size);
-            try self.symbols.append(self.arena, .{ .name = parameter.name, .kind = .variable, .address = address, .dims = parameter.dims, .size = size });
+            try self.declare(.{ .name = parameter.name, .kind = .variable, .address = address, .dims = parameter.dims, .size = size });
             for (parameter.values, 0..) |value, index| {
                 const src_cid = try self.tracker.insert(self.arena, value);
                 // `initialize_constants`: every bucket has line 0 and message 0.
@@ -411,7 +435,7 @@ pub const Translator = struct {
         for (instance.params) |p| {
             const size = product(p.dims);
             const address = self.reserveVariable(size);
-            try self.symbols.append(self.arena, .{ .name = p.name, .kind = .variable, .address = address, .dims = p.dims, .size = size });
+            try self.declare(.{ .name = p.name, .kind = .variable, .address = address, .dims = p.dims, .size = size });
         }
         const body = try self.node(self.input.body);
         if (body.data != .block) return self.unsupported("malformed function body");
@@ -465,7 +489,7 @@ pub const Translator = struct {
             self.valued = try self.valuedLater(items, position);
             try self.statement(item, out);
         }
-        self.symbols.shrinkRetainingCapacity(saved_symbols);
+        self.truncate(saved_symbols);
         self.var_stack = saved_vars;
     }
 
@@ -566,11 +590,11 @@ pub const Translator = struct {
                         if (self.reached(loop.body) and !try self.empty(loop.body)) try self.statement(loop.body, &items);
                         if (self.reached(loop.step)) try self.statement(loop.step, &items);
                     }
-                    self.symbols.shrinkRetainingCapacity(inner_symbols);
+                    self.truncate(inner_symbols);
                     self.var_stack = inner_vars;
                     try out.append(self.arena, try ir.new(self.arena, .{ .loop = .{ .line = try self.line(n.span), .message_id = self.input.message_id, .cond = cond, .body = items.items } }));
                 }
-                self.symbols.shrinkRetainingCapacity(saved_symbols);
+                self.truncate(saved_symbols);
                 self.var_stack = saved_vars;
             },
             .return_statement => |value| {
@@ -670,7 +694,7 @@ pub const Translator = struct {
         }
         const size = product(dims.items);
         const address = self.reserveVariable(size);
-        try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size, .origin = try self.here(span) });
+        try self.declare(.{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size, .origin = try self.here(span) });
         // `split_declaration_into_single_nodes`: zero first unless initialized (scalars) or `--no_init`. The
         // counter of a loop creating anonymous components is declared by `build_declaration`, without it.
         if (!self.input.no_init and (d.initializer == null or dims.items.len > 0) and !(valued and dims.items.len == 0) and !try self.loopSpan(span)) {
@@ -1373,7 +1397,7 @@ pub const Translator = struct {
         switch (n.data) {
             .block => |items| {
                 const saved_symbols = self.symbols.items.len;
-                defer self.symbols.shrinkRetainingCapacity(saved_symbols);
+                defer self.truncate(saved_symbols);
                 for (items) |item| {
                     if (!self.reached(item) or try self.empty(item)) continue;
                     if (!try self.produceVcfItem(item)) return;
@@ -1403,7 +1427,7 @@ pub const Translator = struct {
                     } else std.math.cast(usize, self.knownValue(dim) orelse return false) orelse return false;
                     try dims.append(self.arena, value);
                 }
-                try self.symbols.append(self.arena, .{ .name = self.nameText(d.name), .kind = .variable, .address = 0, .dims = dims.items, .size = product(dims.items) });
+                try self.declare(.{ .name = self.nameText(d.name), .kind = .variable, .address = 0, .dims = dims.items, .size = product(dims.items) });
             },
             .for_statement => |loop| {
                 if (self.reached(loop.initializer) and !try self.produceVcfItem(loop.initializer)) return false;

@@ -109,6 +109,8 @@ pub const Generator = struct {
     calls: std.ArrayList(Call) = .empty,
     /// The last frame looked up in `frames` and `states`, cleared whenever either map changes.
     last: ?Lookup = null,
+    /// Per template body, the first of its top-level component declarations of each name (`hoisted`).
+    declared: std.AutoHashMapUnmanaged(api.NodeId, std.StringHashMapUnmanaged(api.NodeId)) = .empty,
 
     const Lookup = struct { frame: *Frame, analysis: ?*translate.Analysis, state: ?*State };
 
@@ -387,7 +389,7 @@ pub const Generator = struct {
                 return error.Unsupported;
             }});
             const component = &resized;
-            const is_anonymous = resized.anonymous or hoisted(executor, source.body, declared_component);
+            const is_anonymous = resized.anonymous or try self.hoisted(executor, source.body, declared_component);
             var child: ?usize = null;
             var mixed = false;
             var first_edge: ?usize = null;
@@ -786,29 +788,37 @@ pub const Generator = struct {
         };
         return emit.wat(a, &circuit);
     }
-};
 
-/// Whether a component is the one the sugar lane declared for an anonymous call outside a loop: a
-/// declaration of the template body named `{template}_{line}_{offset}` after its own span.
-fn hoisted(executor: *Executor, body: api.NodeId, component: *const elaborate.execute.Component) bool {
-    const program = executor.program;
-    const name = executor.nameText(component.name);
-    const block = program.nodes[body.index()].data;
-    if (block != .block) return false;
-    for (block.block) |item| {
-        const node = program.nodes[item.index()];
-        if (node.data != .declaration or node.data.declaration.kind != .component) continue;
-        if (!std.mem.eql(u8, program.names[node.data.declaration.name.index()], name)) continue;
+    /// Whether a component is the one the sugar lane declared for an anonymous call outside a loop: a
+    /// declaration of the template body named `{template}_{line}_{offset}` after its own span.
+    fn hoisted(self: *Generator, executor: *Executor, body: api.NodeId, component: *const elaborate.execute.Component) error{OutOfMemory}!bool {
+        const program = executor.program;
+        const name = executor.nameText(component.name);
+        const block = program.nodes[body.index()].data;
+        if (block != .block) return false;
+        const declared = try self.declared.getOrPut(self.arena, body);
+        if (!declared.found_existing) {
+            declared.value_ptr.* = .empty;
+            for (block.block) |item| {
+                const node = program.nodes[item.index()];
+                if (node.data != .declaration or node.data.declaration.kind != .component) continue;
+                const first = try declared.value_ptr.getOrPut(self.arena, program.names[node.data.declaration.name.index()]);
+                if (!first.found_existing) first.value_ptr.* = item;
+            }
+        }
+        const node = program.nodes[(declared.value_ptr.get(name) orelse return false).index()];
         const source = for (program.sources) |s| {
             if (s.id == node.span.source) break s;
         } else return false;
         if (node.span.start > source.bytes.len) return false;
         var buffer: [64]u8 = undefined;
+        // The offset first: counting lines up to it is linear in the source.
+        const offset = std.fmt.bufPrint(&buffer, "_{d}", .{node.span.start}) catch return false;
+        if (!std.mem.endsWith(u8, name, offset)) return false;
         const suffix = std.fmt.bufPrint(&buffer, "_{d}_{d}", .{ std.mem.count(u8, source.bytes[0..node.span.start], "\n") + 1, node.span.start }) catch return false;
         return std.mem.endsWith(u8, name, suffix);
     }
-    return false;
-}
+};
 
 /// The length of an anonymous component array: the value its loop's counter ended with, the counter being
 /// the dimension of the array's hoisted declaration.
