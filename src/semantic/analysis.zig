@@ -368,35 +368,72 @@ pub const Path = struct {
     after: []const api.NodeId,
 };
 
-/// Block-structured symbol table; lookups see every open block, innermost first.
+/// Block-structured symbol table; lookups see every open block, innermost first. Entries past `indexed`
+/// are scanned; once more than `unindexed` pile up there, `append` moves them into `latest`, so a scope
+/// of many symbols declares and finds in constant time while a small one never hashes.
 pub fn Scope(comptime Entry: type) type {
     return struct {
         entries: std.ArrayList(Entry) = .empty,
         marks: std.ArrayList(usize) = .empty,
+        /// Each indexed name's innermost entry position.
+        latest: std.AutoHashMapUnmanaged(api.NameId, u32) = .empty,
+        /// One past the position each indexed entry shadows, zero if none; its length is how many entries are indexed.
+        shadows: std.ArrayList(u32) = .empty,
 
         const Self = @This();
+        const unindexed = 32;
 
         pub fn push(self: *Self, gpa: std.mem.Allocator) error{OutOfMemory}!void {
             try self.marks.append(gpa, self.entries.items.len);
         }
 
         pub fn pop(self: *Self) void {
-            self.entries.shrinkRetainingCapacity(self.marks.pop() orelse 0);
+            self.truncate(self.marks.pop() orelse 0);
+        }
+
+        pub fn append(self: *Self, gpa: std.mem.Allocator, entry: Entry) error{OutOfMemory}!void {
+            try self.entries.append(gpa, entry);
+            if (self.entries.items.len - self.shadows.items.len <= unindexed) return;
+            try self.shadows.ensureTotalCapacity(gpa, self.entries.items.len);
+            for (self.entries.items[self.shadows.items.len..], self.shadows.items.len..) |indexed, position| {
+                const slot = try self.latest.getOrPut(gpa, indexed.name);
+                self.shadows.appendAssumeCapacity(if (slot.found_existing) slot.value_ptr.* + 1 else 0);
+                slot.value_ptr.* = @intCast(position);
+            }
+        }
+
+        /// Puts back `saved`, a copy of `entries` taken while it held the same names as a prefix.
+        pub fn restore(self: *Self, gpa: std.mem.Allocator, saved: []const Entry) error{OutOfMemory}!void {
+            self.truncate(@min(self.entries.items.len, saved.len));
+            for (self.entries.items, saved[0..self.entries.items.len]) |*entry, copy| {
+                std.debug.assert(entry.name == copy.name);
+                entry.* = copy;
+            }
+            for (saved[self.entries.items.len..]) |entry| try self.append(gpa, entry);
+        }
+
+        fn truncate(self: *Self, len: usize) void {
+            while (self.shadows.items.len > len) {
+                const name = self.entries.items[self.shadows.items.len - 1].name;
+                const shadowed = self.shadows.pop().?;
+                if (shadowed == 0) _ = self.latest.remove(name) else self.latest.getPtr(name).?.* = shadowed - 1;
+            }
+            self.entries.shrinkRetainingCapacity(len);
         }
 
         pub fn find(self: *Self, name: api.NameId) ?*Entry {
             var index = self.entries.items.len;
-            while (index > 0) {
+            while (index > self.shadows.items.len) {
                 index -= 1;
                 if (self.entries.items[index].name == name) return &self.entries.items[index];
             }
-            return null;
+            return &self.entries.items[self.latest.get(name) orelse return null];
         }
 
         pub fn inInnermost(self: *const Self, name: api.NameId) bool {
             const start = if (self.marks.items.len == 0) 0 else self.marks.items[self.marks.items.len - 1];
-            for (self.entries.items[start..]) |entry| if (entry.name == name) return true;
-            return false;
+            for (self.entries.items[@max(start, self.shadows.items.len)..]) |entry| if (entry.name == name) return true;
+            return start < self.shadows.items.len and (self.latest.get(name) orelse return false) >= start;
         }
     };
 }
@@ -1074,7 +1111,7 @@ pub const Analyzer = struct {
             const canonical = try self.canon(name, span);
             if (scope.inInnermost(canonical)) {
                 collision = true;
-            } else try scope.entries.append(self.scratch, .{ .name = canonical });
+            } else try scope.append(self.scratch, .{ .name = canonical });
         }
         if (collision) try self.note(.same_symbol_declared_twice, span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice", .span = self.parameterSpan(span) });
     }
@@ -1117,7 +1154,7 @@ pub const Analyzer = struct {
 
     pub fn declareSymbol(self: *Analyzer, scope: *Scope(Named), name: api.NameId, span: api.Span) api.Failure!void {
         if (scope.inInnermost(name)) return self.note(.same_symbol_declared_twice, span, "T2008: symbol declared twice", .{ .title = "Symbol declared twice", .label = "Declaring same symbol twice" });
-        try scope.entries.append(self.scratch, .{ .name = name });
+        try scope.append(self.scratch, .{ .name = name });
     }
 
     pub fn symbolStatement(self: *Analyzer, scope: *Scope(Named), id: api.NodeId) api.Failure!void {
@@ -1249,7 +1286,7 @@ pub const Analyzer = struct {
         for (self.templates.items) |definition| {
             if (self.copied(definition)) continue;
             var scope: Scope(Reduced) = .{};
-            for (definition.parameters) |name| try scope.entries.append(self.scratch, .{ .name = try self.canon(name, definition.span), .reduction = .variable });
+            for (definition.parameters) |name| try scope.append(self.scratch, .{ .name = try self.canon(name, definition.span), .reduction = .variable });
             for (definition.body) |item| try self.reduceStatement(&scope, item);
         }
     }
@@ -1265,7 +1302,7 @@ pub const Analyzer = struct {
             .block, .initialization => |items| for (items) |item| try self.reduceStatement(scope, item),
             .declaration => |declaration| {
                 const name = try self.canon(declaration.name, node.span);
-                try scope.entries.append(self.scratch, .{ .name = name, .reduction = switch (declaration.kind) {
+                try scope.append(self.scratch, .{ .name = name, .reduction = switch (declaration.kind) {
                     .variable => .variable,
                     .component => .{ .component = null },
                     else => .wire,
@@ -1539,7 +1576,7 @@ pub const Analyzer = struct {
         try scope.push(self.scratch);
         for (definition.parameters) |name| {
             const canonical = try self.canon(name, definition.span);
-            try scope.entries.append(self.scratch, .{ .name = canonical, .kind = .parameter, .dimensions = 0, .template = null, .declaration = definition.node });
+            try scope.append(self.scratch, .{ .name = canonical, .kind = .parameter, .dimensions = 0, .template = null, .declaration = definition.node });
             try self.bindings.append(self.retained, .{ .node = definition.node, .name = canonical, .value_type = @fromBackingInt(0), .knownness = .known });
         }
         for (definition.body) |item| try self.typeStatement(&scope, item);
@@ -1591,7 +1628,7 @@ pub const Analyzer = struct {
                     if (!folded.single()) try self.note(if (folded == .bus) .invalid_array_size_bus else .invalid_array_size, (try self.get(dimension)).span, "T2033: array lengths must be single arithmetic expressions", arraySize(folded));
                 };
                 const name = try self.canon(declaration.name, node.span);
-                try scope.entries.append(self.scratch, .{
+                try scope.append(self.scratch, .{
                     .name = name,
                     .kind = switch (declaration.kind) {
                         .variable => .variable,
@@ -1840,7 +1877,7 @@ pub const Analyzer = struct {
             var scope: Scope(Tagged) = .{};
             try scope.push(self.scratch);
             for (definition.parameters) |name|
-                try scope.entries.append(self.scratch, .{ .name = try self.canon(name, definition.span), .kind = .parameter, .tag = .known, .array = true, .declaration = definition.node });
+                try scope.append(self.scratch, .{ .name = try self.canon(name, definition.span), .kind = .parameter, .tag = .known, .array = true, .declaration = definition.node });
             var modified: std.ArrayList(api.NameId) = .empty;
             for (definition.body) |item| _ = try self.tagStatement(&scope, &modified, item);
             try custom.analyse(self, definition);
@@ -1900,7 +1937,7 @@ pub const Analyzer = struct {
                     .signal_internal => .signal_intermediate,
                     .component => .component,
                 };
-                try scope.entries.append(self.scratch, .{
+                try scope.append(self.scratch, .{
                     .name = name,
                     .kind = kind,
                     .tag = if (kind == .variable) .known else .unknown,
@@ -1938,8 +1975,7 @@ pub const Analyzer = struct {
                 const before = try self.scratch.dupe(Tagged, scope.entries.items);
                 exit.merge(try self.tagStatement(scope, modified, statement.yes));
                 const yes = try self.scratch.dupe(Tagged, scope.entries.items);
-                scope.entries.clearRetainingCapacity();
-                try scope.entries.appendSlice(self.scratch, before);
+                try scope.restore(self.scratch, before);
                 if (statement.no) |no| exit.merge(try self.tagStatement(scope, modified, no));
                 if (yes.len != scope.entries.items.len) return self.malformed(node.span, "a branch declared a symbol outside a block");
                 for (scope.entries.items, yes) |*entry, other| try self.setTag(entry, join(entry.tag, other.tag));

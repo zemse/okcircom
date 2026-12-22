@@ -261,3 +261,44 @@ test "cyclic expressions exhaust the depth limit" {
     try std.testing.expectError(error.CapacityExceeded, analyzeReport(std.testing.allocator, .{ .sources = &.{src}, .names = &.{}, .nodes = &nodes, .roots = &.{@fromBackingInt(1)} }, &report));
     try std.testing.expectEqual(Code.capacity, report.code);
 }
+
+test "an indexed scope finds what a linear scan finds through shadowing, pops and restores" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const gpa = arena.allocator();
+    const Entry = struct { name: api.NameId, value: u32 };
+    var scope: Scope(Entry) = .{};
+    var saved: std.ArrayList(struct { entries: []const Entry, marks: []const usize }) = .empty;
+    var prng: std.Random.DefaultPrng = .init(11);
+    const random = prng.random();
+    try scope.push(gpa);
+    for (0..20_000) |step| {
+        switch (random.uintLessThan(u8, 16)) {
+            0 => try scope.push(gpa),
+            1 => if (scope.marks.items.len > 1) scope.pop(),
+            // The if statement's copy, then its restore once a branch has changed only values.
+            2 => try saved.append(gpa, .{ .entries = try gpa.dupe(Entry, scope.entries.items), .marks = try gpa.dupe(usize, scope.marks.items) }),
+            3 => if (saved.pop()) |before| if (std.mem.eql(usize, before.marks, scope.marks.items) and before.entries.len <= scope.entries.items.len and for (before.entries, scope.entries.items[0..before.entries.len]) |a, b| {
+                if (a.name != b.name) break false;
+            } else true) try scope.restore(gpa, before.entries),
+            4 => if (scope.entries.items.len > 0) {
+                scope.entries.items[random.uintLessThan(usize, scope.entries.items.len)].value +%= 1;
+            },
+            else => try scope.append(gpa, .{ .name = @fromBackingInt(random.uintLessThan(u32, 300)), .value = @intCast(step) }),
+        }
+        const name: api.NameId = @fromBackingInt(random.uintLessThan(u32, 300));
+        const start = scope.marks.items[scope.marks.items.len - 1];
+        var expected: ?usize = null;
+        var index = scope.entries.items.len;
+        while (index > 0) {
+            index -= 1;
+            if (scope.entries.items[index].name == name) {
+                expected = index;
+                break;
+            }
+        }
+        const found = scope.find(name);
+        try std.testing.expectEqual(expected, if (found) |entry| entry - scope.entries.items.ptr else null);
+        try std.testing.expectEqual(expected != null and expected.? >= start, scope.inInnermost(name));
+    }
+}

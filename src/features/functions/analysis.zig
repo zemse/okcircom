@@ -362,7 +362,7 @@ const Constants = struct {
     }
 
     fn declare(self: *Constants, name: api.NameId, constant: bool) api.Failure!void {
-        try self.scope.entries.append(self.analyzer.scratch, .{ .name = name, .constant = constant });
+        try self.scope.append(self.analyzer.scratch, .{ .name = name, .constant = constant });
     }
 
     /// The declarations of a declaration statement: itself, or the items of its `initialization`.
@@ -599,7 +599,7 @@ fn typeFunction(analyzer: *Analyzer, function: api.NodeId, dimensions: []const u
     var scope: Typed = .{};
     try scope.push(analyzer.scratch);
     for (definition_node.parameters, dimensions) |parameter, count| {
-        try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(parameter, root.span), .kind = .variable, .dimensions = count, .template = null, .declaration = function });
+        try scope.append(analyzer.scratch, .{ .name = try analyzer.canon(parameter, root.span), .kind = .variable, .dimensions = count, .template = null, .declaration = function });
     }
     const previous = state.returning;
     state.returning = returns;

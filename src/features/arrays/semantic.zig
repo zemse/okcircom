@@ -126,7 +126,7 @@ fn typeInstance(analyzer: *Analyzer, index: u32, dimensions: []const u32) api.Fa
     try scope.push(analyzer.scratch);
     for (definition.parameters, dimensions) |name, count| {
         const canonical = try analyzer.canon(name, definition.span);
-        try scope.entries.append(analyzer.scratch, .{ .name = canonical, .kind = .parameter, .dimensions = count, .template = null, .declaration = definition.node });
+        try scope.append(analyzer.scratch, .{ .name = canonical, .kind = .parameter, .dimensions = count, .template = null, .declaration = definition.node });
         if (first) try analyzer.bindings.append(analyzer.retained, .{ .node = definition.node, .name = canonical, .value_type = try parameterType(analyzer, count), .knownness = .known });
     }
     for (definition.body) |statement| try analyzer.typeStatement(&scope, statement);

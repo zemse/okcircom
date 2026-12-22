@@ -291,7 +291,7 @@ pub fn phase(_: ?*anyopaque, analyzer: *Analyzer, which: semantic.Phase, _: ?api
             var scope: Tagged = .{};
             try scope.push(analyzer.scratch);
             for (bus.parameters) |name|
-                try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(name, bus.span), .kind = .parameter, .tag = .known, .array = true, .declaration = bus.node });
+                try scope.append(analyzer.scratch, .{ .name = try analyzer.canon(name, bus.span), .kind = .parameter, .tag = .known, .array = true, .declaration = bus.node });
             var modified: std.ArrayList(api.NameId) = .empty;
             for (bus.statements) |item| _ = try analyzer.tagStatement(&scope, &modified, item);
             break;
@@ -394,7 +394,7 @@ const Constants = struct {
 
     fn bus(self: *Constants, definition_bus: Bus) api.Failure!void {
         try self.scope.push(self.analyzer.scratch);
-        for (definition_bus.parameters) |parameter| try self.scope.entries.append(self.analyzer.scratch, .{ .name = try self.analyzer.canon(parameter, definition_bus.span), .constant = true });
+        for (definition_bus.parameters) |parameter| try self.scope.append(self.analyzer.scratch, .{ .name = try self.analyzer.canon(parameter, definition_bus.span), .constant = true });
         for (definition_bus.statements) |item| try self.statement(item);
     }
 
@@ -410,7 +410,7 @@ const Constants = struct {
             .declaration => |declaration| {
                 for (declaration.dimensions) |dimension| if (!try self.constantValue(dimension))
                     try self.analyzer.note(.non_constant_array_length, (try self.analyzer.get(dimension)).span, "T20463: array lengths in buses must be constant expressions", .{});
-                try self.scope.entries.append(self.analyzer.scratch, .{ .name = try self.analyzer.canon(declaration.name, item.span), .constant = false });
+                try self.scope.append(self.analyzer.scratch, .{ .name = try self.analyzer.canon(declaration.name, item.span), .constant = false });
             },
             else => {},
         }
@@ -504,7 +504,7 @@ fn typeDeclaration(analyzer: *Analyzer, state: *State, scope: *TypedScope, id: a
     const name = try analyzer.canon(declaration.name, item.span);
     const bus, const arguments, _ = try busType(analyzer, state, declaration.bus.?);
     const index = bus orelse return analyzer.malformed(item.span, "unresolved bus type");
-    try scope.entries.append(analyzer.scratch, .{
+    try scope.append(analyzer.scratch, .{
         .name = name,
         .kind = kindOf(declaration.kind),
         .dimensions = @intCast(declaration.dimensions.len),
@@ -560,7 +560,7 @@ fn typeBus(analyzer: *Analyzer, state: *State, index: u32, dimensions: []const u
     var scope: TypedScope = .{};
     try scope.push(analyzer.scratch);
     for (bus.parameters, dimensions) |parameter, count| {
-        try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(parameter, bus.span), .kind = .parameter, .dimensions = count, .template = null, .declaration = bus.node });
+        try scope.append(analyzer.scratch, .{ .name = try analyzer.canon(parameter, bus.span), .kind = .parameter, .dimensions = count, .template = null, .declaration = bus.node });
     }
     for (bus.body) |id| typeField(analyzer, state, &scope, id) catch |err| try analyzer.absorb(err);
 }
@@ -571,7 +571,7 @@ fn typeField(analyzer: *Analyzer, state: *State, scope: *TypedScope, id: api.Nod
     const declaration = item.data.declaration;
     if (declaration.bus == null) {
         for (declaration.dimensions) |dimension| try singleIndex(analyzer, scope, dimension);
-        try scope.entries.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .kind = .signal_intermediate, .dimensions = @intCast(declaration.dimensions.len), .template = null, .declaration = id });
+        try scope.append(analyzer.scratch, .{ .name = try analyzer.canon(declaration.name, item.span), .kind = .signal_intermediate, .dimensions = @intCast(declaration.dimensions.len), .template = null, .declaration = id });
     } else try typeDeclaration(analyzer, state, scope, id, item, declaration);
 }
 
@@ -588,7 +588,7 @@ fn singleIndex(analyzer: *Analyzer, scope: *TypedScope, id: api.NodeId) api.Fail
 
 /// unknown_known_analysis.rs: an unknown signal; known dimensions (T20460) and bus arguments (T20467).
 fn knownDeclaration(analyzer: *Analyzer, scope: *Tagged, id: api.NodeId, item: api.Node, declaration: Declaration) api.Failure!Exit {
-    try scope.entries.append(analyzer.scratch, .{
+    try scope.append(analyzer.scratch, .{
         .name = try analyzer.canon(declaration.name, item.span),
         .kind = kindOf(declaration.kind),
         .tag = .unknown,
