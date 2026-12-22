@@ -1,7 +1,8 @@
 //! Opt-in phase timing for the `okcircom` command: with `OKCIRCOM_PHASES=path` its spans and counters are kept
 //! in a fixed table, from any thread, and appended to `path` as JSON lines when it exits. Off, every probe is a
-//! branch on `enabled` and nothing else.
+//! branch on `enabled` and nothing else. A span also records the memory in use when it ends.
 const std = @import("std");
+const builtin = @import("builtin");
 
 /// Set by `start` before the command runs, never after.
 pub var enabled: bool = false;
@@ -10,7 +11,12 @@ pub var statements: u64 = 0;
 pub var expressions: u64 = 0;
 
 const capacity = 4096;
-const Entry = struct { name: []const u8, start: u64, end: u64, thread: u64, counter: bool };
+const Entry = struct { name: []const u8, start: u64, end: u64, thread: u64, counter: bool, footprint: Footprint = .{} };
+/// At a span's end, in bytes: the process's physical footprint and its peak so far, as `/usr/bin/time -l` reports
+/// them, and what malloc has handed out, whose freed pages the footprint keeps; zero off macOS.
+const Footprint = struct { now: u64 = 0, peak: u64 = 0, heap: u64 = 0 };
+const MallocStatistics = extern struct { blocks_in_use: c_uint, size_in_use: usize, max_size_in_use: usize, size_allocated: usize };
+extern "c" fn malloc_zone_statistics(zone: ?*anyopaque, stats: *MallocStatistics) void;
 
 var entries: [capacity]Entry = undefined;
 var used: std.atomic.Value(usize) = .init(0);
@@ -39,12 +45,22 @@ pub inline fn begin() u64 {
 
 /// Records the span `name` from `since` to now.
 pub inline fn end(comptime name: []const u8, since: u64) void {
-    if (enabled) put(.{ .name = name, .start = since, .end = clock() - origin, .thread = std.Thread.getCurrentId(), .counter = false });
+    if (enabled) put(.{ .name = name, .start = since, .end = clock() - origin, .thread = std.Thread.getCurrentId(), .counter = false, .footprint = footprint() });
 }
 
 /// Records `value` as the counter `name`.
 pub inline fn count(comptime name: []const u8, value: u64) void {
     if (enabled) put(.{ .name = name, .start = 0, .end = value, .thread = std.Thread.getCurrentId(), .counter = true });
+}
+
+fn footprint() Footprint {
+    if (builtin.os.tag != .macos) return .{};
+    var info: std.c.task_vm_info_data_t = undefined;
+    var size = std.c.TASK.VM.INFO_COUNT;
+    if (std.c.task_info(std.c.mach_task_self(), std.c.TASK.VM.INFO, @ptrCast(&info), &size) != 0) return .{};
+    var stats: MallocStatistics = undefined;
+    malloc_zone_statistics(null, &stats);
+    return .{ .now = info.phys_footprint, .peak = @intCast(@max(info.ledger_phys_footprint_peak, 0)), .heap = stats.size_in_use };
 }
 
 fn put(entry: Entry) void {
@@ -56,6 +72,7 @@ fn put(entry: Entry) void {
 /// command's output and status stay as without timing.
 pub fn finish(gpa: std.mem.Allocator) void {
     if (!enabled) return;
+    end("finish", begin());
     const total = clock() - origin;
     var text: std.Io.Writer.Allocating = .init(gpa);
     defer text.deinit();
@@ -71,7 +88,7 @@ fn write(out: *std.Io.Writer, total: u64) std.Io.Writer.Error!void {
         if (entry.counter) {
             try out.print("{{\"run\":{d},\"counter\":\"{s}\",\"value\":{d}}}\n", .{ run, entry.name, entry.end });
         } else {
-            try out.print("{{\"run\":{d},\"phase\":\"{s}\",\"start_ns\":{d},\"ns\":{d},\"thread\":{d}}}\n", .{ run, entry.name, entry.start, entry.end - entry.start, entry.thread });
+            try out.print("{{\"run\":{d},\"phase\":\"{s}\",\"start_ns\":{d},\"ns\":{d},\"thread\":{d},\"footprint\":{d},\"peak\":{d},\"heap\":{d}}}\n", .{ run, entry.name, entry.start, entry.end - entry.start, entry.thread, entry.footprint.now, entry.footprint.peak, entry.footprint.heap });
         }
     }
     const extra = [_]struct { []const u8, u64 }{ .{ "elaborate.statements", statements }, .{ "elaborate.expressions", expressions }, .{ "dropped", used.load(.monotonic) -| capacity } };
