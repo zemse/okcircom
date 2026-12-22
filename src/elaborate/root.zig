@@ -86,8 +86,12 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     const rows = try owned.arena.allocator().create(std.heap.ArenaAllocator);
     rows.* = .init(std.heap.page_allocator);
     owned.value.rows = rows;
+    // Without a witness plan the assembly reads no more of the execution than the nodes' shapes and flattened
+    // rows, kept here, so the execution's scratch is unmapped before the rows are filled.
+    var shapes = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer shapes.deinit();
     const assemble_start = api.phases.begin();
-    const assembled = try assemble(owned.arena.allocator(), rows.allocator(), scratch.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
+    const assembled = try assemble(owned.arena.allocator(), rows.allocator(), if (build.plan) scratch.allocator() else shapes.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names, if (build.plan) null else &scratch);
     owned.value = assembled;
     owned.value.rows = rows;
     const functions = try owned.arena.allocator().alloc(ir.Function, if (build.plan) executor.functions.items.len else 0);
@@ -164,10 +168,10 @@ const Assembly = struct {
         const own = self.subtree[node_index];
         if (tasks) |list| if (own.chunks.len > 0) {
             for (own.chunks, 0..) |start, chunk| try list.append(arena, .{ .node = node_index, .offset = offset, .path = path, .at = .{ .row = at.row + chunk * chunk_rows, .term = at.term + start }, .chunk = @intCast(chunk) });
-            at.row += node.rows.len;
+            at.row += self.flats[node_index].counts.len;
             at.term += own.own_terms;
         };
-        if (tasks == null or own.chunks.len == 0) self.fill(at, node_index, 0, node.rows.len, offset);
+        if (tasks == null or own.chunks.len == 0) self.fill(at, node_index, 0, self.flats[node_index].counts.len, offset);
         const children = try arena.alloc(api.InstanceId, if (self.plan) node.edges.len else 0);
         for (node.edges, 0..) |edge, position| {
             const child_path = try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, edge.label });
@@ -240,7 +244,7 @@ const Assembly = struct {
                         var at = task.at;
                         if (task.chunk) |chunk| {
                             const begin = @as(usize, chunk) * chunk_rows;
-                            state.assembly.fill(&at, task.node, begin, @min(state.assembly.nodes[task.node].rows.len, begin + chunk_rows), task.offset);
+                            state.assembly.fill(&at, task.node, begin, @min(state.assembly.flats[task.node].counts.len, begin + chunk_rows), task.offset);
                             continue;
                         }
                         _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, null) catch |err| {
@@ -414,7 +418,10 @@ fn sameInstantiation(left: execute.Node, right: execute.Node) bool {
     return true;
 }
 
-fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.Allocator, nodes: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool) api.Failure!api.Elaborated {
+/// With `execution`, the arena of `executed`'s nodes, which `scratch` is not: it is freed once the nodes' shapes are
+/// copied to `scratch`, before the rows are filled.
+fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.Allocator, executed: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool, execution: ?*std.heap.ArenaAllocator) api.Failure!api.Elaborated {
+    var nodes = executed;
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
     _ = try api.SignalId.fromIndex(count);
@@ -439,6 +446,21 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
         .subtree = subtree,
         .flats = try Flat.of(scratch, nodes, subtree, lanes),
     };
+    const local_names = if (names) &.{} else try localNames(arena, nodes);
+    const inputs = try arena.alloc(api.SignalId, main.inputs);
+    var position: usize = 0;
+    for (main.locals, 1..) |local, id| {
+        if (local.kind != .input) continue;
+        inputs[position] = @fromBackingInt(@as(u32, @intCast(id)));
+        position += 1;
+    }
+    if (execution) |state| {
+        std.debug.assert(!plan);
+        nodes = try shapesOf(scratch, nodes, names);
+        assembly.nodes = nodes;
+        state.deinit();
+        state.* = .init(std.heap.page_allocator);
+    }
     if (!names) assembly.of[0] = 0;
     // Subtrees fill disjoint ranges, so they go to lanes when names, the bulk of eager allocations, wait and no
     // custom component appends to the ordered lists.
@@ -458,13 +480,6 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
     const protected = try arena.alloc(api.SignalId, base + assembly.protected.items.len);
     for (protected[0..base], 0..) |*signal, index| signal.* = @fromBackingInt(@as(u32, @intCast(index)));
     @memcpy(protected[base..], assembly.protected.items);
-    const inputs = try arena.alloc(api.SignalId, main.inputs);
-    var position: usize = 0;
-    for (main.locals, 1..) |local, id| {
-        if (local.kind != .input) continue;
-        inputs[position] = @fromBackingInt(@as(u32, @intCast(id)));
-        position += 1;
-    }
     const bodies = try arena.alloc(ir.Body, nodes.len);
     for (nodes, bodies) |node, *body| body.* = if (plan) try copyBody(arena, node.body) else .{ .name = "", .template = node.body.template, .signals = &.{}, .components = &.{}, .registers = 0, .locals = 0, .blocks = &.{} };
     return .{
@@ -477,7 +492,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
             .private_inputs = main.inputs - main.public_inputs,
             .label_count = count,
             .custom_gates = if (custom_gates) .{ .gates = gates, .uses = assembly.uses.items } else null,
-            .names = if (names) null else .{ .instances = assembly.paths, .of = assembly.of, .locals = try localNames(arena, nodes) },
+            .names = if (names) null else .{ .instances = assembly.paths, .of = assembly.of, .locals = local_names },
         },
         .witness = .{
             .bodies = bodies,
@@ -487,6 +502,36 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
             .input_signals = inputs,
         },
     };
+}
+
+/// What the assembly reads of `nodes` once their rows are flattened, without a witness plan, in `arena`: their locals,
+/// with names when `names`, edges, row spans and custom signals.
+fn shapesOf(arena: std.mem.Allocator, nodes: []const execute.Node, names: bool) error{OutOfMemory}![]const execute.Node {
+    const copies = try arena.alloc(execute.Node, nodes.len);
+    for (copies, nodes) |*copy, node| {
+        const locals = try arena.dupe(execute.Local, node.locals);
+        for (locals) |*local| local.name = if (names) try arena.dupe(u8, local.name) else "";
+        const edges = try arena.dupe(execute.Edge, node.edges);
+        for (edges) |*edge| edge.label = try arena.dupe(u8, edge.label);
+        copy.* = .{
+            .template = node.template,
+            .name = "",
+            .params = &.{},
+            .locals = locals,
+            .declared = &.{},
+            .outputs = node.outputs,
+            .inputs = node.inputs,
+            .public_inputs = node.public_inputs,
+            .total = node.total,
+            .edges = edges,
+            .rows = &.{},
+            .spans = try arena.dupe(?api.Span, node.spans),
+            .body = .{ .name = "", .template = node.body.template, .signals = &.{}, .components = &.{}, .registers = 0, .locals = 0, .blocks = &.{} },
+            .slot_edges = &.{},
+            .custom = if (node.custom) |custom| .{ .arguments = &.{}, .parameters = &.{}, .tags = &.{}, .ordered = try arena.dupe(u32, custom.ordered) } else null,
+        };
+    }
+    return copies;
 }
 
 /// Per node, its locals' names, copied out of the executor's scratch.
