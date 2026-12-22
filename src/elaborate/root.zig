@@ -63,7 +63,9 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     var owned = try api.Owned(api.Elaborated).init(allocator);
     owned.value.rows = null;
     errdefer owned.deinit();
-    var scratch = std.heap.ArenaAllocator.init(allocator);
+    // In pages of its own, unmapped on return: macOS's malloc keeps freed memory in the footprint, where the later
+    // stages, which map theirs, would not reuse it.
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer scratch.deinit();
     var stack: Stack = .{ .child = allocator };
     defer stack.deinit();
@@ -79,9 +81,10 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     if (executor.invalid_length) |span| {
         if (report == null or report.?.arena == null) return executor.fail(.invalid_array_size, span);
     } else if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
-    // The rows and their terms get an arena of their own, so the compilation can free them once O2 read them.
+    // The rows and their terms get an arena of their own, in pages, so the compilation can unmap them once O2 read
+    // them.
     const rows = try owned.arena.allocator().create(std.heap.ArenaAllocator);
-    rows.* = .init(allocator);
+    rows.* = .init(std.heap.page_allocator);
     owned.value.rows = rows;
     const assemble_start = api.phases.begin();
     const assembled = try assemble(owned.arena.allocator(), rows.allocator(), scratch.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names);
