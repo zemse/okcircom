@@ -695,7 +695,8 @@ test "laterWire finds the template each body assigns a component name, the same 
         try testing.expect(try ex.laterWire(&q, c, &.{x}) == null);
         try testing.expect(try ex.laterWire(&q, x, &.{y}) == null);
     }
-    try testing.expectEqual(@as(u32, 3), ex.assigned.count());
+    try testing.expectEqual(@as(u32, 2), ex.assigned.count());
+    try testing.expectEqual(@as(u32, 2), ex.walked.count());
 }
 
 fn elaborateTyped(allocator: std.mem.Allocator, typed: api.TypedProgram) !void {

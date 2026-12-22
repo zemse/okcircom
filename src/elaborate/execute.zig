@@ -871,8 +871,10 @@ pub const Executor = struct {
     invalid_length: ?api.Span = null,
     /// Cells a lane bound to their nodes so far (`resolveReads`), the stamp of `Component.facts`.
     binds: u64 = 0,
-    /// `assignedTemplate` of each template's body and component name `laterWire` asked for.
-    assigned: std.AutoHashMapUnmanaged(Assigned, ?u32) = .empty,
+    /// The template each template's body last assigns to each component name (`assignedTemplates`), for
+    /// the bodies `laterWire` asked about, which `walked` holds.
+    assigned: std.AutoHashMapUnmanaged(Assigned, u32) = .empty,
+    walked: std.AutoHashMapUnmanaged(u32, void) = .empty,
 
     // ------------------------------------------------------------------ support
 
@@ -2084,12 +2086,9 @@ pub const Executor = struct {
     /// an arm read of that component before it is created. Null when no call or declaration is found.
     pub fn laterWire(self: *Executor, frame: *Frame, name: api.NameId, members: []const api.NameId) api.Failure!?LaterWire {
         if (members.len == 0) return null;
-        const key: Assigned = .{ .template = frame.template, .name = name };
-        const template = (self.assigned.get(key) orelse found: {
-            const found = try self.assignedTemplate(self.templates.items[frame.template].body, name, null, 0);
-            try self.assigned.put(self.scratch, key, found);
-            break :found found;
-        }) orelse return null;
+        if (!(try self.walked.getOrPut(self.scratch, frame.template)).found_existing)
+            try self.assignedTemplates(self.templates.items[frame.template].body, frame.template, 0);
+        const template = self.assigned.get(.{ .template = frame.template, .name = name }) orelse return null;
         var declaration = try self.wireNamed(self.templates.items[template].body, members[0], 0) orelse return null;
         for (members[1..]) |member| {
             const body = try self.busBody(declaration.bus orelse return null) orelse return null;
@@ -2121,32 +2120,28 @@ pub const Executor = struct {
     /// A component `name` the body of template `template` assigns, the key of `Executor.assigned`.
     const Assigned = struct { template: u32, name: api.NameId };
 
-    /// The last template call statement `id` assigns to component `name`, after `found`.
-    fn assignedTemplate(self: *Executor, id: api.NodeId, name: api.NameId, found: ?u32, depth: usize) api.Failure!?u32 {
+    /// Records in `assigned` the template each template call statement `id` assigns to a component name,
+    /// later statements replacing earlier ones.
+    fn assignedTemplates(self: *Executor, id: api.NodeId, template: u32, depth: usize) api.Failure!void {
         if (depth >= max_depth) return self.fail(.capacity, null);
         const item = try self.get(id);
-        var result = found;
         switch (item.data) {
-            .block, .initialization => |items| for (items) |inner| {
-                result = try self.assignedTemplate(inner, name, result, depth + 1);
-            },
+            .block, .initialization => |items| for (items) |inner| try self.assignedTemplates(inner, template, depth + 1),
             .if_statement => |branch| {
-                result = try self.assignedTemplate(branch.yes, name, result, depth + 1);
-                if (branch.no) |no| result = try self.assignedTemplate(no, name, result, depth + 1);
+                try self.assignedTemplates(branch.yes, template, depth + 1);
+                if (branch.no) |no| try self.assignedTemplates(no, template, depth + 1);
             },
-            .while_statement => |branch| result = try self.assignedTemplate(branch.body, name, result, depth + 1),
-            .for_statement => |branch| result = try self.assignedTemplate(branch.body, name, result, depth + 1),
-            .assignment => |assignment| if (assignment.kind == .variable and try self.rootName(assignment.target) == name) {
-                if (try self.calledTemplate(assignment.value, depth + 1)) |template| result = template;
+            .while_statement => |branch| try self.assignedTemplates(branch.body, template, depth + 1),
+            .for_statement => |branch| try self.assignedTemplates(branch.body, template, depth + 1),
+            .assignment => |assignment| if (assignment.kind == .variable) if (try self.rootName(assignment.target)) |name| {
+                if (try self.calledTemplate(assignment.value, depth + 1)) |called| try self.assigned.put(self.scratch, .{ .template = template, .name = name }, called);
             },
-            .declaration => |declaration| if (declaration.kind == .component and try self.canon(declaration.name, item.span) == name) {
-                if (declaration.initializer) |value| if (try self.calledTemplate(value, depth + 1)) |template| {
-                    result = template;
-                };
+            .declaration => |declaration| if (declaration.kind == .component) if (declaration.initializer) |value| {
+                const name = try self.canon(declaration.name, item.span);
+                if (try self.calledTemplate(value, depth + 1)) |called| try self.assigned.put(self.scratch, .{ .template = template, .name = name }, called);
             },
             else => {},
         }
-        return result;
     }
 
     /// The template a component's value `id` calls, the first arm's of an inline switch (`infer_component_types`).
