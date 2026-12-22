@@ -871,6 +871,8 @@ pub const Executor = struct {
     invalid_length: ?api.Span = null,
     /// Cells a lane bound to their nodes so far (`resolveReads`), the stamp of `Component.facts`.
     binds: u64 = 0,
+    /// `assignedTemplate` of each template's body and component name `laterWire` asked for.
+    assigned: std.AutoHashMapUnmanaged(Assigned, ?u32) = .empty,
 
     // ------------------------------------------------------------------ support
 
@@ -2082,7 +2084,12 @@ pub const Executor = struct {
     /// an arm read of that component before it is created. Null when no call or declaration is found.
     pub fn laterWire(self: *Executor, frame: *Frame, name: api.NameId, members: []const api.NameId) api.Failure!?LaterWire {
         if (members.len == 0) return null;
-        const template = try self.assignedTemplate(self.templates.items[frame.template].body, name, null, 0) orelse return null;
+        const key: Assigned = .{ .template = frame.template, .name = name };
+        const template = (self.assigned.get(key) orelse found: {
+            const found = try self.assignedTemplate(self.templates.items[frame.template].body, name, null, 0);
+            try self.assigned.put(self.scratch, key, found);
+            break :found found;
+        }) orelse return null;
         var declaration = try self.wireNamed(self.templates.items[template].body, members[0], 0) orelse return null;
         for (members[1..]) |member| {
             const body = try self.busBody(declaration.bus orelse return null) orelse return null;
@@ -2110,6 +2117,9 @@ pub const Executor = struct {
         const shape = frame.shape orelse return null;
         return if (shape.len == dims.len) shape else null;
     }
+
+    /// A component `name` the body of template `template` assigns, the key of `Executor.assigned`.
+    const Assigned = struct { template: u32, name: api.NameId };
 
     /// The last template call statement `id` assigns to component `name`, after `found`.
     fn assignedTemplate(self: *Executor, id: api.NodeId, name: api.NameId, found: ?u32, depth: usize) api.Failure!?u32 {

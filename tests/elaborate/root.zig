@@ -655,6 +655,49 @@ test "elaboration is deterministic" {
     for (first.value.circuit.signals, second.value.circuit.signals) |x, y| try testing.expectEqualStrings(x.name, y.name);
 }
 
+test "laterWire finds the template each body assigns a component name, the same once remembered" {
+    const source =
+        \\template A() { signal input x[2]; }
+        \\template B() { signal input y; }
+        \\template P() { component c; c = A(); }
+        \\template Q(n) { component c; if (n == 1) { c = A(); } else { c = B(); } }
+        \\component main = P();
+    ;
+    const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = source };
+    var tokens = try lexer.tokenize(testing.allocator, src);
+    defer tokens.deinit();
+    var typed = try semantic.check(testing.allocator, &.{src}, &.{tokens.value}, null);
+    defer typed.deinit();
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var ex: lane.Executor = .{ .scratch = arena.allocator(), .program = typed.value.program, .report = null };
+    _ = try ex.prepare();
+    const named = struct {
+        fn id(executor: *lane.Executor, text: []const u8) !api.NameId {
+            for (executor.program.names, 0..) |name, index| {
+                if (std.mem.eql(u8, name, text)) return executor.canon(try api.NameId.fromIndex(index), null);
+            }
+            return error.TestUnexpectedResult;
+        }
+    };
+    const c = try named.id(&ex, "c");
+    const x = try named.id(&ex, "x");
+    const y = try named.id(&ex, "y");
+    var p: lane.Frame = .{ .template = ex.templateNamed(try named.id(&ex, "P")).?, .params = &.{}, .public = &.{}, .is_main = false };
+    var q: lane.Frame = .{ .template = ex.templateNamed(try named.id(&ex, "Q")).?, .params = &.{}, .public = &.{}, .is_main = false };
+    for (0..2) |_| {
+        // `c` of P is an A; `c` of Q is a B, the last call of its branches.
+        const in_p = (try ex.laterWire(&p, c, &.{x})).?;
+        try testing.expectEqual(@as(usize, 1), in_p.dimensions.len);
+        try testing.expect(!in_p.bus);
+        try testing.expect(try ex.laterWire(&p, c, &.{y}) == null);
+        try testing.expectEqual(@as(usize, 0), (try ex.laterWire(&q, c, &.{y})).?.dimensions.len);
+        try testing.expect(try ex.laterWire(&q, c, &.{x}) == null);
+        try testing.expect(try ex.laterWire(&q, x, &.{y}) == null);
+    }
+    try testing.expectEqual(@as(u32, 3), ex.assigned.count());
+}
+
 fn elaborateTyped(allocator: std.mem.Allocator, typed: api.TypedProgram) !void {
     var result = try lane.elaborate(allocator, typed);
     result.deinit();
