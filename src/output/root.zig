@@ -16,6 +16,8 @@ pub const json = @import("json.zig");
 pub const decimal = @import("decimal.zig");
 /// `--json-bin`: the `--json` rows in binary form, and its reader.
 pub const constraints_bin = @import("constraints_bin.zig");
+/// `okcircom o2-substitution`: the substitution log to and from `.okcircomsub`.
+pub const okcircomsub = @import("okcircomsub.zig");
 /// Chunked loops on worker threads.
 pub const lanes = @import("lanes.zig");
 
@@ -94,6 +96,7 @@ test {
     _ = json;
     _ = decimal;
     _ = constraints_bin;
+    _ = okcircomsub;
     _ = lanes;
 }
 

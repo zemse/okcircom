@@ -921,6 +921,7 @@ const Probe = struct {
 };
 
 fn invoke(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, invocation: Console, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
+    if (args.len > 0 and std.mem.eql(u8, args[0], cli.substitution_command)) return substitutionCommand(allocator, io, invocation, args[1..], out, err);
     const parsed = try cli.parse(arena, args);
     const matches = switch (parsed) {
         .help => {
@@ -957,6 +958,63 @@ fn invoke(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, in
         return failedRun(err);
     }
     return compileCommand(allocator, arena, io, request_command, out, err);
+}
+
+/// `okcircom o2-substitution`: packs a substitution log into `.okcircomsub` or unpacks one. The output appears
+/// whole, replacing any file there, or not at all.
+fn substitutionCommand(allocator: std.mem.Allocator, io: std.Io, invocation: Console, args: []const []const u8, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
+    const command = switch (cli.parseSubstitution(args)) {
+        .help => {
+            out.print("USAGE:\n    {s}{s}", .{ invocation.program, cli.substitution_help }) catch {};
+            return 0;
+        },
+        .usage_error => |message| {
+            err.print("okcircom: error[InvalidArgument]: {s} {s}\n\nFor more information try {s} {s} --help\n", .{ cli.substitution_command, message, invocation.program, cli.substitution_command }) catch {};
+            return exit_failure;
+        },
+        .command => |found| found,
+    };
+    const input = std.Io.Dir.cwd().readFileAlloc(io, command.input, allocator, .unlimited) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        else => {
+            complain(err, @errorName(e), "cannot read", command.input);
+            return exit_failure;
+        },
+    };
+    defer allocator.free(input);
+    var atomic = std.Io.Dir.cwd().createFileAtomic(io, command.output, .{ .replace = true }) catch |e| {
+        complain(err, @errorName(e), "cannot write", command.output);
+        return exit_failure;
+    };
+    defer atomic.deinit(io);
+    var buffer: [1 << 16]u8 = undefined;
+    var writer = atomic.file.writerStreaming(io, &buffer);
+    var diagnostic: output.okcircomsub.Diagnostic = .{};
+    const converted = switch (command.direction) {
+        .from_circom => output.okcircomsub.pack(allocator, input, &writer.interface, &diagnostic),
+        .to_circom => output.okcircomsub.unpack(allocator, input, &writer.interface, &diagnostic),
+    };
+    converted catch |e| {
+        switch (e) {
+            error.OutOfMemory => return error.OutOfMemory,
+            error.WriteFailed => complain(err, if (writer.err) |cause| @errorName(cause) else "WriteFailed", "cannot write", command.output),
+            error.InvalidLog => err.print("okcircom: error[InvalidLog]: line {d}, column {d}: {s}: {s}\n", .{ diagnostic.line, diagnostic.column, diagnostic.message, command.input }) catch {},
+            error.InvalidFormat, error.UnsupportedVersion => if (diagnostic.stream) |stream| {
+                err.print("okcircom: error[{s}]: the {t} stream {s}: {s}\n", .{ @errorName(e), stream, diagnostic.message, command.input }) catch {};
+            } else complain(err, @errorName(e), diagnostic.message, command.input),
+        }
+        return exit_failure;
+    };
+    writer.interface.flush() catch {
+        complain(err, if (writer.err) |cause| @errorName(cause) else "WriteFailed", "cannot write", command.output);
+        return exit_failure;
+    };
+    atomic.replace(io) catch |e| {
+        complain(err, @errorName(e), "cannot write", command.output);
+        return exit_failure;
+    };
+    console.written(out, command.output) catch {};
+    return 0;
 }
 
 fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, cmd: cli.Command, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {

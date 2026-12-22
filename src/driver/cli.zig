@@ -2,7 +2,7 @@
 //! clap's app/parser.rs, validator.rs, usage.rs and errors.rs), with the same flags, options, defaults, value
 //! forms, `--` handling, help, version and error texts, plus the okcircom extensions `--wtns`,
 //! `--strict-witness`, `--zig`, `--rust`, `--json-bin` and `--threads`. `settle` then applies circom's own input checks in
-//! its order.
+//! its order. `okcircom o2-substitution` is a command of okcircom's own (`parseSubstitution`).
 const std = @import("std");
 const api = @import("api");
 
@@ -481,7 +481,71 @@ pub const extensions_help =
     \\        --threads <count>      Runs each parallel stage on at most <count> threads, 1 keeping the run on one;
     \\                               by default the CPU count, at most 12. Outputs are the same for every count
     \\
+    \\OKCIRCOM COMMANDS:
+    \\    o2-substitution    Converts a --simplification_substitution log (--O2 or --O1) to and from .okcircomsub,
+    \\                       a compact binary form; o2-substitution --help says how
+    \\
 ;
+
+/// The first argument that runs `okcircom o2-substitution` instead of a compilation.
+pub const substitution_command = "o2-substitution";
+
+/// `okcircom o2-substitution --help`, after the program name.
+pub const substitution_help =
+    \\ o2-substitution (--from-circom <IN.json> <OUT.okcircomsub> | --to-circom <IN.okcircomsub> <OUT.json>)
+    \\
+    \\Converts the substitution log --simplification_substitution writes, <stem>_substitutions.json (at --O2 or
+    \\--O1, from Circom or okcircom), to and from .okcircomsub, a compact binary form fit to commit in its place
+    \\(docs/design/okcircomsub-v1.md). Circom writes the log's entries in no fixed order; --to-circom writes the
+    \\same lines sorted by signal, and logs with the same lines pack to the same bytes.
+    \\
+    \\FLAGS:
+    \\        --from-circom    Packs the JSON log <IN.json> into <OUT.okcircomsub>
+    \\        --to-circom      Unpacks <IN.okcircomsub> into the JSON log <OUT.json>
+    \\    -h, --help           Prints help information
+    \\
+;
+
+pub const Direction = enum { from_circom, to_circom };
+
+pub const Substitution = struct { direction: Direction, input: []const u8, output: []const u8 };
+
+pub const SubstitutionParsed = union(enum) {
+    help,
+    /// What is wrong with the arguments.
+    usage_error: []const u8,
+    command: Substitution,
+};
+
+/// The arguments after `o2-substitution`: one of `--from-circom` and `--to-circom`, and the input then the output
+/// path; after `--` every argument is a path.
+pub fn parseSubstitution(argv: []const []const u8) SubstitutionParsed {
+    const one_direction = "give exactly one of --from-circom and --to-circom";
+    const two_paths = "give two paths, the input then the output";
+    var direction: ?Direction = null;
+    var paths: [2][]const u8 = undefined;
+    var count: usize = 0;
+    var trailing = false;
+    for (argv) |arg| {
+        if (!trailing and arg.len > 1 and arg[0] == '-') {
+            if (std.mem.eql(u8, arg, "--")) {
+                trailing = true;
+            } else if (std.mem.eql(u8, arg, "-h") or std.mem.eql(u8, arg, "--help")) {
+                return .help;
+            } else if (std.mem.eql(u8, arg, "--from-circom") or std.mem.eql(u8, arg, "--to-circom")) {
+                if (direction != null) return .{ .usage_error = one_direction };
+                direction = if (arg[2] == 'f') .from_circom else .to_circom;
+            } else return .{ .usage_error = "unknown argument" };
+            continue;
+        }
+        if (count == paths.len) return .{ .usage_error = two_paths };
+        paths[count] = arg;
+        count += 1;
+    }
+    if (direction == null) return .{ .usage_error = one_direction };
+    if (count != paths.len) return .{ .usage_error = two_paths };
+    return .{ .command = .{ .direction = direction.?, .input = paths[0], .output = paths[1] } };
+}
 
 /// `--prime` names Circom accepts (input_user.rs `get_prime`), each compiled in its own field (B36).
 pub const Prime = api.Prime;
@@ -871,6 +935,20 @@ test "spelling suggestions match strsim's Jaro-Winkler" {
     for ([_]Case{ .{ "O", "O0" }, .{ "O3", null }, .{ "o0", null }, .{ "outptu", "output" }, .{ "link", null }, .{ "O2rounds", "O2round" }, .{ "simplification", "simplification_substitution" }, .{ "zi", null } }) |case| {
         const found = try suggest(arena, case[0]);
         if (case[1]) |name| try std.testing.expectEqualStrings(name, args[found.?].long.?) else try std.testing.expect(found == null);
+    }
+}
+
+test "o2-substitution takes one direction and two paths" {
+    const from = parseSubstitution(&.{ "--from-circom", "a.json", "b.okcircomsub" }).command;
+    try std.testing.expectEqual(Direction.from_circom, from.direction);
+    try std.testing.expectEqualStrings("a.json", from.input);
+    try std.testing.expectEqualStrings("b.okcircomsub", from.output);
+    const to = parseSubstitution(&.{ "a.okcircomsub", "--to-circom", "--", "-b.json" }).command;
+    try std.testing.expectEqual(Direction.to_circom, to.direction);
+    try std.testing.expectEqualStrings("-b.json", to.output);
+    try std.testing.expect(parseSubstitution(&.{ "--to-circom", "-h" }) == .help);
+    for ([_][]const []const u8{ &.{}, &.{ "a", "b" }, &.{ "--from-circom", "a" }, &.{ "--from-circom", "a", "b", "c" }, &.{ "--from-circom", "--to-circom", "a", "b" }, &.{ "--from-circom", "--from-circom", "a", "b" }, &.{ "--from-circom", "-o", "a", "b" } }) |argv| {
+        try std.testing.expect(parseSubstitution(argv) == .usage_error);
     }
 }
 
