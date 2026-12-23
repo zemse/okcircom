@@ -663,11 +663,16 @@ fn weakWarning(ex: *Executor, frame: *Frame, dims: []const usize, access: []cons
 const Literal = struct { value: Value, rows: []const Element, folded: bool, aligned: bool };
 
 /// `ArrayInLine`: rows padded with zeros to the largest length in each dimension. A folded element is one
-/// cell, and an element with more dimensions than the first crashes the reference.
+/// cell, and an element with more dimensions than the first crashes the reference (`execute.rs:1032`); where
+/// every element's array has the same lengths, okcircom unfolds them instead (`unfold`).
 fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span: api.Span) api.Failure!Literal {
     if (elements.len == 0) return ex.malformed(span);
     const rows = try ex.scratch.alloc(Element, elements.len);
     for (elements, rows) |id, *row| row.* = try element(ex, frame, id);
+    for (rows[1..]) |row| if (row.value.dims.len > rows[0].value.dims.len) {
+        try unfold(ex, rows, span);
+        break;
+    };
     const first = rows[0].value;
     const dims = try ex.scratch.alloc(usize, first.dims.len + 1);
     dims[0] = elements.len;
@@ -720,6 +725,25 @@ fn arrayLiteral(ex: *Executor, frame: *Frame, elements: []const api.NodeId, span
         }
     }
     return .{ .value = value, .rows = rows, .folded = true, .aligned = true };
+}
+
+/// An inline array whose first element is folded to one cell, a later one having more dimensions: the
+/// reference crashes building it at constraint generation. The array the source writes is clear when each
+/// element's array, the witness of a folded one, has the same lengths: each folded element becomes its
+/// witness, its cells unknown, the rows the witness code stores. Otherwise okcircom refuses it.
+fn unfold(ex: *Executor, rows: []Element, span: api.Span) api.Failure!void {
+    const refusal = "an inline array whose element has more dimensions than its first crashes the reference";
+    const dims = (rows[0].witness orelse return ex.unsupported(span, refusal)).dims;
+    for (rows) |row| {
+        const own = if (row.witness) |witness| witness.dims else row.value.dims;
+        if (row.whole or !std.mem.eql(usize, own, dims)) return ex.unsupported(span, refusal);
+    }
+    for (rows) |*row| {
+        const witness = row.witness orelse continue;
+        const cells = try ex.scratch.alloc(Cell, witness.cells.len);
+        for (cells, witness.cells) |*cell, source| cell.* = .{ .value = .non_quadratic, .register = source.register };
+        row.* = .{ .value = .{ .dims = witness.dims, .cells = cells } };
+    }
 }
 
 /// A value as both passes of the reference see it: `value` at constraint generation, and `witness` when the

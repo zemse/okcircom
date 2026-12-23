@@ -191,13 +191,27 @@ test "accepted fixtures elaborate to valid witness plans" {
     }
 }
 
-test "array forms that crash the reference fail closed" {
+test "an inline array whose first element is folded compiles when every row has the same lengths" {
+    // A folded element (an inline switch over arrays with an unknown condition, or a partial read through an
+    // unknown index) is one cell at constraint generation; first in an inline array whose later rows are arrays,
+    // it panics the reference (execute.rs, index out of bounds). Its rows are those of the source.
     const sources = [_][]const u8{
-        // A folded element (an inline switch over arrays with an unknown condition, or a partial read through
-        // an unknown index) is one cell at constraint generation; first in an inline array whose later rows
-        // are arrays, it panics the reference (execute.rs, index out of bounds).
         "template T() { signal input a; signal output o; var v[2][2] = [a == 1 ? [1, 2] : [3, 4], [5, 6]]; o <-- v[1][0]; o === a; } component main = T();",
         "template T() { signal input a; signal output o; var v[2][2] = [[1, 2], [3, 4]]; var w[2][2] = [v[a], [5, 6]]; o <-- w[1][0]; o === a; } component main = T();",
+    };
+    for (sources) |bytes| {
+        errdefer std.debug.print("source {s}\n", .{bytes});
+        const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = bytes };
+        var compiled = try circom.compileSources(testing.allocator, &.{src}, .{}, null, null);
+        compiled.deinit();
+    }
+}
+
+test "array forms that crash the reference fail closed" {
+    const sources = [_][]const u8{
+        // A whole signal of a component array whose instances declare it with different lengths, read through an
+        // unknown index first in an inline array whose next row is an array: its row length depends on the run.
+        "template S(n) { signal input in; signal output q[n]; for (var i = 0; i < n; i++) q[i] <== in; } template T() { signal input a; signal output o; component c[2]; for (var j = 0; j < 2; j++) { c[j] = S(j + 1); c[j].in <== a; } var k = a > 1 ? 1 : 0; var v[2][2] = [c[k].q, [1, 2]]; o <-- v[1][1]; } component main = T();",
     };
     for (sources) |bytes| {
         errdefer std.debug.print("source {s}\n", .{bytes});

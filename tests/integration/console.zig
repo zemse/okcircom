@@ -104,7 +104,8 @@ fn contains(files: []const []const u8, wanted: []const []const u8) bool {
 
 /// Sources of listed cases where the reference panics (exit 101) and okcircom compiles instead (COMPATIBILITY.md
 /// section 9): sugar left in a branch without braces, a function length read from a loop variable, `_` in a
-/// function and a tag read constraint generation does not evaluate.
+/// function, a tag read constraint generation does not evaluate, an inline array whose first element is folded
+/// to one cell, and an inline array of bus arrays of no elements.
 const improved = [_][]const u8{
     "rp0001_bare_return_array.circom",
     "rp0002_bare_switch_template.circom",
@@ -140,6 +141,10 @@ const improved = [_][]const u8{
     "tb19_arm_later_component_bus_field_tag_named_like_signal_o1.circom",
     "ua15_arm_component_output_tag_o1.circom",
     "ua16_arm_own_signal_tag_o1.circom",
+    "a0347_folded_switch_in_inline.circom",
+    "a0347c_unknown_index_in_inline.circom",
+    "al39_inline_array_unknown_index_whole_signal_same_lengths_o1.circom",
+    "l2_p19_empty_bus_array.circom",
 };
 
 /// Sources of `improved` whose tag read `--wasm`, `--wat` and `--c` do not generate yet: those cases must fail

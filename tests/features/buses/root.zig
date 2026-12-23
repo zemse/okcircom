@@ -237,8 +237,6 @@ test "bus forms left unsupported fail closed" {
     const sources = [_][]const u8{
         // A whole bus of a component array read through an unknown index, as the value of a store through one.
         "bus B() { signal x; } template C() { B output out; out.x <== 1; } template T() { signal input i; component c[2]; c[0] = C(); c[1] = C(); B output o[2]; o[i] <-- c[i].out; } component main = T();",
-        // An inline array of bus arrays of no elements: the reference panics comparing their first buses.
-        "bus B() { signal x; } template T() { input B() p[0]; input B() q[0]; output B() o[2][0]; o <== [p, q]; } component main = T();",
     };
     for (sources) |bytes| {
         errdefer std.debug.print("source {s}\n", .{bytes});
@@ -246,6 +244,14 @@ test "bus forms left unsupported fail closed" {
         try testing.expectError(error.UnsupportedFeature, circom.compileSources(testing.allocator, &.{source(bytes)}, .{}, null, &report));
         try testing.expectEqualStrings("unsupported_feature", report.code);
     }
+}
+
+test "an inline array of bus arrays of no elements stores nothing" {
+    // The reference panics comparing their first buses (memory_slice.rs:378).
+    const bytes = "bus B() { signal x; } template T() { input B() p[0]; input B() q[0]; output B() o[2][0]; o <== [p, q]; } component main = T();";
+    var compiled = try circom.compileSources(testing.allocator, &.{source(bytes)}, .{}, null, null);
+    defer compiled.deinit();
+    try testing.expectEqualStrings("", compiled.value.sym);
 }
 
 test "bus knownness reports come before every template's" {

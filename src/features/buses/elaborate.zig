@@ -1042,8 +1042,8 @@ fn inlineBuses(ex: *Executor, frame: *Frame, state: *State, item: api.Node) api.
     };
     const first = values[0].place;
     for (values[1..]) |value| if (!std.mem.eql(usize, value.place.dims, first.dims)) return ex.fail(.multiple_sizes_inline_buses, item.span);
-    // The reference reads each element's first bus to compare instances, panicking on none (memory_slice.rs:378).
-    if (try count(ex, first.dims, item.span) == 0) return ex.unsupported(item.span, "an inline array of bus arrays of no elements crashes the reference");
+    // The reference reads each element's first bus to compare instances and panics on none (memory_slice.rs:378);
+    // the declarations give the instances, so an inline array of bus arrays of no elements has none to store.
     for (values) |value| if (value.place.instance.? != first.instance.?) return ex.fail(.different_buses_inline, item.span);
     const dims = try ex.scratch.alloc(usize, first.dims.len + 1);
     dims[0] = elements.len;
