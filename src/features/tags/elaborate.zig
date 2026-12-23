@@ -14,7 +14,6 @@ const api = @import("api");
 const algebra = @import("algebra");
 const field = @import("field");
 const elaborate = @import("elaborate");
-const panics = @import("panics.zig");
 
 const execute = elaborate.execute;
 const Executor = execute.Executor;
@@ -153,7 +152,19 @@ const FrameTags = struct {
     marks: std.ArrayList(usize) = .empty,
     /// Set once a value can carry tags in this body.
     active: bool = false,
+    /// Tag reads in arms of inline switches with an unknown condition still without a value (`armRead`).
+    arms: std.ArrayList(ArmTag) = .empty,
 };
+
+/// A tag an arm of an inline switch with an unknown condition reads: of own signal or bus `index`, or of
+/// `member` of the component cell at `offset`, then the fields down to the tagged one and the tag (`path`).
+pub const ArmRead = union(enum) {
+    own: struct { index: u32, path: []const api.NameId },
+    component: struct { component: *Component, offset: usize, member: api.NameId, path: []const api.NameId },
+};
+
+/// An `ArmRead` whose tag has no value yet, and the constant at `register` that its value replaces.
+const ArmTag = struct { read: ArmRead, register: ir.Register, span: api.Span };
 
 /// Output tag values of an executed instance (`signal_to_tags`): the output, the fields down to the tagged
 /// one and the tag.
@@ -411,6 +422,7 @@ pub fn finish(_: ?*anyopaque, ex: *Executor, frame: *Frame) api.Failure!void {
     if (!lane.tagged or !frame.is_main) return;
     const tags = try frameOf(lane, ex, frame) orelse return;
     try checkComponents(lane, ex, tags);
+    try resolveArms(lane, ex, tags);
 }
 
 pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) api.Failure!?Value {
@@ -432,7 +444,15 @@ pub fn expression(_: ?*anyopaque, ex: *Executor, frame: *Frame, id: api.NodeId) 
         },
         .variable => return null,
     }
-    if (frame.arms != 0) return try armRead(ex, frame, id, item.span);
+    if (frame.arms != 0) {
+        const path = try ex.scratch.alloc(api.NameId, chain.members.len);
+        for (chain.members, path) |member, *name| name.* = member.name;
+        return try armRead(ex, frame, switch (symbol.data) {
+            .signal => |index| .{ .own = .{ .index = index, .path = path } },
+            .component => |component| .{ .component = .{ .component = component, .offset = try armOffset(ex, frame, component, chain.before, item.span), .member = path[0], .path = path[1..] } },
+            .variable => unreachable,
+        }, item.span);
+    }
     const tags = try frameOf(lane, ex, frame) orelse return ex.unsupported(item.span, "tags in a template the tags lane does not run are not supported");
     const value = switch (symbol.data) {
         .signal => |index| try readTag(ex, tags, index, chain.members[0].name, item.span),
@@ -1415,6 +1435,7 @@ fn instantiate(lane: *Lane, ex: *Executor, template: u32, params: []const Value,
         try run(lane, ex, tags, item);
     }
     try checkComponents(lane, ex, tags);
+    try resolveArms(lane, ex, tags);
     // `environment_get_value_tags_signal` over the outputs: valued tags the user defined.
     var outputs: std.ArrayList(OutputTag) = .empty;
     for (frame.signals.items, 0..) |signal, index| {
@@ -1656,19 +1677,77 @@ fn pendingCell(ex: *Executor, tags: *FrameTags, component: *Component, before: [
     return tags.cells.get(.{ .component = component, .offset = offset });
 }
 
-/// A tag read in an arm of an inline switch that constraint generation does not evaluate: the reference's
-/// `run_preprocessing` finds no type for it and panics (`merger.rs:668` and `merger.rs:676`) after `template instances`.
+/// What `resolveArms` refuses.
+pub const unvalued = "a tag without a value read in an arm of an inline switch with an unknown condition";
+
+/// A tag read the lane cannot follow in an arm of an inline switch with an unknown condition.
 pub fn armTag(ex: *Executor, span: api.Span) api.Failure {
-    return ex.unsupported(span, "a tag read in an arm of an inline switch with an unknown condition, which the reference panics on, is not supported");
+    return ex.unsupported(span, "a tag read in an arm of an inline switch with an unknown condition, in a template the tags lane does not run, is not supported");
 }
 
-/// A tag read `id` in such an arm: the reference never evaluates the arm, so the read stays in its code and
-/// `panics.Watch` refuses it once the elaboration ends, with circom's `template instances` printed, when it
-/// watches the read. Until then it reads as an unknown value.
-pub fn armRead(ex: *Executor, frame: *Frame, id: api.NodeId, span: api.Span) api.Failure!Value {
-    const watch = if (ex.observer()) |o| panics.Watch.of(o) else null;
-    if (watch == null or !try watch.?.watches(id)) return armTag(ex, span);
-    return try ex.scalar(.non_quadratic, try ex.constant(frame, 0));
+/// The cell of `component` at the indexes `before` of a tag read in such an arm, which must be known.
+pub fn armOffset(ex: *Executor, frame: *Frame, component: *Component, before: []const api.NodeId, span: api.Span) api.Failure!usize {
+    const at = try ex.indexes(frame, before, span) orelse return ex.unsupported(span, "a tag read of a component at an unknown index in an arm of an inline switch with an unknown condition is not supported");
+    const offset, _ = execute.locate(component.dims, at) orelse return ex.fail(.out_of_bounds, span);
+    return offset;
+}
+
+/// A tag read in an arm of an inline switch with an unknown condition. Constraint generation does not
+/// evaluate the arm, so the read stays in the reference's code, where `run_preprocessing` finds no type for
+/// it and panics (`merger.rs:661`, `668`, `676`) after `template instances`. A tag holds one value per
+/// instance, so okcircom reads that value: the one the tag has now, or else, as the arm's witness code runs
+/// only after the body, the one it has once the body ran (a component created later, or one waiting for
+/// its tagged inputs), a constant `resolveArms` sets.
+pub fn armRead(ex: *Executor, frame: *Frame, read: ArmRead, span: api.Span) api.Failure!Value {
+    const lane = try laneOf(ex);
+    const tags = try frameOf(lane, ex, frame) orelse return armTag(ex, span);
+    if (try armValue(lane, ex, tags, read, span)) |value| return try ex.scalar(.{ .number = value }, try ex.constant(frame, value));
+    const register = try frame.emitter.register();
+    try frame.emitter.emit(ex.scratch, .{ .constant = .{ .result = register, .value = algebra.expression.element(0) } });
+    try tags.arms.append(ex.scratch, .{ .read = read, .register = register, .span = span });
+    return try ex.scalar(.non_quadratic, register);
+}
+
+/// The value of the tag `read` names as the lane's state holds it, null while it has none.
+fn armValue(lane: *Lane, ex: *Executor, tags: *FrameTags, read: ArmRead, span: api.Span) api.Failure!?u256 {
+    switch (read) {
+        .own => |own| {
+            const last = own.path.len - 1;
+            const state = if (tags.buses.get(own.index)) |bus| state: {
+                var at = bus;
+                for (own.path[0..last]) |name| at = fieldTags(at, name) orelse return ex.malformed(span);
+                break :state at.state;
+            } else try observe(ex, tags, own.index);
+            const tag = findTag(state, own.path[last]) orelse return ex.malformed(span);
+            const value = tag.value orelse return null;
+            return if (tag.value_defined or state.remaining == 0) value else null;
+        },
+        .component => |wire| {
+            const last = wire.path.len - 1;
+            var at = try componentWireAt(lane, ex, tags, wire.component, wire.offset, wire.member, span) orelse return null;
+            for (wire.path[0..last]) |name| at = (wireField(at, name) orelse return ex.malformed(span)).*;
+            return (lookup(at.tags, wire.path[last]) orelse return ex.malformed(span)).value;
+        },
+    }
+}
+
+/// Once the body ran, the value of each tag `armRead` left without one, in the constant it emitted. A tag
+/// still without a value then has none to read, where an evaluated read fails (`tag_not_initialized`): it is
+/// refused, as the reference panics, once constraint generation succeeded (`Report.refused`).
+fn resolveArms(lane: *Lane, ex: *Executor, tags: *FrameTags) api.Failure!void {
+    for (tags.arms.items) |pending| {
+        const value = try armValue(lane, ex, tags, pending.read, pending.span) orelse {
+            const out = ex.report orelse return ex.unsupported(pending.span, unvalued);
+            if (out.refused == null) out.refused = .{ .construct = unvalued, .span = pending.span };
+            continue;
+        };
+        for (tags.frame.emitter.blocks.items) |list| for (list.items) |*instruction| switch (instruction.*) {
+            .constant => |*op| if (op.result == pending.register) {
+                op.value = algebra.expression.element(value);
+            },
+            else => {},
+        };
+    }
 }
 
 /// `MissingInputTags`: a signal of a component read before each of its tagged inputs is assigned, naming

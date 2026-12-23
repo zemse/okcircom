@@ -10,7 +10,8 @@
 //! so it fails once it matches. Where the reference panics (exit 101), okcircom's refusal must also print its
 //! stdout, create its files and start its stderr with what the reference printed before the panic, unless the
 //! case is `improved` (okcircom compiles what the reference panics on): it must then succeed, start its stdout
-//! and stderr with what the reference printed before the panic and create its files among others. A stderr may
+//! and stderr with what the reference printed before the panic and create its files among others, or, asking for
+//! code okcircom does not generate there yet (`codegen_gaps`), fail naming B39 or B40. A stderr may
 //! also match one of the case's `variants`, the other texts the reference printed over the capture's runs.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
 //! `report_gaps`, which must still differ. In a build without circom's parser tables (COMPATIBILITY.md section
@@ -102,15 +103,21 @@ fn contains(files: []const []const u8, wanted: []const []const u8) bool {
 }
 
 /// Sources of listed cases where the reference panics (exit 101) and okcircom compiles instead (COMPATIBILITY.md
-/// section 9): sugar left in a branch without braces, a function length read from a loop variable and `_` in a
-/// function.
+/// section 9): sugar left in a branch without braces, a function length read from a loop variable, `_` in a
+/// function and a tag read constraint generation does not evaluate.
 const improved = [_][]const u8{
     "rp0001_bare_return_array.circom",
     "rp0002_bare_switch_template.circom",
     "rp0003_bare_return_call_while.circom",
     "rp0004_loop_length_function.circom",
+    "rp0005_tag_known_false_arm.circom",
+    "rp0006_tag_unknown_arm.circom",
+    "rp0007_tag_own_signal_unknown_arm.circom",
+    "rp0008_tag_unreached_while.circom",
     "rp0011_underscore_function_r1cs.circom",
     "rp0012_underscore_function_unevaluated_arm.circom",
+    "rf01_inspect_tag_known_false_arm.circom",
+    "rf02_inspect_tag_unknown_arm_t3002.circom",
     "rf03_inspect_loop_length_function.circom",
     "rf04_inspect_underscore_function.circom",
     "rf05_inspect_underscore_function_unevaluated_arm.circom",
@@ -120,7 +127,35 @@ const improved = [_][]const u8{
     "tg03_underscore_call_log_known_o1.circom",
     "tg04_underscore_call_log_in_unknown_if_o1.circom",
     "tg05_underscore_callee_of_logging_call_o1.circom",
+    "tb02_arm_bus_field_tag_o1.circom",
+    "tb04_arm_component_bus_field_tag_o1.circom",
+    "tb05_arm_later_component_bus_field_tag_o1.circom",
+    "tb08_arm_tag_named_like_signal_o1.circom",
+    "tb10_arm_bus_field_tag_named_like_signal_o1.circom",
+    "tb14_tag_named_like_signal_known_and_arm_o1.circom",
+    "tb15_arm_component_tag_named_like_signal_o1.circom",
+    "tb16_arm_component_bus_field_tag_named_like_signal_o1.circom",
+    "tb17_component_tag_named_like_signal_unreached_while_o1.circom",
+    "tb18_arm_component_array_tag_named_like_signal_o1.circom",
+    "tb19_arm_later_component_bus_field_tag_named_like_signal_o1.circom",
+    "ua15_arm_component_output_tag_o1.circom",
+    "ua16_arm_own_signal_tag_o1.circom",
 };
+
+/// Sources of `improved` whose tag read `--wasm`, `--wat` and `--c` do not generate yet: those cases must fail
+/// naming B39 or B40, writing nothing.
+const codegen_gaps = [_][]const u8{
+    "rp0005_tag_known_false_arm.circom",
+    "rp0007_tag_own_signal_unknown_arm.circom",
+};
+
+/// Whether `case` of an improved source asks for code that `codegen_gaps` does not generate.
+fn codegenGap(case: Captured) bool {
+    for (codegen_gaps) |source| if (std.mem.eql(u8, case.args[0], source)) {
+        for (case.args[1..]) |arg| if (std.mem.eql(u8, arg, "--wasm") or std.mem.eql(u8, arg, "--wat") or std.mem.eql(u8, arg, "--c")) return true;
+    };
+    return false;
+}
 
 fn isImproved(case: Captured) bool {
     if (case.exit != 101 or case.args.len == 0) return false;
@@ -207,7 +242,8 @@ const Golden = struct {
             .version => exit == case.exit and std.mem.endsWith(u8, case.stdout, "\n") and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout[0 .. case.stdout.len - 1], " (okcircom ", core.driver.cli.okcircom_version, ")\n" })) and same_stderr and equalLists(files, case.files),
             .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and same_stderr and files.len == 0,
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
-            .listed => if (isImproved(case)) exit == 0 and std.mem.startsWith(u8, result.stdout, case.stdout) and contains(files, case.files) and improved: {
+            .listed => if (isImproved(case) and codegenGap(case)) exit == core.exit_failure and equalLists(files, case.files) and std.mem.endsWith(u8, result.stderr, trailer) and
+                (std.mem.indexOf(u8, result.stderr, "(owner B39)") != null or std.mem.indexOf(u8, result.stderr, "(owner B40)") != null) else if (isImproved(case)) exit == 0 and std.mem.startsWith(u8, result.stdout, case.stdout) and contains(files, case.files) and improved: {
                 const panic = std.mem.indexOf(u8, case.stderr, "\nthread 'main'") orelse break :improved false;
                 break :improved std.mem.startsWith(u8, result.stderr, case.stderr[0..panic]) and std.mem.indexOf(u8, result.stderr, "error[") == null;
             } else !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer) and (case.exit != 101 or refusal: {

@@ -134,7 +134,13 @@ pub const Report = struct {
     observer: ?Observer = null,
     /// With `arena`, the T2033 errors `compute_vct` reports once constraint generation succeeded, in node order.
     lengths: std.ArrayList(api.Reference) = .empty,
+    /// The first construct okcircom refuses where the reference panics in `export`, reported once constraint
+    /// generation succeeded, after `template instances`.
+    refused: ?Refused = null,
 };
+
+/// What `Report.refused` names, and where.
+pub const Refused = struct { construct: []const u8, span: api.Span };
 
 /// What circom's `Analysis` records while it executes a template body (execute.rs `Analysis::reached` and
 /// `Analysis::computed`): `begin` and `finish` bracket the body of each new node, `statement` sees every

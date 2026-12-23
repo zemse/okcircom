@@ -855,6 +855,41 @@ test "a successful --wtns run replaces a stale witness and publishes only what w
     try testing.expectEqualStrings("", try listing(arena, tmp.dir, "out/main.wtns"));
 }
 
+test "a tag read constraint generation does not evaluate gives the instance's tag value" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const exe = try executable(arena);
+    // The reference panics on each after `template instances` (CLI goldens ua15, ua16, tb05): an own signal's
+    // tag, valued before or after the read, a component's waiting for its inputs, and one created later, read
+    // in an arm of an inline switch with an unknown condition. Output `o` is wire 1.
+    const S = "template S(){ signal input i; signal output {max} q; q.max = 5; q <== i * i; }\n";
+    const B = "bus B(){ signal {maxbit} x; }\ntemplate S(){ signal input i; output B q; q.x.maxbit = 2; q.x <== i; }\n";
+    const cases = [_]struct { source: []const u8, a: u8, o: u8 }{
+        .{ .source = "template M(){ signal input a; signal {max} x; x.max = 7; x <== a; signal output o; o <-- a > 1 ? x.max : 0; }\n", .a = 3, .o = 7 },
+        .{ .source = "template M(){ signal input a; signal output o; signal {max} x; o <-- a > 1 ? x.max : 0; x.max = 7; x <== a; }\n", .a = 3, .o = 7 },
+        .{ .source = S ++ "template M(){ signal input a; signal output o; component c = S(); o <-- a > 1 ? c.q.max : 0; c.i <== a; }\n", .a = 3, .o = 5 },
+        .{ .source = S ++ "template M(){ signal input a; signal output o; component c = S(); o <-- a > 1 ? c.q.max : 0; c.i <== a; }\n", .a = 1, .o = 0 },
+        .{ .source = B ++ "template M(){ signal input a; signal output o; component c; o <-- a > 1 ? c.q.x.maxbit : 5; c = S(); c.i <== a; }\n", .a = 3, .o = 2 },
+    };
+    for (cases) |case| {
+        var tmp = testing.tmpDir(.{});
+        defer tmp.cleanup();
+        try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.circom", .data = try std.mem.concat(arena, u8, &.{ "pragma circom 2.1.0;\n", case.source, "component main = M();\n" }) });
+        try tmp.dir.writeFile(testing.io, .{ .sub_path = "input.json", .data = try std.fmt.allocPrint(arena, "{{\"a\": \"{d}\"}}", .{case.a}) });
+        try tmp.dir.createDirPath(testing.io, "out");
+        const result = try std.process.run(arena, testing.io, .{ .argv = &.{ exe, "main.circom", "--r1cs", "--sym", "--wtns", "input.json", "-o", "out" }, .cwd = .{ .dir = tmp.dir } });
+        if (result.term != .exited or result.term.exited != 0) {
+            std.debug.print("{s}\n{s}\n", .{ case.source, result.stderr });
+            return error.TestUnexpectedResult;
+        }
+        var wtns = try witness_io.decodeWtns(testing.allocator, try read(arena, tmp.dir, "out/main.wtns"));
+        defer wtns.deinit();
+        try testing.expectEqual(@as(?usize, null), try violated(try decodeR1cs(arena, try read(arena, tmp.dir, "out/main.r1cs")), wtns.value));
+        try testing.expectEqual(@as(u256, case.o), std.mem.readInt(u256, &wtns.value[1].little_endian, .little));
+    }
+}
+
 test "the in-process run writes log output to its stdout writer before the written lines" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();

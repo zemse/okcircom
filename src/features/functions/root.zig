@@ -9,8 +9,6 @@ const analysis_handler = @import("analysis.zig");
 const elaboration_handler = @import("elaboration.zig");
 /// `handle_function_constants`, which the `--wasm` and `--c` generators apply to function bodies too.
 pub const constants = @import("constants.zig");
-/// What the reference panics on in functions after `template instances`.
-pub const panics = @import("panics.zig");
 
 pub const bootstrap_stub = false;
 

@@ -757,13 +757,8 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
-    // A tag read the reference panics on once it printed `template instances` is found while elaboration runs.
-    var watch_state: std.heap.ArenaAllocator = .init(allocator);
-    defer watch_state.deinit();
-    var watch: tags.panics.Watch = .{ .arena = watch_state.allocator(), .inner = observer };
-    const watching = tags.panics.needed(program);
     // Circom prints the type analysis warnings (CG01) before constraint generation runs.
-    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = if (watching) watch.observer() else observer, .warnings = checked.warnings };
+    var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = observer, .warnings = checked.warnings };
     const elaborate_start = api.phases.begin();
     var elaborated = elaborate.elaborateBuilding(allocator, typed.value, &executed, &features.elaboration, build) catch |err| {
         // The logs live in the compilation's arena, freed with the failure.
@@ -771,13 +766,14 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
         return tracker.failAfter(.elaborate, err, @tagName(executed.code), executed.diagnostic, executed.warnings.items);
     };
     // `compute_vct` reports the template lengths runs computed differently, before `run_preprocessing` panics
-    // on a tag read. Where the reference panics in `export` on a function length `manage_functions` evaluates
-    // with nothing in scope, or on a call of a function assigning `_`, okcircom goes on.
-    if (executed.lengths.items.len > 0 or watch.found != null) {
+    // on a tag read without a value. Where the reference panics in `export` on another tag read, a function
+    // length `manage_functions` evaluates with nothing in scope, or a call of a function assigning `_`,
+    // okcircom goes on.
+    if (executed.lengths.items.len > 0 or executed.refused != null) {
         const instances = elaborated.value.witness.bodies.len;
         elaborated.deinit();
-        const found = if (executed.lengths.items.len > 0) null else watch.found;
-        const panic = found orelse return errorsAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, executed.lengths.items);
+        const refused = if (executed.lengths.items.len > 0) null else executed.refused;
+        const panic = refused orelse return errorsAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, executed.lengths.items);
         // Circom panics in `export`, before it prints the CA01 and CA02 warnings of `--inspect`.
         return panicAfterInstances(tracker, instances, elaborate.inspect.beforeAnalysis(executed.warnings.items), executed.logs.items, panic.construct, panic.span);
     }
