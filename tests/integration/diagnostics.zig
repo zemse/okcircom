@@ -4,7 +4,10 @@
 //! path written `{root}`. Every case must match byte for byte, except a case naming a `gap`, which must still
 //! differ so the list stays current. Where circom orders reports by hash map iteration, stderr may match any
 //! of the texts the capture saw (`variants`). A goldens file giving two cases one name fails before any case
-//! runs; the primes diagnostics goldens (`tests/integration/primes.zig`) are checked here too.
+//! runs; the primes diagnostics goldens (`tests/integration/primes.zig`) are checked here too. In a build without
+//! circom's parser tables (COMPATIBILITY.md section 9), a case the reference rejects with a parse error need not
+//! match its text: okcircom must still exit as the reference did, print its stdout, report an error and write
+//! no file (`parse_only`).
 const std = @import("std");
 const build_options = @import("build_options");
 const parallel = @import("parallel");
@@ -62,10 +65,6 @@ test "diagnostics match the reference's goldens through the executable" {
     const arena = arena_state.allocator();
     const bytes = @embedFile("../corpus/diagnostics/goldens.json");
     try uniqueNames(arena, "tests/corpus/diagnostics/goldens.json", bytes);
-    if (!build_options.parser_tables) {
-        std.debug.print("diagnostics: no parser tables, since {s} has no reference build; build with -Dcircom_source=<main checkout>/tools/local/circom-v2.2.3\n", .{build_options.circom_source});
-        return error.NoParserTables;
-    }
     const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, bytes, .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
     const exe = try Dir.cwd().realPathFileAlloc(testing.io, build_options.okcircom, arena);
@@ -74,23 +73,39 @@ test "diagnostics match the reference's goldens through the executable" {
     const outcomes = try arena.alloc(anyerror!Outcome, goldens.cases.len);
     const run: Run = .{ .arena = arena, .exe = exe, .cases = cases, .goldens = goldens.cases, .outcomes = outcomes };
     parallel.forEach(outcomes.len, &run, Run.one);
-    var totals = struct { exact: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
+    var totals = struct { exact: u32 = 0, gaps: u32 = 0, parse_only: u32 = 0, failures: u32 = 0 }{};
     for (goldens.cases, outcomes) |case, outcome| switch (outcome catch |err| {
         std.debug.print("{s}: {t}\n", .{ case.name, err });
         return err;
     }) {
         .exact => totals.exact += 1,
         .gap => totals.gaps += 1,
+        .parse_only => totals.parse_only += 1,
         .failure => |why| {
             totals.failures += 1;
             std.debug.print("{s}", .{why});
         },
     };
-    errdefer std.debug.print("diagnostics: exact={d} gaps={d} failures={d}\n", .{ totals.exact, totals.gaps, totals.failures });
+    errdefer std.debug.print("diagnostics: exact={d} gaps={d} parse_only={d} failures={d}\n", .{ totals.exact, totals.gaps, totals.parse_only, totals.failures });
     try testing.expectEqual(@as(u32, 0), totals.failures);
 }
 
-const Outcome = union(enum) { exact, gap, failure: []const u8 };
+const Outcome = union(enum) { exact, gap, parse_only, failure: []const u8 };
+
+const trailer = "\x1b[31mprevious errors were found\x1b[0m\n";
+
+/// Whether the reference's `stderr` holds one of circom's parser reports (`P1xxx`), whose text a build without
+/// the parser tables does not reproduce.
+fn parseError(stderr: []const u8) bool {
+    return std.mem.indexOf(u8, stderr, "error[P1") != null;
+}
+
+/// The contract a parse error keeps without the parser tables: the reference's exit code and stdout, an error
+/// report ending with circom's trailer, and only the files the reference left.
+fn rejectsLikeReference(exit: u8, stdout: []const u8, stderr: []const u8, reference_exit: u8, reference_stdout: []const u8) bool {
+    return exit == reference_exit and reference_exit != 0 and std.mem.eql(u8, stdout, reference_stdout) and
+        std.mem.indexOf(u8, stderr, "error[") != null and std.mem.endsWith(u8, stderr, trailer);
+}
 
 /// The cases of one goldens file, run on `parallel.forEach`'s threads.
 const Run = struct {
@@ -130,12 +145,13 @@ fn runCase(arena: std.mem.Allocator, exe: []const u8, cases: Dir, case: Captured
     const same_stderr = std.mem.eql(u8, stderr, case.stderr) or for (case.variants) |variant| {
         if (std.mem.eql(u8, stderr, variant)) break true;
     } else false;
-    const same = exit == case.exit and std.mem.eql(u8, stdout, case.stdout) and same_stderr and
-        files.items.len == case.files.len and for (files.items, case.files) |a, b|
-    {
+    const same_files = files.items.len == case.files.len and for (files.items, case.files) |a, b| {
         if (!std.mem.eql(u8, a, b)) break false;
     } else true;
+    const same = exit == case.exit and std.mem.eql(u8, stdout, case.stdout) and same_stderr and same_files;
     if (same and case.gap.len == 0) return .exact;
+    if (!build_options.parser_tables and case.gap.len == 0 and parseError(case.stderr) and same_files and files.items.len == 0 and
+        rejectsLikeReference(exit, stdout, stderr, case.exit, case.stdout)) return .parse_only;
     if (!same and case.gap.len > 0) return .gap;
     return .{ .failure = try std.fmt.allocPrint(arena, "{s}{s}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ case.name, if (same) " matches; remove its gap" else "", exit, case.exit, stdout, case.stdout, stderr, case.stderr }) };
 }

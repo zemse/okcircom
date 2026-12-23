@@ -19,3 +19,14 @@ jobs:
           version: 0.17.1
       - run: zig fmt --check src tools build.zig
       - run: zig build -Doptimize=ReleaseSafe
+      # The tests that run --wasm, --wat and --c download circom's support files at the pinned revision.
+      - id: support
+        run: echo "revision=$(sed -n 's/^pub const revision = "\(.*\)";$/\1/p' src/wasm/support.zig)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/okcircom-cache
+          key: okcircom-support-${{ runner.os }}-${{ steps.support.outputs.revision }}
+      # No circom checkout: parse errors are checked by exit code, report and files (COMPATIBILITY.md section 9).
+      - run: zig build test -Dcircom_source=/nonexistent
+        env:
+          OKCIRCOM_CACHE_DIR: ${{ runner.temp }}/okcircom-cache

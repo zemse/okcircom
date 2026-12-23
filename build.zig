@@ -154,11 +154,6 @@ pub fn build(b: *std.Build) void {
                 }
             }
         }
-        if (comptime std.mem.eql(u8, lane.name, "lexer")) {
-            const options = b.addOptions();
-            options.addOption([]const u8, "circom_source", circom_source);
-            tests.addOptions("parser_options", options);
-        }
         if (comptime std.mem.eql(u8, lane.name, "witness_codegen")) {
             const options = b.addOptions();
             options.addOption([]const u8, "zig_exe", b.graph.zig_exe);

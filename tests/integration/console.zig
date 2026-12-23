@@ -11,7 +11,9 @@
 //! stdout, create its files and start its stderr with what the reference printed before the panic. A stderr may
 //! also match one of the case's `variants`, the other texts the reference printed over the capture's runs.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
-//! `report_gaps`, which must still differ.
+//! `report_gaps`, which must still differ. In a build without circom's parser tables (COMPATIBILITY.md section
+//! 9), a case the reference rejects with a parse error need not match its stderr: okcircom must still exit as
+//! the reference did, print its stdout, report an error and leave only the files the reference left.
 const std = @import("std");
 const core = @import("circom");
 const manifest = @import("manifest");
@@ -106,20 +108,17 @@ test "the command line matches the reference's goldens through the executable" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
-    if (!build_options.parser_tables) {
-        std.debug.print("console: no parser tables, since {s} has no reference build; build with -Dcircom_source=<main checkout>/tools/local/circom-v2.2.3\n", .{build_options.circom_source});
-        return error.NoParserTables;
-    }
     const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/cli/goldens.json"), .{});
     try testing.expectEqualStrings("circom compiler 2.2.3", goldens.version);
-    const run: Golden = .{ .arena = arena, .exe = try executable(arena), .goldens = goldens, .reports = try arena.alloc(anyerror!?[]const u8, goldens.cases.len) };
+    var parse_only: std.atomic.Value(usize) = .init(0);
+    const run: Golden = .{ .arena = arena, .exe = try executable(arena), .goldens = goldens, .reports = try arena.alloc(anyerror!?[]const u8, goldens.cases.len), .parse_only = &parse_only };
     parallel.forEach(goldens.cases.len, &run, Golden.one);
     var mismatches: usize = 0;
     for (run.reports) |report| if (try report) |text| {
         mismatches += 1;
         std.debug.print("{s}", .{text});
     };
-    try recordTotals(arena, "console-cli.txt", try std.fmt.allocPrint(arena, "console cli: cases={d} mismatches={d}\n", .{ goldens.cases.len, mismatches }), mismatches != 0);
+    try recordTotals(arena, "console-cli.txt", try std.fmt.allocPrint(arena, "console cli: cases={d} parse_only={d} mismatches={d}\n", .{ goldens.cases.len, parse_only.load(.monotonic), mismatches }), mismatches != 0);
     try testing.expectEqual(@as(usize, 0), mismatches);
 }
 
@@ -130,6 +129,8 @@ const Golden = struct {
     exe: []const u8,
     goldens: Goldens,
     reports: []anyerror!?[]const u8,
+    /// The parse errors passed by the contract of a build without the parser tables.
+    parse_only: *std.atomic.Value(usize),
 
     fn one(run: *const Golden, index: usize) void {
         run.reports[index] = run.check(run.goldens.cases[index]);
@@ -173,6 +174,13 @@ const Golden = struct {
             }),
         };
         if (matched) return null;
+        if (!build_options.parser_tables and case.expect != .listed and std.mem.indexOf(u8, case.stderr, "error[P1") != null and
+            kept and exit == case.exit and case.exit != 0 and std.mem.eql(u8, result.stdout, case.stdout) and equalLists(files, case.files) and
+            std.mem.indexOf(u8, result.stderr, "error[") != null and std.mem.endsWith(u8, result.stderr, trailer))
+        {
+            _ = run.parse_only.fetchAdd(1, .monotonic);
+            return null;
+        }
         const now_matches = if (case.expect == .listed and same) "listed case now matches, make it exact: " else "";
         return try std.fmt.allocPrint(arena, "{s}{t} {any}: exit {d} (reference {d})\nstdout:\n{s}\nreference stdout:\n{s}\nstderr:\n{s}\nreference stderr:\n{s}\n", .{ now_matches, case.expect, case.args, exit, case.exit, result.stdout, case.stdout, result.stderr, case.stderr });
     }
