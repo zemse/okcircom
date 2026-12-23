@@ -3,7 +3,9 @@
 //! compares the exit code, stdout, stderr and every created file by SHA-256. A case okcircom rejects naming
 //! a bucket is a gap and must write nothing; a reference rejection must be rejected too and write nothing (its
 //! report is the console gates' concern); a case okcircom refuses because the reference panics on it is
-//! listed when the reference did panic, once okcircom wrote the files and stdout the reference wrote first.
+//! listed when the reference did panic, once okcircom wrote the files and stdout the reference wrote first. A
+//! case of `improved`, where the reference panics and okcircom compiles, must succeed, print what the reference
+//! printed before the panic first and write the files the reference wrote, byte for byte, beside its own.
 //! Anything else that differs is a failure. The files must match one captured repetition of the reference, the
 //! first or one of its `output_variants`, since circom writes some outputs in a HashSet order that varies between
 //! runs. Two cases with one ID, in one record or two, fail the gate before any case runs.
@@ -63,6 +65,35 @@ const rejected_gaps = [_][]const u8{};
 
 /// Cases whose reference output cannot be reproduced, with why. A listed case fails if it starts matching.
 const deliberate = [_]struct { []const u8, []const u8 }{};
+
+/// Cases the reference panics on (exit 101) that okcircom compiles (COMPATIBILITY.md section 9): a bus or a bus
+/// array of main of no elements, an inline switch or a call kept as a side of `===`, an inline switch kept as
+/// a `log` or `assert` argument, a call or an inline switch in an inline switch condition, `_` in a function
+/// and sugar in a branch or loop body without braces. `zig build cpp-witness` checks what they compute.
+const improved = [_][]const u8{
+    "buses/bus_edges_o0",
+    "buses/bus_edges_o1",
+    "buses/switch_kept_eq_o1",
+    "switch/kept_log_o1",
+    "switch/kept_assert_o1",
+    "refusal/bus_edges_inputs_json_o1",
+    "refusal/kept_log_substitution_o1",
+    "refusal/kept_eq_json_o2",
+    "refusal/underscore_function_o1",
+    "refusal/extracted_call_inputs_o1",
+    "refusal/extracted_switch_json_o0",
+    "refusal/bare_return_array_json_o1",
+    "refusal/bare_switch_template_o1",
+    "refusal/bare_return_call_while_inputs_o0",
+    "cw/eq_call_left_o1",
+    "cw/eq_call_sides_json_o1",
+    "cw/eq_call_right_inputs_o0",
+    "cw/eq_call_array_o2",
+    "cw/eq_call_loop_o1",
+    "cw/eq_call_subcomponent_o1",
+    "cw/eq_call_both_o1",
+    "cw/eq_call_variable_o1",
+};
 
 /// Cases whose stderr differs for reasons the console gates own (B41: T3001 run-time warnings); their files
 /// are still compared.
@@ -167,7 +198,27 @@ fn differing(case: Case, files: []const File) ?struct { File, Output } {
     return .{ files[0], case.outputs[0] };
 }
 
-const Verdict = union(enum) { exact, rejected, gap, crash, failure: []const u8 };
+const Verdict = union(enum) { exact, rejected, gap, crash, improved, failure: []const u8 };
+
+/// A case of `improved`: okcircom must succeed, start its stdout and stderr with what the reference printed
+/// before it panicked and write every file the reference wrote, byte for byte, among its own.
+fn improvedVerdict(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, stderr: []const u8, files: []const File) !Verdict {
+    if (case.exit != 101) return .{ .failure = try std.fmt.allocPrint(arena, "listed as improved, the reference exited {d}", .{case.exit}) };
+    if (exit != 0) return .{ .failure = try std.fmt.allocPrint(arena, "listed as improved, exit {d}\nstderr:\n{s}", .{ exit, stderr }) };
+    if (case.stdout) |text| if (!std.mem.startsWith(u8, try unstaged(arena, stdout), try unstaged(arena, text))) return .{ .failure = try std.fmt.allocPrint(arena, "stdout:\n{s}\ndoes not start with the reference's:\n{s}", .{ stdout, text }) };
+    if (case.stderr) |text| {
+        const before = text[0 .. std.mem.indexOf(u8, text, "\nthread 'main'") orelse text.len];
+        if (!std.mem.startsWith(u8, try unstaged(arena, stderr), try unstaged(arena, before))) return .{ .failure = try std.fmt.allocPrint(arena, "stderr:\n{s}\ndoes not start with the reference's:\n{s}", .{ stderr, before }) };
+    }
+    if (std.mem.indexOf(u8, stderr, "error[") != null) return .{ .failure = try std.fmt.allocPrint(arena, "stderr reports an error:\n{s}", .{stderr}) };
+    for (case.outputs) |output| {
+        const file = for (files) |file| {
+            if (std.mem.eql(u8, file.path, output.path)) break file;
+        } else return .{ .failure = try std.fmt.allocPrint(arena, "did not write {s}", .{output.path}) };
+        if (output.entries_sha256 == null and !std.mem.eql(u8, &hexDigest(file.bytes), output.sha256)) return .{ .failure = try std.fmt.allocPrint(arena, "{s} differs from the reference's", .{output.path}) };
+    }
+    return .improved;
+}
 
 /// A refusal of a construct the reference panics on (exit 101): okcircom must first write every file the
 /// reference wrote before it panicked, byte for byte, and print the same stdout.
@@ -183,6 +234,7 @@ fn crashVerdict(arena: std.mem.Allocator, case: Case, stdout: []const u8, files:
 }
 
 fn judge(arena: std.mem.Allocator, case: Case, exit: u8, stdout: []const u8, stderr: []const u8, files: []const File) !Verdict {
+    for (improved) |id| if (std.mem.eql(u8, id, case.id)) return improvedVerdict(arena, case, exit, stdout, stderr, files);
     // A feature okcircom names a backlog owner for: B40 for C constructs, another bucket for the rest.
     const foreign = for (rejected_gaps) |id| {
         if (std.mem.eql(u8, id, case.id)) break true;
@@ -250,7 +302,7 @@ pub fn main(init: std.process.Init) !void {
     const bn128 = std.mem.eql(u8, prime, "bn128");
     var position: usize = 0;
 
-    var totals = struct { cases: u32 = 0, exact: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, deliberate: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, exact: u32 = 0, rejected: u32 = 0, gaps: u32 = 0, deliberate: u32 = 0, improved: u32 = 0, failures: u32 = 0, skipped: u32 = 0 }{};
     const primed = [_][]const u8{ "tests/corpus/cpp/primes/{s}.json", "tests/corpus/cpp/primes/{s}-circomlib.json" };
     var golden_paths: std.ArrayList([]const u8) = .empty;
     if (bn128) {
@@ -307,6 +359,7 @@ pub fn main(init: std.process.Init) !void {
                 .rejected => totals.rejected += 1,
                 .gap => totals.gaps += 1,
                 .crash => totals.deliberate += 1,
+                .improved => totals.improved += 1,
                 .failure => |why| {
                     if (listed) {
                         totals.deliberate += 1;
@@ -318,7 +371,7 @@ pub fn main(init: std.process.Init) !void {
             }
         }
     }
-    std.debug.print("cpp {s}: cases={d} exact={d} rejected={d} gaps={d} listed={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.failures, totals.skipped });
+    std.debug.print("cpp {s}: cases={d} exact={d} rejected={d} gaps={d} listed={d} improved={d} failures={d} skipped={d}\n", .{ prime, totals.cases, totals.exact, totals.rejected, totals.gaps, totals.deliberate, totals.improved, totals.failures, totals.skipped });
     if (totals.failures != 0) std.process.exit(1);
     const floor: u32 = if (bn128) minimum_exact else for (minimum_exact_at) |entry| {
         if (std.mem.eql(u8, entry[0], prime)) break entry[1];

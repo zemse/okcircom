@@ -757,17 +757,11 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
     tracker.end(.semantic);
 
     tracker.begin(.elaborate);
-    const checks_start = api.phases.begin();
-    // What the reference panics on once it printed `template instances` is found while elaboration runs.
+    // A tag read the reference panics on once it printed `template instances` is found while elaboration runs.
     var watch_state: std.heap.ArenaAllocator = .init(allocator);
     defer watch_state.deinit();
     var watch: tags.panics.Watch = .{ .arena = watch_state.allocator(), .inner = observer };
-    const watching = try tags.panics.needed(allocator, program);
-    // `export` evaluates the functions' array lengths (`manage_functions`), then `run_preprocessing` types
-    // the instances' code. The lengths need no elaboration, so they are checked before it, but reported only
-    // after it succeeds.
-    const lengths = try functions.panics.dimensionPanic(allocator, program, tracker.no_init);
-    api.phases.end("elaborate.checks", checks_start);
+    const watching = tags.panics.needed(program);
     // Circom prints the type analysis warnings (CG01) before constraint generation runs.
     var executed: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" }, .arena = reports, .verbose = if (tracker.report) |out| out.verbose else false, .inspect = if (tracker.report) |out| out.inspect else false, .observer = if (watching) watch.observer() else observer, .warnings = checked.warnings };
     const elaborate_start = api.phases.begin();
@@ -776,17 +770,16 @@ fn elaborateObserving(allocator: std.mem.Allocator, tracker: *const Tracker, par
         if (tracker.report) |out| out.stdout = if (out.arena) |keep| keep.dupe(u8, executed.logs.items) catch "" else "";
         return tracker.failAfter(.elaborate, err, @tagName(executed.code), executed.diagnostic, executed.warnings.items);
     };
-    // A function length panics first (`manage_functions`), then `compute_vct` reports the template lengths
-    // runs computed differently, before the panics of `run_preprocessing`.
-    const panic: ?struct { []const u8, api.Span } = if (lengths) |span|
-        .{ "an array length of a function that reads a variable once its constants are expanded", span }
-    else if (executed.lengths.items.len > 0) null else if (watch.found) |found| .{ found.construct, found.span } else null;
-    if (panic != null or executed.lengths.items.len > 0) {
+    // `compute_vct` reports the template lengths runs computed differently, before `run_preprocessing` panics
+    // on a tag read. Where the reference panics in `export` on a function length `manage_functions` evaluates
+    // with nothing in scope, or on a call of a function assigning `_`, okcircom goes on.
+    if (executed.lengths.items.len > 0 or watch.found != null) {
         const instances = elaborated.value.witness.bodies.len;
         elaborated.deinit();
-        const found = panic orelse return errorsAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, executed.lengths.items);
+        const found = if (executed.lengths.items.len > 0) null else watch.found;
+        const panic = found orelse return errorsAfterInstances(tracker, instances, executed.warnings.items, executed.logs.items, executed.lengths.items);
         // Circom panics in `export`, before it prints the CA01 and CA02 warnings of `--inspect`.
-        return panicAfterInstances(tracker, instances, elaborate.inspect.beforeAnalysis(executed.warnings.items), executed.logs.items, found[0], found[1]);
+        return panicAfterInstances(tracker, instances, elaborate.inspect.beforeAnalysis(executed.warnings.items), executed.logs.items, panic.construct, panic.span);
     }
     if (printed) |out| out.* = .{ .warnings = executed.warnings.items, .logs = executed.logs.items };
     api.phases.end("elaborate", elaborate_start);
@@ -1074,21 +1067,15 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     const start_start = api.phases.begin();
     try emission.start(compiled);
     api.phases.end("emit.start", start_start);
-    // A construct the reference panics on: its line, printed once the files the reference writes first are.
-    var refusal: ?Refusal = null;
     var wasm_files: ?WasmFiles = null;
     if (cmd.wasm or cmd.wat) {
         var reason: []const u8 = "";
         const want: WasmWant = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout };
         const wasm_start = api.phases.begin();
         defer api.phases.end("wasm", wasm_start);
-        wasm_files = wasmFiles(arena, allocator, &support, &generator, compiled.wire_signals, want, &reason) catch |e| refused: {
+        wasm_files = wasmFiles(arena, allocator, &support, &generator, compiled.wire_signals, want, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
-                if (wasm.referencePanic(reason)) |construct| {
-                    refusal = try .of(arena, &generator, cmd, "--wasm and --wat", construct);
-                    break :refused null;
-                }
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
                 return failedRun(err);
             }
@@ -1099,17 +1086,13 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var inputs_log: ?[2][]const u8 = if (wasm_files) |files| files.inputs_log else null;
     var ir_log: ?[]const IrLogFile = if (wasm_files) |files| files.ir_log else null;
     var cpp_files: ?cpp.Output = null;
-    if (cmd.c and refusal == null) {
+    if (cmd.c) {
         var reason: []const u8 = "";
         const c_start = api.phases.begin();
         defer api.phases.end("c", c_start);
-        cpp_files = cppFiles(arena, allocator, &support, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| refused: {
+        cpp_files = cppFiles(arena, allocator, &support, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
-                if (wasm.referencePanic(reason)) |construct| {
-                    refusal = try .of(arena, &generator, cmd, "--c", construct);
-                    break :refused null;
-                }
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
                 return failedRun(err);
             }
@@ -1117,7 +1100,6 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return reportFailure(out, err, cmd, &report, e);
         };
     }
-    if (refusal) |found| inputs_log = found.inputs_log;
     // Both producers copied their files out.
     const generator_start = api.phases.begin();
     observed.deinit();
@@ -1127,10 +1109,9 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     driver.files.writeChunks(out, compiled.stdout) catch {};
     driver.files.writeChunks(err, compiled.console) catch {};
     console.templateInstances(out, compiled.template_instances) catch {};
-    if (refusal) |found| if (found.before_outputs) return found.fail(err);
 
     var witness_bytes: ?[]const u8 = null;
-    if (witnessed) |built| if (refusal == null) {
+    if (witnessed) |built| {
         const elaborated = built.elaborated.value;
         var fault: witness_io.Failed = .{ .runtime = .{ .reason = .invalid_plan } };
         var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, compiled.wire_signals, json, .{ .strict = cmd.strict_witness, .log = out }, &fault) catch |e| {
@@ -1139,10 +1120,10 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         };
         defer witness.deinit();
         witness_bytes = try arena.dupe(u8, witness.value);
-    };
+    }
     var projects: [2]?[]const u8 = .{ null, null };
     for ([_]struct { bool, Backend, []const u8 }{ .{ cmd.zig, .zig, "cannot write the Zig project into" }, .{ cmd.rust, .rust, "cannot write the Rust project into" } }, &projects) |entry, *name| {
-        if (!entry[0] or refusal != null) continue;
+        if (!entry[0]) continue;
         var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(out, err, cmd, &report, e);
         defer project.deinit();
         writeProject(io, cmd.output_dir, project.value) catch |e| {
@@ -1185,7 +1166,6 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
             return failedRun(err);
         };
     }
-    if (refusal) |found| return found.fail(err);
     // `produce_debug_output` then replaces `ir_log/` in the working directory; a failure there fails the run.
     if (ir_log) |files| writeIrLog(io, files) catch return failedRun(err);
     if (cpp_files) |files| {
@@ -1221,29 +1201,6 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     console.okay(out) catch {};
     return 0;
 }
-
-/// A refusal of a construct the reference panics on (exit 101, which okcircom does not reproduce). The
-/// reference panics in `export`, before any output, on what `run_preprocessing` rejects; otherwise in
-/// `run_compiler`, after its `.r1cs`, `.sym`, `--json` and substitution log outputs and the `--inputs` logs.
-const Refusal = struct {
-    line: []const u8,
-    before_outputs: bool,
-    inputs_log: ?[2][]const u8,
-
-    fn of(arena: std.mem.Allocator, generator: *wasm.Generator, cmd: cli.Command, flags: []const u8, construct: []const u8) error{OutOfMemory}!Refusal {
-        const before_outputs = wasm.panicsBeforeOutputs(construct);
-        return .{
-            .line = try std.fmt.allocPrint(arena, "okcircom: error[UnsupportedFeature]: the reference panics on {s} for {s}, so okcircom refuses it\n", .{ flags, construct }),
-            .before_outputs = before_outputs,
-            .inputs_log = if (cmd.inputs and !before_outputs) try generator.inputsLog(arena) else null,
-        };
-    }
-
-    fn fail(self: Refusal, err: *std.Io.Writer) u8 {
-        err.writeAll(self.line) catch {};
-        return failedRun(err);
-    }
-};
 
 /// The console line for a published artifact, with the `--r1cs` summary before the `.r1cs` line.
 fn writtenLine(arena: std.mem.Allocator, out: *std.Io.Writer, cmd: cli.Command, compiled: Compiled, kind: api.ArtifactKind) error{OutOfMemory}!void {

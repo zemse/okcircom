@@ -19,21 +19,6 @@ pub const bootstrap_stub = false;
 
 pub fn checkSupport() api.Failure!void {}
 
-/// The end of a refusal's reason when the pinned reference panics on the construct, so there is nothing to match.
-pub const reference_panics = " (the reference panics)";
-
-/// The construct a refusal names when the pinned reference panics on it, null when okcircom lacks it.
-pub fn referencePanic(reason: []const u8) ?[]const u8 {
-    if (!std.mem.endsWith(u8, reason, reference_panics)) return null;
-    return reason[0 .. reason.len - reference_panics.len];
-}
-
-/// Whether the reference panics on `construct` (as `referencePanic` names it) in `export`, where
-/// `run_preprocessing` infers function types, before it writes any output.
-pub fn panicsBeforeOutputs(construct: []const u8) bool {
-    return std.mem.eql(u8, construct, "'_' in a function");
-}
-
 /// The binary module `wast` 39 encodes from the text `wat`; `error.Unsupported` outside the generator's subset.
 pub fn assemble(allocator: std.mem.Allocator, wat: []const u8) assembler.Error![]u8 {
     return assembler.assemble(allocator, wat);

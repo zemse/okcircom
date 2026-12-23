@@ -560,10 +560,7 @@ pub const Generator = struct {
             const fields = try a.alloc(translate.Field, instance.fields.len);
             for (fields, instance.fields) |*slot, field| {
                 const count = translate.product(field.dims);
-                // The reference divides a field's size by its element count (`get_info_buses`) and panics,
-                // after its `--inputs` logs, which need every bus.
-                if (count == 0) self.fail("a bus field of no elements (the reference panics)");
-                slot.* = .{ .name = try a.dupe(u8, field.text), .dims = try a.dupe(usize, field.dims), .size = count * field.element, .offset = field.offset, .bus = if (field.bus) |inner| @as(usize, inner) else null };
+                slot.* = .{ .name = try a.dupe(u8, field.text), .dims = try a.dupe(usize, field.dims), .size = count * field.element, .element = field.element, .offset = field.offset, .bus = if (field.bus) |inner| @as(usize, inner) else null };
             }
             try self.buses.append(a, .{ .fields = fields, .size = instance.size });
         }
@@ -581,15 +578,10 @@ pub const Generator = struct {
                 try list.append(a, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });
                 continue;
             };
-            const count = translate.product(wire.dims);
-            // The reference divides the bus array's size by its element count and panics.
-            if (count == 0) {
-                self.fail("a bus array of no elements (the reference panics)");
-                return error.Unsupported;
-            }
+            // An array of no elements names no bus (the reference divides by its element count and panics).
             var names: std.ArrayList(Element) = .empty;
             try elements(a, &names, wire.dims, "", 0);
-            for (names.items) |element| try self.qualified(a, &list, bus, wire.local_id + 1 + element.position * (wire.size / count), try std.mem.concat(a, u8, &.{ wire.name, element.text }));
+            for (names.items) |element| try self.qualified(a, &list, bus, wire.local_id + 1 + element.position * self.buses.items[bus].size, try std.mem.concat(a, u8, &.{ wire.name, element.text }));
         }
         for (main.wires) |wire| if (wire.kind == .input and wire.bus != null) try list.append(a, .{ .name = wire.name, .start = wire.local_id + 1, .size = wire.size });
         return list.items;
@@ -614,9 +606,15 @@ pub const Generator = struct {
             };
             var names: std.ArrayList(Element) = .empty;
             try elements(a, &names, field.dims, "", 0);
-            const element = field.size / translate.product(field.dims);
-            for (names.items) |item| try self.qualified(a, list, inner, start + field.offset + item.position * element, try std.mem.concat(a, u8, &.{ name, item.text }));
+            for (names.items) |item| try self.qualified(a, list, inner, start + field.offset + item.position * field.element, try std.mem.concat(a, u8, &.{ name, item.text }));
         }
+    }
+
+    /// One element's cells of a wire: its bus's, or one, for an array of no elements too.
+    pub fn elementSize(self: *const Generator, wire: translate.Wire) usize {
+        const count = translate.product(wire.dims);
+        if (count != 0) return wire.size / count;
+        return if (wire.bus) |bus| self.buses.items[bus].size else 1;
     }
 
     /// `get_info_buses`: per bus instance, its fields in declaration order.
@@ -624,7 +622,7 @@ pub const Generator = struct {
         const out = try a.alloc([]const emit.FieldDef, self.buses.items.len);
         for (out, self.buses.items) |*slot, bus| {
             const fields = try a.alloc(emit.FieldDef, bus.fields.len);
-            for (fields, bus.fields) |*def, field| def.* = .{ .offset = field.offset, .dims = field.dims, .size = field.size / translate.product(field.dims), .bus = field.bus };
+            for (fields, bus.fields) |*def, field| def.* = .{ .offset = field.offset, .dims = field.dims, .size = field.element, .bus = field.bus };
             slot.* = fields;
         }
         return out;
@@ -749,7 +747,7 @@ pub const Generator = struct {
                 const code = for (first.wires, 0..) |w, k| {
                     if (std.mem.eql(u8, w.name, wire.name)) break k;
                 } else return error.Unsupported;
-                try list.append(a, .{ .code = code, .offset = wire.local_id, .lengths = wire.dims, .size = wire.size / translate.product(wire.dims), .bus = wire.bus });
+                try list.append(a, .{ .code = code, .offset = wire.local_id, .lengths = wire.dims, .size = self.elementSize(wire), .bus = wire.bus });
             }
             entry.* = list.items;
         }

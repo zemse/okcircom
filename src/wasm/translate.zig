@@ -137,8 +137,9 @@ pub const Kind = enum { input, output, intermediate };
 /// `size` every cell.
 pub const Wire = struct { name: []const u8, kind: Kind, dims: []const usize, local_id: usize, size: usize, bus: ?usize = null };
 
-/// A `FieldInfo` of a bus instance: `size` is the whole field's, `offset` its first cell in the bus.
-pub const Field = struct { name: []const u8, dims: []const usize, size: usize, offset: usize, bus: ?usize };
+/// A `FieldInfo` of a bus instance: `size` is the whole field's, `element` one element's (a field of no
+/// elements keeps it, where the reference divides by zero), `offset` its first cell in the bus.
+pub const Field = struct { name: []const u8, dims: []const usize, size: usize, element: usize, offset: usize, bus: ?usize };
 
 /// A `BusInstance`: its fields in declaration order, a field's position its `field_id`.
 pub const Bus = struct { fields: []const Field, size: usize };
@@ -198,9 +199,7 @@ const Symbol = struct {
     origin: ir.Origin = .{},
 };
 
-const call_in_computation = "a call kept as an operand, such as a side of `===` (the reference panics)";
-
-const bare_sugar = "an inline array or switch, or a returned call, in a branch or loop body without braces (the reference panics)";
+const call_in_computation = "a call kept as an operand";
 
 pub const Translator = struct {
     arena: std.mem.Allocator,
@@ -223,9 +222,6 @@ pub const Translator = struct {
     valued: bool = false,
     /// Branches and loop bodies whose extensions went before their `if` or `while`.
     hoisted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
-    /// Statements that are no block's (a branch or `while` body without braces, or what `apply_unused` left
-    /// of one): `sugar_cleaner` splits only a block's returns and substitutions.
-    bare: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     /// `inside_mixed_component`: extending the indexes of an access to a mixed component array.
     inside_mixed: bool = false,
     /// Set with `error.Unsupported`.
@@ -536,11 +532,9 @@ pub const Translator = struct {
             .declaration => |d| try self.declaration(d, n.span, out),
             .assignment => |a| {
                 // `_ <== value` is an `UnderscoreSubstitution`: no function instance, no code. Only templates
-                // have them removed (`component_preprocess`); in a function type inference panics.
-                if ((try self.node(a.target)).data == .underscore) {
-                    if (self.function_mode) return self.unsupported("'_' in a function (the reference panics)");
-                    return;
-                }
+                // have them removed (`component_preprocess`); in a function, where type inference panics in
+                // the reference, okcircom drops it the same way.
+                if ((try self.node(a.target)).data == .underscore) return;
                 // `component_preprocess` drops tag assignments; reads of tags are constants.
                 if (try self.isTagTarget(a.target)) return;
                 if (try self.isComponentTarget(a.target)) {
@@ -548,7 +542,6 @@ pub const Translator = struct {
                     try self.discover(a.value);
                     return;
                 }
-                if (try self.bareSugar(id, a.value, false)) return self.unsupported(bare_sugar);
                 try self.substitution(a.target, a.value, n.span, out);
             },
             .constraint => |c| try self.constraintEquality(c.left, c.right, n.span, out),
@@ -599,7 +592,6 @@ pub const Translator = struct {
             },
             .return_statement => |value| {
                 const v = value orelse return self.unsupported("a return without a value");
-                if (try self.bareSugar(id, v, true)) return self.unsupported(bare_sugar);
                 const line_no = try self.line(n.span);
                 const vn = try self.node(v);
                 if (vn.data == .call) {
@@ -1312,8 +1304,6 @@ pub const Translator = struct {
                 }
                 return self.lineCompute(op, &.{ lhe, rhe }, n.span);
             },
-            // `sugar_cleaner` moved every other inline switch out; this one reaches `translate.rs:824`.
-            .conditional => return self.unsupported("an inline switch kept in an expression (the reference panics)"),
             else => return self.unsupported("an expression outside the v1 wasm subset"),
         }
     }
@@ -1659,46 +1649,39 @@ pub const Translator = struct {
             .constraint => |c| {
                 try self.extendTop(c.left, pending);
                 try self.extendTop(c.right, pending);
+                // A call or an inline switch kept as a side panics in the reference (`build_stack.rs:68`,
+                // `translate.rs:824`); okcircom moves it out as an operand's. Beside an array literal it gives
+                // no code (`lhe_array_ce`).
+                if (try self.literalElements(c.left) == null and try self.literalElements(c.right) == null) {
+                    try self.filterKept(c.left, true, pending);
+                    try self.filterKept(c.right, true, pending);
+                }
             },
             .return_statement => |value| if (value) |v| try self.extendTop(v, pending),
-            .assert_statement => |argument| try self.extendTop(argument, pending),
+            .assert_statement => |argument| {
+                try self.extendTop(argument, pending);
+                try self.filterKept(argument, false, pending);
+            },
             .log_statement => |arguments| for (arguments) |argument| {
-                if ((try self.node(argument)).data != .string) try self.extendTop(argument, pending);
+                if ((try self.node(argument)).data == .string) continue;
+                try self.extendTop(argument, pending);
+                try self.filterKept(argument, false, pending);
             },
             .if_statement => |b| if (self.knownValue(b.condition)) |value| {
                 // `apply_unused` left the branch taken in the statement's place.
                 const taken = if (value != 0) b.yes else b.no orelse return;
-                if (self.bare.contains(id)) try self.markBare(taken);
                 try self.hoist(taken, pending);
             } else {
-                try self.markBare(b.yes);
-                if (b.no) |no| try self.markBare(no);
                 try self.hoist(b.yes, pending);
                 if (b.no) |no| try self.hoist(no, pending);
                 try self.extendFiltered(b.condition, pending);
             },
             .while_statement => |l| {
-                try self.markBare(l.body);
                 try self.hoist(l.body, pending);
                 try self.extendFiltered(l.condition, pending);
             },
             else => {},
         }
-    }
-
-    fn markBare(self: *Translator, id: api.NodeId) Error!void {
-        if ((try self.node(id)).data != .block) try self.bare.put(self.arena, id, {});
-    }
-
-    /// A statement no block holds that returns or assigns what `sugar_cleaner` splits only in a block: an
-    /// inline array or switch (or a call, returned), which reaches `translate.rs` as sugar and panics there.
-    fn bareSugar(self: *Translator, id: api.NodeId, value: api.NodeId, returned: bool) Error!bool {
-        if (!self.bare.contains(id) or self.knownValue(value) != null) return false;
-        return switch ((try self.node(value)).data) {
-            .array_literal, .conditional => true,
-            .call => returned,
-            else => false,
-        };
     }
 
     fn hoist(self: *Translator, id: api.NodeId, pending: *std.ArrayList(Pending)) Error!void {
@@ -1791,11 +1774,9 @@ pub const Translator = struct {
             },
             .name, .index, .member => try self.extendAccess(id, pending),
             .conditional => |choice| {
-                // `sugar_cleaner` would move a call or a switch out of the condition into a variable whose
-                // declaration type inference never sized: the reference panics.
-                var extracted: std.ArrayList(Pending) = .empty;
-                try self.extendFiltered(choice.condition, &extracted);
-                if (extracted.items.len > 0) return self.unsupported("a call or an inline switch in an inline switch condition (the reference panics)");
+                // `extend_switch` leaves the condition alone, so a call or a switch there reaches
+                // `translate.rs` and the reference panics; okcircom moves them out as an `if` condition's.
+                try self.extendFiltered(choice.condition, pending);
                 try self.extendTop(choice.yes, pending);
                 try self.extendTop(choice.no, pending);
                 try self.filter(choice.yes, pending);
@@ -1851,6 +1832,17 @@ pub const Translator = struct {
         if (self.knownValue(id) != null) return;
         switch ((try self.node(id)).data) {
             .call, .conditional, .array_literal => try pending.append(self.arena, .{ .node = id }),
+            else => {},
+        }
+    }
+
+    /// What `sugar_cleaner` keeps in place where `translate.rs` cannot take it, moved out as `sugar_filter`
+    /// would: an inline switch, or a call with `calls` (a side of `===`).
+    fn filterKept(self: *Translator, id: api.NodeId, calls: bool, pending: *std.ArrayList(Pending)) Error!void {
+        if (self.knownValue(id) != null) return;
+        switch ((try self.node(id)).data) {
+            .conditional => try pending.append(self.arena, .{ .node = id }),
+            .call => if (calls) try pending.append(self.arena, .{ .node = id }),
             else => {},
         }
     }

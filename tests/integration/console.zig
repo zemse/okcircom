@@ -8,7 +8,9 @@
 //! bytes, except one the case `replaces`, whose bytes must have the SHA-256 the reference left (`after`). A
 //! `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and still differ,
 //! so it fails once it matches. Where the reference panics (exit 101), okcircom's refusal must also print its
-//! stdout, create its files and start its stderr with what the reference printed before the panic. A stderr may
+//! stdout, create its files and start its stderr with what the reference printed before the panic, unless the
+//! case is `improved` (okcircom compiles what the reference panics on): it must then succeed, start its stdout
+//! and stderr with what the reference printed before the panic and create its files among others. A stderr may
 //! also match one of the case's `variants`, the other texts the reference printed over the capture's runs.
 //! Reference rejections must give the same exit code, stdout and stderr too (B41), except the cases in
 //! `report_gaps`, which must still differ. In a build without circom's parser tables (COMPATIBILITY.md section
@@ -87,6 +89,43 @@ fn setupKept(arena: std.mem.Allocator, dir: Dir, setup: Fixture, case: Captured)
         if (!std.mem.eql(u8, bytes, file.bytes)) return false;
     }
     return true;
+}
+
+/// Whether every path of `wanted` is in `files`.
+fn contains(files: []const []const u8, wanted: []const []const u8) bool {
+    for (wanted) |path| {
+        for (files) |file| {
+            if (std.mem.eql(u8, file, path)) break;
+        } else return false;
+    }
+    return true;
+}
+
+/// Sources of listed cases where the reference panics (exit 101) and okcircom compiles instead (COMPATIBILITY.md
+/// section 9): sugar left in a branch without braces, a function length read from a loop variable and `_` in a
+/// function.
+const improved = [_][]const u8{
+    "rp0001_bare_return_array.circom",
+    "rp0002_bare_switch_template.circom",
+    "rp0003_bare_return_call_while.circom",
+    "rp0004_loop_length_function.circom",
+    "rp0011_underscore_function_r1cs.circom",
+    "rp0012_underscore_function_unevaluated_arm.circom",
+    "rf03_inspect_loop_length_function.circom",
+    "rf04_inspect_underscore_function.circom",
+    "rf05_inspect_underscore_function_unevaluated_arm.circom",
+    "rf06_inspect_bare_return_array.circom",
+    "tg01_underscore_call_log_unknown_o1.circom",
+    "tg02_underscore_call_assert_unknown_o1.circom",
+    "tg03_underscore_call_log_known_o1.circom",
+    "tg04_underscore_call_log_in_unknown_if_o1.circom",
+    "tg05_underscore_callee_of_logging_call_o1.circom",
+};
+
+fn isImproved(case: Captured) bool {
+    if (case.exit != 101 or case.args.len == 0) return false;
+    for (improved) |source| if (std.mem.eql(u8, case.args[0], source)) return true;
+    return false;
 }
 
 fn equalLists(left: []const []const u8, right: []const []const u8) bool {
@@ -168,7 +207,10 @@ const Golden = struct {
             .version => exit == case.exit and std.mem.endsWith(u8, case.stdout, "\n") and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout[0 .. case.stdout.len - 1], " (okcircom ", core.driver.cli.okcircom_version, ")\n" })) and same_stderr and equalLists(files, case.files),
             .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and same_stderr and files.len == 0,
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
-            .listed => !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer) and (case.exit != 101 or refusal: {
+            .listed => if (isImproved(case)) exit == 0 and std.mem.startsWith(u8, result.stdout, case.stdout) and contains(files, case.files) and improved: {
+                const panic = std.mem.indexOf(u8, case.stderr, "\nthread 'main'") orelse break :improved false;
+                break :improved std.mem.startsWith(u8, result.stderr, case.stderr[0..panic]) and std.mem.indexOf(u8, result.stderr, "error[") == null;
+            } else !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer) and (case.exit != 101 or refusal: {
                 const panic = std.mem.indexOf(u8, case.stderr, "\nthread 'main'") orelse break :refusal false;
                 break :refusal std.mem.eql(u8, result.stdout, case.stdout) and equalLists(files, case.files) and std.mem.startsWith(u8, result.stderr, case.stderr[0..panic]);
             }),

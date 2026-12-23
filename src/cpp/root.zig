@@ -135,9 +135,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: [
         var defs: std.ArrayList(dat.IoDef) = .empty;
         for (instance.wires) |wire| {
             if (wire.kind == .intermediate) continue;
-            var count: usize = 1;
-            for (wire.dims) |d| count *= d;
-            try defs.append(arena, .{ .offset = wire.local_id, .lengths = wire.dims, .size = wire.size / count, .bus = wire.bus });
+            try defs.append(arena, .{ .offset = wire.local_id, .lengths = wire.dims, .size = generator.elementSize(wire), .bus = wire.bus });
         }
         try io_map.append(arena, .{ .template = id, .defs = defs.items });
     }

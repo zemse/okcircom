@@ -4,7 +4,9 @@
 //! one Circom's wasm witness generator wrote (`outcome.json`); a case the reference rejects must exit
 //! non-zero and write no witness (the C++ runtime words its errors differently from node's, so the text is
 //! not compared). A case okcircom rejects naming a bucket is a gap and must write no `_cpp` folder; anything
-//! else that differs is a failure. `--prime NAME` runs the cases of `tests/witness/io/golden` at that prime
+//! else that differs is a failure. At BN128 the cases of `tests/corpus/wasm/improved`, which the reference
+//! panics on (COMPATIBILITY.md section 9), have no reference outcome: the program's `.wtns` must equal
+//! okcircom's `--wtns` byte for byte, which `zig build wasm-witness` checks against the `.r1cs`. `--prime NAME` runs the cases of `tests/witness/io/golden` at that prime
 //! against `tests/witness/io/primes/NAME.json`; `--shard K/N` runs the cases whose position is K modulo N, and
 //! several shards and primes may run at once. A missing clone fails the first circomlib case, naming the path.
 //!
@@ -57,6 +59,12 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
     .{ "secq256r1", 151 },
     .{ "vesta", 151 },
 };
+
+/// The cases the reference panics on: `case.json` holds the mode, `input.json` the input.
+const improved_corpus = "tests/corpus/wasm/improved";
+
+/// The `improved` cases there; a change that loses one fails the gate.
+const minimum_improved = 22;
 
 /// The fewest real-world corpus cases whose program and witness match the reference's, at every prime.
 const minimum_real_exact = 31;
@@ -326,6 +334,40 @@ const Builder = struct {
     }
 };
 
+/// Runs one case of `improved_corpus`; the reason it fails, or null.
+fn improvedCase(arena: std.mem.Allocator, io: std.Io, repo: Dir, dir: Dir, exe: []const u8, builder: *Builder, name: []const u8) !?[]const u8 {
+    var case_dir = try repo.openDir(io, try std.fs.path.join(arena, &.{ improved_corpus, name }), .{});
+    defer case_dir.close(io);
+    const case = try std.json.parseFromSliceLeaky(struct { case_id: []const u8, mode: []const u8 }, arena, try case_dir.readFileAlloc(io, "case.json", arena, .limited(1 << 20)), .{ .ignore_unknown_fields = true });
+    if (!std.mem.eql(u8, case.case_id, name)) return try std.fmt.allocPrint(arena, "case_id {s} differs from its directory", .{case.case_id});
+    try dir.writeFile(io, .{ .sub_path = "input.json", .data = try case_dir.readFileAlloc(io, "input.json", arena, .limited(1 << 26)) });
+    try dir.createDirPath(io, "sources");
+    try dir.writeFile(io, .{ .sub_path = "sources/main.circom", .data = try case_dir.readFileAlloc(io, "sources/main.circom", arena, .limited(1 << 24)) });
+    try dir.createDirPath(io, "build");
+    const compile = try std.process.run(arena, io, .{
+        .argv = &.{ exe, "sources/main.circom", "--c", "--no_asm", try std.fmt.allocPrint(arena, "--{s}", .{case.mode}), "--wtns", "input.json", "-o", "build" },
+        .cwd = .{ .dir = dir },
+        .stdout_limit = .limited(1 << 26),
+        .stderr_limit = .limited(1 << 26),
+    });
+    if (!compile.term.success()) return try std.fmt.allocPrint(arena, "compile failed\n{s}", .{compile.stderr});
+    var sources = try dir.openDir(io, folder, .{});
+    defer sources.close(io);
+    const built = try builder.run(arena, io, sources);
+    if (!built.term.success()) return try std.fmt.allocPrint(arena, "make failed\n{s}{s}", .{ built.stdout, built.stderr[0..@min(built.stderr.len, 4096)] });
+    const run = try std.process.run(arena, io, .{
+        .argv = &.{ folder ++ "/" ++ program, "input.json", "witness.wtns" },
+        .cwd = .{ .dir = dir },
+        .stdout_limit = .limited(1 << 26),
+        .stderr_limit = .limited(1 << 26),
+        .timeout = .{ .duration = .{ .raw = .fromSeconds(run_seconds), .clock = .awake } },
+    });
+    if (!run.term.success()) return try std.fmt.allocPrint(arena, "{s} failed ({any})\n{s}", .{ program, run.term, run.stderr });
+    const wtns = try dir.readFileAlloc(io, "witness.wtns", arena, .limited(1 << 30));
+    if (!std.mem.eql(u8, wtns, try dir.readFileAlloc(io, "build/" ++ program ++ ".wtns", arena, .limited(1 << 30)))) return "witness.wtns differs from okcircom's --wtns";
+    return null;
+}
+
 fn floorAt(prime: []const u8) u32 {
     if (std.mem.eql(u8, prime, "bn128")) return minimum_exact;
     for (minimum_exact_at) |entry| if (std.mem.eql(u8, entry[0], prime)) return entry[1];
@@ -470,7 +512,7 @@ pub fn main(init: std.process.Init) !void {
     }
     var position: usize = 0;
 
-    var totals = struct { cases: u32 = 0, built: u32 = 0, exact: u32 = 0, rejected: u32 = 0, listed: u32 = 0, gaps: u32 = 0, failures: u32 = 0 }{};
+    var totals = struct { cases: u32 = 0, built: u32 = 0, exact: u32 = 0, rejected: u32 = 0, listed: u32 = 0, gaps: u32 = 0, improved: u32 = 0, failures: u32 = 0 }{};
     // Only `tests/witness/io/golden` has records at the other primes.
     const listed: []const []const u8 = if (bn128) &corpora else corpora[1..2];
     // Every corpus is listed before any case runs, so a case directory in two corpora fails up front.
@@ -638,6 +680,36 @@ pub fn main(init: std.process.Init) !void {
             totals.exact += 1;
         }
     }
+    if (bn128 and !quick) {
+        var names: std.ArrayList([]const u8) = .empty;
+        var listing = try repo.openDir(io, improved_corpus, .{ .iterate = true });
+        defer listing.close(io);
+        var it = listing.iterate();
+        while (try it.next(io)) |entry| if (entry.kind == .directory) try names.append(arena, try arena.dupe(u8, entry.name));
+        std.mem.sort([]const u8, names.items, {}, struct {
+            fn less(_: void, l: []const u8, r: []const u8) bool {
+                return std.mem.lessThan(u8, l, r);
+            }
+        }.less);
+        for (names.items) |name| {
+            if (filter) |f| if (std.mem.indexOf(u8, name, f) == null) continue;
+            position += 1;
+            if ((position - 1) % shards != shard) continue;
+            totals.cases += 1;
+            var case_arena: std.heap.ArenaAllocator = .init(gpa);
+            defer case_arena.deinit();
+            work.deleteTree(io, stage_name) catch {};
+            try work.createDirPath(io, stage_name);
+            var dir = try work.openDir(io, stage_name, .{});
+            defer dir.close(io);
+            if (try improvedCase(case_arena.allocator(), io, repo, dir, exe, &builder, name)) |why| {
+                totals.failures += 1;
+                std.debug.print("FAIL {s}/{s}: {s}\n", .{ improved_corpus, name, why });
+                continue;
+            }
+            totals.improved += 1;
+        }
+    }
     work.deleteTree(io, stage_name) catch {};
     const real_ran = library != null;
     const real: projects.Totals = if (!real_ran) .{} else real: {
@@ -660,7 +732,7 @@ pub fn main(init: std.process.Init) !void {
             .shards = shards,
         });
     };
-    std.debug.print("cpp-witness {s}: cases={d} built={d} witness_exact={d} rejected={d} listed={d} gaps={d} failures={d}\n", .{ prime, totals.cases, totals.built, totals.exact, totals.rejected, totals.listed, totals.gaps, totals.failures });
+    std.debug.print("cpp-witness {s}: cases={d} built={d} witness_exact={d} rejected={d} listed={d} gaps={d} improved={d} failures={d}\n", .{ prime, totals.cases, totals.built, totals.exact, totals.rejected, totals.listed, totals.gaps, totals.improved, totals.failures });
     if (totals_dir) |path| {
         try cwd.createDirPath(io, path);
         try cwd.writeFile(io, .{
@@ -683,6 +755,10 @@ pub fn main(init: std.process.Init) !void {
     const floor = floorAt(prime);
     if (filter == null and shards == 1 and totals.exact < floor) {
         std.debug.print("cpp-witness: witness_exact={d} is below the floor {d}\n", .{ totals.exact, floor });
+        std.process.exit(1);
+    }
+    if (filter == null and shards == 1 and bn128 and totals.improved < minimum_improved) {
+        std.debug.print("cpp-witness: improved={d} is below the floor {d}\n", .{ totals.improved, minimum_improved });
         std.process.exit(1);
     }
 }

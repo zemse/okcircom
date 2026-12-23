@@ -3,10 +3,9 @@
 //! instance's code as `clean_dead_code` and `apply_computed` leave it: a statement survives when it was
 //! reached, or when nothing dropped it (the body of a `while` without braces, a branch without braces of an
 //! `if` that never ran), and an expression survives unless it or an expression around it computed one
-//! known number in every run. In that code a tag read finds no type (`merger.rs:668`, `merger.rs:676`), and
-//! a call of a function with `_ = value` in its body, or in a function it calls, panics in type inference
-//! (`type_inference.rs:44`); a call whose body runs a `log` or an `assert` over an unknown value is kept
-//! whatever it computed.
+//! known number in every run. In that code a tag read finds no type (`merger.rs:668`, `merger.rs:676`); a
+//! call whose body runs a `log` or an `assert` over an unknown value is kept whatever it computed. A call of
+//! a function assigning `_`, where type inference panics (`type_inference.rs:44`), okcircom compiles.
 const std = @import("std");
 const api = @import("api");
 const elaborate = @import("elaborate");
@@ -19,22 +18,11 @@ const Observer = execute.Observer;
 
 /// The construct each refusal names.
 pub const tag_read = "a tag read that constraint generation does not evaluate";
-pub const underscore = "'_' in a function";
 
-/// Whether `program` has anything `Watch` looks for: a tag, or `_` assigned in a function.
-pub fn needed(allocator: std.mem.Allocator, program: api.Program) error{OutOfMemory}!bool {
-    var functions: std.ArrayList(api.Span) = .empty;
-    defer functions.deinit(allocator);
+/// Whether `program` has anything `Watch` looks for: a tag.
+pub fn needed(program: api.Program) bool {
     for (program.nodes) |node| switch (node.data) {
         .declaration => |d| if (d.tags.len > 0) return true,
-        .function => try functions.append(allocator, node.span),
-        else => {},
-    };
-    if (functions.items.len == 0) return false;
-    for (program.nodes) |node| switch (node.data) {
-        .assignment => |a| if (program.nodes[a.target.index()].data == .underscore) for (functions.items) |function| {
-            if (function.source == node.span.source and function.start <= node.span.start and node.span.end <= function.end) return true;
-        },
         else => {},
     };
     return false;
@@ -87,8 +75,6 @@ pub const Watch = struct {
     /// component's wire), and those of them elaboration read as tags.
     unsure: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     confirmed: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
-    /// Functions whose body, or a function their body calls, assigns `_`.
-    underscored: std.StringHashMapUnmanaged(void) = .empty,
     parents: std.AutoHashMapUnmanaged(api.NodeId, Parent) = .empty,
     /// Per template body, its candidates.
     bodies: std.AutoHashMapUnmanaged(api.NodeId, []const Candidate) = .empty,
@@ -224,7 +210,6 @@ pub const Watch = struct {
     fn prepare(self: *Watch, program: api.Program) error{OutOfMemory}!void {
         self.program = program;
         var others: std.StringHashMapUnmanaged(void) = .empty;
-        var callers: std.StringHashMapUnmanaged(std.ArrayList([]const u8)) = .empty;
         for (program.nodes) |node| switch (node.data) {
             .declaration => |d| {
                 for (d.tags) |tag| try self.tags.put(self.arena, program.names[tag.index()], {});
@@ -234,7 +219,6 @@ pub const Watch = struct {
         };
         var it = others.keyIterator();
         while (it.next()) |name| if (self.tags.remove(name.*)) try self.shared.put(self.arena, name.*, {});
-        var walk: std.ArrayList(api.NodeId) = .empty;
         for (program.nodes) |node| switch (node.data) {
             .bus_definition => |definition| {
                 var names: Names = .empty;
@@ -247,37 +231,10 @@ pub const Watch = struct {
         for (program.nodes) |node| if (node.data == .template) {
             try self.declarations(node.data.template.body, self.wires.getPtr(program.names[node.data.template.name.index()]).?);
         };
-        // Functions assigning `_`, then every function calling one, until none is added.
-        var functions: std.ArrayList(struct { name: []const u8, body: api.NodeId }) = .empty;
-        for (program.nodes) |node| if (node.data == .function) try functions.append(self.arena, .{ .name = program.names[node.data.function.name.index()], .body = node.data.function.body });
-        for (functions.items) |function| {
-            walk.clearRetainingCapacity();
-            try walk.append(self.arena, function.body);
-            while (walk.pop()) |id| {
-                const node = program.nodes[id.index()];
-                switch (node.data) {
-                    .assignment => |a| if (program.nodes[a.target.index()].data == .underscore) try self.underscored.put(self.arena, function.name, {}),
-                    .call => |c| if (program.nodes[c.callee.index()].data == .name) {
-                        const callee = program.names[program.nodes[c.callee.index()].data.name.index()];
-                        const entry = try callers.getOrPut(self.arena, callee);
-                        if (!entry.found_existing) entry.value_ptr.* = .empty;
-                        try entry.value_ptr.append(self.arena, function.name);
-                    },
-                    else => {},
-                }
-                try children(&walk, self.arena, node);
-            }
-        }
-        var pending: std.ArrayList([]const u8) = .empty;
-        var marked = self.underscored.keyIterator();
-        while (marked.next()) |name| try pending.append(self.arena, name.*);
-        while (pending.pop()) |name| for ((callers.get(name) orelse std.ArrayList([]const u8).empty).items) |caller| {
-            if (!(try self.underscored.getOrPut(self.arena, caller)).found_existing) try pending.append(self.arena, caller);
-        };
     }
 
-    /// The candidates of a template body: tag reads and calls of functions assigning `_`, each with its
-    /// innermost statement and the expressions from that statement down to it.
+    /// The candidates of a template body: tag reads, each with its innermost statement and the expressions
+    /// from that statement down to it.
     fn scan(self: *Watch, body: api.NodeId) error{OutOfMemory}!void {
         var found: std.ArrayList(Candidate) = .empty;
         var path: std.ArrayList(api.NodeId) = .empty;
@@ -436,7 +393,6 @@ pub const Watch = struct {
                     break :unsure tag_read;
                 },
             },
-            .call => |c| if (program.nodes[c.callee.index()].data == .name and self.underscored.contains(program.names[program.nodes[c.callee.index()].data.name.index()])) underscore else null,
             else => null,
         };
         if (construct) |text| {
