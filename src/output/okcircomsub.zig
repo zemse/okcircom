@@ -185,30 +185,21 @@ fn Entries(comptime Packed: type) type {
             }
         }
 
-        fn emit(self: @This(), entries: []const Packed, coefficients: *const Coefficients, deflated: *[streams]Deflated) Writer.Error!void {
-            try deflated[@backingInt(Stream.keys)].writer().writeUleb128(entries.len);
-            var previous: u64 = 0;
+        fn emit(self: @This(), entries: []const Packed, coefficients: *const Coefficients, columns: *Columns) Writer.Error!void {
+            try columns.count(entries.len);
             for (entries) |entry| {
-                const entry_key = self.key(entry);
-                try deflated[@backingInt(Stream.keys)].writer().writeUleb128(entry_key - previous);
-                previous = entry_key;
+                try columns.entry(self.key(entry));
                 var at = self.start(entry);
                 at = numberAt(self.log, at)[1] + " : {".len;
-                var last = entry_key;
-                var length: u64 = 0;
                 while (self.log[at] != '}') {
                     const signal, at = numberAt(self.log, at);
-                    const gap: i64 = @bitCast(signal -% last);
-                    try deflated[@backingInt(Stream.signals)].writer().writeUleb128(@as(u64, @bitCast((gap << 1) ^ (gap >> 63))));
-                    last = signal;
                     const begin = at + ":\"".len;
                     const end = std.mem.indexOfScalarPos(u8, self.log, begin, '"').?;
-                    try deflated[@backingInt(Stream.indexes)].writer().writeUleb128(coefficients.get(self.log[begin..end]).?);
+                    try columns.term(signal, coefficients.get(self.log[begin..end]).?);
                     at = end + 1;
                     if (self.log[at] == ',') at += 1;
-                    length += 1;
                 }
-                try deflated[@backingInt(Stream.lengths)].writer().writeUleb128(length);
+                try columns.end();
             }
         }
     };
@@ -237,15 +228,91 @@ const Deflated = struct {
     }
 };
 
+/// The five streams as they are written: the coefficient table, then the entries in file order. Pinned.
+const Columns = struct {
+    deflated: [streams]Deflated,
+    ready: usize,
+    /// The last entry's key, the last term's signal and the entry's term count so far.
+    key: u64 = 0,
+    signal: u64 = 0,
+    length: u64 = 0,
+
+    fn create(allocator: std.mem.Allocator) error{OutOfMemory}!*Columns {
+        const self = try allocator.create(Columns);
+        self.* = .{ .deflated = undefined, .ready = 0 };
+        errdefer self.destroy(allocator);
+        while (self.ready < streams) : (self.ready += 1) try self.deflated[self.ready].init(allocator);
+        return self;
+    }
+
+    fn destroy(self: *Columns, allocator: std.mem.Allocator) void {
+        for (self.deflated[0..self.ready]) |*deflated| deflated.deinit(allocator);
+        allocator.destroy(self);
+    }
+
+    fn stream(self: *Columns, which: Stream) *Writer {
+        return self.deflated[@backingInt(which)].writer();
+    }
+
+    fn table(self: *Columns, ranked: []const Ranked) Writer.Error!void {
+        const out = self.stream(.coefficients);
+        try out.writeUleb128(ranked.len);
+        for (ranked) |coefficient| {
+            var bytes: [32]u8 = undefined;
+            std.mem.writeInt(u256, &bytes, coefficient.value, .little);
+            const length = (256 - @clz(coefficient.value) + 7) / 8;
+            try out.writeByte(@intCast(length));
+            try out.writeAll(bytes[0..length]);
+        }
+    }
+
+    fn count(self: *Columns, entries: usize) Writer.Error!void {
+        try self.stream(.keys).writeUleb128(entries);
+    }
+
+    fn entry(self: *Columns, key: u64) Writer.Error!void {
+        try self.stream(.keys).writeUleb128(key - self.key);
+        self.key = key;
+        self.signal = key;
+        self.length = 0;
+    }
+
+    /// A term of the current entry, its coefficient by table index.
+    fn term(self: *Columns, signal: u64, index: u64) Writer.Error!void {
+        const gap: i64 = @bitCast(signal -% self.signal);
+        try self.stream(.signals).writeUleb128(@as(u64, @bitCast((gap << 1) ^ (gap >> 63))));
+        self.signal = signal;
+        try self.stream(.indexes).writeUleb128(index);
+        self.length += 1;
+    }
+
+    fn end(self: *Columns) Writer.Error!void {
+        try self.stream(.lengths).writeUleb128(self.length);
+    }
+
+    /// Ends the streams and writes the file: magic, version, stream lengths, streams.
+    fn finish(self: *Columns, writer: *Writer) (error{OutOfMemory} || Writer.Error)!void {
+        for (&self.deflated) |*deflated| {
+            deflated.compress.finish() catch return error.OutOfMemory;
+            deflated.out.writer.flush() catch return error.OutOfMemory;
+        }
+        try writer.writeAll(magic);
+        try writer.writeByte(version);
+        for (&self.deflated) |*deflated| try writer.writeUleb128(deflated.out.written().len);
+        for (&self.deflated) |*deflated| try writer.writeAll(deflated.out.written());
+    }
+};
+
 /// Ranks coefficients by use, most used first, ties by smaller value first.
 const Ranked = struct {
-    text: []const u8,
+    value: u256,
     uses: u64,
+    /// The log's text of the value, for `pack`.
+    text: []const u8 = "",
 
     fn less(_: void, left: Ranked, right: Ranked) bool {
         if (left.uses != right.uses) return left.uses > right.uses;
-        if (left.text.len != right.text.len) return left.text.len < right.text.len;
-        return std.mem.order(u8, left.text, right.text) == .lt;
+        return left.value < right.value;
     }
 };
 
@@ -263,60 +330,139 @@ pub fn pack(allocator: std.mem.Allocator, log: []const u8, writer: *Writer, diag
     var iterator = coefficients.iterator();
     for (ranked) |*slot| {
         const found = iterator.next().?;
-        slot.* = .{ .text = found.key_ptr.*, .uses = found.value_ptr.* };
+        slot.* = .{ .value = std.fmt.parseInt(u256, found.key_ptr.*, 10) catch unreachable, .uses = found.value_ptr.*, .text = found.key_ptr.* };
     }
     std.sort.pdq(Ranked, ranked, {}, Ranked.less);
     for (ranked, 0..) |coefficient, index| coefficients.getPtr(coefficient.text).?.* = index;
 
-    const deflated = try allocator.create([streams]Deflated);
-    defer allocator.destroy(deflated);
-    var ready: usize = 0;
-    defer for (deflated[0..ready]) |*stream| stream.deinit(allocator);
-    while (ready < streams) : (ready += 1) try deflated[ready].init(allocator);
-
-    compress(allocator, log, max_key, starts.items, ranked, &coefficients, deflated) catch |err| return switch (err) {
+    const columns = try Columns.create(allocator);
+    defer columns.destroy(allocator);
+    compress(allocator, log, max_key, starts.items, ranked, &coefficients, columns) catch |err| return switch (err) {
         error.WriteFailed => error.OutOfMemory,
         else => |other| other,
     };
-    try writer.writeAll(magic);
-    try writer.writeByte(version);
-    for (deflated) |*stream| try writer.writeUleb128(stream.out.written().len);
-    for (deflated) |*stream| try writer.writeAll(stream.out.written());
+    try columns.finish(writer);
 }
 
-fn compress(allocator: std.mem.Allocator, log: []const u8, max_key: u64, starts: []u64, ranked: []const Ranked, coefficients: *const Coefficients, deflated: *[streams]Deflated) (error{OutOfMemory} || Writer.Error)!void {
-    const table = deflated[@backingInt(Stream.coefficients)].writer();
-    try table.writeUleb128(ranked.len);
-    for (ranked) |coefficient| {
-        const value = std.fmt.parseInt(u256, coefficient.text, 10) catch unreachable;
-        var bytes: [32]u8 = undefined;
-        std.mem.writeInt(u256, &bytes, value, .little);
-        const length = (256 - @clz(value) + 7) / 8;
-        try table.writeByte(@intCast(length));
-        try table.writeAll(bytes[0..length]);
-    }
+fn compress(allocator: std.mem.Allocator, log: []const u8, max_key: u64, starts: []u64, ranked: []const Ranked, coefficients: *const Coefficients, columns: *Columns) (error{OutOfMemory} || Writer.Error)!void {
+    try columns.table(ranked);
     // Key and line start share one integer, a u64 when they fit.
     const start_bits = 64 - @clz(@as(u64, log.len));
     const key_bits = 64 - @clz(max_key);
     if (start_bits + key_bits <= 64) {
-        try sortAndEmit(u64, allocator, log, start_bits, starts, coefficients, deflated);
+        try sortAndEmit(u64, allocator, log, start_bits, starts, coefficients, columns);
     } else {
-        try sortAndEmit(u128, allocator, log, start_bits, starts, coefficients, deflated);
-    }
-    for (deflated) |*stream| {
-        try stream.compress.finish();
-        try stream.out.writer.flush();
+        try sortAndEmit(u128, allocator, log, start_bits, starts, coefficients, columns);
     }
 }
 
-fn sortAndEmit(comptime Packed: type, allocator: std.mem.Allocator, log: []const u8, start_bits: u32, starts: []u64, coefficients: *const Coefficients, deflated: *[streams]Deflated) (error{OutOfMemory} || Writer.Error)!void {
+fn sortAndEmit(comptime Packed: type, allocator: std.mem.Allocator, log: []const u8, start_bits: u32, starts: []u64, coefficients: *const Coefficients, columns: *Columns) (error{OutOfMemory} || Writer.Error)!void {
     const order: Entries(Packed) = .{ .log = log, .shift = @intCast(start_bits) };
     // A u64 entry takes its line start's place.
     const entries = if (Packed == u64) starts else try allocator.alloc(Packed, starts.len);
     defer if (Packed != u64) allocator.free(entries);
     order.sort(entries, starts);
-    try order.emit(entries, coefficients, deflated);
+    try order.emit(entries, coefficients, columns);
 }
+
+/// A term of an entry as `packEntries` reads it.
+pub const Term = struct { signal: u64, coefficient: u256 };
+
+/// Writes the `.okcircomsub` form of a log held as entries: the bytes `pack` writes for the log they print as,
+/// without that text. `log` has `len()`, `key(index)` and `terms(index, list)`, which replaces the list's items
+/// with the entry's terms in ascending signal order, each signal once, and may fail.
+pub fn packEntries(allocator: std.mem.Allocator, log: anytype, writer: *Writer) !void {
+    var terms: std.ArrayList(Term) = .empty;
+    defer terms.deinit(allocator);
+    var uses: std.AutoHashMapUnmanaged(u256, u64) = .empty;
+    defer uses.deinit(allocator);
+    var max_key: u64 = 0;
+    for (0..log.len()) |index| {
+        max_key = @max(max_key, log.key(index));
+        try log.terms(index, &terms);
+        for (terms.items) |item| {
+            const found = try uses.getOrPut(allocator, item.coefficient);
+            if (!found.found_existing) found.value_ptr.* = 0;
+            found.value_ptr.* += 1;
+        }
+    }
+
+    const ranked = try allocator.alloc(Ranked, uses.count());
+    defer allocator.free(ranked);
+    var iterator = uses.iterator();
+    for (ranked) |*slot| {
+        const found = iterator.next().?;
+        slot.* = .{ .value = found.key_ptr.*, .uses = found.value_ptr.* };
+    }
+    std.sort.pdq(Ranked, ranked, {}, Ranked.less);
+    for (ranked, 0..) |coefficient, index| uses.getPtr(coefficient.value).?.* = index;
+
+    const columns = try Columns.create(allocator);
+    defer columns.destroy(allocator);
+    try columns.table(ranked);
+    // Key and entry index share one integer, a u64 when they fit.
+    const index_bits = 64 - @clz(@as(u64, log.len()));
+    if (index_bits + (64 - @clz(max_key)) <= 64) {
+        try emitEntries(u64, allocator, log, index_bits, &uses, &terms, columns);
+    } else {
+        try emitEntries(u128, allocator, log, index_bits, &uses, &terms, columns);
+    }
+    try columns.finish(writer);
+}
+
+/// `packEntries`'s entries in `pack`'s order: by key, then by line text.
+fn emitEntries(comptime Packed: type, allocator: std.mem.Allocator, log: anytype, index_bits: u32, indexes: *const std.AutoHashMapUnmanaged(u256, u64), terms: *std.ArrayList(Term), columns: *Columns) !void {
+    const shift: std.math.Log2Int(Packed) = @intCast(index_bits);
+    const entries = try allocator.alloc(Packed, log.len());
+    defer allocator.free(entries);
+    for (entries, 0..) |*entry, index| entry.* = (@as(Packed, log.key(index)) << shift) | index;
+    std.sort.pdq(Packed, entries, {}, std.sort.asc(Packed));
+    var lines: std.ArrayList(u8) = .empty;
+    defer lines.deinit(allocator);
+    var ties: std.ArrayList(Tie) = .empty;
+    defer ties.deinit(allocator);
+    var run: usize = 0;
+    while (run < entries.len) {
+        var end = run + 1;
+        while (end < entries.len and entries[end] >> shift == entries[run] >> shift) end += 1;
+        if (end - run > 1) {
+            // Equal keys: each entry's line text after the key, as the log prints it, decides.
+            lines.clearRetainingCapacity();
+            ties.clearRetainingCapacity();
+            for (entries[run..end]) |entry| {
+                const begin = lines.items.len;
+                try log.terms(@intCast(entry & ((@as(Packed, 1) << shift) - 1)), terms);
+                try lines.append(allocator, '{');
+                for (terms.items, 0..) |item, at| try lines.print(allocator, "{s}\"{d}\":\"{d}\"", .{ if (at == 0) "" else ",", item.signal, item.coefficient });
+                try lines.append(allocator, '}');
+                try ties.append(allocator, .{ .entry = entry, .begin = begin, .end = lines.items.len });
+            }
+            std.sort.pdq(Tie, ties.items, lines.items, Tie.less);
+            for (entries[run..end], ties.items) |*entry, tie| entry.* = @intCast(tie.entry);
+        }
+        run = end;
+    }
+
+    try columns.count(entries.len);
+    for (entries) |entry| {
+        const index: usize = @intCast(entry & ((@as(Packed, 1) << shift) - 1));
+        try columns.entry(log.key(index));
+        try log.terms(index, terms);
+        for (terms.items) |item| try columns.term(item.signal, indexes.get(item.coefficient).?);
+        try columns.end();
+    }
+}
+
+/// An entry among others of its key, with its line text in a shared buffer.
+const Tie = struct {
+    entry: u128,
+    begin: usize,
+    end: usize,
+
+    fn less(text: []const u8, left: Tie, right: Tie) bool {
+        return std.mem.order(u8, text[left.begin..left.end], text[right.begin..right.end]) == .lt;
+    }
+};
 
 /// One zlib stream of the file, inflated as it is read. Pinned: `decompress` points at `input`.
 const Inflated = struct {
@@ -668,6 +814,73 @@ test "random logs round trip whatever their entry order" {
                 try std.testing.expectEqualSlices(u8, earlier, bytes);
             } else first = bytes;
         }
+    }
+}
+
+/// Entries for `packEntries`, each its key and terms.
+const TestLog = struct {
+    keys: []const u64,
+    terms_of: []const []const Term,
+
+    fn len(self: TestLog) usize {
+        return self.keys.len;
+    }
+
+    fn key(self: TestLog, index: usize) u64 {
+        return self.keys[index];
+    }
+
+    fn terms(self: TestLog, index: usize, list: *std.ArrayList(Term)) !void {
+        list.clearRetainingCapacity();
+        try list.appendSlice(std.testing.allocator, self.terms_of[index]);
+    }
+};
+
+fn lessTerm(_: void, left: Term, right: Term) bool {
+    return left.signal < right.signal;
+}
+
+test "entries pack to the bytes of the log they print as" {
+    var random: std.Random.DefaultPrng = .init(11);
+    const rng = random.random();
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    for (0..60) |round| {
+        var keys: std.ArrayList(u64) = .empty;
+        var terms: std.ArrayList([]const Term) = .empty;
+        var lines: std.ArrayList([]const u8) = .empty;
+        for (0..if (round == 0) 0 else rng.uintAtMost(usize, 40)) |_| {
+            // Small keys often, so some repeat with other terms.
+            const key = rng.uintAtMost(u64, if (rng.boolean()) 8 else std.math.maxInt(u64));
+            var signals: std.AutoArrayHashMapUnmanaged(u64, void) = .empty;
+            for (0..rng.uintAtMost(usize, 5)) |_| try signals.put(arena, rng.uintAtMost(u64, if (rng.boolean()) 100 else std.math.maxInt(u64)), {});
+            const entry = try arena.alloc(Term, signals.count());
+            for (entry, signals.keys()) |*term, signal| term.* = .{ .signal = signal, .coefficient = switch (rng.uintLessThan(u8, 3)) {
+                0 => rng.uintAtMost(u8, 3),
+                1 => rng.int(u256),
+                else => rng.int(u64),
+            } };
+            std.sort.pdq(Term, entry, {}, lessTerm);
+            var line: Writer.Allocating = .init(arena);
+            try line.writer.print("\"{d}\" : {{", .{key});
+            for (entry, 0..) |term, at| try line.writer.print("{s}\"{d}\":\"{d}\"", .{ if (at == 0) "" else ",", term.signal, term.coefficient });
+            try line.writer.writeByte('}');
+            // Some repeated entries, as Circom logs a signal twice.
+            for (0..if (rng.uintLessThan(u8, 5) == 0) 2 else 1) |_| {
+                try keys.append(arena, key);
+                try terms.append(arena, entry);
+                try lines.append(arena, line.written());
+            }
+        }
+        const log = try joinLog(lines.items);
+        defer std.testing.allocator.free(log);
+        const expected = try packedLog(log);
+        defer std.testing.allocator.free(expected);
+        var out: Writer.Allocating = .init(std.testing.allocator);
+        defer out.deinit();
+        try packEntries(std.testing.allocator, TestLog{ .keys = keys.items, .terms_of = terms.items }, &out.writer);
+        try std.testing.expectEqualSlices(u8, expected, out.written());
     }
 }
 
