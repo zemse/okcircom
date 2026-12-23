@@ -111,6 +111,9 @@ pub const Generator = struct {
     last: ?Lookup = null,
     /// Per template body, the first of its top-level component declarations of each name (`hoisted`).
     declared: std.AutoHashMapUnmanaged(api.NodeId, std.StringHashMapUnmanaged(api.NodeId)) = .empty,
+    /// Whether some function's lengths vary between runs, so the analyses keep the numbers each node took
+    /// (`Analysis.seen`); set by the first `begin`.
+    varying: ?bool = null,
 
     const Lookup = struct { frame: *Frame, analysis: ?*translate.Analysis, state: ?*State };
 
@@ -179,6 +182,7 @@ pub const Generator = struct {
         const self: *Generator = @ptrCast(@alignCast(raw));
         self.program = executor.program;
         self.last = null;
+        if (self.varying == null) self.varying = try self.functions.anyVarying(self.arena, executor.program, self.no_init);
         const analysis = try self.arena.create(translate.Analysis);
         analysis.* = .{};
         try self.frames.put(self.arena, frame, analysis);
@@ -237,9 +241,11 @@ pub const Generator = struct {
         const entry = try analysis.computed.getOrPut(self.arena, id);
         if (!entry.found_existing) {
             entry.value_ptr.* = new;
-        } else if (entry.value_ptr.* == .value and !(new == .value and new.value == entry.value_ptr.value)) {
-            entry.value_ptr.* = .top;
+            return;
         }
+        const old = entry.value_ptr.*;
+        if (old == .value and !(new == .value and new.value == old.value)) entry.value_ptr.* = .top;
+        if (self.varying == true and (old == .top or entry.value_ptr.* == .top)) try analysis.see(self.arena, id, old, new);
     }
 
     fn fail(self: *Generator, why: []const u8) void {

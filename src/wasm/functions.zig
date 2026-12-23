@@ -31,7 +31,65 @@ pub const Instance = struct {
     code: []*ir.Inst = &.{},
     var_stack_depth: usize = 0,
     expression_depth: usize = 0,
+    /// An instance of a function whose array lengths vary between runs (`Functions.varying`): what its
+    /// runs at generation saw. Null for circom's instances.
+    record: ?*Record = null,
 };
+
+/// What the generation-time runs of one instance of a function whose array lengths vary saw (`lengths.zig`),
+/// by node of the function's expanded body.
+pub const Record = struct {
+    /// Per variable declaration, the greatest length each dimension took and which dimensions differed.
+    lengths: std.AutoHashMapUnmanaged(api.NodeId, Lengths) = .empty,
+    /// Per call of such a function, the instance every run resolved it to, or null where runs differed.
+    calls: std.AutoHashMapUnmanaged(api.NodeId, ?usize) = .empty,
+    /// Per whole read or store of a variable whose lengths vary, the shape every run gave it, or null where
+    /// runs differed.
+    shapes: std.AutoHashMapUnmanaged(api.NodeId, ?[]const usize) = .empty,
+
+    /// Adds the runs of `other`.
+    pub fn merge(self: *Record, arena: std.mem.Allocator, other: *const Record) error{OutOfMemory}!void {
+        var lengths = other.lengths.iterator();
+        while (lengths.next()) |entry| try self.noteLengths(arena, entry.key_ptr.*, entry.value_ptr.dims, entry.value_ptr.varying);
+        var calls = other.calls.iterator();
+        while (calls.next()) |entry| try self.noteCall(arena, entry.key_ptr.*, entry.value_ptr.*);
+        var shapes = other.shapes.iterator();
+        while (shapes.next()) |entry| try self.noteShape(arena, entry.key_ptr.*, entry.value_ptr.*);
+    }
+
+    pub fn noteShape(self: *Record, arena: std.mem.Allocator, id: api.NodeId, shape: ?[]const usize) error{OutOfMemory}!void {
+        const slot = try self.shapes.getOrPut(arena, id);
+        if (!slot.found_existing) {
+            slot.value_ptr.* = if (shape) |dims| try arena.dupe(usize, dims) else null;
+        } else if (slot.value_ptr.*) |known| {
+            if (shape == null or !std.mem.eql(usize, known, shape.?)) slot.value_ptr.* = null;
+        }
+    }
+
+    pub fn noteLengths(self: *Record, arena: std.mem.Allocator, id: api.NodeId, dims: []const usize, varying: u64) error{OutOfMemory}!void {
+        const slot = try self.lengths.getOrPut(arena, id);
+        if (!slot.found_existing) {
+            slot.value_ptr.* = .{ .dims = try arena.dupe(usize, dims), .varying = varying };
+            return;
+        }
+        slot.value_ptr.varying |= varying;
+        for (slot.value_ptr.dims, dims, 0..) |*known, length, k| if (known.* != length) {
+            if (k < 64) slot.value_ptr.varying |= @as(u64, 1) << @intCast(k);
+            known.* = @max(known.*, length);
+        };
+    }
+
+    pub fn noteCall(self: *Record, arena: std.mem.Allocator, id: api.NodeId, instance: ?usize) error{OutOfMemory}!void {
+        const slot = try self.calls.getOrPut(arena, id);
+        if (!slot.found_existing) {
+            slot.value_ptr.* = instance;
+        } else if (slot.value_ptr.* != instance) slot.value_ptr.* = null;
+    }
+};
+
+/// A declaration's lengths: `varying` has bit k set when dimension k differed between runs, which lay the
+/// array out at the greatest lengths.
+pub const Lengths = struct { dims: []usize, varying: u64 };
 
 pub const Functions = struct {
     list: std.ArrayList(Instance) = .empty,
@@ -39,7 +97,108 @@ pub const Functions = struct {
     /// (`Translator.runFunction`), shared by the definition's instances.
     expanded: std.AutoHashMapUnmanaged(api.NodeId, Expanded) = .empty,
 
+    /// Functions whose array lengths vary between runs, or call one that does (B64c), once found.
+    varying: ?std.AutoHashMapUnmanaged(api.NodeId, void) = null,
+
     pub const Expanded = struct { nodes: []const api.Node, body: api.NodeId };
+
+    /// Whether the function at `node` is one whose array lengths vary between runs or that calls one: an array
+    /// length still reading a variable once `handle_function_constants` replaced its constants by their
+    /// initializers, which `manage_functions` evaluates with nothing in scope and panics on (`execute.rs:978`)
+    /// for any program calling the function. okcircom gives each of those functions one instance per
+    /// argument and result shape its runs at generation take (`lengths.zig`).
+    pub fn isVarying(self: *Functions, arena: std.mem.Allocator, program: api.Program, node: api.NodeId, no_init: bool) error{OutOfMemory}!bool {
+        if (self.varying == null) self.varying = try self.findVarying(arena, program, no_init);
+        return self.varying.?.contains(node);
+    }
+
+    /// Whether any function's lengths vary between runs (`isVarying`).
+    pub fn anyVarying(self: *Functions, arena: std.mem.Allocator, program: api.Program, no_init: bool) error{OutOfMemory}!bool {
+        if (self.varying == null) self.varying = try self.findVarying(arena, program, no_init);
+        return self.varying.?.count() > 0;
+    }
+
+    fn findVarying(self: *Functions, arena: std.mem.Allocator, program: api.Program, no_init: bool) error{OutOfMemory}!std.AutoHashMapUnmanaged(api.NodeId, void) {
+        var found: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty;
+        var roots: std.ArrayList(api.NodeId) = .empty;
+        var callees: std.ArrayList([]const api.NodeId) = .empty;
+        var walk: std.ArrayList(api.NodeId) = .empty;
+        for (program.roots) |root| {
+            if (program.nodes[root.index()].data != .function) continue;
+            if (!hasVariableLength(program, program.nodes[root.index()].data.function.body)) {
+                try roots.append(arena, root);
+                try callees.append(arena, try calledFunctions(arena, program, program.nodes[root.index()].data.function.body));
+                continue;
+            }
+            const expanded = self.expand(arena, program, root, no_init) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => continue,
+            };
+            var called: std.ArrayList(api.NodeId) = .empty;
+            var direct = false;
+            walk.clearRetainingCapacity();
+            try walk.append(arena, expanded.body);
+            while (walk.pop()) |id| {
+                const n = expanded.nodes[id.index()];
+                switch (n.data) {
+                    .declaration => |d| for (d.dimensions) |dim| {
+                        if (readsVariable(expanded.nodes, dim, 0)) direct = true;
+                    },
+                    .call => |c| if (expanded.nodes[c.callee.index()].data == .name) {
+                        if (find(program, program.names[expanded.nodes[c.callee.index()].data.name.index()])) |callee| try called.append(arena, callee);
+                    },
+                    else => {},
+                }
+                try children(arena, &walk, Data, n.data);
+            }
+            if (direct) try found.put(arena, root, {});
+            try roots.append(arena, root);
+            try callees.append(arena, called.items);
+        }
+        var grew = true;
+        while (grew) {
+            grew = false;
+            for (roots.items, callees.items) |root, called| {
+                if (found.contains(root)) continue;
+                for (called) |callee| if (found.contains(callee)) {
+                    try found.put(arena, root, {});
+                    grew = true;
+                    break;
+                };
+            }
+        }
+        return found;
+    }
+
+    /// The instance of a function whose lengths vary (`isVarying`) for these argument shapes and this result
+    /// shape, created if new, with the runs of `record` added to it.
+    pub fn varyingInstance(self: *Functions, arena: std.mem.Allocator, program: api.Program, node: api.NodeId, params: []const Param, returns: []const usize, record: *const Record) error{OutOfMemory}!usize {
+        const definition = program.nodes[node.index()].data.function;
+        const name = program.names[definition.name.index()];
+        for (self.list.items, 0..) |*existing, index| {
+            const known = existing.record orelse continue;
+            if (!std.mem.eql(u8, existing.name, name) or existing.params.len != params.len or !std.mem.eql(usize, existing.returns, returns)) continue;
+            const same = for (existing.params, params) |a, b| {
+                if (!std.mem.eql(usize, a.dims, b.dims)) break false;
+            } else true;
+            if (!same) continue;
+            try known.merge(arena, record);
+            return index;
+        }
+        const kept = try arena.create(Record);
+        kept.* = .{};
+        try kept.merge(arena, record);
+        const index = self.list.items.len;
+        try self.list.append(arena, .{
+            .name = try arena.dupe(u8, name),
+            .header = try std.fmt.allocPrint(arena, "{s}_{d}", .{ name, index }),
+            .node = node,
+            .params = try dupeParams(arena, params),
+            .returns = try arena.dupe(usize, returns),
+            .record = kept,
+        });
+        return index;
+    }
 
     /// `handle_function_constants`: every read of a constant variable becomes a copy of its initializer,
     /// a node of its own, so `sugar_cleaner` extracts a call, a switch or an array at each read.
@@ -69,7 +228,7 @@ pub const Functions = struct {
         const definition = program.nodes[node.index()].data.function;
         const name = program.names[definition.name.index()];
         for (self.list.items, 0..) |existing, index| {
-            if (!std.mem.eql(u8, existing.name, name) or existing.params.len != params.len) continue;
+            if (existing.record != null or !std.mem.eql(u8, existing.name, name) or existing.params.len != params.len) continue;
             const same = for (existing.params, params) |a, b| {
                 if (!std.mem.eql(usize, a.dims, b.dims)) break false;
             } else true;
@@ -94,7 +253,94 @@ pub const Functions = struct {
     }
 };
 
-fn dupeParams(arena: std.mem.Allocator, params: []const Param) Error![]const Param {
+/// Whether some declaration of the body has a length reading a name, before any expansion.
+fn hasVariableLength(program: api.Program, body: api.NodeId) bool {
+    var stack: [256]api.NodeId = undefined;
+    var len: usize = 1;
+    stack[0] = body;
+    while (len > 0) {
+        len -= 1;
+        const n = program.nodes[stack[len].index()];
+        switch (n.data) {
+            .declaration => |d| for (d.dimensions) |dim| {
+                if (readsVariable(program.nodes, dim, 0)) return true;
+            },
+            .block, .initialization => |items| for (items) |item| {
+                if (len == stack.len) return true;
+                stack[len] = item;
+                len += 1;
+            },
+            .if_statement => |b| for ([_]?api.NodeId{ b.yes, b.no }) |child| if (child) |c| {
+                if (len == stack.len) return true;
+                stack[len] = c;
+                len += 1;
+            },
+            .while_statement => |l| {
+                if (len == stack.len) return true;
+                stack[len] = l.body;
+                len += 1;
+            },
+            .for_statement => |l| for ([_]api.NodeId{ l.initializer, l.body }) |c| {
+                if (len == stack.len) return true;
+                stack[len] = c;
+                len += 1;
+            },
+            else => {},
+        }
+    }
+    return false;
+}
+
+/// The functions a body calls by name.
+fn calledFunctions(arena: std.mem.Allocator, program: api.Program, body: api.NodeId) error{OutOfMemory}![]const api.NodeId {
+    var called: std.ArrayList(api.NodeId) = .empty;
+    var walk: std.ArrayList(api.NodeId) = .empty;
+    try walk.append(arena, body);
+    while (walk.pop()) |id| {
+        const n = program.nodes[id.index()];
+        if (n.data == .call and program.nodes[n.data.call.callee.index()].data == .name) {
+            if (find(program, program.names[program.nodes[n.data.call.callee.index()].data.name.index()])) |callee| try called.append(arena, callee);
+        }
+        try children(arena, &walk, Data, n.data);
+    }
+    return called.items;
+}
+
+/// Whether an expression reads a variable (a name, an index or a member), as an expanded length that
+/// `manage_functions` cannot evaluate. One nested deeper than any program is taken as constant.
+fn readsVariable(nodes: []const api.Node, id: api.NodeId, depth: usize) bool {
+    if (depth > 256) return false;
+    return switch (nodes[id.index()].data) {
+        .name, .index, .member => true,
+        .unary => |u| readsVariable(nodes, u.operand, depth + 1),
+        .binary => |b| readsVariable(nodes, b.left, depth + 1) or readsVariable(nodes, b.right, depth + 1),
+        .conditional => |c| readsVariable(nodes, c.condition, depth + 1) or readsVariable(nodes, c.yes, depth + 1) or readsVariable(nodes, c.no, depth + 1),
+        .parallel => |value| readsVariable(nodes, value, depth + 1),
+        .call => |c| for (c.arguments) |argument| {
+            if (readsVariable(nodes, argument, depth + 1)) break true;
+        } else false,
+        .array_literal => |items| for (items) |item| {
+            if (readsVariable(nodes, item, depth + 1)) break true;
+        } else false,
+        else => false,
+    };
+}
+
+/// Appends every node `value` holds, of any field.
+fn children(arena: std.mem.Allocator, list: *std.ArrayList(api.NodeId), comptime T: type, value: T) error{OutOfMemory}!void {
+    if (T == api.NodeId) return list.append(arena, value);
+    switch (@typeInfo(T)) {
+        .@"union" => switch (value) {
+            inline else => |payload| try children(arena, list, @TypeOf(payload), payload),
+        },
+        .@"struct" => |info| inline for (info.field_names, info.field_types) |name, Inner| try children(arena, list, Inner, @field(value, name)),
+        .optional => |optional| if (value) |inner| try children(arena, list, optional.child, inner),
+        .pointer => |pointer| if (pointer.size == .slice and pointer.child != u8) for (value) |item| try children(arena, list, pointer.child, item),
+        else => {},
+    }
+}
+
+fn dupeParams(arena: std.mem.Allocator, params: []const Param) error{OutOfMemory}![]const Param {
     const out = try arena.alloc(Param, params.len);
     for (out, params) |*slot, p| slot.* = .{ .name = try arena.dupe(u8, p.name), .dims = try arena.dupe(usize, p.dims) };
     return out;

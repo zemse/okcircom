@@ -8,6 +8,7 @@ const std = @import("std");
 const api = @import("api");
 const ir = @import("ir.zig");
 const functions = @import("functions.zig");
+const lengths = @import("lengths.zig");
 const decimal = @import("output").decimal;
 
 const Inst = ir.Inst;
@@ -21,6 +22,37 @@ pub const Computed = union(enum) { top, value: u256 };
 pub const Analysis = struct {
     reached: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
     computed: std.AutoHashMapUnmanaged(api.NodeId, Computed) = .empty,
+    /// The numbers a node `computed` joins to top took, null once one was no number or they grew past
+    /// `max_seen`: what a call of a function whose lengths vary runs over (B64c).
+    seen: std.AutoHashMapUnmanaged(api.NodeId, ?[]const u256) = .empty,
+
+    pub const max_seen = 16;
+
+    /// Adds the value `computed` saw for `id`, `old` its entry before.
+    pub fn see(self: *Analysis, arena: std.mem.Allocator, id: api.NodeId, old: Computed, new: Computed) error{OutOfMemory}!void {
+        const first = switch (old) {
+            .top => {
+                const entry = self.seen.getPtr(id) orelse return;
+                const list = entry.* orelse return;
+                const value = switch (new) {
+                    .top => {
+                        entry.* = null;
+                        return;
+                    },
+                    .value => |v| v,
+                };
+                if (std.mem.indexOfScalar(u256, list, value) != null) return;
+                entry.* = if (list.len >= max_seen) null else try std.mem.concat(arena, u256, &.{ list, &.{value} });
+                return;
+            },
+            .value => |v| v,
+        };
+        const value = switch (new) {
+            .top => return self.seen.put(arena, id, null),
+            .value => |v| v,
+        };
+        if (value != first) try self.seen.put(arena, id, try arena.dupe(u256, &.{ first, value }));
+    }
 
     pub fn known(self: *const Analysis, id: api.NodeId) ?u256 {
         const entry = self.computed.get(id) orelse return null;
@@ -195,6 +227,8 @@ const Symbol = struct {
     bus: ?usize = null,
     /// An output signal of the template.
     output: bool = false,
+    /// Bit k: dimension k of a function variable differs between runs (`functions.Lengths`).
+    varying: u64 = 0,
     /// The `line` and `message_id` of the symbol's access instruction.
     origin: ir.Origin = .{},
 };
@@ -209,6 +243,10 @@ pub const Translator = struct {
     functions: *functions.Functions,
     /// A function body: no execution analysis, nothing dropped or folded.
     function_mode: bool = false,
+    /// The runs of the function instance being translated, when its lengths vary between runs (B64c).
+    record: ?*const functions.Record = null,
+    /// The instance each call of a function whose lengths vary resolves to, by call (B64c).
+    varying_calls: std.AutoHashMapUnmanaged(api.NodeId, usize) = .empty,
     /// Calls `sugar_cleaner` moves into a fresh variable before their statement, by node.
     auto: std.AutoHashMapUnmanaged(api.NodeId, usize) = .empty,
     /// Nested array literals by the shape their enclosing literal gives them (type inference's concrete
@@ -428,6 +466,7 @@ pub const Translator = struct {
         };
         self.input.body = expanded.body;
         self.input.program.nodes = expanded.nodes;
+        self.record = instance.record;
         for (instance.params) |p| {
             const size = product(p.dims);
             const address = self.reserveVariable(size);
@@ -529,7 +568,7 @@ pub const Translator = struct {
                 self.valued = try self.valuedLater(items, position);
                 try self.statement(item, out);
             },
-            .declaration => |d| try self.declaration(d, n.span, out),
+            .declaration => |d| try self.declaration(id, d, n.span, out),
             .assignment => |a| {
                 // `_ <== value` is an `UnderscoreSubstitution`: no function instance, no code. Only templates
                 // have them removed (`component_preprocess`); in a function, where type inference panics in
@@ -655,7 +694,7 @@ pub const Translator = struct {
         }
     }
 
-    fn declaration(self: *Translator, d: @FieldType(Data, "declaration"), span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
+    fn declaration(self: *Translator, id: api.NodeId, d: @FieldType(Data, "declaration"), span: api.Span, out: *std.ArrayList(*Inst)) Error!void {
         const valued = self.valued;
         self.valued = false;
         switch (d.kind) {
@@ -673,20 +712,21 @@ pub const Translator = struct {
             .variable => {},
         }
         var dims: std.ArrayList(usize) = .empty;
-        for (d.dimensions) |dim| {
-            if (self.function_mode) {
-                try dims.append(self.arena, functions.dimension(self.functions, self.arena, self.input.program, dim, self.input.no_init) catch |err| switch (err) {
-                    error.OutOfMemory => return error.OutOfMemory,
-                    else => |e| return self.unsupported(functions.refusal(e, "a function variable dimension that is not constant")),
-                });
-                continue;
-            }
+        var varying: u64 = 0;
+        if (self.function_mode) {
+            const found = self.functionLengths(id, d.dimensions) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => |e| return self.unsupported(functions.refusal(e, "a function variable dimension that is not constant")),
+            };
+            try dims.appendSlice(self.arena, found.dims);
+            varying = found.varying;
+        } else for (d.dimensions) |dim| {
             const value = self.knownValue(dim) orelse return self.unsupported("a variable dimension unknown at generation");
             try dims.append(self.arena, std.math.cast(usize, value) orelse return self.unsupported("a huge variable dimension"));
         }
         const size = product(dims.items);
         const address = self.reserveVariable(size);
-        try self.declare(.{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size, .origin = try self.here(span) });
+        try self.declare(.{ .name = self.nameText(d.name), .kind = .variable, .address = address, .dims = dims.items, .size = size, .origin = try self.here(span), .varying = varying });
         // `split_declaration_into_single_nodes`: zero first unless initialized (scalars) or `--no_init`. The
         // counter of a loop creating anonymous components is declared by `build_declaration`, without it.
         if (!self.input.no_init and (d.initializer == null or dims.items.len > 0) and !(valued and dims.items.len == 0) and !try self.loopSpan(span)) {
@@ -712,8 +752,36 @@ pub const Translator = struct {
         if (d.initializer) |value| {
             // The initializing substitution follows the zeroing one, its extractions just before it.
             try self.extractValue(value, out);
-            try self.storeTo(.{ .name = d.name, .indexes = &.{} }, value, span, out);
+            try self.storeTo(.{ .name = d.name, .indexes = &.{}, .node = id }, value, span, out);
         }
+    }
+
+    /// A function variable's lengths: `handle_function_constants` leaves them constant, except in an instance
+    /// whose lengths vary between runs (B64c), laid out at the greatest lengths its runs gave. A declaration
+    /// no run reached there has no cells.
+    fn functionLengths(self: *Translator, id: api.NodeId, dimensions: []const api.NodeId) functions.Error!functions.Lengths {
+        if (self.record) |record| if (record.lengths.get(id)) |found| return found;
+        const dims = try self.arena.alloc(usize, dimensions.len);
+        for (dimensions, dims) |dim, *length| {
+            length.* = functions.dimension(self.functions, self.arena, self.input.program, dim, self.input.no_init) catch |err| switch (err) {
+                error.OutOfMemory => return error.OutOfMemory,
+                else => if (self.record != null) 0 else return err,
+            };
+        }
+        return .{ .dims = dims, .varying = 0 };
+    }
+
+    /// What `count` indexes leave of a function variable whose lengths vary between runs, where a varying
+    /// length remains: the shape every run gave the access, whose cells lead the greatest lengths' layout
+    /// when only its first length is shorter. Null for any other access, and for one no run reached.
+    fn varyingShape(self: *Translator, symbol: Symbol, count: usize, access: ?api.NodeId) Error!?[]const usize {
+        if (symbol.varying == 0 or count >= 64 or symbol.varying >> @intCast(count) == 0) return null;
+        const record = self.record orelse return null;
+        const found = record.shapes.get(access orelse return null) orelse return null;
+        const shape = found orelse return self.unsupported("a whole array of a function variable whose length differs between runs");
+        const rest = symbol.dims[count..];
+        if (shape.len != rest.len or (rest.len > 0 and !std.mem.eql(usize, shape[1..], rest[1..]))) return self.unsupported("a whole array of a function variable shorter than its layout in an inner length");
+        return shape;
     }
 
     /// Whether a span is a loop statement's, which the sugar lane gives the statements it adds for the
@@ -785,6 +853,8 @@ pub const Translator = struct {
         indexes: []const api.NodeId,
         /// A component's signal, then bus fields (or a tag), each with the indexes after it.
         members: []const Member = &.{},
+        /// The access node, or the declaration a variable's initializer stores through.
+        node: ?api.NodeId = null,
     };
 
     fn accessOf(self: *Translator, id: api.NodeId) Error!Access {
@@ -819,9 +889,9 @@ pub const Translator = struct {
                 member = next;
             },
         };
-        if (first == null) return .{ .name = name, .indexes = indexes.items };
+        if (first == null) return .{ .name = name, .indexes = indexes.items, .node = id };
         try members.append(self.arena, .{ .name = member, .indexes = indexes.items });
-        return .{ .name = name, .indexes = first.?, .members = members.items };
+        return .{ .name = name, .indexes = first.?, .members = members.items, .node = id };
     }
 
     /// The lengths, cells and bus instance of a wire, a bus field or what indexing leaves of one.
@@ -954,8 +1024,9 @@ pub const Translator = struct {
         }
         const walked = try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, extra.len);
         if (walked.tag) return self.unsupported("a tag read as a value");
+        const length = if (try self.varyingShape(symbol, access.indexes.len + extra.len, access.node)) |shape| product(shape) else walked.rest.size;
         const location = try self.fullAddress(symbol.origin, symbol.address, symbol.dims, symbol.size, walked.accesses, groups.items);
-        return .{ .address = if (symbol.kind == .variable) .variable else .signal, .location = location, .length = walked.rest.size, .output = symbol.output };
+        return .{ .address = if (symbol.kind == .variable) .variable else .signal, .location = location, .length = length, .output = symbol.output };
     }
 
     /// `compute_full_address`: the wire's own indexes, then every bus field's offset and indexes.
@@ -1410,14 +1481,18 @@ pub const Translator = struct {
                 try self.produceVcf(id);
                 if (d.kind != .variable) return true;
                 var dims: std.ArrayList(usize) = .empty;
-                for (d.dimensions) |dim| {
-                    const value = if (self.function_mode) functions.dimension(self.functions, self.arena, self.input.program, dim, self.input.no_init) catch |err| switch (err) {
+                var varying: u64 = 0;
+                if (self.function_mode) {
+                    const found = self.functionLengths(id, d.dimensions) catch |err| switch (err) {
                         error.OutOfMemory => return error.OutOfMemory,
                         else => return false,
-                    } else std.math.cast(usize, self.knownValue(dim) orelse return false) orelse return false;
-                    try dims.append(self.arena, value);
+                    };
+                    try dims.appendSlice(self.arena, found.dims);
+                    varying = found.varying;
+                } else for (d.dimensions) |dim| {
+                    try dims.append(self.arena, std.math.cast(usize, self.knownValue(dim) orelse return false) orelse return false);
                 }
-                try self.declare(.{ .name = self.nameText(d.name), .kind = .variable, .address = 0, .dims = dims.items, .size = product(dims.items) });
+                try self.declare(.{ .name = self.nameText(d.name), .kind = .variable, .address = 0, .dims = dims.items, .size = product(dims.items), .varying = varying });
             },
             .for_statement => |loop| {
                 if (self.reached(loop.initializer) and !try self.produceVcfItem(loop.initializer)) return false;
@@ -1461,6 +1536,7 @@ pub const Translator = struct {
         const root = functions.find(self.input.program, self.nameText(target.data.name)) orelse return self.unsupported("a call of a template as a value");
         const definition = (try self.node(root)).data.function;
         if (definition.parameters.len != c.arguments.len) return self.unsupported("a call with the wrong arity");
+        if (try self.functions.isVarying(self.arena, self.input.program, root, self.input.no_init)) return self.varyingCallee(id, root, c.arguments);
         var params: std.ArrayList(functions.Param) = .empty;
         for (c.arguments, definition.parameters) |arg, name| {
             try params.append(self.arena, .{ .name = self.nameText(name), .dims = try self.typeOf(arg) });
@@ -1469,6 +1545,51 @@ pub const Translator = struct {
             error.OutOfMemory => return error.OutOfMemory,
             else => |e| return self.unsupported(functions.refusal(e, "a function result shape outside the subset")),
         };
+    }
+
+    /// The instance of a call of a function whose lengths vary between runs (B64c): in a function, the one its
+    /// runs recorded; in a template, the one a run over what the instance knows of the arguments gives.
+    fn varyingCallee(self: *Translator, id: api.NodeId, root: api.NodeId, arguments: []const api.NodeId) Error!usize {
+        if (self.function_mode) {
+            const record = self.record orelse return self.unsupported("a call of a function whose lengths vary");
+            const found = record.calls.get(id) orelse return self.unsupported("a call of a function whose lengths vary that no run at generation reaches");
+            return found orelse self.unsupported("a call whose instance differs between runs at generation");
+        }
+        if (self.varying_calls.get(id)) |known| return known;
+        // Each scalar argument runs over every number the instance's execution gave it, in a loop each
+        // iteration's; all their combinations must resolve to one instance.
+        const values = try self.arena.alloc(lengths.Value, arguments.len);
+        const choices = try self.arena.alloc([]const ?u256, arguments.len);
+        var combinations: usize = 1;
+        for (arguments, values, choices) |argument, *value, *choice| {
+            value.* = try lengths.unknownOf(self.arena, try self.typeOf(argument));
+            choice.* = &.{null};
+            if (value.dims.len != 0) continue;
+            if (self.input.analysis.computed.get(argument)) |computed| switch (computed) {
+                .value => |v| choice.* = try self.arena.dupe(?u256, &.{v}),
+                .top => if (self.input.analysis.seen.get(argument)) |found| if (found) |numbers| {
+                    const list = try self.arena.alloc(?u256, numbers.len);
+                    for (list, numbers) |*slot, number| slot.* = number;
+                    choice.* = list;
+                },
+            };
+            combinations = std.math.mul(usize, combinations, choice.len) catch return self.unsupported("a call of a function whose lengths vary over too many argument values");
+        }
+        if (combinations > 256) return self.unsupported("a call of a function whose lengths vary over too many argument values");
+        var found: ?usize = null;
+        for (0..combinations) |combination| {
+            var rest = combination;
+            for (values, choices) |value, choice| if (value.dims.len == 0) {
+                value.cells[0] = choice[rest % choice.len];
+                rest /= choice.len;
+            };
+            var analyzer: lengths.Analyzer = .{ .arena = self.arena, .program = self.input.program, .functions = self.functions, .no_init = self.input.no_init, .reason = self.reason };
+            const index = try analyzer.run(root, values);
+            if (found) |other| if (other != index) return self.unsupported("a call whose instance differs between runs at generation");
+            found = index;
+        }
+        try self.varying_calls.put(self.arena, id, found.?);
+        return found.?;
     }
 
     /// Whether a function's body reaches a `log` or an `assert`, which circom's analysis keeps from folding.
@@ -1527,6 +1648,7 @@ pub const Translator = struct {
             };
             return self.unsupported("an unknown component signal");
         }
+        if (try self.varyingShape(symbol.*, access.indexes.len, access.node)) |shape| return .{ .dims = shape, .size = product(shape), .bus = null };
         return (try self.walk(.{ .dims = symbol.dims, .size = symbol.size, .bus = symbol.bus }, access.indexes.len, access.members, 0)).rest;
     }
 
