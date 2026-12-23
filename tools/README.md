@@ -39,7 +39,7 @@ Circom v2.2.3 runs directly on the host, by explicit user decision; the Tart VM 
 
 ## Licensing boundary
 
-The skeleton and synthetic schema example are original work. No Circom, circomlib, oksolc implementation, generated runtime, support template or fixture has been copied. The project has no distribution license yet. Do not invent one in a lane.
+The skeleton and synthetic schema example are original work. No Circom, circomlib, oksolc implementation, generated runtime, support template or fixture has been copied. okcircom's own code is MIT licensed (`LICENSE`). Circom's GPL-3.0 parser tables and C and wasm support files are read from a local circom checkout, never committed or built into the MIT tree.
 
 B41c: circom's parser tables are not committed either. The build runs `tools/reference/lalrpop_tables.zig` on the checkout named by `-Dcircom_source` (default the main checkout's `tools/local/circom-v2.2.3`), which reads the reference build's `target/release/build/parser-*/out/lang.rs`, the parser LALRPOP 0.19.12 generated from `parser/src/lang.lalrpop` (GPL-3.0, revision `ad44e915a12bb047b05745c2884aad9cc8326bc6`). It checks the file against the SHA-256 pinned in the tool (`lang_rs_sha256`) and writes the `ParseAst` tables and terminal names into the build cache as the `lalrpop_table` module. The build fails, naming the path, when none has the pinned digest. When no such file exists, it builds okcircom with an empty `lalrpop_table` module instead, and okcircom's own parser reports parse errors, not byte-identical to circom's (COMPATIBILITY.md §9); `zig build unit` always compiles and runs that fallback. Whether those derived tables may be committed or shipped is an open licensing question for the user.
 
