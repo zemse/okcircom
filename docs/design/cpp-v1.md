@@ -15,7 +15,7 @@
 
 ## Support files
 
-`main.cpp`, `circom.hpp`, `calcwit.hpp`, `calcwit.cpp`, each prime's `fr.hpp`, `fr.cpp`, `fr.asm`, the `common64` and goldilocks files, the generic `fr.hpp`/`fr.cpp` templates and both makefile templates are GPL-3.0 files of the pinned checkout. They are not committed: okcircom reads them at run time from `code_producers/src/c_elements` of the checkout named by `-Dcircom_source`, checks each SHA-256 against the pinned digest and fails `--c` naming B40 when one is missing or differs. Verbatim files are copied as `lines()` joined by newlines; templates are rendered by a handlebars subset (standalone block lines removed, `inc`, `dec`, `elements`).
+`main.cpp`, `circom.hpp`, `calcwit.hpp`, `calcwit.cpp`, each prime's `fr.hpp`, `fr.cpp`, `fr.asm`, the `common64` and goldilocks files, the generic `fr.hpp`/`fr.cpp` templates and both makefile templates are GPL-3.0 files of the pinned checkout. They are not committed: okcircom finds them at run time as B39's (`code_producers/src/c_elements` of a checkout, else the cache or a download), checks each SHA-256 against the pinned digest and fails `--c` with `error[MissingSupport]` before writing anything when one cannot be had. Verbatim files are copied as `lines()` joined by newlines; templates are rendered by a handlebars subset (standalone block lines removed, `inc`, `dec`, `elements`).
 
 ## Scope of v1
 

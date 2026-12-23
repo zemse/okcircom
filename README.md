@@ -24,7 +24,7 @@ okcircom circuit.circom --r1cs --sym --wasm -l node_modules -o build
 
 okcircom takes circom's command line. Run `okcircom --help` for circom's flags and okcircom's additions. These include witness generation (`--wtns input.json`), standalone Zig or Rust witness generators (`--zig`, `--rust`), and `okcircom o2-substitution` to compress a `--simplification_substitution` log (1 GB to 14 MB).
 
-`--c`, `--wasm` and circom-identical parse errors currently need a circom 2.2.3 checkout ([tools/README.md](tools/README.md)).
+`--c` and `--wasm` download circom's support files on first use (cached, SHA-256 pinned). Only circom-identical parse errors still need a circom 2.2.3 checkout ([tools/README.md](tools/README.md)).
 
 ## More
 

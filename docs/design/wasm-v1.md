@@ -20,7 +20,7 @@
 
 ## Support files
 
-`fr-types.wat`, `fr-code.wat`, `fr-data.wat` per prime and the two JS files are copied verbatim by Circom (`include_str!`, then `lines()` joined with newlines). They are GPL-3.0 files of the pinned checkout and are not committed: okcircom reads them at run time from `code_producers/src/wasm_elements` of the checkout named by `-Dcircom_source` (default: the main checkout's `tools/local/circom-v2.2.3`), checks each file's SHA-256 against the pinned digests, and fails `--wasm`/`--wat` naming B39 when they are missing or differ.
+`fr-types.wat`, `fr-code.wat`, `fr-data.wat` per prime and the two JS files are copied verbatim by Circom (`include_str!`, then `lines()` joined with newlines). They are GPL-3.0 files of the pinned checkout and are not committed: okcircom reads them at run time from `code_producers/src/wasm_elements` of `OKCIRCOM_CIRCOM_SOURCE`, else of the checkout named by `-Dcircom_source` (default: the main checkout's `tools/local/circom-v2.2.3`), else from the cache or a download of the pinned revision (`src/wasm/support.zig`), checks each file's SHA-256 against the pinned digests, and fails `--wasm`/`--wat` with `error[MissingSupport]` before writing anything when none has them.
 
 ## Scope of v1
 
