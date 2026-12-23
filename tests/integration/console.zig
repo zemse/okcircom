@@ -2,7 +2,8 @@
 //! reference's exit code, stdout, stderr and created files for each case of `cases.json` (captured by
 //! `tools/reference/cli_capture.zig`, invoked as `okcircom`); every capture of the foundation, mixed and
 //! adversarial corpora holds its own. Exact cases must match byte for byte; `help` is the reference help
-//! followed by the okcircom extensions; `unsupported` fails naming the owning bucket and writes nothing. A case's
+//! followed by the okcircom extensions; `version` is the reference's version line with ` (okcircom <version>)`
+//! before its newline; `unsupported` fails naming the owning bucket and writes nothing. A case's
 //! `setup` (directories, then files) is staged after the fixture, and a setup file left in place must keep its
 //! bytes, except one the case `replaces`, whose bytes must have the SHA-256 the reference left (`after`). A
 //! `listed` case differs from the reference for its `reason`: it must fail with Circom's trailer and still differ,
@@ -26,7 +27,7 @@ const File = struct { path: []const u8, bytes: []const u8 };
 const Fixture = struct { files: []const File, directories: []const []const u8 };
 const Captured = struct {
     args: []const []const u8,
-    expect: enum { exact, help, rejected, unsupported, listed },
+    expect: enum { exact, help, rejected, unsupported, listed, version },
     bucket: []const u8,
     setup: ?Fixture = null,
     reason: ?[]const u8 = null,
@@ -163,6 +164,7 @@ const Golden = struct {
         const matched = kept and switch (case.expect) {
             .exact => same,
             .help => exit == case.exit and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout, core.driver.cli.extensions_help })) and result.stderr.len == 0,
+            .version => exit == case.exit and std.mem.endsWith(u8, case.stdout, "\n") and std.mem.eql(u8, result.stdout, try std.mem.concat(arena, u8, &.{ case.stdout[0 .. case.stdout.len - 1], " (okcircom ", core.driver.cli.okcircom_version, ")\n" })) and same_stderr and equalLists(files, case.files),
             .rejected => exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and same_stderr and files.len == 0,
             .unsupported => exit == core.exit_failure and std.mem.indexOf(u8, result.stderr, case.bucket) != null and std.mem.endsWith(u8, result.stderr, trailer) and files.len == 0,
             .listed => !same and exit == core.exit_failure and std.mem.endsWith(u8, result.stderr, trailer) and (case.exit != 101 or refusal: {
@@ -183,7 +185,7 @@ test "the in-process run prints the reference's lines" {
     var out: std.Io.Writer.Allocating = .init(arena);
     var err: std.Io.Writer.Allocating = .init(arena);
     try testing.expectEqual(@as(u8, 0), core.runConsole(testing.allocator, testing.io, .{ .program = "circom" }, &.{"--version"}, &out.writer, &err.writer));
-    try testing.expectEqualStrings("circom compiler 2.2.3\n", out.written());
+    try testing.expectEqualStrings("circom compiler 2.2.3 (okcircom " ++ core.driver.cli.okcircom_version ++ ")\n", out.written());
     out.clearRetainingCapacity();
     try testing.expectEqual(core.exit_failure, core.runConsole(testing.allocator, testing.io, .{ .program = "circom", .color = true }, &.{"--zzz"}, &out.writer, &err.writer));
     try testing.expectEqualStrings("", out.written());

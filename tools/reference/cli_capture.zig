@@ -14,7 +14,7 @@ const Dir = std.Io.Dir;
 
 pub const File = struct { path: []const u8, bytes: []const u8 };
 pub const Fixture = struct { files: []const File, directories: []const []const u8 };
-pub const Expect = enum { exact, help, rejected, unsupported, listed };
+pub const Expect = enum { exact, help, rejected, unsupported, listed, version };
 /// `reason` says why a `listed` case differs from the reference; `replaces` names setup files it rewrites.
 pub const Case = struct { args: []const []const u8, expect: Expect, bucket: []const u8 = "", setup: ?Fixture = null, reason: ?[]const u8 = null, replaces: ?[]const []const u8 = null };
 /// A setup file the reference rewrote, and the SHA-256 of its bytes afterwards.

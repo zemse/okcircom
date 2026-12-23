@@ -5,6 +5,7 @@
 //! its order. `okcircom o2-substitution` is a command of okcircom's own (`parseSubstitution`).
 const std = @import("std");
 const api = @import("api");
+const version_options = @import("version_options");
 
 pub const Optimization = @FieldType(api.CompileOptions, "optimization");
 
@@ -409,7 +410,11 @@ pub fn writeError(writer: *std.Io.Writer, program: []const u8, color: bool, fail
     try writer.writeAll("\n");
 }
 
-pub const version = "circom compiler 2.2.3\n";
+/// okcircom's own version, build.zig.zon's `.version`.
+pub const okcircom_version = version_options.version;
+
+/// Circom's version line with okcircom's after it, so probes for `circom compiler X.Y.Z` still match.
+pub const version = "circom compiler 2.2.3 (okcircom " ++ okcircom_version ++ ")\n";
 
 /// Circom's help with `program` in the usage line, then the okcircom extensions.
 pub fn writeHelp(writer: *std.Io.Writer, program: []const u8) std.Io.Writer.Error!void {
@@ -467,9 +472,7 @@ const help_tail =
 ++ extensions_help;
 
 /// Not part of Circom's help: everything above this section is its text unchanged.
-pub const extensions_help =
-    \\
-    \\OKCIRCOM EXTENSIONS:
+pub const extensions_help = "\nOKCIRCOM EXTENSIONS (okcircom " ++ okcircom_version ++ ", targets circom 2.2.3):\n" ++
     \\        --wtns <input.json>    Computes the witness for the input JSON and writes <stem>.wtns; an existing
     \\                               <stem>.wtns is removed first, so a failed run leaves none
     \\        --strict-witness       With --wtns, fails on a signal read before it is assigned, assigned twice or

@@ -1,6 +1,6 @@
 .{
     .name = .okcircom,
-    .version = "0.0.0",
+    .version = "0.1.0",
     .fingerprint = 0xa5db6a4a7548e771, // Changing this has security and trust implications.
     .minimum_zig_version = "0.17.1",
     .dependencies = .{},

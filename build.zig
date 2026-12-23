@@ -30,6 +30,10 @@ pub fn build(b: *std.Build) void {
     const driver = b.addModule("driver", .{ .root_source_file = b.path("src/driver/root.zig"), .target = target, .optimize = optimize });
     driver.addImport("api", api);
     driver.addImport("manifest", manifest);
+    // `--version` and `--help` name okcircom's own version, read from build.zig.zon.
+    const version_options = b.addOptions();
+    version_options.addOption([]const u8, "version", @import("build.zig.zon").version);
+    driver.addOptions("version_options", version_options);
 
     var modules: [lanes.entries.len]*std.Build.Module = undefined;
     inline for (lanes.entries, 0..) |lane, index| {

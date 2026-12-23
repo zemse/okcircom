@@ -59,7 +59,7 @@
       "args": [
         "-V"
       ],
-      "expect": "exact",
+      "expect": "version",
       "bucket": "",
       "exit": 0,
       "stdout": "circom compiler 2.2.3\n",
@@ -70,7 +70,7 @@
       "args": [
         "--version"
       ],
-      "expect": "exact",
+      "expect": "version",
       "bucket": "",
       "exit": 0,
       "stdout": "circom compiler 2.2.3\n",
@@ -81,7 +81,7 @@
       "args": [
         "--version=1"
       ],
-      "expect": "exact",
+      "expect": "version",
       "bucket": "",
       "exit": 0,
       "stdout": "circom compiler 2.2.3\n",
@@ -94,7 +94,7 @@
         "-V",
         "--foo"
       ],
-      "expect": "exact",
+      "expect": "version",
       "bucket": "",
       "exit": 0,
       "stdout": "circom compiler 2.2.3\n",
