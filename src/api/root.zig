@@ -312,7 +312,7 @@ pub const CompileOptions = struct {
     /// the CPU count.
     threads: usize = 0,
 };
-pub const ArtifactKind = enum { r1cs, sym, wtns, json_constraints, json_substitutions, constraints_bin };
+pub const ArtifactKind = enum { r1cs, sym, wtns, json_constraints, json_substitutions, constraints_bin, okcircomsub };
 pub const ArtifactMetadata = struct { kind: ArtifactKind, path: []const u8, byte_length: u64 };
 pub const AllocationCounters = struct { allocation_count: u64, allocated_bytes: u64, retained_bytes: u64 };
 pub const StageEvent = enum { begin, end, failed };

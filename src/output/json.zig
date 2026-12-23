@@ -4,6 +4,7 @@ const std = @import("std");
 const api = @import("api");
 const decimal = @import("decimal.zig");
 const lanes = @import("lanes.zig");
+const okcircomsub = @import("okcircomsub.zig");
 
 const Entry = struct {
     key: u64,
@@ -217,6 +218,48 @@ pub fn streamSubstitutionLines(allocator: std.mem.Allocator, log: []const api.Su
     return end;
 }
 
+/// `--okcircomsub`: the `.okcircomsub` form of the file `substitutions` writes for `log`, packed from `log` without
+/// rendering that file, and failing as it does.
+pub fn substitutionsPacked(allocator: std.mem.Allocator, log: []const api.Substitution) api.Failure!api.Owned([]const u8) {
+    var owner = try api.Owned([]const u8).init(allocator);
+    errdefer owner.deinit();
+    var out: std.Io.Writer.Allocating = .init(owner.arena.allocator());
+    okcircomsub.packEntries(allocator, PackedLog{ .log = log }, &out.writer) catch |err| return switch (err) {
+        error.WriteFailed => error.OutOfMemory,
+        else => |other| other,
+    };
+    owner.value = out.written();
+    return owner;
+}
+
+/// `log` as `okcircomsub.packEntries` reads it: each object's terms in the order `writeObject` prints them.
+const PackedLog = struct {
+    log: []const api.Substitution,
+
+    pub fn len(self: PackedLog) usize {
+        return self.log.len;
+    }
+
+    pub fn key(self: PackedLog, index: usize) u64 {
+        return self.log[index].signal.index();
+    }
+
+    pub fn terms(self: PackedLog, index: usize, allocator: std.mem.Allocator, list: *std.ArrayList(okcircomsub.Term)) api.Failure!void {
+        const value = self.log[index].value.terms;
+        list.clearRetainingCapacity();
+        try list.ensureTotalCapacity(allocator, value.len);
+        for (value) |term| list.appendAssumeCapacity(.{ .signal = term.signal.index(), .coefficient = residue(term.coefficient) });
+        std.mem.sortUnstable(okcircomsub.Term, list.items, {}, lessTerm);
+        if (list.items.len > 1) for (list.items[1..], list.items[0 .. list.items.len - 1]) |term, prior| {
+            if (term.signal == prior.signal) return error.InvalidCircuit;
+        };
+    }
+
+    fn lessTerm(_: void, left: okcircomsub.Term, right: okcircomsub.Term) bool {
+        return left.signal < right.signal;
+    }
+};
+
 fn element(value: u256) api.FieldElement {
     var bytes: [32]u8 = undefined;
     std.mem.writeInt(u256, &bytes, value, .little);
@@ -271,6 +314,29 @@ test "substitutions print one spaced line each in log order" {
     var empty = try substitutions(std.testing.allocator, &.{});
     defer empty.deinit();
     try std.testing.expectEqualStrings("{\n}", empty.value);
+}
+
+test "the packed log is the packed substitutions file" {
+    const log = [_]api.Substitution{
+        .{ .signal = @fromBackingInt(10), .value = .{ .terms = &.{testTerm(2, 1)} } },
+        .{ .signal = @fromBackingInt(4), .value = .{ .terms = &.{ testTerm(12, 3), testTerm(0, api.field_modulus - 1) } } },
+        .{ .signal = @fromBackingInt(7), .value = .{ .terms = &.{} } },
+        .{ .signal = @fromBackingInt(4), .value = .{ .terms = &.{testTerm(1, 3)} } },
+    };
+    for ([_][]const api.Substitution{ &.{}, &log }) |entries| {
+        var text = try substitutions(std.testing.allocator, entries);
+        defer text.deinit();
+        var expected: std.Io.Writer.Allocating = .init(std.testing.allocator);
+        defer expected.deinit();
+        var diagnostic: okcircomsub.Diagnostic = .{};
+        try okcircomsub.pack(std.testing.allocator, text.value, &expected.writer, &diagnostic);
+        var packed_log = try substitutionsPacked(std.testing.allocator, entries);
+        defer packed_log.deinit();
+        try std.testing.expectEqualSlices(u8, expected.written(), packed_log.value);
+    }
+    const repeated = [_]api.Substitution{.{ .signal = @fromBackingInt(3), .value = .{ .terms = &.{ testTerm(1, 1), testTerm(1, 2) } } }};
+    try std.testing.expectError(error.InvalidCircuit, substitutions(std.testing.allocator, &repeated));
+    try std.testing.expectError(error.InvalidCircuit, substitutionsPacked(std.testing.allocator, &repeated));
 }
 
 test "a log past the lane threshold renders as one pass in log order" {

@@ -1,6 +1,6 @@
 # `.okcircomsub` substitution log file, v1
 
-Status: implemented. An okcircom command, outside Circom: `okcircom o2-substitution` converts the substitution log `--simplification_substitution` writes, `<stem>_substitutions.json`, to and from `.okcircomsub`, a compact binary form small enough to commit in its place. It reads the log of Circom 2.2.3 or okcircom, at `--O2` or `--O1` (one format).
+Status: implemented. An okcircom command, outside Circom: `okcircom o2-substitution` converts the substitution log `--simplification_substitution` writes, `<stem>_substitutions.json`, to and from `.okcircomsub`, a compact binary form small enough to commit in its place. It reads the log of Circom 2.2.3 or okcircom, at `--O2` or `--O1` (one format). The compile flag `--okcircomsub` writes the same file directly.
 
 ## Command
 
@@ -8,6 +8,13 @@ Status: implemented. An okcircom command, outside Circom: `okcircom o2-substitut
 - `o2-substitution` as the first argument selects the command; any other first argument is Circom's command line, unchanged. A circuit file named `o2-substitution` (no `.circom`) is then out of reach.
 - On success it prints `Written successfully: OUT` and exits 0. The output is written to a temporary file and renamed into place, so a failure leaves any file at `OUT` as it was.
 - Failures exit 1 with one `okcircom: error[...]` line: `InvalidArgument` (usage), the file error (`FileNotFound`, ...), `InvalidLog` with the line and column (``line 3, column 12: expected `"`: bad.json``), `InvalidFormat` or `UnsupportedVersion` for a `.okcircomsub` (naming the stream at fault).
+
+## Compile flag
+
+- `--okcircomsub` (okcircom extension) writes `<stem>.okcircomsub` beside the other outputs at `--O0`, `--O1` and `--O2`, with or without `--simplification_substitution`, whose JSON stays Circom's default output. Its bytes are those `--from-circom` packs from the `<stem>_substitutions.json` of the same run; at `--O0` that is the empty log.
+- It is packed from the log the run holds, not from the JSON text, so `--okcircomsub` alone never renders the JSON (1 GB for private-b). Like the JSON, it is the same for every `--threads` count.
+- Its `Written successfully:` line comes after Circom's lines and after `--json-bin`'s; it takes no part in Circom's spelling suggestions.
+- `--to-circom` on it gives the run's JSON with its entries in signal order: okcircom's JSON keeps its own pinned entry order (COMPATIBILITY.md §9), which the file does not record.
 
 ## What it carries
 
@@ -47,7 +54,8 @@ All integers are unsigned LEB128 (`varint`) in their shortest form.
 ## Code
 
 - `src/output/okcircomsub.zig` (depends on `std` alone): `pack` checks the whole log in one pass (counting each coefficient's uses and noting each entry's line start), sorts the entries by key packed with the line start in one integer, then reads each entry again in that order into the five compressors; `unpack` streams the log out.
-- The command is `substitutionCommand` in `src/root.zig`, its arguments `cli.parseSubstitution`.
+- `packEntries` writes the same bytes from a log held as entries (key, then terms in ascending signal order) without its text: one pass counts the coefficients, then the entries are sorted by key packed with their index, a repeated key's entries by their printed line; both share the five stream writer (`Columns`). `json.substitutionsPacked` feeds it the run's log as `json.substitutions` would print it.
+- The command is `substitutionCommand` in `src/root.zig`, its arguments `cli.parseSubstitution`; the flag is `cli.Command.okcircomsub`, packed in `debugFiles` and published after `--json-bin`'s file.
 
 ## Sizes
 

@@ -73,7 +73,7 @@ pub fn locate(kind: api.ArtifactKind, expected: []const u8, actual: []const u8) 
     return switch (kind) {
         .r1cs => locateR1cs(bytes, offset),
         .sym => locateSym(bytes, offset),
-        .wtns, .json_constraints, .json_substitutions, .constraints_bin => unreachable,
+        .wtns, .json_constraints, .json_substitutions, .constraints_bin, .okcircomsub => unreachable,
     };
 }
 

@@ -369,8 +369,8 @@ fn sortAndEmit(comptime Packed: type, allocator: std.mem.Allocator, log: []const
 pub const Term = struct { signal: u64, coefficient: u256 };
 
 /// Writes the `.okcircomsub` form of a log held as entries: the bytes `pack` writes for the log they print as,
-/// without that text. `log` has `len()`, `key(index)` and `terms(index, list)`, which replaces the list's items
-/// with the entry's terms in ascending signal order, each signal once, and may fail.
+/// without that text. `log` has `len()`, `key(index)` and `terms(index, allocator, list)`, which replaces the
+/// list's items with the entry's terms in ascending signal order, each signal once, and may fail.
 pub fn packEntries(allocator: std.mem.Allocator, log: anytype, writer: *Writer) !void {
     var terms: std.ArrayList(Term) = .empty;
     defer terms.deinit(allocator);
@@ -379,7 +379,7 @@ pub fn packEntries(allocator: std.mem.Allocator, log: anytype, writer: *Writer) 
     var max_key: u64 = 0;
     for (0..log.len()) |index| {
         max_key = @max(max_key, log.key(index));
-        try log.terms(index, &terms);
+        try log.terms(index, allocator, &terms);
         for (terms.items) |item| {
             const found = try uses.getOrPut(allocator, item.coefficient);
             if (!found.found_existing) found.value_ptr.* = 0;
@@ -431,7 +431,7 @@ fn emitEntries(comptime Packed: type, allocator: std.mem.Allocator, log: anytype
             ties.clearRetainingCapacity();
             for (entries[run..end]) |entry| {
                 const begin = lines.items.len;
-                try log.terms(@intCast(entry & ((@as(Packed, 1) << shift) - 1)), terms);
+                try log.terms(@intCast(entry & ((@as(Packed, 1) << shift) - 1)), allocator, terms);
                 try lines.append(allocator, '{');
                 for (terms.items, 0..) |item, at| try lines.print(allocator, "{s}\"{d}\":\"{d}\"", .{ if (at == 0) "" else ",", item.signal, item.coefficient });
                 try lines.append(allocator, '}');
@@ -447,7 +447,7 @@ fn emitEntries(comptime Packed: type, allocator: std.mem.Allocator, log: anytype
     for (entries) |entry| {
         const index: usize = @intCast(entry & ((@as(Packed, 1) << shift) - 1));
         try columns.entry(log.key(index));
-        try log.terms(index, terms);
+        try log.terms(index, allocator, terms);
         for (terms.items) |item| try columns.term(item.signal, indexes.get(item.coefficient).?);
         try columns.end();
     }
@@ -830,9 +830,9 @@ const TestLog = struct {
         return self.keys[index];
     }
 
-    fn terms(self: TestLog, index: usize, list: *std.ArrayList(Term)) !void {
+    fn terms(self: TestLog, index: usize, allocator: std.mem.Allocator, list: *std.ArrayList(Term)) !void {
         list.clearRetainingCapacity();
-        try list.appendSlice(std.testing.allocator, self.terms_of[index]);
+        try list.appendSlice(allocator, self.terms_of[index]);
     }
 };
 

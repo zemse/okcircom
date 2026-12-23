@@ -1,6 +1,7 @@
 //! `okcircom o2-substitution` through the built executable: the substitution logs of a run at O1 and O2 pack and
 //! unpack to the same lines, the unpacked log packs to the same bytes, and bad arguments, logs and files fail with
-//! exit 1, leaving any file at the output path as it was.
+//! exit 1, leaving any file at the output path as it was. `--okcircomsub` writes the bytes `--from-circom` packs
+//! from the run's `--simplification_substitution` log, at every level and thread count, with or without the log.
 const std = @import("std");
 const build_options = @import("build_options");
 
@@ -101,4 +102,107 @@ test "o2-substitution fails with exit 1 and leaves the output path alone" {
     const help = try run(arena, tmp.dir, &.{ "o2-substitution", "--help" });
     try expectExit(help, 0);
     try testing.expect(std.mem.indexOf(u8, help.stdout, "--from-circom <IN.json> <OUT.okcircomsub>") != null);
+}
+
+const okay = "\x1b[32mEverything went okay\x1b[0m\n";
+
+/// `log` with its entries in signal order, a repeated signal's by line text: the log `--to-circom` writes.
+fn sorted(arena: std.mem.Allocator, log: []const u8) ![]const u8 {
+    const body = log["{\n".len .. log.len - "}".len];
+    var entries: std.ArrayList([]const u8) = .empty;
+    if (body.len > 0) {
+        var split = std.mem.splitSequence(u8, body[0 .. body.len - "\n".len], ",\n");
+        while (split.next()) |entry| try entries.append(arena, entry);
+    }
+    std.sort.pdq([]const u8, entries.items, {}, struct {
+        fn key(entry: []const u8) u64 {
+            return std.fmt.parseInt(u64, entry[1..std.mem.indexOfScalarPos(u8, entry, 1, '"').?], 10) catch unreachable;
+        }
+        fn less(_: void, left: []const u8, right: []const u8) bool {
+            if (key(left) != key(right)) return key(left) < key(right);
+            return std.mem.order(u8, left, right) == .lt;
+        }
+    }.less);
+    const joined = try std.mem.join(arena, ",\n", entries.items);
+    return std.mem.concat(arena, u8, &.{ "{\n", joined, if (entries.items.len == 0) "}" else "\n}" });
+}
+
+/// Runs `argv` in `dir` with `--simplification_substitution --okcircomsub -o out`, then alone and at
+/// `--threads 1`, and checks `out/<stem>.okcircomsub` each time against `--from-circom` on the log.
+fn expectPacked(arena: std.mem.Allocator, dir: std.Io.Dir, argv: []const []const u8, stem: []const u8) !void {
+    const log_path = try std.mem.concat(arena, u8, &.{ "out/", stem, "_substitutions.json" });
+    const bin_path = try std.mem.concat(arena, u8, &.{ "out/", stem, ".okcircomsub" });
+    try dir.deleteTree(testing.io, "out");
+    try dir.createDirPath(testing.io, "out");
+    const both = try run(arena, dir, try std.mem.concat(arena, []const u8, &.{ argv, &.{ "--simplification_substitution", "--okcircomsub", "-o", "out" } }));
+    try expectExit(both, 0);
+    // Circom's lines first, the extension's last.
+    try testing.expect(std.mem.indexOf(u8, both.stdout, written ++ "out/") == std.mem.indexOf(u8, both.stdout, try std.mem.concat(arena, u8, &.{ written, log_path })));
+    try testing.expect(std.mem.endsWith(u8, both.stdout, try std.mem.concat(arena, u8, &.{ written, bin_path, "\n", okay })));
+    const log = try dir.readFileAlloc(testing.io, log_path, arena, .unlimited);
+    const bin = try dir.readFileAlloc(testing.io, bin_path, arena, .unlimited);
+    try expectExit(try run(arena, dir, &.{ "o2-substitution", "--from-circom", log_path, "packed.okcircomsub" }), 0);
+    try testing.expectEqualSlices(u8, try dir.readFileAlloc(testing.io, "packed.okcircomsub", arena, .unlimited), bin);
+    try expectExit(try run(arena, dir, &.{ "o2-substitution", "--to-circom", bin_path, "back.json" }), 0);
+    try testing.expectEqualStrings(try sorted(arena, log), try dir.readFileAlloc(testing.io, "back.json", arena, .unlimited));
+    for ([_][]const []const u8{ &.{}, &.{ "--threads", "1" } }) |threads| {
+        try dir.deleteTree(testing.io, "out");
+        try dir.createDirPath(testing.io, "out");
+        try expectExit(try run(arena, dir, try std.mem.concat(arena, []const u8, &.{ argv, threads, &.{ "--okcircomsub", "-o", "out" } })), 0);
+        try testing.expectEqualSlices(u8, bin, try dir.readFileAlloc(testing.io, bin_path, arena, .unlimited));
+        try testing.expectError(error.FileNotFound, dir.access(testing.io, log_path, .{}));
+    }
+}
+
+test "--okcircomsub writes the packed substitution log at every level" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "c.circom", .data = source });
+    for ([_][]const []const u8{ &.{"--O0"}, &.{"--O1"}, &.{"--O2"}, &.{ "--O2", "--prime", "goldilocks" }, &.{ "--O1", "--r1cs", "--json-bin" } }) |level| {
+        try expectPacked(arena, tmp.dir, try std.mem.concat(arena, []const u8, &.{ &.{"c.circom"}, level }), "c");
+    }
+    try tmp.dir.deleteTree(testing.io, "out");
+    try tmp.dir.createDirPath(testing.io, "out");
+    const both = try run(arena, tmp.dir, &.{ "c.circom", "--O2", "--r1cs", "--json-bin", "--okcircomsub", "-o", "out" });
+    try expectExit(both, 0);
+    try testing.expect(std.mem.endsWith(u8, both.stdout, written ++ "out/c_constraints.bin\n" ++ written ++ "out/c.okcircomsub\n" ++ okay));
+}
+
+test "--okcircomsub matches the log on an O2 corpus case" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Goldens = struct { cases: []const struct { id: []const u8, files: []const struct { path: []const u8, bytes: []const u8 } } };
+    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, try std.Io.Dir.cwd().readFileAlloc(testing.io, "tests/corpus/o2/goldens.json", arena, .unlimited), .{ .ignore_unknown_fields = true });
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    for (goldens.cases) |case| {
+        // The largest log of the corpus.
+        if (!std.mem.eql(u8, case.id, "inline/cluster420_old")) continue;
+        for (case.files) |file| try tmp.dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
+        try expectPacked(arena, tmp.dir, &.{ "c.circom", "--O2", "--use_old_simplification_heuristics" }, "c");
+        try expectPacked(arena, tmp.dir, &.{ "c.circom", "--O2" }, "c");
+        try expectPacked(arena, tmp.dir, &.{ "c.circom", "--O1" }, "c");
+        return;
+    }
+    return error.TestUnexpectedResult;
+}
+
+test "--okcircomsub matches the log on circomlib wrappers" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const library = std.Io.Dir.cwd().realPathFileAlloc(testing.io, build_options.circomlib, arena) catch {
+        std.debug.print("--okcircomsub circomlib cases skipped: no clone at {s} (pass -Dcircomlib=PATH)\n", .{build_options.circomlib});
+        return error.SkipZigTest;
+    };
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    for ([_][]const u8{ "aliascheck_o1", "escalarmulany_o1", "babyjub_pbk_o1", "poseidon_3_o1" }) |fixture| {
+        const main = try std.Io.Dir.cwd().realPathFileAlloc(testing.io, try std.mem.concat(arena, u8, &.{ "tests/corpus/real/circomlib/fixtures/", fixture, "/sources/main.circom" }), arena);
+        for ([_][]const u8{ "--O1", "--O2" }) |level| try expectPacked(arena, tmp.dir, &.{ main, "-l", library, level }, "main");
+    }
 }

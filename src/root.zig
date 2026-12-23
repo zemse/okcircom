@@ -1039,7 +1039,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         .entry = cmd.entry,
         .include_dirs = cmd.include_dirs,
         .options = cmd.options(),
-        .substitution_log = cmd.simplification_substitution,
+        .substitution_log = cmd.simplification_substitution or cmd.okcircomsub,
         .stream_outputs = true,
     };
     // The wasm and C producers read one generator that observes the compilation's elaboration; its arena is
@@ -1159,7 +1159,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     };
     api.phases.end("emit.debug", debug_start);
     const finish_start = api.phases.begin();
-    if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution or cmd.json_bin) emission.finish(compiled, witness_bytes, debug) catch |e| {
+    if (cmd.r1cs or cmd.sym or witness_bytes != null or cmd.json or cmd.simplification_substitution or cmd.json_bin or cmd.okcircomsub) emission.finish(compiled, witness_bytes, debug) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
         // As Circom, which writes its outputs one after another: those before the failed one stay, with their lines.
         const published = emission.published();
@@ -1175,7 +1175,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     api.phases.end("emit.finish", finish_start);
     // Circom writes the substitution log during simplification, before every other output.
     for (emission.published()) |artifact| switch (artifact.metadata.kind) {
-        .wtns, .constraints_bin => {},
+        .wtns, .constraints_bin, .okcircomsub => {},
         else => |kind| try writtenLine(arena, out, cmd, compiled, kind),
     };
     // `build_circuit` writes the `--inputs` logs into the working directory before the C and wasm folders.
@@ -1213,6 +1213,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     // Extensions, after Circom's own lines.
     if (witness_bytes != null) try writtenLine(arena, out, cmd, compiled, .wtns);
     if (cmd.json_bin) try writtenLine(arena, out, cmd, compiled, .constraints_bin);
+    if (cmd.okcircomsub) try writtenLine(arena, out, cmd, compiled, .okcircomsub);
     for (projects) |project| {
         const directory = project orelse continue;
         console.written(out, try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ directory, "/" }))) catch {};
@@ -1253,6 +1254,7 @@ fn writtenLine(arena: std.mem.Allocator, out: *std.Io.Writer, cmd: cli.Command, 
         .json_constraints => constraints_suffix,
         .wtns => ".wtns",
         .constraints_bin => constraints_bin_suffix,
+        .okcircomsub => okcircomsub_suffix,
     };
     const path = try cli.outputPath(arena, cmd.output_dir, try cli.stemName(arena, cmd.stem, suffix));
     if (kind == .r1cs) console.Summary.of(compiled.circuit).write(out) catch {};
@@ -1377,15 +1379,25 @@ const constraints_suffix = "_constraints.json";
 const substitutions_suffix = "_substitutions.json";
 /// The `--json-bin` extension's file name after the output stem.
 const constraints_bin_suffix = "_constraints.bin";
+/// The `--okcircomsub` extension's file name after the output stem.
+const okcircomsub_suffix = ".okcircomsub";
 
-/// The requested `--json` and `--json-bin` file contents, in `arena`.
-const Debug = struct { constraints: ?[]const u8 = null, constraints_bin: ?[]const u8 = null };
+/// The requested `--json`, `--json-bin` and `--okcircomsub` file contents, in `arena`.
+const Debug = struct { constraints: ?[]const u8 = null, constraints_bin: ?[]const u8 = null, okcircomsub: ?[]const u8 = null };
 
 fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled, emission: *Emission) api.Failure!Debug {
     var debug: Debug = .{};
     if (command.json) debug.constraints = (try output.json.constraints(arena, compiled.circuit)).value;
     if (command.simplification_substitution) try emission.rendered();
     if (command.json_bin) debug.constraints_bin = (try output.constraints_bin.constraints(arena, command.prime, .smaller, compiled.circuit)).value;
+    if (command.okcircomsub) {
+        // Packed from the log itself, so no substitutions file is rendered for it.
+        const pack_start = api.phases.begin();
+        var owned = try output.json.substitutionsPacked(emission.allocator, compiled.substitutions);
+        defer owned.deinit();
+        debug.okcircomsub = try arena.dupe(u8, owned.value);
+        api.phases.end("emit.okcircomsub", pack_start);
+    }
     return debug;
 }
 
@@ -1433,7 +1445,7 @@ const Emission = struct {
     const Entry = struct { bool, api.ArtifactKind, []const u8, []const u8 };
 
     /// The publication order; `start` takes the first three. The substitutions file is streamed, never held.
-    fn requested(command: cli.Command, compiled: Compiled, wtns: ?[]const u8, debug: Debug) [6]Entry {
+    fn requested(command: cli.Command, compiled: Compiled, wtns: ?[]const u8, debug: Debug) [7]Entry {
         return .{
             .{ command.simplification_substitution, .json_substitutions, substitutions_suffix, "" },
             .{ command.r1cs, .r1cs, ".r1cs", compiled.r1cs },
@@ -1441,6 +1453,7 @@ const Emission = struct {
             .{ debug.constraints != null, .json_constraints, constraints_suffix, debug.constraints orelse "" },
             .{ wtns != null, .wtns, ".wtns", wtns orelse "" },
             .{ debug.constraints_bin != null, .constraints_bin, constraints_bin_suffix, debug.constraints_bin orelse "" },
+            .{ debug.okcircomsub != null, .okcircomsub, okcircomsub_suffix, debug.okcircomsub orelse "" },
         };
     }
 
@@ -1806,7 +1819,7 @@ test "a compilation failing after O2 handed the substitution log over leaves not
     defer tmp.cleanup();
     const output_dir = try std.fmt.allocPrint(allocator, ".zig-cache/tmp/{s}", .{tmp.sub_path});
     defer allocator.free(output_dir);
-    const command: cli.Command = .{ .entry = "main.circom", .include_dirs = &.{}, .simplification = .{ .O2 = 0 }, .prime = .bn128, .sanity_check = 0, .output_dir = output_dir, .stem = "main", .r1cs = true, .sym = true, .json = false, .simplification_substitution = true, .wasm = false, .wat = false, .c = false, .no_asm = false, .no_init = false, .verbose = false, .inspect = false, .old_heuristics = false, .irout = false, .inputs = false, .parallel = false, .wtns = null, .strict_witness = false, .zig = false, .rust = false, .json_bin = false };
+    const command: cli.Command = .{ .entry = "main.circom", .include_dirs = &.{}, .simplification = .{ .O2 = 0 }, .prime = .bn128, .sanity_check = 0, .output_dir = output_dir, .stem = "main", .r1cs = true, .sym = true, .json = false, .simplification_substitution = true, .wasm = false, .wat = false, .c = false, .no_asm = false, .no_init = false, .verbose = false, .inspect = false, .old_heuristics = false, .irout = false, .inputs = false, .parallel = false, .wtns = null, .strict_witness = false, .zig = false, .rust = false, .json_bin = false, .okcircomsub = false };
     const log = try allocator.alloc(api.Substitution, 25_000);
     defer allocator.free(log);
     const term: api.Term = .{ .signal = @fromBackingInt(1), .coefficient = .{ .little_endian = @splat(7) } };
