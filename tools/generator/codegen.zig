@@ -5,10 +5,12 @@
 //! outputs differ is checked against up to `--stderr-runs` reference runs, as circom's O2 row order varies by run
 //! (COMPATIBILITY.md section 9, a bls12381 program in parity-dyn2); when none matches, the same `.r1cs` rows in
 //! another order with every other byte equal pass, counted in `o2_row_order` as in the plain mode. Where the reference
-//! panics (exit 101), okcircom must write the same stdout and files and refuse with `error[UnsupportedFeature]`
-//! (`panicDiffers`, counted in `reference_panics`, a line each naming the panic's source location); other reference
-//! crashes and timeouts go uncompared into `reference_failures`. For the variants okcircom's `--wtns` covers (O0 and
-//! O1 at bn128), each `InputKind` also runs circom's `generate_witness.js` under node and okcircom `--wtns`: both
+//! panics (exit 101), okcircom either compiles (the gates' `improved` class: its stdout and stderr start with what the
+//! reference printed first and it writes every file the reference created, byte for byte, among its own) or writes the
+//! same stdout and files and refuses with `error[UnsupportedFeature]` (`panicDiffers`, counted in `reference_panics`, a
+//! line each naming the panic's source location and what okcircom did); other reference crashes and timeouts go
+//! uncompared into `reference_failures`. For the variants okcircom's `--wtns` covers (O0 and O1 at bn128), each
+//! `InputKind` also runs circom's `generate_witness.js` under node and okcircom `--wtns`: both
 //! `.wtns` byte for byte, or both failing at the same source line, and node's log lines inside okcircom's stdout
 //! (which also holds its compile lines). Programs run on `--jobs` threads; a mismatch is delta-reduced afterwards, up
 //! to `--reduce-per-signature` seeds per signature. The generator's `satisfiable_percent` (here
@@ -54,7 +56,8 @@ pub const Counts = struct {
     agree_rejected: u64 = 0,
     /// Reference timeouts and crashes other than a panic, and witness runs node did not finish: not compared.
     reference_failures: u64 = 0,
-    /// Variants the reference panicked on (exit 101), where okcircom wrote what it wrote and refused (`panicDiffers`).
+    /// Variants the reference panicked on (exit 101), where okcircom compiled or wrote what it wrote and refused
+    /// (`panicDiffers`).
     reference_panics: u64 = 0,
     mismatches: u64 = 0,
     /// Accepted O2 variants whose outputs matched a later reference run, not the first.
@@ -228,12 +231,14 @@ pub fn panicLocation(stderr: []const u8) ?[]const u8 {
     return if (location.len > 0) location else null;
 }
 
-/// Null when okcircom keeps COMPATIBILITY.md section 9's contract where the reference (`theirs`) panicked: the
-/// reference's stdout and the files it created before panicking, then a refusal holding one of `refusals` (here
-/// `refusal`, `error[UnsupportedFeature]: the reference panics on ...`) and exit 1.
+/// Null when okcircom keeps COMPATIBILITY.md section 9's contract where the reference (`theirs`) panicked. Where
+/// okcircom compiles (exit 0, the gates' `improved` class), its stdout and stderr start with what the reference printed
+/// before panicking, its stderr reports no error, and every file the reference created is among its own, byte for byte.
+/// Where it refuses, the reference's stdout and the files it created before panicking, then a refusal holding one of
+/// `refusals` (here `refusal`, `error[UnsupportedFeature]: the reference panics on ...`) and exit 1.
 pub fn panicDiffers(arena: std.mem.Allocator, ours: Ran, theirs: Ran, refusals: []const []const u8) !?Difference {
     if (ours.class == .crash or ours.class == .timeout) return differs(arena, ours, theirs);
-    if (ours.class != .rejected) return .{ .kind = .outcome, .what = try std.fmt.allocPrint(arena, "reference=panic okcircom={t}", .{ours.class}) };
+    if (ours.class == .accepted) return improvedDiffers(arena, ours, theirs);
     for (refusals) |text| {
         if (std.mem.indexOf(u8, ours.stderr, text) != null) break;
     } else return .{ .kind = .stderr, .what = "reference=panic" };
@@ -241,6 +246,22 @@ pub fn panicDiffers(arena: std.mem.Allocator, ours: Ran, theirs: Ran, refusals: 
     refused.class = .rejected;
     refused.stderr = ours.stderr;
     return differs(arena, ours, refused);
+}
+
+/// Null when okcircom, compiling where the reference panicked, printed the reference's stdout and its stderr up to the
+/// panic message first, reported no error and wrote every file the reference created, byte for byte.
+fn improvedDiffers(arena: std.mem.Allocator, ours: Ran, theirs: Ran) !?Difference {
+    if (!std.mem.startsWith(u8, ours.stdout, theirs.stdout)) return .{ .kind = .stdout, .what = "reference=panic" };
+    const before = theirs.stderr[0 .. std.mem.indexOf(u8, theirs.stderr, "\nthread '") orelse theirs.stderr.len];
+    if (!std.mem.startsWith(u8, ours.stderr, before) or std.mem.indexOf(u8, ours.stderr, "error[") != null)
+        return .{ .kind = .stderr, .what = "reference=panic" };
+    for (theirs.files) |file| {
+        const mine = for (ours.files) |candidate| {
+            if (std.mem.eql(u8, candidate.path, file.path)) break candidate;
+        } else return .{ .kind = .file_set, .what = try std.fmt.allocPrint(arena, "reference-only {s}", .{file.path}) };
+        if (!std.mem.eql(u8, mine.bytes, file.bytes)) return .{ .kind = .file_bytes, .what = file.path };
+    }
+    return null;
 }
 
 /// Whether the runs differ only in the order of `.r1cs` rows (`json_log.rowsDigest`), which circom's O2 takes from
@@ -418,7 +439,7 @@ fn checkProgram(shared: *Shared, arena: std.mem.Allocator, job: Dir, source: []c
             }
             if (found == null) {
                 counts.reference_panics += 1;
-                std.debug.print("seed {d} {s}: reference panicked at {s}, okcircom refused\n", .{ seed, variant.name, location });
+                std.debug.print("seed {d} {s}: reference panicked at {s}, okcircom {s}\n", .{ seed, variant.name, location, if (ours.class == .accepted) "compiled" else "refused" });
                 continue;
             }
         }
@@ -685,7 +706,7 @@ test "failed lines come from circom's template trace and okcircom's span" {
     try std.testing.expectEqual(@as(?[]const u8, null), failedLine("Error: Not enough values for input signal in0\n", false));
 }
 
-test "a reference panic is located and okcircom must write what it wrote, then refuse" {
+test "a reference panic is located and okcircom must compile past it or write what it wrote, then refuse" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -706,7 +727,15 @@ test "a reference panic is located and okcircom must write what it wrote, then r
     ours.stderr = "okcircom: error[UnsupportedFeature]: something else\n";
     try std.testing.expectEqual(Kind.stderr, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
     ours.class = .accepted;
-    try std.testing.expectEqual(Kind.outcome, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
+    ours.stderr = "";
+    const generated = [_]File{ files[0], files[1], .{ .path = "main_c_js/", .bytes = "" } };
+    ours.files = &generated;
+    try std.testing.expectEqual(@as(?Difference, null), try panicDiffers(arena, ours, theirs, &.{refusal}));
+    ours.files = generated[1..];
+    try std.testing.expectEqual(Kind.file_set, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
+    ours.files = &generated;
+    ours.stderr = refusal ++ "--c for a call, so okcircom refuses it\n";
+    try std.testing.expectEqual(Kind.stderr, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
     ours.class = .crash;
     try std.testing.expectEqual(Kind.okcircom_crash, (try panicDiffers(arena, ours, theirs, &.{refusal})).?.kind);
 }

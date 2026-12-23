@@ -7,6 +7,7 @@
 //! are differing O2 outputs, whose log entry set and leftover row order vary by run.
 //! A `--malformed-percent` share of seeds also compiles, at O1, a token-level mutation of its program
 //! (`language_audit.malform`), so parse errors are fuzzed too. Where the reference panics (exit 101), okcircom must
+//! either compile, printing what the reference printed first and writing every output it wrote, byte for byte, or
 //! write the same stdout and outputs and refuse as an unsupported feature (`panicMismatch`, counted in
 //! `reference_panics`). A mismatch is delta-reduced while the same mismatch persists and written as a reproducer
 //! manifest.
@@ -383,7 +384,8 @@ fn reports(arena: std.mem.Allocator, stderr: []const u8) ![]const []const u8 {
 const panic_refusals = [_][]const u8{ codegen.refusal, "/unsupported_feature]: " };
 
 /// Null when okcircom keeps COMPATIBILITY.md section 9's contract where the reference panicked at `location`
-/// (`codegen.panicDiffers`): the reference's stdout and the outputs it wrote before panicking, then one of
+/// (`codegen.panicDiffers`): exit 0 with the reference's stdout and stderr up to the panic first and every output it
+/// wrote, byte for byte, or the reference's stdout and the outputs it wrote before panicking, then one of
 /// `panic_refusals` and exit 1.
 fn panicMismatch(arena: std.mem.Allocator, ours: Outcome, theirs: Outcome, location: []const u8) !?Mismatch {
     const ran = struct {
@@ -405,8 +407,8 @@ fn panicMismatch(arena: std.mem.Allocator, ours: Outcome, theirs: Outcome, locat
     return .{ .kind = kind, .signature = try std.fmt.allocPrint(arena, "{t} reference=panic[{s}] okcircom={t}", .{ kind, location, ours.class }) };
 }
 
-/// Null when the pair agrees, when okcircom refused where the reference panicked (`panicMismatch`), or when the
-/// reference otherwise crashed or timed out (counted separately).
+/// Null when the pair agrees, when okcircom compiled or refused where the reference panicked (`panicMismatch`), or
+/// when the reference otherwise crashed or timed out (counted separately).
 fn compare(runner: *Runner, arena: std.mem.Allocator, source: []const u8, pair: Runner.Pair, mode: Mode) !?Mismatch {
     const ours = pair.ours;
     if (pair.theirs.class == .crash) if (codegen.panicLocation(pair.theirs.stderr)) |location| return panicMismatch(arena, ours, pair.theirs, location);
@@ -620,7 +622,7 @@ fn check(runner: *Runner, out: Dir, arena: std.mem.Allocator, groups: *std.Array
         const panicked = if (result.theirs.class == .crash) codegen.panicLocation(result.theirs.stderr) else null;
         if (panicked) |location| {
             totals.reference_panics += 1;
-            std.debug.print("seed {d} {t}: reference panicked at {s}, okcircom refused{s}\n", .{ seed, mode, location, if (malformed != null) " (malformed)" else "" });
+            std.debug.print("seed {d} {t}: reference panicked at {s}, okcircom {s}{s}\n", .{ seed, mode, location, if (result.ours.class == .accepted) "compiled" else "refused", if (malformed != null) " (malformed)" else "" });
         } else if (result.theirs.class == .crash or result.theirs.class == .timeout) {
             totals.reference_failures += 1;
             std.debug.print("seed {d} {t}: reference {t}{s}\n", .{ seed, mode, result.theirs.class, if (malformed != null) " (malformed)" else "" });
@@ -789,7 +791,7 @@ test {
     _ = codegen;
 }
 
-test "where the reference panics, okcircom must write the same stdout and outputs and refuse as unsupported" {
+test "where the reference panics, okcircom must compile past it or write the same stdout and outputs and refuse" {
     var arena_state: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -808,5 +810,10 @@ test "where the reference panics, okcircom must write the same stdout and output
     try std.testing.expectEqual(Kind.stderr, found.kind);
     try std.testing.expectEqualStrings("stderr reference=panic[program_structure/src/abstract_syntax_tree/ast.rs:437:13] okcircom=rejected", found.signature);
     ours.class = .accepted;
-    try std.testing.expectEqual(Kind.outcome, (try panicMismatch(arena, ours, theirs, location)).?.kind);
+    try std.testing.expectEqual(Kind.stderr, (try panicMismatch(arena, ours, theirs, location)).?.kind);
+    ours.stderr = "";
+    ours.files = &.{.{ .path = "out/main.r1cs", .bytes = "r" }};
+    try std.testing.expectEqual(@as(?Mismatch, null), try panicMismatch(arena, ours, theirs, location));
+    ours.class = .crash;
+    try std.testing.expectEqual(Kind.okcircom_crash, (try panicMismatch(arena, ours, theirs, location)).?.kind);
 }
