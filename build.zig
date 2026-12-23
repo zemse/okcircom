@@ -46,7 +46,8 @@ pub fn build(b: *std.Build) void {
     for (lanes.entries, modules) |lane, mod| {
         if (std.mem.eql(u8, lane.name, "witness_codegen")) mod.addImport("witness_io_source", io_source);
     }
-    // B39 reads Circom's verbatim wasm support files from a checkout at run time; none is committed.
+    // B39 reads Circom's verbatim support files from a checkout at run time, else the cache or a download
+    // (src/wasm/support.zig); none is committed.
     const root_path = b.root.joinString(b.graph.arena, "") catch @panic("OOM");
     const main_checkout = mainCheckout(b, root_path);
     const circom_source = b.option([]const u8, "circom_source", "circom 2.2.3 checkout whose wasm support files --wasm/--wat include and whose reference build gives the parser tables (default: the main checkout's tools/local/circom-v2.2.3)") orelse

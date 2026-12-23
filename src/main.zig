@@ -28,6 +28,7 @@ pub fn main(init: std.process.Init) u8 {
     const console: circom.Console = .{
         .program = if (all.len > 0) programName(all[0]) else "circom compiler",
         .color = terminal and !(term != null and std.mem.eql(u8, term.?, "dumb")),
+        .environ = init.environ_map,
     };
     const args = arena.alloc([]const u8, if (all.len > 0) all.len - 1 else 0) catch return circom.exit_failure;
     for (args, 1..) |*arg, index| arg.* = all[index];

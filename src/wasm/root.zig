@@ -3,7 +3,6 @@
 //! `wat_to_wasm` (the `wast` 39 encoder). See docs/design/wasm-v1.md.
 const std = @import("std");
 const api = @import("api");
-const options = @import("wasm_options");
 
 pub const assembler = @import("assemble.zig");
 pub const ir = @import("ir.zig");
@@ -11,6 +10,7 @@ pub const translate = @import("translate.zig");
 pub const irlog = @import("irlog.zig");
 pub const emit = @import("emit.zig");
 pub const generate = @import("generate.zig");
+pub const support = @import("support.zig");
 
 pub const Generator = generate.Generator;
 pub const Support = emit.Support;
@@ -39,10 +39,7 @@ pub fn assemble(allocator: std.mem.Allocator, wat: []const u8) assembler.Error![
     return assembler.assemble(allocator, wat);
 }
 
-/// The circom checkout whose `code_producers/src/wasm_elements` files the output includes verbatim.
-pub const circom_source: []const u8 = options.circom_source;
-
-/// Circom's support files, read from `circom_source` and checked against the pinned 2.2.3 digests.
+/// Circom's support files, found by `support.Loader` and checked against the pinned 2.2.3 digests.
 pub const Files = struct { support: Support, witness_calculator: []const u8, generate_witness: []const u8 };
 
 const pinned = [_]struct { []const u8, []const u8 }{
@@ -75,29 +72,24 @@ const pinned = [_]struct { []const u8, []const u8 }{
 };
 
 /// The support files for `prime`: its `fr-*.wat` and the common JS files.
-pub fn loadFiles(arena: std.mem.Allocator, io: std.Io, prime: api.Prime) error{ OutOfMemory, MissingSupport }!Files {
+pub fn loadFiles(arena: std.mem.Allocator, loader: *support.Loader, prime: api.Prime) error{ OutOfMemory, MissingSupport }!Files {
     const name = @tagName(prime);
     return .{
         .support = .{
-            .types = try load(arena, io, try std.fmt.allocPrint(arena, "{s}/fr-types.wat", .{name})),
-            .code = try load(arena, io, try std.fmt.allocPrint(arena, "{s}/fr-code.wat", .{name})),
-            .data = try load(arena, io, try std.fmt.allocPrint(arena, "{s}/fr-data.wat", .{name})),
+            .types = try load(loader, try std.fmt.allocPrint(arena, "{s}/fr-types.wat", .{name})),
+            .code = try load(loader, try std.fmt.allocPrint(arena, "{s}/fr-code.wat", .{name})),
+            .data = try load(loader, try std.fmt.allocPrint(arena, "{s}/fr-data.wat", .{name})),
         },
-        .witness_calculator = try lines(arena, try load(arena, io, "common/witness_calculator.js")),
-        .generate_witness = try lines(arena, try load(arena, io, "common/generate_witness.js")),
+        .witness_calculator = try lines(arena, try load(loader, "common/witness_calculator.js")),
+        .generate_witness = try lines(arena, try load(loader, "common/generate_witness.js")),
     };
 }
 
-fn load(arena: std.mem.Allocator, io: std.Io, name: []const u8) error{ OutOfMemory, MissingSupport }![]const u8 {
+fn load(loader: *support.Loader, name: []const u8) error{ OutOfMemory, MissingSupport }![]const u8 {
     const digest = for (pinned) |entry| {
         if (std.mem.eql(u8, entry[0], name)) break entry[1];
     } else unreachable;
-    const path = try std.fs.path.join(arena, &.{ circom_source, "code_producers/src/wasm_elements", name });
-    const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(1 << 26)) catch return error.MissingSupport;
-    var sum: [32]u8 = undefined;
-    std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
-    if (!std.mem.eql(u8, &std.fmt.bytesToHex(sum, .lower), digest)) return error.MissingSupport;
-    return bytes;
+    return loader.load(.wasm_elements, name, digest);
 }
 
 /// A JS file as `generate_*_js_file` writes it: every `lines()` entry followed by a newline.

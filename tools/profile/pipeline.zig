@@ -212,12 +212,14 @@ pub fn main(init: std.process.Init) !u8 {
     request.observed = &observed;
     var compiled = try circom.compileFiles(gpa, io, request, &report);
     var reason: []const u8 = "";
+    var support: circom.SupportLoader = .init(command, io, .{});
+    defer support.deinit();
 
     rec.start("wasm");
-    const wasm_files = try circom.wasmFiles(command, gpa, io, &generator, compiled.value.wire_signals, .{ .wat = false, .wasm = true }, &reason);
+    const wasm_files = try circom.wasmFiles(command, gpa, &support, &generator, compiled.value.wire_signals, .{ .wat = false, .wasm = true }, &reason);
     rec.stop();
     rec.start("c");
-    const cpp_files = try circom.cppFiles(command, gpa, io, &generator, compiled.value.wire_signals, .{ .stem = stem, .sanity_check = 2, .no_asm = false }, null, null, &reason);
+    const cpp_files = try circom.cppFiles(command, gpa, &support, &generator, compiled.value.wire_signals, .{ .stem = stem, .sanity_check = 2, .no_asm = false }, null, null, &reason);
     observed.deinit();
     generator_state.deinit();
     rec.stop();

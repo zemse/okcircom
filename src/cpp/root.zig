@@ -9,8 +9,8 @@ pub const code = @import("code.zig");
 pub const dat = @import("dat.zig");
 pub const template = @import("template.zig");
 
-/// Circom's C support files (`code_producers/src/c_elements`, GPL-3.0), read from `wasm.circom_source` at
-/// run time and checked against the pinned 2.2.3 digests; none is committed or embedded.
+/// Circom's C support files (`code_producers/src/c_elements`, GPL-3.0), found at run time by
+/// `wasm.support.Loader` and checked against the pinned 2.2.3 digests; none is committed or embedded.
 const pinned = [_]struct { []const u8, []const u8 }{
     .{ "common/main.cpp", "8e78374bbddba41c5ff0f65d6a9c8165029560b0ab0951fa7dafcfa73a3ba9cb" },
     .{ "common/circom.hpp", "4ff2567c443d96be4115418c85be7fce4bbb485f12db70c6c4c4fd35f82a891e" },
@@ -65,16 +65,9 @@ const Support = struct {
     }
 };
 
-pub fn loadSupport(arena: std.mem.Allocator, io: std.Io) error{ OutOfMemory, MissingSupport }!Support {
+pub fn loadSupport(loader: *wasm.support.Loader) error{ OutOfMemory, MissingSupport }!Support {
     var support: Support = undefined;
-    for (pinned, &support.texts) |entry, *text| {
-        const path = try std.fs.path.join(arena, &.{ wasm.circom_source, "code_producers/src/c_elements", entry[0] });
-        const bytes = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(1 << 26)) catch return error.MissingSupport;
-        var sum: [32]u8 = undefined;
-        std.crypto.hash.sha2.Sha256.hash(bytes, &sum, .{});
-        if (!std.mem.eql(u8, &std.fmt.bytesToHex(sum, .lower), entry[1])) return error.MissingSupport;
-        text.* = bytes;
-    }
+    for (pinned, &support.texts) |entry, *text| text.* = try loader.load(.c_elements, entry[0], entry[1]);
     return support;
 }
 

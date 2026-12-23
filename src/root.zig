@@ -508,24 +508,25 @@ pub fn elaborateSourcesOptions(allocator: std.mem.Allocator, sources: []const ap
 
 /// B39: `<stem>_js/` as `circom --wasm`/`--wat` writes it, for an already compiled request. The circuit is
 /// elaborated again under the wasm generator's observer; `error.UnsupportedFeature` with `reason` set when it
-/// uses a construct the generator does not reproduce, `error.Io` when Circom's support files are missing.
+/// uses a construct the generator does not reproduce, `error.Io` with `support.failure` set when Circom's
+/// support files cannot be had.
 pub const WasmFiles = struct { wat: ?[]const u8, wasm: ?[]const u8, witness_calculator: []const u8, generate_witness: []const u8, inputs_log: ?[2][]const u8 = null, ir_log: ?[]const IrLogFile = null };
 
 /// A file of `ir_log/`, which `--irout` writes in the working directory.
 pub const IrLogFile = wasm.Generator.LogFile;
+
+/// Finds Circom's support files for `wasmFiles` and `cppFiles`.
+pub const SupportLoader = wasm.support.Loader;
 
 /// What `wasmFiles` produces.
 pub const WasmWant = struct { wat: bool, wasm: bool, inputs: bool = false, irout: bool = false };
 
 /// `<stem>_js/`'s files from a generator that observed the compilation's elaboration (`Request.observed`). The
 /// files are copied into `arena`; the text the module is encoded from stays in the generator's arena.
-pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
-    const files = wasm.loadFiles(arena, io, generator.prime) catch |err| switch (err) {
+pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, support: *SupportLoader, generator: *wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
+    const files = wasm.loadFiles(arena, support, generator.prime) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.MissingSupport => {
-            reason.* = "Circom's wasm support files (build option circom_source)";
-            return error.UnsupportedFeature;
-        },
+        error.MissingSupport => return error.Io,
     };
     var out: WasmFiles = .{ .wat = null, .wasm = null, .witness_calculator = files.witness_calculator, .generate_witness = files.generate_witness };
     if (want.inputs and generator.reason == null) out.inputs_log = try generator.inputsLog(arena);
@@ -559,15 +560,13 @@ pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std
 
 /// B40: `<stem>_cpp/` as `circom --c` writes it, from a generator that observed the compilation's elaboration
 /// with the `parallel` marks (`Request.observed`); `error.UnsupportedFeature` with `reason` set outside the C
-/// subset. With `inputs_log`, also the `--inputs` logs, and with `ir_log` the `--irout` files. The files are
-/// produced in a scratch arena over `allocator` and copied into `arena`.
-pub fn cppFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, io: std.Io, generator: *wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
-    const support = cpp.loadSupport(arena, io) catch |err| switch (err) {
+/// subset, `error.Io` with `loader.failure` set when Circom's support files cannot be had. With `inputs_log`,
+/// also the `--inputs` logs, and with `ir_log` the `--irout` files. The files are produced in a scratch arena
+/// over `allocator` and copied into `arena`.
+pub fn cppFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, loader: *SupportLoader, generator: *wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
+    const support = cpp.loadSupport(loader) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.MissingSupport => {
-            reason.* = "Circom's C support files (build option circom_source)";
-            return error.UnsupportedFeature;
-        },
+        error.MissingSupport => return error.Io,
     };
     var scratch_state = std.heap.ArenaAllocator.init(allocator);
     defer scratch_state.deinit();
@@ -869,6 +868,8 @@ pub const Console = struct {
     program: []const u8 = "okcircom",
     /// clap colours its own errors when stderr is a terminal and `TERM` is not `dumb`.
     color: bool = false,
+    /// The process environment, which locates Circom's support files (`wasm.support.Locations.fromEnviron`).
+    environ: ?*const std.process.Environ.Map = null,
 };
 
 /// `runConsole` as the program `okcircom` with uncoloured clap errors.
@@ -957,7 +958,7 @@ fn invoke(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, in
         err.print("okcircom: error[InvalidArgument]: --threads takes a whole number from 1: {s}\n", .{request_command.threads.?}) catch {};
         return failedRun(err);
     }
-    return compileCommand(allocator, arena, io, request_command, out, err);
+    return compileCommand(allocator, arena, io, invocation, request_command, out, err);
 }
 
 /// `okcircom o2-substitution`: packs a substitution log into `.okcircomsub` or unpacks one. The output appears
@@ -1017,7 +1018,18 @@ fn substitutionCommand(allocator: std.mem.Allocator, io: std.Io, invocation: Con
     return 0;
 }
 
-fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, cmd: cli.Command, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
+fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, invocation: Console, cmd: cli.Command, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
+    // Circom's support files are found (and downloaded) first, so a run without them writes nothing.
+    var support: SupportLoader = .init(arena, io, if (invocation.environ) |environ| try .fromEnviron(arena, environ) else .{});
+    defer support.deinit();
+    if (cmd.wasm or cmd.wat) _ = wasm.loadFiles(arena, &support, cmd.prime) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MissingSupport => return missingSupport(err, wasmFlags(cmd), support.failure),
+    };
+    if (cmd.c) _ = cpp.loadSupport(&support) catch |e| switch (e) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.MissingSupport => return missingSupport(err, "--c", support.failure),
+    };
     if (cmd.wtns != null) removeStaleWitness(allocator, io, cmd) catch |e| {
         complain(err, @errorName(e), "cannot remove the previous witness in", cmd.output_dir);
         return failedRun(err);
@@ -1070,7 +1082,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         const want: WasmWant = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout };
         const wasm_start = api.phases.begin();
         defer api.phases.end("wasm", wasm_start);
-        wasm_files = wasmFiles(arena, allocator, io, &generator, compiled.wire_signals, want, &reason) catch |e| refused: {
+        wasm_files = wasmFiles(arena, allocator, &support, &generator, compiled.wire_signals, want, &reason) catch |e| refused: {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 if (wasm.referencePanic(reason)) |construct| {
@@ -1080,6 +1092,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
                 err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
                 return failedRun(err);
             }
+            if (e == error.Io) return missingSupport(err, wasmFlags(cmd), support.failure);
             return reportFailure(out, err, cmd, &report, e);
         };
     }
@@ -1090,7 +1103,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         var reason: []const u8 = "";
         const c_start = api.phases.begin();
         defer api.phases.end("c", c_start);
-        cpp_files = cppFiles(arena, allocator, io, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| refused: {
+        cpp_files = cppFiles(arena, allocator, &support, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| refused: {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
                 if (wasm.referencePanic(reason)) |construct| {
@@ -1100,6 +1113,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
                 err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
                 return failedRun(err);
             }
+            if (e == error.Io) return missingSupport(err, "--c", support.failure);
             return reportFailure(out, err, cmd, &report, e);
         };
     }
@@ -1335,6 +1349,23 @@ fn writeProject(io: std.Io, output_dir: []const u8, project: witness_codegen.Pro
         if (std.fs.path.dirname(file.path)) |parent| try root.createDirPath(io, parent);
         try driver.files.writeFile(io, root, file.path, file.bytes);
     }
+}
+
+/// The wasm flags a run names in its errors.
+fn wasmFlags(cmd: cli.Command) []const u8 {
+    if (cmd.wasm and cmd.wat) return "--wasm and --wat";
+    return if (cmd.wasm) "--wasm" else "--wat";
+}
+
+/// Circom's support files could not be had for `flags`.
+fn missingSupport(err: *std.Io.Writer, flags: []const u8, failure: wasm.support.Failure) u8 {
+    const needs = if (std.mem.indexOf(u8, flags, " and ") == null) "needs" else "need";
+    if (failure.override) {
+        err.print("okcircom: error[MissingSupport]: {s} {s} circom 2.2.3's support files and OKCIRCOM_CIRCOM_SOURCE does not have them ({s}). Set it to a circom v2.2.3 checkout, or unset it to download them.\n", .{ flags, needs, failure.reason }) catch {};
+    } else {
+        err.print("okcircom: error[MissingSupport]: {s} {s} circom 2.2.3's support files and could not download them ({s}). Connect to the internet once, or set OKCIRCOM_CIRCOM_SOURCE to a circom v2.2.3 checkout.\n", .{ flags, needs, failure.reason }) catch {};
+    }
+    return failedRun(err);
 }
 
 fn complain(err: *std.Io.Writer, name: []const u8, message: []const u8, argument: []const u8) void {
