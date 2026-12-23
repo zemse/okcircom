@@ -34,3 +34,5 @@ okcircom takes circom's command line. Run `okcircom --help` for circom's flags a
 ## License
 
 MIT, see [LICENSE](LICENSE).
+
+Inspired by [oksolc](https://github.com/okcontract/oksolc).
