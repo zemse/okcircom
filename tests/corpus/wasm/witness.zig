@@ -30,7 +30,7 @@ const Manifest = struct { sources: []const struct { file: struct { path: []const
 const ShardTotals = struct { prime: []const u8, shard: usize, shards: usize, okcircom_sha256: []const u8, witness_exact: u32, failures: u32 };
 
 /// The fewest cases whose witness matches; a change that loses one fails the gate.
-const minimum_exact = 930;
+const minimum_exact = 935;
 
 /// The cases the reference panics on: `case.json` holds the mode, `input.json` the input.
 const improved_corpus = "tests/corpus/wasm/improved";
