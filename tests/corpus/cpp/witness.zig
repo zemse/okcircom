@@ -64,7 +64,7 @@ const minimum_exact_at = [_]struct { []const u8, u32 }{
 const improved_corpus = "tests/corpus/wasm/improved";
 
 /// The `improved` cases there; a change that loses one fails the gate.
-const minimum_improved = 22;
+const minimum_improved = 33;
 
 /// The fewest real-world corpus cases whose program and witness match the reference's, at every prime.
 const minimum_real_exact = 31;

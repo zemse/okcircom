@@ -36,7 +36,7 @@ const minimum_exact = 930;
 const improved_corpus = "tests/corpus/wasm/improved";
 
 /// The `improved` cases there; a change that loses one fails the gate.
-const minimum_improved = 22;
+const minimum_improved = 33;
 
 /// The fewest cases whose witness matches at each other prime (`--prime`).
 const minimum_exact_at = [_]struct { []const u8, u32 }{

@@ -123288,6 +123288,303 @@
      "bytes": null
     }
    ]
+  },
+  {
+   "id": "vl/loop_length_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; var t[n]; for (var j = 0; j < n; j++) t[j] = x + j; s += t[n - 1] * n; } return s; }\ntemplate M() { signal input a; signal output b; b <-- f(a); b === 6 * a + 8; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/nested_call_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction sq(v) { return v * v; }\nfunction g(x) { var s = 0; for (var i = 0; i < 3; i++) { var n = i + 2; var t[n]; for (var j = 0; j < n; j++) t[j] = sq(x + j); s += t[n - 1] - t[0]; } return s; }\nfunction h(y) { return g(y) + g(y + 1); }\ntemplate M() { signal input a; signal output b; b <-- h(a); b === 24 * a + 40; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/two_dims_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { var s = 0; for (var i = 1; i < 4; i++) { var n = i; var m = i + 1; var t[n][m]; for (var r = 0; r < n; r++) for (var c = 0; c < m; c++) t[r][c] = x * r + c; s += t[n - 1][m - 1]; } return s; }\ntemplate M() { signal input a; signal output b; b <-- f(a); b === 3 * a + 6; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/return_row_o2",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { for (var i = 0; i < 3; i++) { var n = i + 1; var t[n]; for (var j = 0; j < n; j++) t[j] = x * j + i; if (i == 2) return t; } return [0, 0, 0]; }\ntemplate M() { signal input a; signal output o[3]; o <-- f(a); o[2] === 2 * a + 2; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O2",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/rows_of_rows_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction row(x, k) { var r[3]; for (var j = 0; j < 3; j++) r[j] = x + k * j; return r; }\nfunction sum(v) { return v[0] + v[1] + v[2]; }\nfunction f(x) { var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; var t[n][3]; for (var r = 0; r < n; r++) t[r] = row(x, r); s += sum(t[n - 1]); } return s; }\ntemplate M() { signal input a; signal output b; b <-- f(a); b === 9 * a + 9; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/unknown_branch_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { var s = 0; for (var i = 0; i < 2; i++) { var n = i + 2; var t[n]; if (x > 5) { t[0] = x; } else { t[n - 1] = 1; } s += t[0] + t[n - 1]; } return s; }\ntemplate M() { signal input a; signal output b; b <-- f(a); }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/template_loop_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x, k) { var s = 0; for (var i = 0; i < k; i++) { var n = i + 1; var t[n]; t[i] = x * n; s += t[i]; } return s; }\ntemplate M() { signal input a; signal output b[2]; for (var k = 0; k < 2; k++) b[k] <-- f(a, k + 2); }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/bound_per_site_o0",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x, k) { var s = 0; for (var i = 0; i < k; i++) { var n = i + 1; var t[n]; t[i] = x * n; s += t[i]; } return s; }\ntemplate M() { signal input a; signal output b; signal output c; b <-- f(a, 3); c <-- f(a, 4); b === 6 * a; c === 10 * a; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O0",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/nested_loop_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction g(x) { var s = 0; for (var i = 0; i < 2; i++) { var n = i + 1; var t[n]; t[n - 1] = x * n; s += t[n - 1]; } return s; }\nfunction f(x) { var s = 0; for (var i = 0; i < 3; i++) { var m = i + 1; var u[m][2]; u[m - 1][1] = g(x + i); s += u[m - 1][1]; } return s; }\ntemplate M() { signal input a; signal output b; b <-- f(a); b === 9 * a + 9; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/loop_length_folded_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; var t[n]; t[0] = x; s += t[0]; } return s; }\ntemplate M() { signal input a; signal output b; var v = f(2); b <== a * v; }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
+  },
+  {
+   "id": "vl/loop_length_logged_o1",
+   "dir": "",
+   "files": [
+    {
+     "path": "c.circom",
+     "bytes": "pragma circom 2.2.3;\nfunction f(x) { var s = 0; for (var i = 0; i < 3; i++) { var n = i + 1; var t[n]; t[0] = x; s += t[0]; } return s; }\ntemplate M() { signal input a; signal input u; signal output b; var v = f(2); b <== a * v; log(v); }\ncomponent main = M();\n"
+    }
+   ],
+   "directories": [
+    "o"
+   ],
+   "args": [
+    "c.circom",
+    "--r1cs",
+    "--sym",
+    "--O1",
+    "--c",
+    "-o",
+    "o"
+   ],
+   "exit": 101,
+   "stdout": "\u001b[32mtemplate instances\u001b[0m: 1\n",
+   "stderr": "\nthread 'main' ({thread}) panicked at constraint_generation/src/execute.rs:978:17:\ninternal error: entered unreachable code\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n",
+   "console_stable": true,
+   "outputs": []
   }
  ]
 }

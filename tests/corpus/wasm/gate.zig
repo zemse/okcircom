@@ -92,8 +92,8 @@ const deliberate = [_]struct { []const u8, []const u8 }{};
 
 /// Cases the reference panics on (exit 101) that okcircom compiles (COMPATIBILITY.md section 9): a bus or a bus
 /// array of main of no elements, an inline switch or a call kept as a side of `===`, an inline switch kept as
-/// a `log` or `assert` argument, a call or an inline switch in an inline switch condition, `_` in a function
-/// and sugar in a branch or loop body without braces. `zig build wasm-witness` checks what they compute.
+/// a `log` or `assert` argument, a call or an inline switch in an inline switch condition, `_` in a function,
+/// sugar in a branch or loop body without braces and a function array whose length varies between runs. `zig build wasm-witness` checks what they compute.
 const improved = [_][]const u8{
     "buses/bus_edges_o0",
     "buses/bus_edges_o1",
@@ -119,6 +119,17 @@ const improved = [_][]const u8{
     "cw/eq_call_variable_o1",
     "irout/buses/bus_edges_o0",
     "irout/buses/bus_edges_o1",
+    "vl/loop_length_o1",
+    "vl/nested_call_o0",
+    "vl/two_dims_o1",
+    "vl/return_row_o2",
+    "vl/rows_of_rows_o1",
+    "vl/unknown_branch_o1",
+    "vl/template_loop_o1",
+    "vl/bound_per_site_o0",
+    "vl/nested_loop_o1",
+    "vl/loop_length_folded_o1",
+    "vl/loop_length_logged_o1",
 };
 
 /// Cases whose stderr differs for reasons the console gates own; their files are still compared.
