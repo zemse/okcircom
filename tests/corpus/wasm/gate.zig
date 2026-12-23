@@ -93,7 +93,8 @@ const deliberate = [_]struct { []const u8, []const u8 }{};
 /// Cases the reference panics on (exit 101) that okcircom compiles (COMPATIBILITY.md section 9): a bus or a bus
 /// array of main of no elements, an inline switch or a call kept as a side of `===`, an inline switch kept as
 /// a `log` or `assert` argument, a call or an inline switch in an inline switch condition, `_` in a function,
-/// sugar in a branch or loop body without braces and a function array whose length varies between runs. `zig build wasm-witness` checks what they compute.
+/// sugar in a branch or loop body without braces and a function array whose length varies between runs.
+/// `zig build wasm-witness` checks what they compute.
 const improved = [_][]const u8{
     "buses/bus_edges_o0",
     "buses/bus_edges_o1",
