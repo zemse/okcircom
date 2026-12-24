@@ -71,7 +71,7 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     defer stack.deinit();
     var frames: Stack = .{ .child = allocator };
     defer frames.deinit();
-    // Unmapped on return like `scratch`.
+    // In pages too, unmapped once the execution ends: the assembly needs none of it.
     var raw: Stack = .{ .child = std.heap.page_allocator };
     defer raw.deinit();
     var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .rows = &raw, .program = program.program, .report = report, .extensions = extensions };
@@ -79,6 +79,8 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     const main = try executor.prepare();
     const root = try executor.run(main);
     api.phases.end("elaborate.execute", execute_start);
+    raw.deinit();
+    raw = .{ .child = std.heap.page_allocator };
     // `compute_vct`'s errors: with an arena the caller reports them after `template instances`, which leaves
     // out the warnings of `--inspect`.
     if (executor.invalid_length) |span| {
