@@ -71,7 +71,10 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     defer stack.deinit();
     var frames: Stack = .{ .child = allocator };
     defer frames.deinit();
-    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .program = program.program, .report = report, .extensions = extensions };
+    // Unmapped on return like `scratch`.
+    var raw: Stack = .{ .child = std.heap.page_allocator };
+    defer raw.deinit();
+    var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .rows = &raw, .program = program.program, .report = report, .extensions = extensions };
     const execute_start = api.phases.begin();
     const main = try executor.prepare();
     const root = try executor.run(main);

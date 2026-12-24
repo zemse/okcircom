@@ -814,6 +814,8 @@ pub const Frame = struct {
     /// Per array length of a declaration run in this template body, the value every run computed, or null
     /// when runs differ (`Executor.recordLength`).
     lengths: std.AutoArrayHashMapUnmanaged(api.NodeId, Length) = .empty,
+    /// Where the first of this template's raw rows went in `Executor.rows`, which `finish` frees back to.
+    raw: ?Stack.Mark = null,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
         var index = self.symbols.items.len;
@@ -871,6 +873,9 @@ pub const Executor = struct {
     stack: ?*Stack = null,
     /// Frames of function calls under execution, freed when a call leaves nothing behind but known values.
     frames: ?*Stack = null,
+    /// Raw rows of the templates under execution, with their spans and the differences they come from, freed
+    /// once `finish` renamed them; null allocates them from `scratch`.
+    rows: ?*Stack = null,
     /// Whether emitters defer constants and stores, as `run` sets it. The tags and buses lanes append to
     /// blocks directly and count the stores there, so a program using them runs without.
     deferring: bool = false,
@@ -1778,16 +1783,24 @@ pub const Executor = struct {
         if (frame.unknown) return self.fail(.constraint_in_unknown, span);
         for (value.cells, keys) |cell, key| {
             if (cell.value == .non_quadratic) return self.fail(.non_quadratic, span);
-            const difference = expression.sub(self.scratch, .{ .signal = signalId(key) }, cell.value) catch |err| return self.arithmetic(err, span);
+            const difference = expression.sub(self.rowAllocator(frame), .{ .signal = signalId(key) }, cell.value) catch |err| return self.arithmetic(err, span);
             try self.addRow(frame, difference, span);
         }
     }
 
     pub fn addRow(self: *Executor, frame: *Frame, difference: Expression, span: api.Span) api.Failure!void {
-        const row = (constraint.fromExpression(self.scratch, difference) catch |err| return self.arithmetic(err, span)) orelse
+        const gpa = self.rowAllocator(frame);
+        const row = (constraint.fromExpression(gpa, difference) catch |err| return self.arithmetic(err, span)) orelse
             return self.fail(.non_quadratic, span);
-        try frame.rows.append(self.scratch, row);
-        try frame.spans.append(self.scratch, span);
+        try frame.rows.append(gpa, row);
+        try frame.spans.append(gpa, span);
+    }
+
+    /// The allocator of `frame`'s raw rows, which `finish` frees once it renamed them.
+    pub fn rowAllocator(self: *Executor, frame: *Frame) std.mem.Allocator {
+        const rows = self.rows orelse return self.scratch;
+        if (frame.raw == null) frame.raw = rows.mark();
+        return rows.allocator();
     }
 
     pub fn constrainEqual(self: *Executor, frame: *Frame, left_node: api.NodeId, right_node: api.NodeId, span: api.Span) api.Failure!void {
@@ -1797,7 +1810,7 @@ pub const Executor = struct {
         if (left.dims.len != right.dims.len) return self.fail(.out_of_bounds, span);
         for (left.dims, right.dims) |a, b| if (a != b) return self.failDetail(.mismatched_dimensions, span, .{ .lengths = .{ a, b } });
         for (left.cells, right.cells) |l, r| {
-            const difference = expression.sub(self.scratch, l.value, r.value) catch |err| return self.arithmetic(err, span);
+            const difference = expression.sub(self.rowAllocator(frame), l.value, r.value) catch |err| return self.arithmetic(err, span);
             if (difference == .non_quadratic) return self.fail(.non_quadratic, span);
             try self.addRow(frame, difference, span);
             try frame.emitter.emit(self.scratch, .{ .check_constraint = .{ .left = l.register, .right = r.register, .span = span } });
@@ -2564,8 +2577,8 @@ pub const Executor = struct {
             link_edge[link_index] = @intCast(position);
         }
         // Rows, renamed then cleaned.
-        var rows: std.ArrayList(Row) = .empty;
-        var spans: std.ArrayList(?api.Span) = .empty;
+        var rows: std.ArrayList(Row) = try .initCapacity(self.scratch, frame.rows.items.len);
+        var spans: std.ArrayList(?api.Span) = try .initCapacity(self.scratch, frame.rows.items.len);
         for (frame.rows.items, frame.spans.items) |row, span| {
             var renamed: Row = .{
                 .a = try rename(self.scratch, row.a, correspondence),
@@ -2574,8 +2587,8 @@ pub const Executor = struct {
             };
             constraint.removeZeroes(self.scratch, &renamed) catch return error.OutOfMemory;
             if (renamed.isEmpty()) continue;
-            try rows.append(self.scratch, renamed);
-            try spans.append(self.scratch, span);
+            rows.appendAssumeCapacity(renamed);
+            spans.appendAssumeCapacity(span);
         }
         try prune(self.scratch, frame.emitter.blocks.items, frame.emitter.locals, frame.emitter.registers);
         // Witness body: own signal references move from temporary keys to layout offsets.
@@ -2636,6 +2649,7 @@ pub const Executor = struct {
         });
         const entry = try self.instances.getOrPut(self.scratch, .{ .template = frame.template, .params = frame.params });
         if (!entry.found_existing) entry.value_ptr.* = index;
+        if (frame.raw) |at| self.rows.?.restore(at);
         return index;
     }
 
