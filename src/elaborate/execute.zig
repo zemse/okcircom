@@ -292,6 +292,9 @@ pub const Component = struct {
     cells: []ComponentCell,
     /// An anonymous component array created in a loop: one dimension that grows with each creation.
     anonymous: bool = false,
+    /// For an anonymous array, the allocation `cells` grows within and the one length `dims` names.
+    spare: []ComponentCell = &.{},
+    length: [1]usize = .{0},
     /// `Executor.memberFacts` of the members asked so far, valid while `stamp` equals `Executor.binds`.
     facts: std.ArrayList(MemberFacts) = .empty,
     stamp: u64 = std.math.maxInt(u64),
@@ -1439,7 +1442,8 @@ pub const Executor = struct {
             if (declaration.kind != .component or declaration.dimensions.len != 1 or declaration.initializer != null) return self.malformed(span);
             if (frame.unknown) return self.fail(.declaration_in_unknown, span);
             const component = try self.scratch.create(Component);
-            component.* = .{ .name = name, .dims = try self.scratch.dupe(usize, &.{0}), .cells = &.{}, .anonymous = true };
+            component.* = .{ .name = name, .dims = &.{}, .cells = &.{}, .anonymous = true };
+            component.dims = &component.length;
             try frame.components.append(self.scratch, component);
             try frame.declare(self.scratch, .{ .name = name, .data = .{ .component = component } });
             return;
@@ -1616,11 +1620,14 @@ pub const Executor = struct {
         if (!component.anonymous or at.len != 1 or at[0] < component.cells.len) return;
         const length = std.math.add(usize, at[0], 1) catch return error.CapacityExceeded;
         _ = try cellCount(&.{length});
-        const cells = try self.scratch.alloc(ComponentCell, length);
-        @memcpy(cells[0..component.cells.len], component.cells);
-        @memset(cells[component.cells.len..], .{});
-        component.cells = cells;
-        component.dims = try self.scratch.dupe(usize, &.{length});
+        if (length > component.spare.len) {
+            const spare = try self.scratch.alloc(ComponentCell, @max(length, component.spare.len *| 2, 8));
+            @memcpy(spare[0..component.cells.len], component.cells);
+            component.spare = spare;
+        }
+        @memset(component.spare[component.cells.len..length], .{});
+        component.cells = component.spare[0..length];
+        component.length = .{length};
     }
 
     /// Adds a cell `createComponent` bound to `child` to the facts of `component`.

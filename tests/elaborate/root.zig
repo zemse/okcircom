@@ -726,6 +726,25 @@ test "a frame finds what a linear scan finds through shadowing and truncation" {
     }
 }
 
+test "an anonymous component array grows in amortised steps" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var ex: lane.Executor = .{ .scratch = arena.allocator(), .program = undefined, .report = null };
+    var component: lane.execute.Component = .{ .name = @fromBackingInt(0), .dims = &.{}, .cells = &.{}, .anonymous = true };
+    component.dims = &component.length;
+    const count = 100_000;
+    for (0..count) |index| {
+        try ex.reserveAnonymous(&component, &.{index});
+        try testing.expectEqual(index + 1, component.cells.len);
+        try testing.expectEqualSlices(usize, &.{index + 1}, component.dims);
+        try testing.expect(component.cells[index].node == null);
+        component.cells[index].slot = @intCast(index);
+    }
+    for (component.cells, 0..) |cell, index| try testing.expectEqual(@as(u32, @intCast(index)), cell.slot);
+    // One cell at a time would allocate about count * count / 2 cells.
+    try testing.expect(arena.queryCapacity() < 8 * count * @sizeOf(lane.execute.ComponentCell));
+}
+
 fn elaborateTyped(allocator: std.mem.Allocator, typed: api.TypedProgram) !void {
     var result = try lane.elaborate(allocator, typed);
     result.deinit();
