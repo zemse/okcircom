@@ -1613,7 +1613,7 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
                 return try ex.scalar(.non_quadratic, out);
             };
             const offset, const rest = execute.locate(variable.dims, at) orelse return ex.fail(.out_of_bounds, span);
-            const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
+            const cells = try ex.transient().alloc(Cell, try count(ex, rest, span));
             for (cells, 0..) |*cell, index| {
                 const value = variable.cells[offset + index];
                 const local = variable.first_local + @as(u32, @intCast(offset + index));
@@ -1652,7 +1652,7 @@ fn readWith(ex: *Executor, frame: *Frame, id: api.NodeId, symbol: *execute.Symbo
                 return try ex.scalar(.non_quadratic, try loadLocal(ex, frame, local));
             };
             const offset, const rest = execute.locate(signal.dims, at) orelse return ex.fail(.out_of_bounds, span);
-            const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
+            const cells = try ex.transient().alloc(Cell, try count(ex, rest, span));
             for (cells, 0..) |*cell, position| {
                 if (signal.states[offset + position] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
                 const key = signal.first_key + @as(u32, @intCast(offset + position));
@@ -1687,7 +1687,7 @@ fn readComponent(ex: *Executor, frame: *Frame, component: *Component, member: ap
     if (declared.kind == .intermediate) return ex.malformed(span);
     if (declared.kind == .output and cell.remaining != 0 and frame.speculative == 0) return ex.failDetail(.missing_inputs, span, .{ .name = ex.missingInput(child, cell.*) });
     const offset, const rest = execute.locate(declared.dims, tail.?) orelse return ex.fail(.out_of_bounds, span);
-    const cells = try ex.scratch.alloc(Cell, try count(ex, rest, span));
+    const cells = try ex.transient().alloc(Cell, try count(ex, rest, span));
     for (cells, 0..) |*item, position| {
         const local = declared.first + @as(u32, @intCast(offset + position));
         if (cell.inputs[local] == .none and frame.speculative == 0) return ex.fail(.uninitialized_signal, span);
