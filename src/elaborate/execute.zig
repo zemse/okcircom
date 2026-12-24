@@ -467,6 +467,9 @@ pub const Emitter = struct {
     /// What undoes each change of `stores` while a mark is held (`markStores`), so a lane can put the stores of
     /// a mark back without copying them at every mark.
     journal: Journal = .{},
+    /// When set, allocates the blocks' instructions in place of the allocator emission is given: a template
+    /// body's, which `Executor.finish` copies out.
+    lists: ?std.mem.Allocator = null,
 
     pub const Journal = struct {
         gpa: ?std.mem.Allocator = null,
@@ -582,7 +585,7 @@ pub const Emitter = struct {
             .call => |op| for (@constCast(op.arguments)) |*argument| try self.need(gpa, argument, self.current),
             .@"return" => |values| for (@constCast(values)) |*value| try self.need(gpa, value, self.current),
         }
-        try self.blocks.items[self.current].append(gpa, copy);
+        try self.blocks.items[self.current].append(self.lists orelse gpa, copy);
     }
 
     /// The register of a constant of `value` that no block holds yet.
@@ -623,7 +626,7 @@ pub const Emitter = struct {
         const real = entry.real orelse try self.register();
         const list = &self.blocks.items[into];
         entry.* = .{ .virtual = entry.virtual, .value = entry.value, .block = into, .real = real, .placed = list.items.len };
-        try list.append(gpa, .{ .constant = .{ .result = real, .value = entry.value } });
+        try list.append(self.lists orelse gpa, .{ .constant = .{ .result = real, .value = entry.value } });
     }
 
     /// Whether `entry`'s constant is still at its place; a lane may have cut its block since.
@@ -645,10 +648,10 @@ pub const Emitter = struct {
                 try self.need(gpa, &value, into);
             } else {
                 value = try self.register();
-                try self.blocks.items[into].append(gpa, .{ .constant = .{ .result = value, .value = known } });
+                try self.blocks.items[into].append(self.lists orelse gpa, .{ .constant = .{ .result = value, .value = known } });
             }
         }
-        try self.blocks.items[into].append(gpa, .{ .store_local = .{ .local = target, .value = value } });
+        try self.blocks.items[into].append(self.lists orelse gpa, .{ .store_local = .{ .local = target, .value = value } });
     }
 
     /// Places the unplaced constants and the stores at the end of block `last`, which emission is leaving.
@@ -814,7 +817,7 @@ pub const Frame = struct {
     /// Per array length of a declaration run in this template body, the value every run computed, or null
     /// when runs differ (`Executor.recordLength`).
     lengths: std.AutoArrayHashMapUnmanaged(api.NodeId, Length) = .empty,
-    /// Where the first of this template's raw rows went in `Executor.rows`, which `finish` frees back to.
+    /// Where this template's first allocation from `Executor.rows` went, which `finish` frees back to.
     raw: ?Stack.Mark = null,
 
     pub fn find(self: *Frame, name: api.NameId) ?*Symbol {
@@ -873,8 +876,9 @@ pub const Executor = struct {
     stack: ?*Stack = null,
     /// Frames of function calls under execution, freed when a call leaves nothing behind but known values.
     frames: ?*Stack = null,
-    /// Raw rows of the templates under execution, with their spans and the differences they come from, freed
-    /// once `finish` renamed them; null allocates them from `scratch`.
+    /// Raw rows of the templates under execution, with their spans and the differences they come from, and
+    /// their witness instructions, freed once `finish` renamed and copied them; null allocates them from
+    /// `scratch`.
     rows: ?*Stack = null,
     /// Whether emitters defer constants and stores, as `run` sets it. The tags and buses lanes append to
     /// blocks directly and count the stores there, so a program using them runs without.
@@ -1282,6 +1286,7 @@ pub const Executor = struct {
         defer self.trace_len -= 1;
         var frame: Frame = .{ .template = template, .params = params, .public = public, .is_main = is_main };
         frame.emitter.deferring = self.deferring;
+        if (self.rows != null) frame.emitter.lists = self.rowAllocator(&frame);
         self.adopt(&frame);
         defer self.release(&frame);
         if (self.observer()) |o| try o.begin(o.context, self, &frame);
@@ -1796,7 +1801,8 @@ pub const Executor = struct {
         try frame.spans.append(gpa, span);
     }
 
-    /// The allocator of `frame`'s raw rows, which `finish` frees once it renamed them.
+    /// The allocator of `frame`'s raw rows and witness instructions, which `finish` frees once it renamed and
+    /// copied them.
     pub fn rowAllocator(self: *Executor, frame: *Frame) std.mem.Allocator {
         const rows = self.rows orelse return self.scratch;
         if (frame.raw == null) frame.raw = rows.mark();
@@ -2603,7 +2609,7 @@ pub const Executor = struct {
                 },
                 else => {},
             };
-            out.* = list.items;
+            out.* = if (frame.emitter.lists != null) try self.scratch.dupe(ir.Instruction, list.items) else list.items;
         }
         const kinds = try self.scratch.alloc(ir.SignalKind, locals.items.len);
         for (kinds, locals.items) |*kind, local| kind.* = local.kind;
