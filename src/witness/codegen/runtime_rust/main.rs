@@ -2,8 +2,8 @@
 //! file is written only when the whole run succeeds. `--strict` faults a signal read before it is
 //! assigned, assigned twice or never assigned, which the reference reads as zero, overwrites or leaves
 //! zero. `--repeat N` first runs the calculation N more times and prints the median and minimum
-//! in-process time (JSON to `.wtns` bytes) to stderr. `log` output goes to stdout, as the reference
-//! witness runtime prints it.
+//! in-process time (JSON to `.wtns` bytes), then of N runs of the computation alone (parsed inputs to
+//! the witness), to stderr. `log` output goes to stdout, as the reference witness runtime prints it.
 //!
 //! Exit status and stderr:
 //!   0  success, nothing printed
@@ -86,14 +86,25 @@ fn calculate(out: &mut dyn Write, err: &mut dyn Write, args: Vec<OsString>) -> u
             times.push(start.elapsed().as_nanos() as u64);
         }
         if times.len() == repeat {
+            let mut compute = Vec::with_capacity(repeat);
+            if let Ok(values) = witness::input::inputs(&json, witness::INPUTS) {
+                let values: Vec<witness::FieldElement> =
+                    values.iter().map(|value| witness::FieldElement { little_endian: witness::field::to_bytes(value) }).collect();
+                for _ in 0..repeat {
+                    let start = Instant::now();
+                    if witness::calculate(&values, Options { strict, ..Options::default() }).is_err() {
+                        break;
+                    }
+                    compute.push(start.elapsed().as_nanos() as u64);
+                }
+            }
             times.sort_unstable();
-            let _ = writeln!(
-                err,
-                "time: runs={} median_ms={:.3} min_ms={:.3}",
-                repeat,
-                times[repeat / 2] as f64 / 1e6,
-                times[0] as f64 / 1e6
-            );
+            compute.sort_unstable();
+            let _ = write!(err, "time: runs={} median_ms={:.3} min_ms={:.3}", repeat, times[repeat / 2] as f64 / 1e6, times[0] as f64 / 1e6);
+            if compute.len() == repeat {
+                let _ = write!(err, " compute_median_ms={:.3} compute_min_ms={:.3}", compute[repeat / 2] as f64 / 1e6, compute[0] as f64 / 1e6);
+            }
+            let _ = writeln!(err);
         }
     }
     let result = witness::wtns_from_json(&json, Options { strict, log: Some(out), ..Options::default() });
