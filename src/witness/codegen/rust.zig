@@ -297,6 +297,9 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
     return out.written();
 }
 
+/// Rounds of `Emitter.deriveAbis` at most.
+const abi_rounds = 6;
+
 /// Top-level statements per function of a long body.
 const chunk_statements = 64;
 
@@ -477,6 +480,8 @@ const Emitter = struct {
     tabled: []bool = &.{},
     /// The representative being emitted.
     current: u32 = 0,
+    /// Emitting a chunk of a function, whose `return` gives `Ok(true)`.
+    chunk_return: bool = false,
 
     /// Marks the bodies and functions a run can reach from main; only those are emitted, since rustc
     /// reports unused functions.
@@ -536,14 +541,27 @@ const Emitter = struct {
         self.sites = sites.items;
     }
 
-    /// Derives every representative's `Abi` from the forms its code would choose with calls,
-    /// parameters and returns voting nothing.
+    /// Derives every representative's `Abi` from the forms its code chooses: first with calls,
+    /// parameters and returns voting nothing, then again with them voting for the previous round's
+    /// ABIs, until no ABI changes (at most `abi_rounds` rounds).
     fn deriveAbis(self: *Emitter) error{OutOfMemory}!void {
+        for (0..abi_rounds) |_| {
+            const abis = try self.abiRound();
+            const settled = self.abis.len > 0 and for (abis, self.abis) |new, old| {
+                if (!std.mem.eql(Form, new.parameters, old.parameters) or !std.mem.eql(Form, new.results, old.results)) break false;
+            } else true;
+            self.abis = abis;
+            if (settled) return;
+        }
+    }
+
+    fn abiRound(self: *Emitter) error{OutOfMemory}![]const Abi {
         const abis = try self.arena.alloc(Abi, self.program.functions.len);
         for (abis, self.program.functions, 0..) |*abi, code, id| {
             abi.* = .{ .parameters = &.{}, .results = &.{} };
             if (self.classes.rep[id] != id) continue;
-            const forms = try self.chooseForms(code.code, code.registers, code.locals, null, code.indexed);
+            const own: ?Abi = if (self.abis.len > 0) self.abis[id] else null;
+            const forms = try self.chooseForms(code.code, code.registers, code.locals, own, code.indexed);
             const parameters = try self.arena.alloc(Form, code.parameters);
             @memcpy(parameters, forms[code.registers..][0..code.parameters]);
             const votes = try self.arena.alloc(i64, code.results);
@@ -553,7 +571,7 @@ const Emitter = struct {
             for (results, votes) |*form, vote| form.* = if (vote > 0) .canonical else .mont;
             abi.* = .{ .parameters = parameters, .results = results };
         }
-        self.abis = abis;
+        return abis;
     }
 
     fn returnVotes(block: ir.Block, forms: []const Form, indexed: bool, votes: []i64) void {
@@ -903,7 +921,7 @@ const Emitter = struct {
                 any = any or rd or wr;
             };
             self.uses_fe = true;
-            try w.print("\nfn body_{d}_{d}({s}: &mut State, {s}: u32, {s}: &mut [Fe]) -> Step<()> {{\n", .{ id, chunks, if (self.uses.s) "s" else "_s", if (self.uses.inst) "inst" else "_inst", if (any) "f" else "_f" });
+            try w.print("\n#[inline(never)]\nfn body_{d}_{d}({s}: &mut State, {s}: u32, {s}: &mut [Fe]) -> Step<()> {{\n", .{ id, chunks, if (self.uses.s) "s" else "_s", if (self.uses.inst) "inst" else "_inst", if (any) "f" else "_f" });
             try w.writeAll(text);
             try w.writeAll("}\n");
             chunks += 1;
@@ -960,6 +978,7 @@ const Emitter = struct {
         self.in_function = true;
         self.function_results = code.results;
         self.slots = &.{};
+        if (code.indexed and code.code.len > chunk_statements) return self.chunkedFunction(w, code, id);
         self.scan(code.code, false);
         var text: Writer.Allocating = .init(self.arena);
         try self.emitBlock(&text.writer, code.code, 1, !code.falls_through);
@@ -994,13 +1013,12 @@ const Emitter = struct {
         // A recursive function may pass the state only to itself (clippy's `only_used_in_recursion`);
         // it must still take it, as every function does.
         if (self.callsItself(code.code, id)) try w.writeAll("\n#[allow(clippy::only_used_in_recursion)]");
-        try w.print("\nfn func_{d}({s}: &mut State, {s}: u32, {s}: &[Fe; {d}], {s}: &mut [Fe; {d}]) -> Step<()> {{\n", .{
+        try w.print("\nfn func_{d}({s}: &mut State, {s}: u32, {s}: &[Fe; {d}]) -> Step<[Fe; {d}]> {{\n", .{
             id,
             if (self.uses.s) "s" else "_s",
             if (self.uses.fid) "fid" else "_fid",
             if (self.uses.args) "args" else "_args",
             code.parameters,
-            if (self.uses.out) "out" else "_out",
             code.results,
         });
         try w.writeAll(parameters.written());
@@ -1014,6 +1032,53 @@ const Emitter = struct {
         };
         try w.writeAll(text.written());
         try w.writeAll("}\n");
+    }
+
+    /// A long indexed function: its frame lives in the function, which runs its top-level statements
+    /// in chunks of `chunk_statements`, each a function of its own that returns whether the code
+    /// returned. As for bodies, this bounds what rustc optimizes per function.
+    fn chunkedFunction(self: *Emitter, w: *Writer, code: ir.Function, id: u32) Error!void {
+        self.uses_fe = true;
+        self.uses_field = true;
+        self.chunk_return = true;
+        defer self.chunk_return = false;
+        var chunks: u32 = 0;
+        var start: usize = 0;
+        while (start < code.code.len) : (start += chunk_statements) {
+            const end = @min(start + chunk_statements, code.code.len);
+            self.uses = .{};
+            self.used.clearRetainingCapacity();
+            const returns = end == code.code.len and !code.falls_through;
+            var text: Writer.Allocating = .init(self.arena);
+            try self.emitBlock(&text.writer, code.code[start..end], 1, returns);
+            if (!returns) try text.writer.writeAll("    Ok(false)\n");
+            try w.print("\n#[inline(never)]\nfn func_{d}_{d}({s}: &mut State, {s}: u32, {s}: &mut [Fe], {s}: &mut [Fe; {d}]) -> Step<bool> {{\n", .{
+                id,
+                chunks,
+                if (self.uses.s) "s" else "_s",
+                if (self.uses.fid) "fid" else "_fid",
+                if (self.uses.f) "f" else "_f",
+                if (self.uses.out) "out" else "_out",
+                code.results,
+            });
+            try w.writeAll(text.written());
+            try w.writeAll("}\n");
+            chunks += 1;
+        }
+        try w.writeAll("\n/// ");
+        try comment(w, code.name);
+        try w.print("\nfn func_{d}(s: &mut State, fid: u32, {s}: &[Fe; {d}]) -> Step<[Fe; {d}]> {{\n", .{ id, if (code.parameters > 0) "args" else "_args", code.parameters, code.results });
+        // Registers, then locals, the parameters first among them.
+        try w.print("    let mut f = [field::ZERO; {d}];\n    let mut out = [field::ZERO; {d}];\n", .{ code.registers + code.locals, code.results });
+        if (code.parameters > 0) try w.print("    f[{d}..{d}].copy_from_slice(args);\n", .{ code.registers, code.registers + code.parameters });
+        for (0..chunks) |chunk| {
+            if (chunk + 1 == chunks and !code.falls_through) {
+                try w.print("    func_{d}_{d}(s, fid, &mut f, &mut out)?;\n    Ok(out)\n}}\n", .{ id, chunk });
+                return;
+            }
+            try w.print("    if func_{d}_{d}(s, fid, &mut f, &mut out)? {{\n        return Ok(out);\n    }}\n", .{ id, chunk });
+        }
+        try w.writeAll("    Err(rt::missing_return(s, fid))\n}\n");
     }
 
     fn callsItself(self: *Emitter, block: ir.Block, id: u32) bool {
@@ -1410,11 +1475,9 @@ const Emitter = struct {
                 try w.writeAll(";\n");
                 try indent(w, depth);
                 if (kept) {
-                    self.uses_field = true;
                     try w.print("{{\n", .{});
                     try indent(w, depth + 1);
-                    try w.print("let mut out_ = [field::ZERO; {d}];\n", .{op.results.len});
-                    try indent(w, depth + 1);
+                    try w.writeAll("let out_ = ");
                 }
                 const abi = self.abis[self.classes.rep[op.function]];
                 try w.print("func_{d}(s, ", .{self.classes.rep[op.function]});
@@ -1432,14 +1495,7 @@ const Emitter = struct {
                     }
                     try w.writeAll("]");
                 }
-                if (kept) {
-                    try w.writeAll(", &mut out_)?;\n");
-                } else if (op.results.len == 0) {
-                    try w.writeAll(", &mut [])?;\n");
-                } else {
-                    self.uses_field = true;
-                    try w.print(", &mut [field::ZERO; {d}])?;\n", .{op.results.len});
-                }
+                try w.writeAll(")?;\n");
                 try indent(w, depth + @intFromBool(kept));
                 try w.writeAll("s.depth -= 1;\n");
                 if (kept) {
@@ -1462,23 +1518,39 @@ const Emitter = struct {
                 }
             },
             .@"return" => |op| {
-                if (self.in_function and op.values.len > 0) {
-                    self.uses.out = true;
-                    try indent(w, depth);
+                // Function code returns its values; a chunk of a long function writes them to `out`.
+                var values: Writer.Allocating = .init(self.arena);
+                if (self.in_function) {
+                    const v = &values.writer;
                     if (self.indexed and consecutive(op.values) != null) {
                         const first = consecutive(op.values).?;
-                        try w.print("out.copy_from_slice(&f[{d}..{d}]);\n", .{ first, first + op.values.len });
+                        try v.print("f[{d}..{d}]", .{ first, first + op.values.len });
                     } else {
-                        try w.writeAll("*out = [");
+                        try v.writeAll("[");
                         for (op.values, self.own.results, 0..) |value, form, position| {
-                            if (position > 0) try w.writeAll(", ");
-                            try self.operand(w, value, form);
+                            if (position > 0) try v.writeAll(", ");
+                            try self.operand(v, value, form);
                         }
-                        try w.writeAll("];\n");
+                        try v.writeAll("]");
                     }
                 }
+                const consecutive_values = self.in_function and self.indexed and consecutive(op.values) != null;
                 try indent(w, depth);
-                try w.writeAll(if (tail_value) "Ok(())\n" else "return Ok(());\n");
+                if (self.chunk_return) {
+                    if (op.values.len > 0) {
+                        self.uses.out = true;
+                        if (consecutive_values) {
+                            try w.print("out.copy_from_slice(&{s});\n", .{values.written()});
+                        } else try w.print("*out = {s};\n", .{values.written()});
+                        try indent(w, depth);
+                    }
+                    try w.writeAll(if (tail_value) "Ok(true)\n" else "return Ok(true);\n");
+                } else if (self.in_function) {
+                    try w.writeAll(if (tail_value) "Ok(" else "return Ok(");
+                    try w.writeAll(values.written());
+                    if (consecutive_values) try w.writeAll(".try_into().unwrap()");
+                    try w.writeAll(if (tail_value) ")\n" else ");\n");
+                } else try w.writeAll(if (tail_value) "Ok(())\n" else "return Ok(());\n");
             },
             .repeat => |op| {
                 if (!self.emits(statement)) return;
