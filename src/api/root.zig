@@ -494,50 +494,73 @@ pub const RawCircuit = struct {
     /// How many signals the circuit has.
     pub fn signalCount(self: RawCircuit) usize {
         const names = self.names orelse return self.signals.len;
-        return if (self.signals.len > 0) self.signals.len else names.of.len;
+        return if (self.signals.len > 0) self.signals.len else names.count;
     }
 
     /// Signal `index`, held or, without `signals`, derived from `names`: its ID and label are its index, its node
-    /// its instance's, its name empty, and main's own signals are its outputs, public inputs, private inputs, then
-    /// intermediates.
+    /// its instance's, its name empty, and main's first signals are its outputs, public inputs, then private inputs.
     pub fn signal(self: RawCircuit, index: usize) Signal {
         if (self.signals.len > 0) return self.signals[index];
         const names = self.names.?;
         const id: SignalId = @fromBackingInt(@intCast(index));
         if (index == 0) return .{ .id = id, .label = 0, .instance = @fromBackingInt(0), .name = "", .kind = .constant };
-        const of = names.of[index];
         const position = index - 1;
         return .{
             .id = id,
             .label = index,
-            .instance = @fromBackingInt(names.instances[of].node),
+            .instance = @fromBackingInt(names.instances[names.instanceOf(index)].node),
             .name = "",
-            .kind = if (of != 0) .internal else if (position < self.public_outputs) .public_output else if (position < self.public_outputs + self.public_inputs) .public_input else if (position < self.public_outputs + self.public_inputs + self.private_inputs) .private_input else .internal,
+            .kind = if (position < self.public_outputs) .public_output else if (position < self.public_outputs + self.public_inputs) .public_input else if (position < self.public_outputs + self.public_inputs + self.private_inputs) .private_input else .internal,
         };
     }
 };
 
 /// The full `.sym` names of a raw circuit's signals, kept as each component instance's path and its template's
-/// local names: signal `i` is local `i - first` of instance `of[i]`, whose `node` is the signal's `instance`.
+/// local names: signal `i` is local `i - first` of its instance, the last one with `first` at most `i`, whose
+/// `node` is the signal's `instance`.
 pub const SignalNames = struct {
+    /// In signal order: each instance's own signals come before those of the instances after it.
     instances: []const Instance,
-    /// Per signal, its component instance; the constant one's entry is unused.
-    of: []const u32,
+    /// How many signals the circuit has.
+    count: u32,
     /// Per DAG node, its locals' names in local order.
     locals: []const []const []const u8,
 
     pub const Instance = struct { path: []const u8, first: u32, node: u32 = 0 };
 
+    /// The instance of signal `index`; zero for the constant one.
+    pub fn instanceOf(self: SignalNames, index: usize) u32 {
+        var low: usize = 0;
+        var high: usize = self.instances.len;
+        while (low < high) {
+            const middle = low + (high - low) / 2;
+            if (self.instances[middle].first <= index) low = middle + 1 else high = middle;
+        }
+        return @intCast(low -| 1);
+    }
+
+    /// The instances of ascending signals, each found from the one before.
+    pub const Seek = struct {
+        instance: ?u32 = null,
+
+        pub fn find(self: *Seek, names: SignalNames, index: usize) u32 {
+            var at = self.instance orelse names.instanceOf(index);
+            while (at + 1 < names.instances.len and names.instances[at + 1].first <= index) at += 1;
+            self.instance = at;
+            return at;
+        }
+    };
+
     /// The name of signal `index`, allocated in `arena`.
     pub fn name(self: SignalNames, arena: std.mem.Allocator, index: usize) error{OutOfMemory}![]const u8 {
-        const path, const local = self.parts(index);
+        const path, const local = self.parts(self.instanceOf(index), index);
         return std.mem.concat(arena, u8, &.{ path, ".", local });
     }
 
-    /// The instance path and the local name that `name` joins with a dot.
-    pub fn parts(self: SignalNames, index: usize) [2][]const u8 {
-        const instance = self.instances[self.of[index]];
-        return .{ instance.path, self.locals[instance.node][index - instance.first] };
+    /// The instance path and the local name that `name` joins with a dot, for signal `index` of `instance`.
+    pub fn parts(self: SignalNames, instance: u32, index: usize) [2][]const u8 {
+        const found = self.instances[instance];
+        return .{ found.path, self.locals[found.node][index - found.first] };
     }
 };
 
@@ -594,6 +617,36 @@ test "IDs are distinct and reject overflow" {
     try std.testing.expectEqual(@as(usize, 17), (try SignalId.fromIndex(17)).index());
     if (@bitSizeOf(usize) > 32)
         try std.testing.expectError(error.CapacityExceeded, SignalId.fromIndex(@as(usize, std.math.maxInt(u32)) + 1));
+}
+
+test "a signal's instance is the last one starting at or before it" {
+    // Main owns 1 and 2; the next instance has no signals of its own, its child owns 3 to 6, the last owns 7.
+    const instances = [_]SignalNames.Instance{
+        .{ .path = "main", .first = 1, .node = 3 },
+        .{ .path = "main.a", .first = 3, .node = 0 },
+        .{ .path = "main.a.b", .first = 3, .node = 1 },
+        .{ .path = "main.c", .first = 7, .node = 2 },
+    };
+    const names: SignalNames = .{ .instances = &instances, .count = 8, .locals = &.{ &.{}, &.{ "x", "y", "z", "w" }, &.{"v"}, &.{ "out", "in" } } };
+    const expected = [_]u32{ 0, 0, 0, 2, 2, 2, 2, 3 };
+    var seek: SignalNames.Seek = .{};
+    for (expected, 0..) |instance, index| {
+        try std.testing.expectEqual(instance, names.instanceOf(index));
+        try std.testing.expectEqual(instance, seek.find(names, index));
+    }
+    var late: SignalNames.Seek = .{};
+    try std.testing.expectEqual(@as(u32, 2), late.find(names, 5));
+    var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectEqualStrings("main.a.b.z", try names.name(arena.allocator(), 5));
+    const circuit: RawCircuit = .{ .signals = &.{}, .constraints = &.{}, .protected_signals = &.{}, .public_outputs = 1, .public_inputs = 0, .private_inputs = 1, .label_count = 8, .names = names };
+    try std.testing.expectEqual(@as(usize, 8), circuit.signalCount());
+    try std.testing.expectEqual(.constant, circuit.signal(0).kind);
+    try std.testing.expectEqual(.public_output, circuit.signal(1).kind);
+    try std.testing.expectEqual(.private_input, circuit.signal(2).kind);
+    try std.testing.expectEqual(.internal, circuit.signal(3).kind);
+    try std.testing.expectEqual(@as(usize, 1), circuit.signal(6).instance.index());
+    try std.testing.expectEqual(@as(u64, 7), circuit.signal(7).label);
 }
 
 test "source spans check identity and bounds" {

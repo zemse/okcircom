@@ -189,14 +189,19 @@ const Assembly = struct {
             if (self.kept[middle].index() < begin) wire = middle + 1 else end = middle;
         }
         for (begin..self.plan.end(chunk)) |index| {
-            const signal = self.raw.signal(index);
-            if (signal.id.index() != index) return error.InvalidCircuit;
+            // Derived signals' labels are their indexes.
+            const label = if (self.raw.signals.len == 0) index else held: {
+                const signal = self.raw.signals[index];
+                if (signal.id.index() != index) return error.InvalidCircuit;
+                break :held signal.label;
+            };
             self.signal_to_wire[index] = if (wire < self.kept.len and self.kept[wire].index() == index) kept: {
-                self.wire_to_label[wire] = signal.label;
+                self.wire_to_label[wire] = label;
                 wire += 1;
                 break :kept try api.WireId.fromIndex(wire - 1);
             } else null;
             if (index == 0 or self.names == .derive) continue;
+            const signal = self.raw.signal(index);
             self.symbols[index - 1] = .{
                 .label = signal.label,
                 .wire = self.signal_to_wire[index],

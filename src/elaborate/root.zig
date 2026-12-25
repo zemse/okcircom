@@ -115,7 +115,7 @@ const Assembly = struct {
     arena: std.mem.Allocator,
     nodes: []const execute.Node,
     root: u32,
-    /// Empty without names: `api.RawCircuit.signal` derives them from `paths` and `of`.
+    /// Empty without names: `api.RawCircuit.signal` derives them from `paths`.
     signals: []api.Signal,
     /// Sized by `Sizes` and filled in visit order.
     rows: []api.Constraint,
@@ -123,9 +123,8 @@ const Assembly = struct {
     instances: []ir.Instance,
     /// Whether the witness plan is built: its instances here, the bodies and function copies in `assemble`.
     plan: bool,
-    /// Without names, each instance's path, first signal and node and each signal's instance, for `api.SignalNames`.
+    /// Without names, each instance's path, first signal and node, for `api.SignalNames`.
     paths: []api.SignalNames.Instance = &.{},
-    of: []u32 = &.{},
     /// Per node, its subtree's sizes; a subtree of at most `grain` rows and terms goes to a lane.
     subtree: []const Sizes,
     /// Per node, its own rows flattened, which every visit of the node copies.
@@ -147,12 +146,11 @@ const Assembly = struct {
         const main = node_index == self.root and offset == 0;
         if (self.paths.len > 0) self.paths[instance.index()] = .{ .path = path, .first = offset + 1, .node = node_index };
         const owned = try arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
-        if (self.of.len > 0) @memset(self.of[offset + 1 ..][0..node.locals.len], @intCast(instance.index()));
-        if (self.of.len == 0 or owned.len > 0) for (node.locals, 1..) |local, position| {
+        if (self.paths.len == 0 or owned.len > 0) for (node.locals, 1..) |local, position| {
             const id = offset + @as(u32, @intCast(position));
             const signal: api.SignalId = @fromBackingInt(id);
             if (owned.len > 0) owned[position - 1] = signal;
-            if (self.of.len > 0) continue;
+            if (self.paths.len > 0) continue;
             self.signals[id] = .{
                 .id = signal,
                 .label = id,
@@ -450,7 +448,6 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
         .plan = plan,
         .gates = gate_indexes,
         .paths = if (names) &.{} else try arena.alloc(api.SignalNames.Instance, sizes.instances),
-        .of = if (names) &.{} else try arena.alloc(u32, count),
         .subtree = subtree,
         .flats = try Flat.of(scratch, nodes, subtree, lanes),
     };
@@ -470,7 +467,6 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
         state.* = .init(std.heap.page_allocator);
         api.settle();
     }
-    if (!names) assembly.of[0] = 0;
     // Subtrees fill disjoint ranges, so they go to lanes when names, the bulk of eager allocations, wait and no
     // custom component appends to the ordered lists.
     const parallel = !names and gate_indexes.len == 0 and lanes > 1 and sizes.rows + sizes.terms >= 1 << 16;
@@ -501,7 +497,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
             .private_inputs = main.inputs - main.public_inputs,
             .label_count = count,
             .custom_gates = if (custom_gates) .{ .gates = gates, .uses = assembly.uses.items } else null,
-            .names = if (names) null else .{ .instances = assembly.paths, .of = assembly.of, .locals = local_names },
+            .names = if (names) null else .{ .instances = assembly.paths, .count = count, .locals = local_names },
         },
         .witness = .{
             .bodies = bodies,
