@@ -330,6 +330,9 @@ const Votes = struct {
     abi: ?[]const Abi = null,
     /// The `Abi` of the function voting, if any.
     own: ?Abi = null,
+    /// Forms of a first round: a product's factors then vote for the form its result took, since two
+    /// canonical factors multiply as integers when small and a mixed product is canonical.
+    products: ?[]const Form = null,
 
     fn find(self: *Votes, variable: u32) u32 {
         var at = variable;
@@ -387,6 +390,13 @@ const Votes = struct {
                     self.join(op.result, false, op.right, false);
                 },
                 .eq, .ne => self.join(op.left, false, op.right, false),
+                .mul => if (self.products) |forms| {
+                    if (op.result.variable == null) {
+                        const form = forms[op.result.first];
+                        self.want(op.left, false, form, weight);
+                        self.want(op.right, false, form, weight);
+                    }
+                },
                 .div => for ([_]ir.Number{ op.result, op.left, op.right }) |n| self.want(n, false, .mont, weight),
                 .pow => {
                     self.want(op.left, false, .mont, weight);
@@ -636,8 +646,9 @@ const Emitter = struct {
     /// Chooses each variable's form for code over `registers` and `locals`: variables an addition,
     /// subtraction, negation, copy or equality joins share one, and each group takes the form most of
     /// its weighted uses and definitions want (canonical for integer operations, comparisons and
-    /// indexes, Montgomery for signals, calls, `log`, field `/` and parameters). Indexed code keeps
-    /// Montgomery form throughout.
+    /// indexes, Montgomery for signals and `log`, the callee's or own ABI for arguments, results,
+    /// parameters and returned values). A second round adds the factors' votes for their product's
+    /// first-round form. Indexed code keeps Montgomery form throughout.
     fn chooseForms(self: *Emitter, code: ir.Block, registers: u32, locals: u32, own: ?Abi, indexed: bool) error{OutOfMemory}![]const Form {
         const count = registers + locals;
         const forms = try self.arena.alloc(Form, count);
@@ -651,12 +662,15 @@ const Emitter = struct {
             .abi = if (self.abis.len > 0) self.abis else null,
             .own = own,
         };
-        for (votes.parent, 0..) |*parent, variable| parent.* = @intCast(variable);
-        @memset(votes.canonical, 0);
-        if (own) |abi| for (abi.parameters, 0..) |form, local| votes.want(.{ .first = @intCast(local) }, true, form, 1);
-        votes.block(code, 1);
-        for (forms, 0..) |*form, variable| {
-            if (votes.canonical[votes.find(@intCast(variable))] > 0) form.* = .canonical;
+        for (0..2) |round| {
+            for (votes.parent, 0..) |*parent, variable| parent.* = @intCast(variable);
+            @memset(votes.canonical, 0);
+            if (round == 1) votes.products = try self.arena.dupe(Form, forms);
+            if (own) |abi| for (abi.parameters, 0..) |form, local| votes.want(.{ .first = @intCast(local) }, true, form, 1);
+            votes.block(code, 1);
+            for (forms, 0..) |*form, variable| {
+                form.* = if (votes.canonical[votes.find(@intCast(variable))] > 0) .canonical else .mont;
+            }
         }
         return forms;
     }
