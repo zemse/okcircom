@@ -115,6 +115,7 @@ const Assembly = struct {
     arena: std.mem.Allocator,
     nodes: []const execute.Node,
     root: u32,
+    /// Empty without names: `api.RawCircuit.signal` derives them from `paths` and `of`.
     signals: []api.Signal,
     /// Sized by `Sizes` and filled in visit order.
     rows: []api.Constraint,
@@ -122,7 +123,7 @@ const Assembly = struct {
     instances: []ir.Instance,
     /// Whether the witness plan is built: its instances here, the bodies and function copies in `assemble`.
     plan: bool,
-    /// Without names, each instance's path and first signal and each signal's instance, for `api.SignalNames`.
+    /// Without names, each instance's path, first signal and node and each signal's instance, for `api.SignalNames`.
     paths: []api.SignalNames.Instance = &.{},
     of: []u32 = &.{},
     /// Per node, its subtree's sizes; a subtree of at most `grain` rows and terms goes to a lane.
@@ -144,25 +145,26 @@ const Assembly = struct {
         const instance = try api.InstanceId.fromIndex(at.instance);
         at.instance += 1;
         const main = node_index == self.root and offset == 0;
-        if (self.paths.len > 0) self.paths[instance.index()] = .{ .path = path, .first = offset + 1 };
+        if (self.paths.len > 0) self.paths[instance.index()] = .{ .path = path, .first = offset + 1, .node = node_index };
         const owned = try arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
-        for (node.locals, 1..) |local, position| {
+        if (self.of.len > 0) @memset(self.of[offset + 1 ..][0..node.locals.len], @intCast(instance.index()));
+        if (self.of.len == 0 or owned.len > 0) for (node.locals, 1..) |local, position| {
             const id = offset + @as(u32, @intCast(position));
             const signal: api.SignalId = @fromBackingInt(id);
             if (owned.len > 0) owned[position - 1] = signal;
-            if (self.of.len > 0) self.of[id] = @intCast(instance.index());
+            if (self.of.len > 0) continue;
             self.signals[id] = .{
                 .id = signal,
                 .label = id,
                 .instance = try api.InstanceId.fromIndex(node_index),
-                .name = if (self.of.len > 0) "" else try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, local.name }),
+                .name = try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, local.name }),
                 .kind = if (!main) .internal else switch (local.kind) {
                     .output => .public_output,
                     .input => if (local.public) .public_input else .private_input,
                     .intermediate => .internal,
                 },
             };
-        }
+        };
         // A custom component's signals are never simplified away (`map_tree`'s `forbidden`); its use lists
         // them in declaration order.
         if (node.custom) |custom| {
@@ -431,8 +433,8 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
     _ = try api.SignalId.fromIndex(count);
-    const signals = try arena.alloc(api.Signal, count);
-    signals[0] = .{ .id = @fromBackingInt(0), .label = 0, .instance = @fromBackingInt(0), .name = "", .kind = .constant };
+    const signals = try arena.alloc(api.Signal, if (names) count else 0);
+    if (names) signals[0] = .{ .id = @fromBackingInt(0), .label = 0, .instance = @fromBackingInt(0), .name = "", .kind = .constant };
     const gates, const gate_indexes = try customGates(arena, nodes);
     const subtree = try Sizes.of(arena, nodes);
     const sizes = subtree[root];

@@ -8,36 +8,35 @@ pub fn check(circuit: api.ArtifactCircuit) api.Failure!u64 {
     return checkRange(circuit, null, 0, circuit.symbols.len);
 }
 
-/// Names for symbols that carry none: symbol `i` is signal `i + 1` of `signals`, and its name is the two
+/// Names for symbols that carry none: symbol `i` is signal `i + 1` of `names`, and its name is the two
 /// `names.parts` joined by a dot, written from those parts without being built.
 pub const Names = struct {
     names: api.SignalNames,
-    signals: []const api.Signal,
-    /// The circuit carries no symbols: symbol `i` is signal `i + 1`'s label and instance, with its wire from
-    /// `signal_to_wire`.
+    /// The circuit carries no symbols: symbol `i` is signal `i + 1`, its label its index and its instance its
+    /// component instance's node, with its wire from `signal_to_wire`.
     derived: bool = false,
 };
 
 /// How many symbols `encode` writes.
 fn symbolCount(circuit: api.ArtifactCircuit, names: ?Names) usize {
     const lazy = names orelse return circuit.symbols.len;
-    return if (lazy.derived) lazy.signals.len -| 1 else circuit.symbols.len;
+    return if (lazy.derived) lazy.names.of.len -| 1 else circuit.symbols.len;
 }
 
 /// Symbol `index`, the circuit's or, `derived`, its signal's.
 fn symbolAt(circuit: api.ArtifactCircuit, names: ?Names, index: usize) api.Failure!api.Symbol {
     const lazy = names orelse return circuit.symbols[index];
     if (!lazy.derived) return circuit.symbols[index];
-    if (index + 1 >= circuit.signal_to_wire.len) return error.InvalidCircuit;
-    const signal = lazy.signals[index + 1];
-    return .{ .label = signal.label, .wire = circuit.signal_to_wire[index + 1], .instance = signal.instance, .name = "" };
+    if (index + 1 >= circuit.signal_to_wire.len or index + 1 >= lazy.names.of.len) return error.InvalidCircuit;
+    const node = lazy.names.instances[lazy.names.of[index + 1]].node;
+    return .{ .label = index + 1, .wire = circuit.signal_to_wire[index + 1], .instance = @fromBackingInt(node), .name = "" };
 }
 
 /// The pieces of symbol `index`'s name.
 fn nameOf(names: ?Names, symbol: api.Symbol, index: usize) api.Failure![3][]const u8 {
     const lazy = names orelse return .{ symbol.name, "", "" };
-    if (index + 1 >= lazy.signals.len) return error.InvalidCircuit;
-    const path, const local = lazy.names.parts(lazy.signals, index + 1);
+    if (index + 1 >= lazy.names.of.len) return error.InvalidCircuit;
+    const path, const local = lazy.names.parts(index + 1);
     return .{ path, ".", local };
 }
 
@@ -211,19 +210,15 @@ test "names written from their parts match built names past the lane threshold" 
     for (locals, 0..) |*local, index| local.* = try std.fmt.allocPrint(arena, "x[{d}]", .{index});
     const instances = try arena.alloc(api.SignalNames.Instance, count / 100 + 1);
     for (instances, 0..) |*instance, index| instance.* = .{ .path = try std.fmt.allocPrint(arena, "main.c[{d}]", .{index}), .first = @intCast(1 + 100 * index) };
-    const signals = try arena.alloc(api.Signal, count + 1);
     const of = try arena.alloc(u32, count + 1);
-    for (signals, of, 0..) |*signal, *instance, index| {
-        signal.* = .{ .id = @fromBackingInt(@intCast(index)), .label = index, .instance = @fromBackingInt(0), .name = "", .kind = .internal };
-        instance.* = if (index == 0) 0 else @intCast((index - 1) / 100);
-    }
-    const names: Names = .{ .names = .{ .instances = instances, .of = of, .locals = &.{locals} }, .signals = signals };
+    for (of, 0..) |*instance, index| instance.* = if (index == 0) 0 else @intCast((index - 1) / 100);
+    const names: Names = .{ .names = .{ .instances = instances, .of = of, .locals = &.{locals} } };
     const built = try arena.alloc(api.Symbol, count);
     const bare = try arena.alloc(api.Symbol, count);
     for (built, bare, 1..) |*symbol, *without, index| {
         without.* = .{ .label = index, .wire = null, .instance = @fromBackingInt(@intCast(index % 7)), .name = "" };
         symbol.* = without.*;
-        symbol.name = try names.names.name(arena, signals, index);
+        symbol.name = try names.names.name(arena, index);
     }
     const circuit: api.ArtifactCircuit = .{ .constraints = &.{}, .signal_to_wire = &.{}, .wire_to_label = &.{}, .symbols = built, .public_outputs = 0, .public_inputs = 0, .private_inputs = 0, .label_count = count + 1 };
     var expected = try encode(allocator, circuit, null);
@@ -245,10 +240,10 @@ test "names written from their parts match built names past the lane threshold" 
     }
     // A symbol past the signals has no name.
     var short = names;
-    short.signals = signals[0..count];
+    short.names.of = of[0..count];
     try std.testing.expectError(error.InvalidCircuit, encode(allocator, lazy, short));
     try std.testing.expectError(error.InvalidCircuit, measure(arena, lazy, short));
-    // Derived from the signals and `signal_to_wire`, the circuit carrying no symbols.
+    // Derived from the names and `signal_to_wire`, the circuit carrying no symbols.
     const signal_to_wire = try arena.alloc(?api.WireId, count + 1);
     for (signal_to_wire, 0..) |*wire, index| wire.* = if (index % 3 == 0) @fromBackingInt(@intCast(index / 3)) else null;
     for (built, 1..) |*symbol, index| symbol.* = .{ .label = index, .wire = signal_to_wire[index], .instance = @fromBackingInt(0), .name = symbol.name };

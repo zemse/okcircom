@@ -380,7 +380,7 @@ pub fn applyFrame(gpa: std.mem.Allocator, row: *Row, frame: []const ?Map, signal
 
 /// Runs O1 on `circuit`; every allocation goes to `gpa`, intended to be an arena.
 pub fn run(gpa: std.mem.Allocator, circuit: api.RawCircuit) api.Failure!Detailed {
-    const signal_count = circuit.signals.len;
+    const signal_count = circuit.signalCount();
     _ = try api.SignalId.fromIndex(signal_count);
     if (signal_count == 0) return error.InvalidCircuit;
 

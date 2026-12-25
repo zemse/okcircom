@@ -16,7 +16,7 @@ pub fn identity(allocator: std.mem.Allocator, raw: api.RawCircuit) api.Failure!a
     var owned = try api.Owned(api.ArtifactCircuit).init(allocator);
     errdefer owned.deinit();
     try checkRaw(raw);
-    const kept = try owned.arena.allocator().alloc(api.SignalId, raw.signals.len);
+    const kept = try owned.arena.allocator().alloc(api.SignalId, raw.signalCount());
     for (kept, 0..) |*signal, index| signal.* = try api.SignalId.fromIndex(index);
     owned.value = try assemble(owned.arena.allocator(), raw, raw.constraints, kept, .copy, .copy);
     return owned;
@@ -54,7 +54,7 @@ pub fn numberKeptNames(allocator: std.mem.Allocator, raw: api.RawCircuit, simpli
     try checkRaw(raw);
     if (kept.len == 0 or kept[0].index() != 0) return error.InvalidCircuit;
     for (kept[1..], kept[0 .. kept.len - 1]) |signal, prior| {
-        if (signal.index() <= prior.index() or signal.index() >= raw.signals.len) return error.InvalidCircuit;
+        if (signal.index() <= prior.index() or signal.index() >= raw.signalCount()) return error.InvalidCircuit;
     }
     const arena = owned.arena.allocator();
     owned.value = try assemble(arena, raw, simplified.constraints, kept, names, rows);
@@ -90,7 +90,7 @@ const Terms = struct {
 /// non-surviving signal.
 pub fn keptSignals(allocator: std.mem.Allocator, raw: api.RawCircuit, simplified: api.O1Result) api.Failure![]api.SignalId {
     try checkRaw(raw);
-    const count = raw.signals.len;
+    const count = raw.signalCount();
     var scratch_state = std.heap.ArenaAllocator.init(allocator);
     defer scratch_state.deinit();
     const scratch = scratch_state.allocator();
@@ -133,10 +133,10 @@ pub fn extraction(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit) ap
 
 /// The counts' checks; `assemble` checks each signal's ID.
 fn checkRaw(raw: api.RawCircuit) api.Failure!void {
-    _ = try api.SignalId.fromIndex(raw.signals.len);
-    if (raw.signals.len == 0 or raw.signals[0].kind != .constant) return error.InvalidCircuit;
+    _ = try api.SignalId.fromIndex(raw.signalCount());
+    if (raw.signalCount() == 0 or raw.signal(0).kind != .constant) return error.InvalidCircuit;
     const io = @as(u64, raw.public_outputs) + raw.public_inputs + raw.private_inputs;
-    if (io >= raw.signals.len or raw.label_count < raw.signals.len) return error.InvalidCircuit;
+    if (io >= raw.signalCount() or raw.label_count < raw.signalCount()) return error.InvalidCircuit;
 }
 
 /// Builds an artifact: `kept` ascending gives the wires, rows are copied unless `borrowed` says so, every
@@ -148,10 +148,10 @@ fn assemble(arena: std.mem.Allocator, raw: api.RawCircuit, rows: []const api.Con
         .kept = kept,
         .names = names,
         .arena = arena,
-        .signal_to_wire = try arena.alloc(?api.WireId, raw.signals.len),
+        .signal_to_wire = try arena.alloc(?api.WireId, raw.signalCount()),
         .wire_to_label = try arena.alloc(u64, kept.len),
-        .symbols = if (names == .derive) &.{} else try arena.alloc(api.Symbol, raw.signals.len - 1),
-        .plan = .of(raw.signals.len, signal_chunk),
+        .symbols = if (names == .derive) &.{} else try arena.alloc(api.Symbol, raw.signalCount() - 1),
+        .plan = .of(raw.signalCount(), signal_chunk),
     };
     try lanes.run(arena, assembly.plan, &assembly, Assembly.fill);
     return .{
@@ -188,7 +188,8 @@ const Assembly = struct {
             const middle = wire + (end - wire) / 2;
             if (self.kept[middle].index() < begin) wire = middle + 1 else end = middle;
         }
-        for (self.raw.signals[begin..self.plan.end(chunk)], begin..) |signal, index| {
+        for (begin..self.plan.end(chunk)) |index| {
+            const signal = self.raw.signal(index);
             if (signal.id.index() != index) return error.InvalidCircuit;
             self.signal_to_wire[index] = if (wire < self.kept.len and self.kept[wire].index() == index) kept: {
                 self.wire_to_label[wire] = signal.label;

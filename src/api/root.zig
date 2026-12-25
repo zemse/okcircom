@@ -477,6 +477,7 @@ pub const CustomGates = struct {
 };
 
 pub const RawCircuit = struct {
+    /// Empty when `names` is set: `signal` derives each signal from them.
     signals: []const Signal,
     constraints: []const Constraint,
     /// Signals no simplification removes: constant one, the outputs, the public inputs and, B42, every signal
@@ -487,12 +488,37 @@ pub const RawCircuit = struct {
     private_inputs: u32,
     label_count: u64,
     custom_gates: ?CustomGates = null,
-    /// Set when the signals' `name`s are left empty: their names, built on demand.
+    /// Set when the signals are left out: their names, built on demand, and what `signal` derives them from.
     names: ?SignalNames = null,
+
+    /// How many signals the circuit has.
+    pub fn signalCount(self: RawCircuit) usize {
+        const names = self.names orelse return self.signals.len;
+        return if (self.signals.len > 0) self.signals.len else names.of.len;
+    }
+
+    /// Signal `index`, held or, without `signals`, derived from `names`: its ID and label are its index, its node
+    /// its instance's, its name empty, and main's own signals are its outputs, public inputs, private inputs, then
+    /// intermediates.
+    pub fn signal(self: RawCircuit, index: usize) Signal {
+        if (self.signals.len > 0) return self.signals[index];
+        const names = self.names.?;
+        const id: SignalId = @fromBackingInt(@intCast(index));
+        if (index == 0) return .{ .id = id, .label = 0, .instance = @fromBackingInt(0), .name = "", .kind = .constant };
+        const of = names.of[index];
+        const position = index - 1;
+        return .{
+            .id = id,
+            .label = index,
+            .instance = @fromBackingInt(names.instances[of].node),
+            .name = "",
+            .kind = if (of != 0) .internal else if (position < self.public_outputs) .public_output else if (position < self.public_outputs + self.public_inputs) .public_input else if (position < self.public_outputs + self.public_inputs + self.private_inputs) .private_input else .internal,
+        };
+    }
 };
 
 /// The full `.sym` names of a raw circuit's signals, kept as each component instance's path and its template's
-/// local names: signal `i` is local `i - first` of instance `of[i]`, whose node is the signal's `instance`.
+/// local names: signal `i` is local `i - first` of instance `of[i]`, whose `node` is the signal's `instance`.
 pub const SignalNames = struct {
     instances: []const Instance,
     /// Per signal, its component instance; the constant one's entry is unused.
@@ -500,18 +526,18 @@ pub const SignalNames = struct {
     /// Per DAG node, its locals' names in local order.
     locals: []const []const []const u8,
 
-    pub const Instance = struct { path: []const u8, first: u32 };
+    pub const Instance = struct { path: []const u8, first: u32, node: u32 = 0 };
 
-    /// The name of signal `index` of `signals`, allocated in `arena`.
-    pub fn name(self: SignalNames, arena: std.mem.Allocator, signals: []const Signal, index: usize) error{OutOfMemory}![]const u8 {
-        const path, const local = self.parts(signals, index);
+    /// The name of signal `index`, allocated in `arena`.
+    pub fn name(self: SignalNames, arena: std.mem.Allocator, index: usize) error{OutOfMemory}![]const u8 {
+        const path, const local = self.parts(index);
         return std.mem.concat(arena, u8, &.{ path, ".", local });
     }
 
     /// The instance path and the local name that `name` joins with a dot.
-    pub fn parts(self: SignalNames, signals: []const Signal, index: usize) [2][]const u8 {
+    pub fn parts(self: SignalNames, index: usize) [2][]const u8 {
         const instance = self.instances[self.of[index]];
-        return .{ instance.path, self.locals[signals[index].instance.index()][index - instance.first] };
+        return .{ instance.path, self.locals[instance.node][index - instance.first] };
     }
 };
 

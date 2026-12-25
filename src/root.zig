@@ -448,7 +448,7 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     const wire_signals = kept orelse (numbering.extraction(arena, circuit) catch |err| return tracker.fail(.output, err, "", null)).value;
     api.phases.end("extraction", extraction_start);
     // Symbols borrowing the elaboration's (empty) names are written with names from their parts.
-    const names: ?output.SymbolNames = if (freed) null else if (elaborated.value.circuit.names) |names| .{ .names = names, .signals = elaborated.value.circuit.signals, .derived = derived } else null;
+    const names: ?output.SymbolNames = if (freed) null else if (elaborated.value.circuit.names) |names| .{ .names = names, .derived = derived } else null;
     var r1cs: []const u8 = "";
     var sym: []const u8 = "";
     var streamed: ?Streamed = null;

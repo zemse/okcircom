@@ -2286,7 +2286,7 @@ const EqualitySource = struct {
 /// everything else in `gpa`; all are intended to be arenas. The lanes allocate the log from `options.log` or `out`
 /// at once, so that allocator must be thread-safe.
 pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircuit, options: Options) api.Failure!Full {
-    const signal_count = circuit.signals.len;
+    const signal_count = circuit.signalCount();
     _ = try api.SignalId.fromIndex(signal_count);
     if (signal_count == 0) return error.InvalidCircuit;
 
