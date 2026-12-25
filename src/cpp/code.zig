@@ -894,8 +894,8 @@ pub fn externHeader(a: Allocator, circuit: *const Circuit, t: Template) Error![]
     return std.fmt.allocPrint(a, "void {s}({s});", .{ t.name, try std.mem.join(a, ",", params.items) });
 }
 
-/// `Circuit::write_c`: the whole `<stem>.cpp`.
-pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
+/// `Circuit::write_c`: the whole `<stem>.cpp`; the functions and templates are produced on up to `lanes` threads.
+pub fn write(a: Allocator, circuit: *const Circuit, lanes: usize) Error![]const u8 {
     var producer: Producer = .{ .a = a, .circuit = circuit };
     var code: Lines = .empty;
     try code.lines(a, &.{ "#include <stdio.h>", "#include <iostream>", "#include <assert.h>", "#include \"circom.hpp\"", "#include \"calcwit.hpp\"" });
@@ -935,14 +935,27 @@ pub fn write(a: Allocator, circuit: *const Circuit) Error![]const u8 {
     // The header lines, then each function and template variant as its own line.
     var out = code;
     try out.text.appendSlice(a, "// function declarations\n");
-    for (circuit.functions) |f| try producer.function(&out, f);
+    try wasm.pieces.render(Error, a, &out.text, circuit.functions.len, lanes, circuit, struct {
+        fn body(c: *const Circuit, scratch: Allocator, index: usize, text: *std.ArrayList(u8)) Error!void {
+            var lane: Producer = .{ .a = scratch, .circuit = c };
+            var lines: Lines = .{ .text = text.* };
+            defer text.* = lines.text;
+            try lane.function(&lines, c.functions[index]);
+        }
+    }.body);
     try out.text.appendSlice(a, "// template declarations\n");
-    for (circuit.templates) |t| {
-        if (t.parallel) try producer.template(&out, t, true);
-        if (t.sequential) try producer.template(&out, t, false);
-        // `merge_code` of no lines is one newline.
-        if (!t.parallel and !t.sequential) try out.text.append(a, '\n');
-    }
+    try wasm.pieces.render(Error, a, &out.text, circuit.templates.len, lanes, circuit, struct {
+        fn body(c: *const Circuit, scratch: Allocator, index: usize, text: *std.ArrayList(u8)) Error!void {
+            const t = c.templates[index];
+            var lane: Producer = .{ .a = scratch, .circuit = c };
+            var lines: Lines = .{ .text = text.* };
+            defer text.* = lines.text;
+            if (t.parallel) try lane.template(&lines, t, true);
+            if (t.sequential) try lane.template(&lines, t, false);
+            // `merge_code` of no lines is one newline.
+            if (!t.parallel and !t.sequential) try lines.text.append(scratch, '\n');
+        }
+    }.body);
     const main_suffix = if (circuit.main_is_parallel) "_parallel" else "";
     const create_call = try std.fmt.allocPrint(a, "{s}_create{s}(1,0,ctx,\"main\",0);", .{ circuit.main_header, main_suffix });
     const run_call = if (circuit.main_inputs > 0)

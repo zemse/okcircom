@@ -790,7 +790,7 @@ pub const Generator = struct {
             .comments = comments,
             .support = support,
         };
-        return emit.wat(a, &circuit);
+        return emit.wat(a, &circuit, api.laneCount(8));
     }
 
     /// Whether a component is the one the sugar lane declared for an anonymous call outside a loop: a

@@ -11,6 +11,7 @@ pub const irlog = @import("irlog.zig");
 pub const emit = @import("emit.zig");
 pub const generate = @import("generate.zig");
 pub const support = @import("support.zig");
+pub const pieces = @import("pieces.zig");
 
 pub const Generator = generate.Generator;
 pub const Support = emit.Support;

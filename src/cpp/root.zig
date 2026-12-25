@@ -210,7 +210,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *const wasm.Generator, witn
         try files.append(arena, .{ .name = "calcwit.cpp", .bytes = try lines(arena, support.get("common64/calcwit.cpp")) });
         try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, support.get("common64/makefile"), options.stem, has_parallelism) });
         try files.append(arena, .{ .name = "json2bin64.cpp", .bytes = try lines(arena, support.get("common64/json2bin64.cpp")) });
-        return .{ .circuit = try code.write(arena, &circuit), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
+        return .{ .circuit = try code.write(arena, &circuit, api.laneCount(8)), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
     }
     try files.append(arena, .{ .name = "main.cpp", .bytes = try lines(arena, support.get("common/main.cpp")) });
     try files.append(arena, .{ .name = "circom.hpp", .bytes = try lines(arena, support.get("common/circom.hpp")) });
@@ -225,7 +225,7 @@ pub fn generate(arena: std.mem.Allocator, generator: *const wasm.Generator, witn
     if (!options.no_asm) try files.append(arena, .{ .name = "fr.asm", .bytes = try lines(arena, support.fr(name, "fr.asm")) });
     const makefile = support.get(if (options.no_asm) "generic/makefile" else "common/makefile");
     try files.append(arena, .{ .name = "Makefile", .bytes = try template.makefile(arena, makefile, options.stem, has_parallelism) });
-    return .{ .circuit = try code.write(arena, &circuit), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
+    return .{ .circuit = try code.write(arena, &circuit, api.laneCount(8)), .data = data, .support = files.items, .notices = try notices(arena, &circuit) };
 }
 
 /// The lines `collect_template_headers` prints for each `extern_c` instance.

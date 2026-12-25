@@ -5,6 +5,7 @@
 const std = @import("std");
 const ir = @import("ir.zig");
 const translate = @import("translate.zig");
+const pieces = @import("pieces.zig");
 
 const Inst = ir.Inst;
 
@@ -247,7 +248,8 @@ fn included(w: *Writer, text: []const u8) Error!void {
     for (lines.items) |l| try w.line(l);
 }
 
-pub fn wat(arena: std.mem.Allocator, c: *const Circuit) Error![]const u8 {
+/// The module text; the functions and templates are rendered on up to `lanes` threads and joined in order.
+pub fn wat(arena: std.mem.Allocator, c: *const Circuit, lanes: usize) Error![]const u8 {
     var w: Writer = .{ .arena = arena, .circuit = c, .layout = .of(c) };
     try w.out.appendSlice(arena, "(module");
     // generate_imports_list
@@ -272,8 +274,7 @@ pub fn wat(arena: std.mem.Allocator, c: *const Circuit) Error![]const u8 {
     }
     try included(&w, c.support.code);
     try runtime(&w);
-    for (c.functions) |f| try function(&w, f);
-    for (c.templates) |t| try template(&w, t);
+    try bodies(&w, lanes);
     // generate_table_of_template_runs
     try w.print("(table $runsmap {d} {d} funcref)", .{ c.templates.len, c.templates.len });
     try w.line("(elem $runsmap (i32.const 0)");
@@ -283,6 +284,20 @@ pub fn wat(arena: std.mem.Allocator, c: *const Circuit) Error![]const u8 {
     try data(&w);
     try w.out.append(arena, ')');
     return w.out.items;
+}
+
+/// Every function, then every template, as `function` and `template` render them one after another.
+fn bodies(w: *Writer, lanes: usize) Error!void {
+    const count = w.circuit.functions.len + w.circuit.templates.len;
+    try pieces.render(Error, w.arena, &w.out, count, lanes, w, struct {
+        fn body(base: *const Writer, a: std.mem.Allocator, index: usize, text: *std.ArrayList(u8)) Error!void {
+            const c = base.circuit;
+            var lane: Writer = .{ .arena = a, .out = text.*, .circuit = c, .layout = base.layout };
+            defer text.* = lane.out;
+            if (index < c.functions.len) return function(&lane, c.functions[index]);
+            return template(&lane, c.templates[index - c.functions.len]);
+        }
+    }.body);
 }
 
 fn runtime(w: *Writer) Error!void {
