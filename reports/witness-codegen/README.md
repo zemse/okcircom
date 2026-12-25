@@ -253,3 +253,71 @@ faults=196 golden_identical=111 failures=0                                  (6 s
 codegen-rust (release): cases=668 o2_cases=243 built=668 runs=1955 identical=1725 failures=0 (4 shards)
 codegen-circomlib: cases=438 built=438 runs=870 identical=792 rejected=78 failures=0          (4 shards)
 ```
+
+## Fast Rust generator (R2)
+
+Changes to `rust.zig` and `runtime_rust/` only; the Zig backend's output is unchanged.
+
+- Shared functions (`classes.zig`). The plan specializes a function per call and each specialization
+  numbers its sites afresh, so the ECDSA P-256 and WebAuthn generators repeated the same functions
+  over and over (WebAuthn: 105,936 functions in 124 groups; 0.5 to 1.5 GB of `circuit.rs`, never built). Reached functions whose code matches
+  up to their own sites and callee IDs form one group (partition refinement over callees); one function
+  per group takes the specialization's ID, faults report it through the frame (`rt::FN | id`), calls
+  look the callee up in `CALLS`, and the site table keeps body sites and each representative's range.
+- Canonical integer values. A union-find over additions, copies and equalities groups registers and
+  locals, and each group takes the form its weighted uses want: canonical for integer operations,
+  comparisons and indexes, Montgomery for signals and `log`. A second round lets a product's factors
+  vote for its result's form (two small canonical factors multiply as integers). Functions take and
+  return values in the forms their own code holds them in, iterated until callers and callees agree.
+  Integer operations then skip three Montgomery conversions each.
+- Build size. Long indexed functions run in out-of-line chunks of 64 statements over their frame, as
+  long bodies do, and functions return results by value.
+- Field. `from_mont` is a plain reduction, quotients of 64-bit values use 64-bit division, and the
+  binary Euclid inverse shifts out each run of zero bits with one multiply-add. Stores touch the
+  assigned flags under `--strict` only.
+- `--repeat N` also prints `compute_median_ms`/`compute_min_ms`, the computation from parsed inputs.
+
+Rejected: branchless reduction and subtraction (14 to 17% slower on poseidon_16, sha256_64 and ECDSA
+pubkeygen than the predicted branches), and `#[inline(never)]` on every generated function (slower to
+build than chunking alone).
+
+Benchmarks, 2026-12-25/26, Apple aarch64 (12 cores) shared with other jobs (load 10 to 100 outside
+the compute lock), every run under the lock. Before: main `03192942`. Every `.wtns` below is byte-identical
+to `okcircom --wtns`. External circuits (circom-ecdsa-p256 verify and pubkeygen, webauthn-circom
+`WebAuthnVerify(43, 6, 64, 256, 31)`, each with its own sample input): source and build of the Rust
+project, Rust compute and process time and peak RSS, node `generate_witness.js` process time and RSS,
+`okcircom --wtns` (compile and interpreter).
+
+| circuit | circuit.rs before / after MiB | cargo build s / peak GB | Rust compute ms | Rust process ms / MB | node ms / MB | okcircom --wtns s |
+| --- | --- | --- | --- | --- | --- | --- |
+| ECDSA pubkeygen | 468 / 18.1 | 115 / 2.4 | 131 | 167 / 50 | 5991 / 696 | 5.6 |
+| ECDSA verify | 1436 / 27.9 | 445 / 4.9 | 2803 | 2935 / 181 | 180842 / 712 | 54 |
+| WebAuthn | 1450 / 39.0 | 391 / 5.6 | 3221 | 3414 / 316 | 97604 / 844 | 44 |
+
+Process times and the verify and WebAuthn runs predate the last field change (inverse, branches). Before chunking (same sharing and forms),
+pubkeygen built in 1274 s at 7.7 GB and verify in 3645 s at 13.7 GB. circom's own `--c --no_asm`
+programs for pubkeygen and verify did not finish compiling (`make`, clang -O3) within 15 minutes;
+the Zig generator's source for these circuits is as large as the Rust one was before.
+
+circomlib wrappers, in-process milliseconds (JSON to `.wtns`, minimum of three batches of 20, batches
+interleaved), and process time of one run including start-up:
+
+| circuit | Rust before | Rust after (compute only) | Zig | Rust after process ms | C (`--c --no_asm`) process ms | node process ms |
+| --- | --- | --- | --- | --- | --- | --- |
+| sha256_64 | 5.20 | 3.65 (3.54) | 4.94 | 11 | 34 | 132 |
+| eddsaposeidon | 5.74 | 3.38 (3.32) | 3.52 | 12 | 19 | 129 |
+| smtprocessor_20 | 1.38 | 1.15 (1.07) | 1.80 | 8 | 27 | 110 |
+| poseidon_16 | 0.183 | 0.165 (0.138) | 0.230 | 8 | 8 | 135 |
+
+Floor, from executed operation counts (a counting build of each project) and this machine's measured
+costs (Montgomery product 18.4 ns, binary Euclid inverse 2.48 us, field addition 2.1 ns): poseidon_16
+4,896 products and 4,488 additions, about 0.10 ms against 0.138; eddsaposeidon 13,467 products and
+1,318 inversions, 3.5 ms at the Zig field's inverse cost against 3.32 (about 2.3 us per inversion now); sha256_64
+101k products, about 1.9 ms plus 520k signal loads and stores against 3.54; ECDSA pubkeygen 2.49M
+products (mostly small canonical ones), 7.5M additions, 4.5M integer operations and 2.1M remaining
+conversions, about 60 to 85 ms against 131.
+
+Open: generation of the external circuits takes 35 to 160 s, nearly all in `roll.zig` re-rolling every
+specialization before the Rust emitter groups them (shared with the Zig backend); the Zig backend still
+emits every specialization; pubkeygen's remaining conversions sit at calls whose callers and callees
+disagree on a form.
