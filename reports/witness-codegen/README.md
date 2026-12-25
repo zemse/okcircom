@@ -260,9 +260,9 @@ Changes to `rust.zig` and `runtime_rust/` only; the Zig backend's output is unch
 
 - Shared functions (`classes.zig`). The plan specializes a function per call and each specialization
   numbers its sites afresh, so the ECDSA P-256 and WebAuthn generators repeated the same functions
-  over and over (WebAuthn: 105,936 functions in 124 groups; 0.5 to 1.5 GB of `circuit.rs`, never built). Reached functions whose code matches
-  up to their own sites and callee IDs form one group (partition refinement over callees); one function
-  per group takes the specialization's ID, faults report it through the frame (`rt::FN | id`), calls
+  over and over (WebAuthn: 105,936 functions in 124 groups; 0.5 to 1.5 GB of `circuit.rs`, never
+  built). Reached functions whose code matches up to their own sites and callee IDs form one group
+  (partition refinement over callees); one function per group takes the specialization's ID, faults report it through the frame (`rt::FN | id`), calls
   look the callee up in `CALLS`, and the site table keeps body sites and each representative's range.
 - Canonical integer values. A union-find over additions, copies and equalities groups registers and
   locals, and each group takes the form its weighted uses want: canonical for integer operations,
@@ -282,8 +282,8 @@ pubkeygen than the predicted branches), and `#[inline(never)]` on every generate
 build than chunking alone).
 
 Benchmarks, 2026-12-25/26, Apple aarch64 (12 cores) shared with other jobs (load 10 to 100 outside
-the compute lock), every run under the lock. Before: main `03192942`. Every `.wtns` below is byte-identical
-to `okcircom --wtns`. External circuits (circom-ecdsa-p256 verify and pubkeygen, webauthn-circom
+the compute lock), every run under the lock. Before: main `03192942`. Every `.wtns` below is
+byte-identical to `okcircom --wtns`. External circuits (circom-ecdsa-p256 verify and pubkeygen, webauthn-circom
 `WebAuthnVerify(43, 6, 64, 256, 31)`, each with its own sample input): source and build of the Rust
 project, Rust compute and process time and peak RSS, node `generate_witness.js` process time and RSS,
 `okcircom --wtns` (compile and interpreter).
@@ -294,8 +294,8 @@ project, Rust compute and process time and peak RSS, node `generate_witness.js` 
 | ECDSA verify | 1436 / 27.9 | 445 / 4.9 | 2803 | 2935 / 181 | 180842 / 712 | 54 |
 | WebAuthn | 1450 / 39.0 | 391 / 5.6 | 3221 | 3414 / 316 | 97604 / 844 | 44 |
 
-Process times and the verify and WebAuthn runs predate the last field change (inverse, branches). Before chunking (same sharing and forms),
-pubkeygen built in 1274 s at 7.7 GB and verify in 3645 s at 13.7 GB. circom's own `--c --no_asm`
+Process times and the verify and WebAuthn runs predate the last field change (inverse, branches).
+Before chunking (same sharing and forms), pubkeygen built in 1274 s at 7.7 GB and verify in 3645 s at 13.7 GB. circom's own `--c --no_asm`
 programs for pubkeygen and verify did not finish compiling (`make`, clang -O3) within 15 minutes;
 the Zig generator's source for these circuits is as large as the Rust one was before.
 
@@ -312,8 +312,8 @@ interleaved), and process time of one run including start-up:
 Floor, from executed operation counts (a counting build of each project) and this machine's measured
 costs (Montgomery product 18.4 ns, binary Euclid inverse 2.48 us, field addition 2.1 ns): poseidon_16
 4,896 products and 4,488 additions, about 0.10 ms against 0.138; eddsaposeidon 13,467 products and
-1,318 inversions, 3.5 ms at the Zig field's inverse cost against 3.32 (about 2.3 us per inversion now); sha256_64
-101k products, about 1.9 ms plus 520k signal loads and stores against 3.54; ECDSA pubkeygen 2.49M
+1,318 inversions, 3.5 ms at the Zig field's inverse cost against 3.32 (about 2.3 us per inversion
+now); sha256_64 101k products, about 1.9 ms plus 520k signal loads and stores against 3.54; ECDSA pubkeygen 2.49M
 products (mostly small canonical ones), 7.5M additions, 4.5M integer operations and 2.1M remaining
 conversions, about 60 to 85 ms against 131.
 
