@@ -222,7 +222,7 @@ pub fn build(b: *std.Build) void {
     // A passing run step that writes to stderr gets a stray `failed command:` line, so the console tests leave
     // their totals beside the test binary and this step prints them to stdout, also when the run is cached.
     const console_totals = b.addSystemCommand(&.{"cat"});
-    for ([_][]const u8{ "console-cli.txt", "console-corpus.txt" }) |name| console_totals.addFileArg(console_tests.getEmittedBinDirectory().path(b, name));
+    for ([_][]const u8{ "console-cli.txt", "console-corpus.txt", "console-aliases.txt" }) |name| console_totals.addFileArg(console_tests.getEmittedBinDirectory().path(b, name));
     console_totals.stdio = .inherit;
     console_totals.step.dependOn(&run_console.step);
     integration.dependOn(&console_totals.step);

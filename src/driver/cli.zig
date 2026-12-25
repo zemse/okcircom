@@ -1,7 +1,8 @@
 //! `okcircom` arguments: the command line of Circom v2.2.3 as clap 2.34 parses it (circom/src/input_user.rs,
 //! clap's app/parser.rs, validator.rs, usage.rs and errors.rs), with the same flags, options, defaults, value
 //! forms, `--` handling, help, version and error texts, plus the okcircom extensions `--wtns`,
-//! `--strict-witness`, `--zig`, `--rust`, `--json-bin`, `--okcircomsub` and `--threads`. `settle` then applies circom's own input checks in
+//! `--strict-witness`, `--zig`, `--rust`, `--json-bin`, `--okcircomsub` and `--threads`, and the aliases
+//! `--witness-cpp` (`--c`) and `--witness-rust` (`--rust`). `settle` then applies circom's own input checks in
 //! its order. `okcircom o2-substitution` is a command of okcircom's own (`parseSubstitution`).
 const std = @import("std");
 const api = @import("api");
@@ -56,6 +57,13 @@ const args = [_]Arg{
     .{ .name = "okcircom_json_bin", .long = "json-bin", .extension = true },
     .{ .name = "okcircom_okcircomsub", .long = "okcircomsub", .extension = true },
     .{ .name = "okcircom_threads", .long = "threads", .value = "count", .extension = true },
+};
+
+/// okcircom's other long names for an argument: an alias counts as an occurrence of its argument, so giving
+/// both is giving the argument twice, and clap's texts name the argument.
+const aliases = [_]struct { long: []const u8, id: Id }{
+    .{ .long = "witness-cpp", .id = .c },
+    .{ .long = "witness-rust", .id = .rust },
 };
 
 /// `args` positions, in the same order.
@@ -178,7 +186,10 @@ const Parser = struct {
         const trimmed = std.mem.trimStart(u8, full, "-");
         const split = std.mem.indexOfScalar(u8, full, '=') != null;
         const at = if (split) std.mem.indexOfScalar(u8, trimmed, '=').? else trimmed.len;
-        const name = trimmed[0..at];
+        const given = trimmed[0..at];
+        const name = inline for (aliases) |alias| {
+            if (std.mem.eql(u8, alias.long, given)) break args[index(alias.id)].long.?;
+        } else given;
         const attached: ?[]const u8 = if (split) trimmed[at..] else null;
         for (args, 0..) |arg, i| {
             if (arg.value == null or arg.long == null or !std.mem.eql(u8, arg.long.?, name)) continue;
@@ -480,6 +491,8 @@ pub const extensions_help = "\nOKCIRCOM EXTENSIONS (okcircom " ++ okcircom_versi
     \\                               never assigned, which Circom reads as 0, overwrites or leaves 0
     \\        --zig                  Writes the Zig witness generator project <stem>_zig/
     \\        --rust                 Writes the Rust (cargo) witness generator project <stem>_rust/
+    \\        --witness-rust         Alias of --rust
+    \\        --witness-cpp          Alias of -c, --c: Circom's C++ witness generator <stem>_cpp/
     \\        --json-bin             Writes the --json constraints in compact binary form, <stem>_constraints.bin
     \\                               (docs/design/constraints-bin-v1.md)
     \\        --okcircomsub          Writes the substitution log in compact binary form, <stem>.okcircomsub
@@ -934,6 +947,26 @@ test "clap errors render as the reference prints them" {
     try std.testing.expectEqualStrings("-x", (try parseTest(arena, &.{ "c.circom", "-cx" })).usage_error.argument);
     try std.testing.expectEqualStrings("--", (try parseTest(arena, &.{"--=x"})).usage_error.argument);
     try std.testing.expectEqualStrings("c.circom", (try parseTest(arena, &.{ "c.circom", "--", "c.circom" })).usage_error.argument);
+}
+
+test "an alias parses and fails as the argument it names" {
+    var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const Pair = struct { []const u8, []const u8 };
+    for ([_]Pair{ .{ "--witness-cpp", "--c" }, .{ "--witness-rust", "--rust" } }) |pair| {
+        const alias, const original = pair;
+        try std.testing.expectEqualDeep(try settleTest(arena, &.{ "main.circom", original }), try settleTest(arena, &.{ "main.circom", alias }));
+        try std.testing.expectEqualDeep(try settleTest(arena, &.{ "main.circom", try std.mem.concat(arena, u8, &.{ original, "=x" }) }), try settleTest(arena, &.{ "main.circom", try std.mem.concat(arena, u8, &.{ "-", alias, "=x" }) }));
+        for ([_][]const []const u8{ &.{ alias, original }, &.{ original, alias }, &.{ alias, alias }, &.{ alias, "--foo" } }) |given| {
+            const twice: []const []const u8 = if (std.mem.eql(u8, given[1], "--foo")) &.{ original, "--foo" } else &.{ original, original };
+            try std.testing.expectEqualStrings(try errorText(arena, twice, true), try errorText(arena, given, true));
+        }
+    }
+    const both = (try settleTest(arena, &.{ "main.circom", "--witness-cpp", "--witness-rust" })).command;
+    try std.testing.expect(both.c and both.rust and std.mem.eql(u8, both.stem, "main_c"));
+    try std.testing.expectEqual(Kind.unknown_argument, (try parseTest(arena, &.{ "c.circom", "-witness-cpp" })).usage_error.kind);
+    try std.testing.expectEqual(@as(?[]const u8, null), (try parseTest(arena, &.{ "c.circom", "--witness-cp" })).usage_error.suggestion);
 }
 
 test "spelling suggestions match strsim's Jaro-Winkler" {

@@ -269,6 +269,124 @@ const Golden = struct {
     }
 };
 
+/// okcircom's aliases and the argument each names.
+const aliases = [_]struct { alias: []const u8, originals: []const []const u8 }{
+    .{ .alias = "--witness-cpp", .originals = &.{ "--c", "-c" } },
+    .{ .alias = "--witness-rust", .originals = &.{"--rust"} },
+};
+
+/// `--rust` invocations over the CLI fixture, beside the golden cases that give `--c`.
+const rust_cases = [_][]const []const u8{
+    &.{ "c.circom", "-o", "o", "--rust" },
+    &.{ "main.circom", "-o", "o", "--rust", "--zig", "--r1cs", "--sym" },
+    &.{ "main.circom", "-o", "o", "-c", "--rust", "--wasm", "--threads", "1" },
+    &.{ "warn.circom", "-o", "d", "--rust", "--c", "--O2" },
+    &.{ "bad.circom", "-o", "o", "--rust" },
+    &.{ "c.circom", "-o", "o", "--rust", "--rust" },
+    &.{ "c.circom", "-o", "o", "--c", "--c" },
+    &.{ "c.circom", "-o", "o", "--rust", "--wasmm" },
+    &.{ "c.circom", "-o", "missing", "--rust" },
+};
+
+test "each alias writes and prints what the argument it names does" {
+    var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    const goldens = try std.json.parseFromSliceLeaky(Goldens, arena, @embedFile("../corpus/cli/goldens.json"), .{});
+    var pairs: std.ArrayList(AliasRun.Pair) = .empty;
+    for (goldens.cases) |case| try addAliased(arena, &pairs, case.args, case.setup);
+    for (rust_cases) |args| try addAliased(arena, &pairs, args, null);
+    const run: AliasRun = .{ .arena = arena, .exe = try executable(arena), .fixture = goldens.fixture, .pairs = pairs.items, .reports = try arena.alloc(anyerror!?[]const u8, pairs.items.len) };
+    parallel.forEach(pairs.items.len, &run, AliasRun.one);
+    var mismatches: usize = 0;
+    for (run.reports) |report| if (try report) |text| {
+        mismatches += 1;
+        std.debug.print("{s}", .{text});
+    };
+    try recordTotals(arena, "console-aliases.txt", try std.fmt.allocPrint(arena, "console aliases: pairs={d} mismatches={d}\n", .{ pairs.items.len, mismatches }), mismatches != 0 or pairs.items.len < 40);
+    try testing.expectEqual(@as(usize, 0), mismatches);
+    try testing.expect(pairs.items.len >= 40);
+}
+
+/// Queues `args` with every original an alias names replaced by the alias, and, where the original occurs more
+/// than once, with only its first occurrence replaced.
+fn addAliased(arena: std.mem.Allocator, pairs: *std.ArrayList(AliasRun.Pair), args: []const []const u8, setup: ?Fixture) !void {
+    for (aliases) |alias| {
+        var first: ?usize = null;
+        var count: usize = 0;
+        for (args, 0..) |arg, i| for (alias.originals) |original| if (std.mem.eql(u8, arg, original)) {
+            if (first == null) first = i;
+            count += 1;
+        };
+        const at = first orelse continue;
+        const all = try arena.dupe([]const u8, args);
+        for (all) |*arg| for (alias.originals) |original| if (std.mem.eql(u8, arg.*, original)) {
+            arg.* = alias.alias;
+        };
+        try pairs.append(arena, .{ .original = args, .aliased = all, .setup = setup });
+        if (count < 2) continue;
+        const one = try arena.dupe([]const u8, args);
+        one[at] = alias.alias;
+        try pairs.append(arena, .{ .original = args, .aliased = one, .setup = setup });
+    }
+}
+
+/// Each original and aliased invocation run one after the other in the same directory, on `parallel.forEach`'s
+/// threads, each mismatch report (null when they agree) kept at its index.
+const AliasRun = struct {
+    arena: std.mem.Allocator,
+    exe: []const u8,
+    fixture: Fixture,
+    pairs: []const Pair,
+    reports: []anyerror!?[]const u8,
+
+    const Pair = struct { original: []const []const u8, aliased: []const []const u8, setup: ?Fixture };
+
+    const Outcome = struct { exit: u8, stdout: []const u8, stderr: []const u8, files: []const []const u8, bytes: []const []const u8 };
+
+    fn one(run: *const AliasRun, index: usize) void {
+        run.reports[index] = run.check(run.pairs[index]);
+    }
+
+    fn invoke(run: *const AliasRun, parent: Dir, args: []const []const u8, setup: ?Fixture) !Outcome {
+        const arena = run.arena;
+        try parent.deleteTree(testing.io, "run");
+        var dir = try parent.createDirPathOpen(testing.io, "run", .{ .open_options = .{ .iterate = true } });
+        defer dir.close(testing.io);
+        for (run.fixture.files) |file| try dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
+        for (run.fixture.directories) |path| try dir.createDirPath(testing.io, path);
+        if (setup) |staged| {
+            for (staged.directories) |path| try dir.createDirPath(testing.io, path);
+            for (staged.files) |file| {
+                if (std.fs.path.dirname(file.path)) |up| try dir.createDirPath(testing.io, up);
+                try dir.writeFile(testing.io, .{ .sub_path = file.path, .data = file.bytes });
+            }
+        }
+        const argv = try std.mem.concat(arena, []const u8, &.{ &.{run.exe}, args });
+        const result = try std.process.run(arena, testing.io, .{ .argv = argv, .cwd = .{ .dir = dir } });
+        const files = try created(arena, dir, run.fixture);
+        const bytes = try arena.alloc([]const u8, files.len);
+        for (files, bytes) |path, *out| out.* = try dir.readFileAlloc(testing.io, path, arena, .limited(1 << 30));
+        return .{ .exit = switch (result.term) {
+            .exited => |code| code,
+            else => 255,
+        }, .stdout = result.stdout, .stderr = result.stderr, .files = files, .bytes = bytes };
+    }
+
+    fn check(run: *const AliasRun, pair: Pair) !?[]const u8 {
+        var tmp = testing.tmpDir(.{});
+        defer tmp.cleanup();
+        const original = try run.invoke(tmp.dir, pair.original, pair.setup);
+        const aliased = try run.invoke(tmp.dir, pair.aliased, pair.setup);
+        const same_bytes = original.bytes.len == aliased.bytes.len and for (original.bytes, aliased.bytes) |a, b| {
+            if (!std.mem.eql(u8, a, b)) break false;
+        } else true;
+        if (original.exit == aliased.exit and std.mem.eql(u8, original.stdout, aliased.stdout) and std.mem.eql(u8, original.stderr, aliased.stderr) and
+            equalLists(original.files, aliased.files) and same_bytes) return null;
+        return try std.fmt.allocPrint(run.arena, "{any} differs from {any}: exit {d} ({d}), files {any} ({any}), same bytes {}\nstdout:\n{s}\noriginal stdout:\n{s}\nstderr:\n{s}\noriginal stderr:\n{s}\n", .{ pair.aliased, pair.original, aliased.exit, original.exit, aliased.files, original.files, same_bytes, aliased.stdout, original.stdout, aliased.stderr, original.stderr });
+    }
+};
+
 test "the in-process run prints the reference's lines" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
