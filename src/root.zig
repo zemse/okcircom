@@ -571,10 +571,12 @@ const WasmJob = struct {
     generator: *const wasm.Generator,
     wire_signals: []const api.SignalId,
     want: WasmWant,
+    threads: usize,
     reason: []const u8 = "",
     result: ?api.Failure!WasmFiles = null,
 
     fn run(self: *WasmJob) void {
+        api.threads = self.threads;
         const wasm_start = api.phases.begin();
         defer api.phases.end("wasm", wasm_start);
         self.result = wasmFiles(self.arena, self.allocator, self.support, self.generator, self.wire_signals, self.want, &self.reason);
@@ -1098,6 +1100,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         .generator = &generator,
         .wire_signals = compiled.wire_signals,
         .want = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout },
+        .threads = api.threads,
     };
     const wasm_thread: ?std.Thread = if ((cmd.wasm or cmd.wat) and cmd.c and request.options.threads != 1) std.Thread.spawn(.{}, WasmJob.run, .{&wasm_job}) catch null else null;
     if ((cmd.wasm or cmd.wat) and wasm_thread == null) wasm_job.run();

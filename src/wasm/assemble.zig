@@ -23,7 +23,8 @@ const Lexer = struct {
     text: []const u8,
     at: usize = 0,
 
-    inline fn next(self: *Lexer) Error!?Token {
+    /// The start of the next token, past spaces and comments.
+    inline fn skip(self: *Lexer) Error!usize {
         const text = self.text;
         var at = self.at;
         while (at < text.len) {
@@ -37,6 +38,13 @@ const Lexer = struct {
                 at = end + 2;
             } else break;
         }
+        self.at = at;
+        return at;
+    }
+
+    inline fn next(self: *Lexer) Error!?Token {
+        const text = self.text;
+        var at = try self.skip();
         if (at >= text.len) {
             self.at = at;
             return null;
@@ -341,13 +349,15 @@ const Func = struct {
     names: std.ArrayList(struct { u32, []const u8 }) = .empty,
     locals: std.ArrayList(ValType) = .empty,
     local_ids: std.StringHashMapUnmanaged(u32) = .empty,
-    /// The body's encoding in `Module.code`, less the indexes of `refs`, which may name later fields.
+    /// The body's encoding, at `start..end` of its part's `code` until the part is read, less the indexes of
+    /// `refs`, which may name later fields.
     start: usize = 0,
     end: usize = 0,
+    code: []const u8 = &.{},
     refs: std.ArrayList(Ref) = .empty,
 };
 
-/// An index the body names before it may be known: at `at` in `Module.code`, a function, a table or a type.
+/// An index the body names before it may be known: at `at` in its part's `code`, a function, a table or a type.
 const Ref = struct { at: usize, kind: enum { func, table, type }, item: Sexp };
 
 const Module = struct {
@@ -369,9 +379,115 @@ const Module = struct {
     elems: std.ArrayList(Sexp) = .empty,
     elem_names: std.ArrayList(struct { u32, []const u8 }) = .empty,
     datas: std.ArrayList(Sexp) = .empty,
-    /// Every function body's encoding, one after another.
-    code: std.ArrayList(u8) = .empty,
 };
+
+/// A field of the module: a function's body is encoded as it is read, every other field is kept as its list.
+const Field = union(enum) { list: []const Sexp, func: usize };
+
+/// A run of the module's fields, read on a thread of its own from `start`, which is taken to begin a field, up to
+/// `end`, which must too: a part that does not end exactly there began inside a field, and the module is read
+/// again in one part. The last part reads up to the module's closing parenthesis.
+const Part = struct {
+    arena_state: std.heap.ArenaAllocator,
+    text: []const u8,
+    start: usize,
+    end: usize,
+    last: bool,
+    fields: std.ArrayList(Field) = .empty,
+    funcs: std.ArrayList(Func) = .empty,
+    code: std.ArrayList(u8) = .empty,
+    failure: ?(Error || error{Misaligned}) = null,
+
+    fn run(self: *Part) void {
+        self.read() catch |err| {
+            self.failure = err;
+        };
+    }
+
+    fn read(self: *Part) (Error || error{Misaligned})!void {
+        const arena = self.arena_state.allocator();
+        var lexer: Lexer = .{ .text = self.text, .at = self.start };
+        // The bodies' encoding is a few times shorter than their text.
+        try self.code.ensureTotalCapacity(arena, (self.end - self.start) / 8);
+        while (true) {
+            if (!self.last) {
+                const at = try lexer.skip();
+                if (at == self.end) break;
+                if (at > self.end) return error.Misaligned;
+            }
+            const token = (try lexer.next()) orelse return error.Unsupported;
+            if (token == .close) {
+                if (!self.last) return error.Misaligned;
+                break;
+            }
+            if (token != .open) return error.Unsupported;
+            const save = lexer.at;
+            const head = (try lexer.next()) orelse return error.Unsupported;
+            if (head == .atom and std.mem.eql(u8, head.atom, "func")) {
+                try self.funcs.append(arena, try parseFunc(arena, &self.code, &lexer));
+                try self.fields.append(arena, .{ .func = self.funcs.items.len - 1 });
+                continue;
+            }
+            lexer.at = save;
+            const list = try parseList(arena, &lexer);
+            if ((Sexp{ .list = list }).head() == null) return error.Unsupported;
+            try self.fields.append(arena, .{ .list = list });
+        }
+        if (self.last and (try lexer.next()) != null) return error.Unsupported;
+        for (self.funcs.items) |*f| f.code = self.code.items[f.start..f.end];
+    }
+};
+
+/// Fewer bytes of text are read in one part.
+const parallel_bytes = 1 << 20;
+
+/// The module's fields in order, read in up to `lanes` parts on as many threads.
+fn readFields(gpa: std.mem.Allocator, arena: std.mem.Allocator, m: *Module, text: []const u8, start: usize, lanes: usize, parts: *std.ArrayList(Part)) Error![]const Field {
+    // Each later part starts at a line opening a function.
+    var starts: std.ArrayList(usize) = .empty;
+    try starts.append(arena, start);
+    if (lanes > 1 and text.len - start >= parallel_bytes) {
+        for (1..lanes) |k| {
+            const from = start + (text.len - start) * k / lanes;
+            const found = std.mem.indexOfPos(u8, text, from, "\n(func $") orelse break;
+            if (found + 1 > starts.items[starts.items.len - 1]) try starts.append(arena, found + 1);
+        }
+    }
+    for (starts.items, 0..) |at, k| {
+        const last = k + 1 == starts.items.len;
+        try parts.append(arena, .{ .arena_state = .init(gpa), .text = text, .start = at, .end = if (last) text.len else starts.items[k + 1], .last = last });
+    }
+    const threads = try arena.alloc(?std.Thread, parts.items.len);
+    for (threads[1..], parts.items[1..]) |*thread, *part| thread.* = std.Thread.spawn(.{}, Part.run, .{part}) catch null;
+    threads[0] = null;
+    for (threads, parts.items) |thread, *part| if (thread == null) part.run();
+    for (threads) |thread| if (thread) |t| t.join();
+    var misaligned = false;
+    for (parts.items) |part| if (part.failure) |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        // A part that began inside a field may fail where reading in one part would not.
+        else => misaligned = true,
+    };
+    if (misaligned and parts.items.len > 1) {
+        for (parts.items) |*part| part.arena_state.deinit();
+        parts.clearRetainingCapacity();
+        return readFields(gpa, arena, m, text, start, 1, parts);
+    }
+    if (parts.items[0].failure) |err| return switch (err) {
+        error.Misaligned => unreachable,
+        else => |e| e,
+    };
+    var fields: std.ArrayList(Field) = .empty;
+    for (parts.items) |part| {
+        const base = m.funcs.items.len;
+        try m.funcs.appendSlice(arena, part.funcs.items);
+        for (part.fields.items) |field| try fields.append(arena, switch (field) {
+            .func => |index| .{ .func = base + index },
+            .list => field,
+        });
+    }
+    return fields.items;
+}
 
 fn id(item: []const Sexp, at: usize) ?[]const u8 {
     if (at < item.len and item[at] == .atom and item[at].atom.len > 1 and item[at].atom[0] == '$') return item[at].atom[1..];
@@ -454,7 +570,7 @@ fn subsection(out: *std.ArrayList(u8), gpa: std.mem.Allocator, code: u8, body: [
 
 /// A function field after `(func`: the header as `wast` reads it, then the body, encoded as it is read up to
 /// the field's closing parenthesis. Indexes of functions, tables and types are left to `Func.refs`.
-fn parseFunc(arena: std.mem.Allocator, m: *Module, lexer: *Lexer) Error!Func {
+fn parseFunc(arena: std.mem.Allocator, out: *std.ArrayList(u8), lexer: *Lexer) Error!Func {
     var token = (try lexer.next()) orelse return error.Unsupported;
     var ident: ?[]const u8 = null;
     if (token == .atom and token.atom.len > 1 and token.atom[0] == '$') {
@@ -486,7 +602,6 @@ fn parseFunc(arena: std.mem.Allocator, m: *Module, lexer: *Lexer) Error!Func {
             local += 1;
         }
     }
-    const out = &m.code;
     f.start = out.items.len;
     // One token of lookahead, for the memory arguments that may follow a load or a store.
     var pending: ?Token = token;
@@ -583,7 +698,7 @@ fn resolve(m: *const Module, ref: Ref) Error!u32 {
 }
 
 /// The binary module `wast` 39 encodes from `text`.
-pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
+pub fn assemble(gpa: std.mem.Allocator, text: []const u8, lanes: usize) Error![]u8 {
     var arena_state: std.heap.ArenaAllocator = .init(gpa);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
@@ -593,31 +708,12 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
     const module = (try lexer.next()) orelse return error.Unsupported;
     if (module != .atom or !std.mem.eql(u8, module.atom, "module")) return error.Unsupported;
     var m: Module = .{};
-    // The bodies' encoding is a few times shorter than their text.
-    try m.code.ensureTotalCapacity(arena, text.len / 8);
-    // Every field but a function's is kept as its list; a function's body is encoded as it is read.
-    const Field = union(enum) { list: []const Sexp, func: usize };
-    var fields: std.ArrayList(Field) = .empty;
-    while (true) {
-        const token = (try lexer.next()) orelse return error.Unsupported;
-        if (token == .close) break;
-        if (token != .open) return error.Unsupported;
-        const save = lexer.at;
-        const head = (try lexer.next()) orelse return error.Unsupported;
-        if (head == .atom and std.mem.eql(u8, head.atom, "func")) {
-            try m.funcs.append(arena, try parseFunc(arena, &m, &lexer));
-            try fields.append(arena, .{ .func = m.funcs.items.len - 1 });
-            continue;
-        }
-        lexer.at = save;
-        const list = try parseList(arena, &lexer);
-        if ((Sexp{ .list = list }).head() == null) return error.Unsupported;
-        try fields.append(arena, .{ .list = list });
-    }
-    if ((try lexer.next()) != null) return error.Unsupported;
+    var parts: std.ArrayList(Part) = .empty;
+    defer for (parts.items) |*part| part.arena_state.deinit();
+    const fields = try readFields(gpa, arena, &m, text, lexer.at, lanes, &parts);
 
     // Types first, so every later field can resolve its type use.
-    for (fields.items) |field| {
+    for (fields) |field| {
         if (field != .list or !std.mem.eql(u8, (Sexp{ .list = field.list }).head().?, "type")) continue;
         const items = field.list;
         const index: u32 = @intCast(m.types.items.len);
@@ -632,7 +728,7 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
     }
     var func_index: u32 = 0;
     var elem_index: u32 = 0;
-    for (fields.items) |field| {
+    for (fields) |field| {
         const items = switch (field) {
             .func => |index| {
                 const f = &m.funcs.items[index];
@@ -798,7 +894,7 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
             }
             // The size first, then the body with each index in its place.
             indexes.clearRetainingCapacity();
-            var size = head.items.len + (f.end - f.start) + 1;
+            var size = head.items.len + f.code.len + 1;
             for (f.refs.items) |ref| {
                 const index = try resolve(&m, ref);
                 try indexes.append(arena, index);
@@ -807,13 +903,13 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
             try uleb(&body, arena, size);
             try body.ensureUnusedCapacity(arena, size);
             body.appendSliceAssumeCapacity(head.items);
-            var from = f.start;
+            var from: usize = 0;
             for (f.refs.items, indexes.items) |ref, index| {
-                body.appendSliceAssumeCapacity(m.code.items[from..ref.at]);
+                body.appendSliceAssumeCapacity(f.code[from .. ref.at - f.start]);
                 try uleb(&body, arena, index);
-                from = ref.at;
+                from = ref.at - f.start;
             }
-            body.appendSliceAssumeCapacity(m.code.items[from..f.end]);
+            body.appendSliceAssumeCapacity(f.code[from..]);
             body.appendAssumeCapacity(0x0b);
         }
         try section(&out, gpa, 10, @intCast(m.funcs.items.len), body.items);
@@ -889,4 +985,28 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
         try out.appendSlice(gpa, custom.items);
     }
     return out.toOwnedSlice(gpa);
+}
+
+test "a module read in parts encodes as when read in one, also when a part would begin inside a field" {
+    const testing = std.testing;
+    var text: std.ArrayList(u8) = .empty;
+    defer text.deinit(testing.allocator);
+    try text.appendSlice(testing.allocator, "(module\n(type $_t_i32ri32 (func  (param i32) (result i32)))\n");
+    for (0..4) |part| {
+        for (0..6000) |k| try text.print(testing.allocator, "(func $f{d}_{d} (type $_t_i32ri32)\n (param $x i32)\n (local $y i32)\nlocal.get $x\ni32.const {d}\ni32.add\nlocal.tee $y\ncall $f0_0\ni32.load offset=8\n)\n", .{ part, k, k });
+        // Lines opening a function inside a block comment and inside a string, where a later part may begin.
+        try text.appendSlice(testing.allocator, "(;");
+        for (0..3000) |_| try text.appendSlice(testing.allocator, "\n(func $inside (type $_t_i32ri32)");
+        try text.print(testing.allocator, ";)\n(data (i32.const {d}) \"", .{part});
+        for (0..3000) |_| try text.appendSlice(testing.allocator, "\n(func $inside \\00");
+        try text.appendSlice(testing.allocator, "\")\n");
+    }
+    try text.appendSlice(testing.allocator, "(table $runsmap 1 1 funcref)\n(elem $runsmap (i32.const 0)\n $f0_0\n)\n)");
+    const whole = try assemble(testing.allocator, text.items, 1);
+    defer testing.allocator.free(whole);
+    for ([_]usize{ 2, 3, 4, 8, 16 }) |lanes| {
+        const parts = try assemble(testing.allocator, text.items, lanes);
+        defer testing.allocator.free(parts);
+        try testing.expectEqualSlices(u8, whole, parts);
+    }
 }

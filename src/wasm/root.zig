@@ -20,8 +20,9 @@ pub const bootstrap_stub = false;
 pub fn checkSupport() api.Failure!void {}
 
 /// The binary module `wast` 39 encodes from the text `wat`; `error.Unsupported` outside the generator's subset.
+/// A long text is read on up to 8 lanes (`api.threads`).
 pub fn assemble(allocator: std.mem.Allocator, wat: []const u8) assembler.Error![]u8 {
-    return assembler.assemble(allocator, wat);
+    return assembler.assemble(allocator, wat, api.laneCount(8));
 }
 
 /// Circom's support files, found by `support.Loader` and checked against the pinned 2.2.3 digests.
