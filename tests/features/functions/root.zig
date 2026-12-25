@@ -740,6 +740,18 @@ test "calls with unknown arguments keep no memory per call without the witness p
     try testing.expect(many < few + 64 * 1024);
 }
 
+test "a call like an earlier one still runs a body that logs" {
+    var report: circom.Report = .{ .verbose = true };
+    var compiled = try circom.compileSources(testing.allocator, &.{source(
+        \\function f(x) { log(x); return x * x; }
+        \\function g(x) { var y = x; for (var i = 0; i < 4; i++) { y = y * x + i; } return y; }
+        \\template T() { signal input a; signal output o[3]; signal output p[3]; for (var i = 0; i < 3; i++) { o[i] <-- f(a); p[i] <-- g(a); } }
+        \\component main = T();
+    )}, .{}, null, &report);
+    defer compiled.deinit();
+    try testing.expectEqualStrings("Unknown\nUnknown\nUnknown\n", compiled.value.stdout);
+}
+
 test "known loops of unreached code declaring arrays keep no memory per earlier iteration" {
     // Each iteration leaves stores to its fresh locals pending; a statement's mark copied all of them, so
     // 1000 iterations took 1 GB.

@@ -81,6 +81,8 @@ const Call = struct {
     direct: bool = false,
     /// The witness code logs or asserts, here or in a function it calls.
     effects: bool = false,
+    /// What `remember` files the call's outcome under, set by `recall`.
+    memo: ?*const Memo = null,
 
     /// A `log` or an unknown `assert` of the body; one the reference never reaches is only witness code.
     fn effect(self: *Call, frame: *const Frame) void {
@@ -110,7 +112,25 @@ const State = struct {
     sink: ?Sink = null,
     /// The condition of a known loop of unreached code past its bound (`unreached_shift`), for `trap`.
     overrun: ?api.NodeId = null,
+    /// Without the witness plan, the outcomes of calls by key (`recall`), in `Executor.codeless`, which outlives
+    /// every frame: the one part of the state that grows inside a call.
+    memo: std.StringHashMapUnmanaged(Recalled) = .empty,
+    /// Bytes `memo` holds, at most `memo_limit`.
+    remembered: usize = 0,
 };
+
+/// Bounds `State.memo`, which calls whose arguments never repeat would grow for nothing.
+const memo_limit: usize = 256 << 20;
+
+/// A call's key in `State.memo` and the reports before its body ran.
+const Memo = struct { key: []const u8, before: Reports };
+
+/// What a body may add to the reports, or leave for a later statement; a call that changed any of it is not
+/// remembered.
+const Reports = struct { warnings: usize, logs: usize, lengths: usize, refused: bool, invalid: bool, overrun: bool };
+
+/// What `invoke` reads of a remembered call past its body.
+const Recalled = struct { value: Value, shape: []const usize, widest: usize, uneven: bool };
 
 /// The call a statement stores or returns whole, the one place a call of a function whose returns differ in
 /// length (`Call.uneven`, or yielding more values at run time than constraint generation's result) may stand:
@@ -1762,6 +1782,26 @@ fn argumentRegisters(executor: *Executor, arguments: []const Value, count: usize
     return registers;
 }
 
+/// Declares the parameters of function `root` in `frame` over `arguments` in `mode`, returning their cells. Its
+/// own function, as `freeFrame`, keeps `invoke`'s frame small, which recursion repeats.
+fn bind(executor: *Executor, caller: *const Frame, frame: *Frame, root: api.Node, arguments: []const Value, mode: Mode) api.Failure!usize {
+    const local = executor.scratch;
+    var parameters: usize = 0;
+    for (root.data.function.parameters, arguments) |parameter, argument| {
+        const variable = try local.create(execute.Variable);
+        const cells = try local.alloc(algebra.Expression, argument.cells.len);
+        for (cells, argument.cells) |*cell, source| cell.* = switch (mode) {
+            .values => source.value,
+            .generalized => .non_quadratic,
+            .runtime => if (source.value == .number and if (caller.stale) |stale| stale.holds(stale.context, source.register) else false) .non_quadratic else source.value,
+        };
+        variable.* = .{ .dims = argument.dims, .cells = cells, .first_local = try frame.emitter.local(cells.len) };
+        try frame.declare(local, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
+        parameters += cells.len;
+    }
+    return parameters;
+}
+
 /// A `call` of a generalized specialization still being emitted; its value is unknown.
 fn recursive(executor: *Executor, caller: *Frame, target: *Call, site: api.NodeId, arguments: []const Value, span: api.Span) api.Failure!Value {
     var parameters: usize = 0;
@@ -1854,19 +1894,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     var frame: Frame = .{ .template = caller.template, .params = &.{}, .public = &.{}, .is_main = false, .speculative = caller.speculative, .runtime = mode == .runtime or caller.runtime };
     frame.emitter.deferring = executor.deferring;
     _ = try frame.emitter.block(local);
-    var parameters: usize = 0;
-    for (function.parameters, arguments) |parameter, argument| {
-        const variable = try local.create(execute.Variable);
-        const cells = try local.alloc(algebra.Expression, argument.cells.len);
-        for (cells, argument.cells) |*cell, source| cell.* = switch (mode) {
-            .values => source.value,
-            .generalized => .non_quadratic,
-            .runtime => if (source.value == .number and if (caller.stale) |stale| stale.holds(stale.context, source.register) else false) .non_quadratic else source.value,
-        };
-        variable.* = .{ .dims = argument.dims, .cells = cells, .first_local = try frame.emitter.local(cells.len) };
-        try frame.declare(local, .{ .name = try executor.canon(parameter, root.span), .data = .{ .variable = variable } });
-        parameters += cells.len;
-    }
+    const parameters = try bind(executor, caller, &frame, root, arguments, mode);
     var call: Call = .{ .frame = &frame, .previous = active, .function = function_id, .parameters = parameters, .generalized = mode == .generalized };
     const retried = if (preset) |given| mode == .generalized and given.function == function_id else false;
     if (retried) {
@@ -1880,7 +1908,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     if (body_node.data != .block) return executor.malformed(body_node.span);
     // Lane state never grows inside a call (features-v1): `frames` may free what the body allocated.
     const expansions = if (stateOf(executor)) |state| state.expansions.capacity() else 0;
-    executor.statements(&frame, body_node.data.block) catch |err| {
+    if (!emit or !try recall(executor, caller, &call, &frame, arguments, mode)) executor.statements(&frame, body_node.data.block) catch |err| {
         // A call in a ternary arm with an unknown condition, which the reference never evaluates.
         if (caller.speculative != 0 and err == error.InvalidSource) return executor.unsupported(span, "a function call the reference never evaluates fails");
         return err;
@@ -1904,7 +1932,10 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         const cells = try executor.transient().alloc(execute.Cell, result.cells.len);
         for (cells, result.cells) |*cell, source| cell.value = source.value;
         const dims = try executor.transient().dupe(usize, result.dims);
-        if (frames) |stack| if (unchanged(executor, functions, &lanes)) stack.restore(mark);
+        if (frames) |stack| if (unchanged(executor, functions, &lanes)) {
+            stack.restore(mark);
+            if (!rerun) try remember(executor, &call, .{ .dims = dims, .cells = cells });
+        };
         if (rerun) return .{ .value = .{ .dims = dims, .cells = cells }, .rerun = true, .direct = call.direct };
         for (cells) |*cell| cell.register = try executor.constant(caller, cell.value.number);
         return .{ .value = .{ .dims = dims, .cells = cells }, .direct = call.direct };
@@ -1933,7 +1964,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         for (cells, result.cells) |*cell, source| cell.* = .{ .value = source.value, .register = source.register };
         return .{ .value = .{ .dims = result.dims, .cells = cells }, .direct = call.direct };
     }
-    if (frames) |stack| try freeFrame(executor, scratch, stack, mark, &lanes, &result, &call.shape, &cells);
+    if (frames) |stack| try freeFrame(executor, scratch, stack, mark, &lanes, &call, &result, &cells);
     const index = call.reserved orelse try ir.FunctionId.fromIndex(executor.functions.items.len);
     if (call.reserved == null) try executor.functions.append(executor.codeless orelse scratch, code) else executor.functions.items[index.index()] = code;
     const results = try scratch.alloc(ir.Register, call.widest);
@@ -1986,10 +2017,12 @@ fn unchanged(executor: *Executor, functions: usize, lanes: *const @FieldType(Exe
 }
 
 /// Without the witness plan nothing reads a body's code: frees its frame back to `mark` once `result` and
-/// `shape` are copied out, the result's dimensions and the shape into `scratch` beside new `cells`, unless
-/// the call created lane state or the result holds an expression the frame allocated.
-fn freeFrame(executor: *Executor, scratch: std.mem.Allocator, stack: *execute.Stack, mark: execute.Stack.Mark, lanes: *const @FieldType(Executor, "lanes"), result: *Value, shape: *[]const usize, cells: *[]execute.Cell) api.Failure!void {
+/// the call's shape are copied out, the result's dimensions and the shape into `scratch` beside new `cells`,
+/// unless the call created lane state or the result holds an expression the frame allocated; then files the
+/// call for `recall`.
+fn freeFrame(executor: *Executor, scratch: std.mem.Allocator, stack: *execute.Stack, mark: execute.Stack.Mark, lanes: *const @FieldType(Executor, "lanes"), call: *Call, result: *Value, cells: *[]execute.Cell) api.Failure!void {
     if (executor.codeless == null or !unchanged(executor, 0, lanes) or !flat(result.*)) return;
+    const shape = &call.shape;
     const transient = executor.transient();
     const dims = try transient.dupe(usize, result.dims);
     const values = try transient.dupe(execute.Cell, result.cells);
@@ -1998,6 +2031,78 @@ fn freeFrame(executor: *Executor, scratch: std.mem.Allocator, stack: *execute.St
     result.* = .{ .dims = try scratch.dupe(usize, dims), .cells = values };
     shape.* = try scratch.dupe(usize, copied);
     cells.* = try scratch.alloc(execute.Cell, result.cells.len);
+    try remember(executor, call, result.*);
+}
+
+/// Without the witness plan a call's body runs once per function, flags and parameter values, which decide all
+/// it computes: a call like a remembered one takes that one's outcome and runs nothing, the reference's code
+/// for both being one function instance. Otherwise sets `call.memo` for `remember`. True when it took one.
+fn recall(executor: *Executor, caller: *const Frame, call: *Call, frame: *Frame, arguments: []const Value, mode: Mode) api.Failure!bool {
+    if (executor.codeless == null or !executor.freeing or mode == .generalized or preset != null) return false;
+    const state = stateOf(executor) orelse return false;
+    const gpa = executor.transient();
+    var key: std.ArrayList(u8) = .empty;
+    const head = [_]u64{ call.function.index(), @backingInt(mode), frame.speculative, @intFromBool(frame.runtime), @intFromBool(witnessOnly(@constCast(caller))), executor.depth };
+    try key.appendSlice(gpa, std.mem.sliceAsBytes(&head));
+    for (arguments) |argument| {
+        try key.appendSlice(gpa, std.mem.asBytes(&argument.dims.len));
+        try key.appendSlice(gpa, std.mem.sliceAsBytes(argument.dims));
+        for (argument.cells) |cell| {
+            const value = if (mode == .runtime and cell.value == .number and if (caller.stale) |stale| stale.holds(stale.context, cell.register) else false) .non_quadratic else cell.value;
+            switch (value) {
+                .number => |number| {
+                    try key.append(gpa, 1);
+                    try key.appendSlice(gpa, std.mem.asBytes(&number));
+                },
+                .non_quadratic => try key.append(gpa, 0),
+                .signal, .linear, .quadratic => return false,
+            }
+        }
+    }
+    const found = state.memo.get(key.items) orelse {
+        const memo = try gpa.create(Memo);
+        memo.* = .{ .key = key.items, .before = reports(executor) };
+        call.memo = memo;
+        return false;
+    };
+    frame.returned = found.value;
+    call.shape = found.shape;
+    call.widest = found.widest;
+    call.uneven = found.uneven;
+    return true;
+}
+
+/// Files a call `recall` keyed, whose frame is freed, unless its body changed the reports, ran a recursive
+/// call or has effects: the observer sees a `log` or an unknown `assert` of the body a template calls.
+fn remember(executor: *Executor, call: *const Call, result: Value) api.Failure!void {
+    const memo = call.memo orelse return;
+    if (call.effects or call.reserved != null or call.recursed != null or !std.meta.eql(memo.before, reports(executor))) return;
+    const state = stateOf(executor) orelse return;
+    const size = memo.key.len + (result.dims.len + call.shape.len) * @sizeOf(usize) + result.cells.len * @sizeOf(execute.Cell);
+    if (state.remembered + size > memo_limit) return;
+    const arena = executor.codeless.?;
+    const entry = try state.memo.getOrPut(arena, memo.key);
+    if (entry.found_existing) return;
+    state.remembered += size;
+    entry.key_ptr.* = try arena.dupe(u8, memo.key);
+    entry.value_ptr.* = .{
+        .value = .{ .dims = try arena.dupe(usize, result.dims), .cells = try arena.dupe(execute.Cell, result.cells) },
+        .shape = try arena.dupe(usize, call.shape),
+        .widest = call.widest,
+        .uneven = call.uneven,
+    };
+}
+
+fn reports(executor: *Executor) Reports {
+    const out = executor.report;
+    return .{
+        .warnings = if (out) |report| report.warnings.items.len else 0,
+        .logs = if (out) |report| report.logs.items.len else 0,
+        .lengths = if (out) |report| report.lengths.items.len else 0,
+        .refused = if (out) |report| report.refused != null else false,
+        .invalid = executor.invalid_length != null,
+        .overrun = if (stateOf(executor)) |state| state.overrun != null else false,
+    };
 }
 
 /// Whether `value`'s cells hold no expression a frame allocated.
