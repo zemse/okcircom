@@ -2599,10 +2599,11 @@ pub const Executor = struct {
             rows.appendAssumeCapacity(renamed);
             spans.appendAssumeCapacity(span);
         }
-        try prune(self.scratch, frame.emitter.blocks.items, frame.emitter.locals, frame.emitter.registers);
-        // Witness body: own signal references move from temporary keys to layout offsets.
-        const blocks = try self.scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
-        for (frame.emitter.blocks.items, blocks) |list, *out| {
+        // Witness body: own signal references move from temporary keys to layout offsets. Without the witness
+        // plan nothing reads it.
+        const blocks = try self.scratch.alloc([]const ir.Instruction, if (self.codeless == null) frame.emitter.blocks.items.len else 0);
+        if (blocks.len != 0) try prune(self.scratch, frame.emitter.blocks.items, frame.emitter.locals, frame.emitter.registers);
+        for (frame.emitter.blocks.items[0..blocks.len], blocks) |list, *out| {
             for (list.items) |*instruction| switch (instruction.*) {
                 .load_signal => |*op| if (op.signal.owner == .self) {
                     op.signal.offset = correspondence[op.signal.offset] - 1;
