@@ -1780,7 +1780,7 @@ fn recursive(executor: *Executor, caller: *Frame, target: *Call, site: api.NodeI
     target.recursed = .{ .width = width, .tail = tail, .mixed = mixed };
     const index = target.reserved orelse blk: {
         const reserved = try ir.FunctionId.fromIndex(executor.functions.items.len);
-        try executor.functions.append(executor.scratch, undefined);
+        try executor.functions.append(executor.codeless orelse executor.scratch, undefined);
         target.reserved = reserved;
         break :blk reserved;
     };
@@ -1841,8 +1841,9 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     defer executor.leave();
     executor.pushTrace(function.name);
     defer executor.trace_len -= 1;
-    // The body allocates from `frames`, freed below when the call leaves only known values behind: no
-    // witness function and no lane state a handler created on first use.
+    // The body allocates from `frames`, freed below when the call leaves only known values behind, or without
+    // the witness plan values holding nothing the body allocated: no witness function and no lane state a
+    // handler created on first use.
     const frames = if (executor.freeing) executor.frames else null;
     const mark = if (frames) |stack| stack.mark() else undefined;
     const functions = executor.functions.items.len;
@@ -1886,7 +1887,7 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     };
     if (stateOf(executor)) |state| std.debug.assert(state.expansions.capacity() == expansions);
     executor.scratch = scratch;
-    const result = call.settled orelse frame.returned orelse return executor.malformed(span);
+    var result = call.settled orelse frame.returned orelse return executor.malformed(span);
     var known = true;
     for (result.cells) |cell| known = known and cell.value == .number;
     // Values computed from the body's own stale cells (`r = m[i]` with `i` unknown), in its result or in
@@ -1903,12 +1904,12 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         const cells = try executor.transient().alloc(execute.Cell, result.cells.len);
         for (cells, result.cells) |*cell, source| cell.value = source.value;
         const dims = try executor.transient().dupe(usize, result.dims);
-        if (frames) |stack| if (executor.functions.items.len == functions and std.meta.eql(executor.lanes.values, lanes.values)) stack.restore(mark);
+        if (frames) |stack| if (unchanged(executor, functions, &lanes)) stack.restore(mark);
         if (rerun) return .{ .value = .{ .dims = dims, .cells = cells }, .rerun = true, .direct = call.direct };
         for (cells) |*cell| cell.register = try executor.constant(caller, cell.value.number);
         return .{ .value = .{ .dims = dims, .cells = cells }, .direct = call.direct };
     }
-    const cells = try scratch.alloc(execute.Cell, result.cells.len);
+    var cells = try scratch.alloc(execute.Cell, result.cells.len);
     // Run-time values beyond the result's cells: a sink's destination takes them (`widen`).
     const wide = call.uneven or call.widest != result.cells.len;
     const tail: usize = if (call.uneven) call.widest else 0;
@@ -1918,15 +1919,13 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         return .{ .value = result, .retry = .{ .width = call.widest, .uneven = call.uneven } };
     };
     if (call.uneven) try padReturns(&frame, local, parameters, call.widest);
-    const blocks = try scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
-    for (frame.emitter.blocks.items, blocks) |list, *out| out.* = list.items;
     const code: ir.Function = .{
         .name = executor.nameText(function.name),
         .parameters = std.math.cast(u32, parameters + tail) orelse return error.CapacityExceeded,
         .results = std.math.cast(u32, call.widest) orelse return error.CapacityExceeded,
         .registers = frame.emitter.registers,
         .locals = frame.emitter.locals,
-        .blocks = blocks,
+        .blocks = try bodyBlocks(executor, scratch, &frame),
     };
     if (!emit) {
         // A recursive call may refer to the reserved function already.
@@ -1934,8 +1933,9 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
         for (cells, result.cells) |*cell, source| cell.* = .{ .value = source.value, .register = source.register };
         return .{ .value = .{ .dims = result.dims, .cells = cells }, .direct = call.direct };
     }
+    if (frames) |stack| try freeFrame(executor, scratch, stack, mark, &lanes, &result, &call.shape, &cells);
     const index = call.reserved orelse try ir.FunctionId.fromIndex(executor.functions.items.len);
-    if (call.reserved == null) try executor.functions.append(scratch, code) else executor.functions.items[index.index()] = code;
+    if (call.reserved == null) try executor.functions.append(executor.codeless orelse scratch, code) else executor.functions.items[index.index()] = code;
     const results = try scratch.alloc(ir.Register, call.widest);
     for (results) |*register| register.* = try caller.emitter.register();
     for (cells, result.cells, results[0..cells.len]) |*cell, source, register| cell.* = .{ .value = source.value, .register = register };
@@ -1968,6 +1968,45 @@ fn invoke(executor: *Executor, caller: *Frame, site: ?api.NodeId, function_id: a
     const position = caller.emitter.blocks.items[caller.emitter.current].items.len - 1;
     for (writes, results[0..writes.len]) |*write, register| write.* = .{ .index = position, .register = register };
     return .{ .value = value, .writes = writes, .direct = call.direct, .kept = kept };
+}
+
+/// The blocks of a function's code; none without the witness plan, which alone reads them.
+fn bodyBlocks(executor: *Executor, scratch: std.mem.Allocator, frame: *const Frame) api.Failure![]const []const ir.Instruction {
+    if (executor.codeless != null) return &.{};
+    const blocks = try scratch.alloc([]const ir.Instruction, frame.emitter.blocks.items.len);
+    for (frame.emitter.blocks.items, blocks) |list, *out| out.* = list.items;
+    return blocks;
+}
+
+/// Whether a call may free its frame: it created no lane state, and without the witness plan, which reads
+/// the functions' code, no function either. Its own function, as `freeFrame`, keeps `invoke`'s frame small,
+/// which recursion repeats.
+fn unchanged(executor: *Executor, functions: usize, lanes: *const @FieldType(Executor, "lanes")) bool {
+    return (executor.codeless != null or executor.functions.items.len == functions) and std.meta.eql(executor.lanes.values, lanes.values);
+}
+
+/// Without the witness plan nothing reads a body's code: frees its frame back to `mark` once `result` and
+/// `shape` are copied out, the result's dimensions and the shape into `scratch` beside new `cells`, unless
+/// the call created lane state or the result holds an expression the frame allocated.
+fn freeFrame(executor: *Executor, scratch: std.mem.Allocator, stack: *execute.Stack, mark: execute.Stack.Mark, lanes: *const @FieldType(Executor, "lanes"), result: *Value, shape: *[]const usize, cells: *[]execute.Cell) api.Failure!void {
+    if (executor.codeless == null or !unchanged(executor, 0, lanes) or !flat(result.*)) return;
+    const transient = executor.transient();
+    const dims = try transient.dupe(usize, result.dims);
+    const values = try transient.dupe(execute.Cell, result.cells);
+    const copied = try transient.dupe(usize, shape.*);
+    stack.restore(mark);
+    result.* = .{ .dims = try scratch.dupe(usize, dims), .cells = values };
+    shape.* = try scratch.dupe(usize, copied);
+    cells.* = try scratch.alloc(execute.Cell, result.cells.len);
+}
+
+/// Whether `value`'s cells hold no expression a frame allocated.
+fn flat(value: Value) bool {
+    for (value.cells) |cell| switch (cell.value) {
+        .number, .signal, .non_quadratic => {},
+        .linear, .quadratic => return false,
+    };
+    return true;
 }
 
 /// The statement's sink when it is call `site`: a call of a function whose returns differ in length stands

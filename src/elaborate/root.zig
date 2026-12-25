@@ -75,6 +75,7 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     var raw: Stack = .{ .child = std.heap.page_allocator };
     defer raw.deinit();
     var executor: execute.Executor = .{ .scratch = scratch.allocator(), .stack = &stack, .frames = &frames, .rows = &raw, .program = program.program, .report = report, .extensions = extensions };
+    if (!build.plan) executor.codeless = scratch.allocator();
     const execute_start = api.phases.begin();
     const main = try executor.prepare();
     const root = try executor.run(main);

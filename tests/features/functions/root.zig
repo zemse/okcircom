@@ -724,6 +724,22 @@ test "known loops and calls keep no memory per iteration" {
     }
 }
 
+fn compilationPeak(bytes: []const u8) !usize {
+    var peak: Peak = .{ .child = testing.allocator };
+    var compiled = try circom.compileSources(peak.allocator(), &.{source(bytes)}, .{}, null, null);
+    compiled.deinit();
+    return peak.peak;
+}
+
+test "calls with unknown arguments keep no memory per call without the witness plan" {
+    // Each kept its frame for a witness function nothing reads: 8 GB for one `mod_inv` of a P-256 signature.
+    const shape = "function g(x, k) { var y[8]; for (var i = 0; i < 8; i++) { y[i] = x * i + y[(i + 7) % 8] + k; } return y; } template T(n) { signal input a; signal output o; var s[8]; var t = 0; for (var i = 0; i < n; i++) { s = g(a * a * a, i); t += s[3]; } o <-- t; } component main = T(";
+    const few = try compilationPeak(shape ++ "10);");
+    const many = try compilationPeak(shape ++ "1010);");
+    errdefer std.debug.print("{d} bytes at 10, {d} at 1010\n", .{ few, many });
+    try testing.expect(many < few + 64 * 1024);
+}
+
 test "known loops of unreached code declaring arrays keep no memory per earlier iteration" {
     // Each iteration leaves stores to its fresh locals pending; a statement's mark copied all of them, so
     // 1000 iterations took 1 GB.

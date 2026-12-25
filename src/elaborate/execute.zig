@@ -895,6 +895,9 @@ pub const Executor = struct {
     trace_len: usize = 0,
     /// Witness code of functions, appended by feature handlers; published as `Plan.functions`.
     functions: std.ArrayList(ir.Function) = .empty,
+    /// Without the witness plan, the allocator `functions` grows from, whose entries then have no blocks: a
+    /// call frees its frame once its value is copied out. Null keeps every function's code.
+    codeless: ?std.mem.Allocator = null,
     canonical: []api.NameId = &.{},
     templates: std.ArrayList(Template) = .empty,
     nodes: std.ArrayList(Node) = .empty,
