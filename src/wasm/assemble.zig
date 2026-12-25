@@ -12,50 +12,60 @@ const ValType = enum(u8) { i32 = 0x7f, i64 = 0x7e, f32 = 0x7d, f64 = 0x7c };
 
 const Token = union(enum) { open, close, atom: []const u8, string: []const u8 };
 
+/// Bytes that end an atom.
+const delimiter = blk: {
+    var table: [256]bool = @splat(false);
+    for (" \n\t\r()\";") |c| table[c] = true;
+    break :blk table;
+};
+
 const Lexer = struct {
     text: []const u8,
     at: usize = 0,
 
-    fn next(self: *Lexer) Error!?Token {
-        while (self.at < self.text.len) {
-            const c = self.text[self.at];
+    inline fn next(self: *Lexer) Error!?Token {
+        const text = self.text;
+        var at = self.at;
+        while (at < text.len) {
+            const c = text[at];
             if (c == ' ' or c == '\n' or c == '\t' or c == '\r') {
-                self.at += 1;
-            } else if (c == ';' and self.at + 1 < self.text.len and self.text[self.at + 1] == ';') {
-                while (self.at < self.text.len and self.text[self.at] != '\n') self.at += 1;
-            } else if (c == '(' and self.at + 1 < self.text.len and self.text[self.at + 1] == ';') {
-                const end = std.mem.indexOfPos(u8, self.text, self.at + 2, ";)") orelse return error.Unsupported;
-                self.at = end + 2;
+                at += 1;
+            } else if (c == ';' and at + 1 < text.len and text[at + 1] == ';') {
+                at = std.mem.indexOfScalarPos(u8, text, at + 2, '\n') orelse text.len;
+            } else if (c == '(' and at + 1 < text.len and text[at + 1] == ';') {
+                const end = std.mem.indexOfPos(u8, text, at + 2, ";)") orelse return error.Unsupported;
+                at = end + 2;
             } else break;
         }
-        if (self.at >= self.text.len) return null;
-        const c = self.text[self.at];
-        switch (c) {
+        if (at >= text.len) {
+            self.at = at;
+            return null;
+        }
+        switch (text[at]) {
             '(' => {
-                self.at += 1;
+                self.at = at + 1;
                 return .open;
             },
             ')' => {
-                self.at += 1;
+                self.at = at + 1;
                 return .close;
             },
             '"' => {
-                const start = self.at + 1;
+                const start = at + 1;
                 var i = start;
-                while (i < self.text.len and self.text[i] != '"') : (i += 1) {
-                    if (self.text[i] == '\\') i += 1;
+                while (i < text.len and text[i] != '"') : (i += 1) {
+                    if (text[i] == '\\') i += 1;
                 }
-                if (i >= self.text.len) return error.Unsupported;
+                if (i >= text.len) return error.Unsupported;
                 self.at = i + 1;
-                return .{ .string = self.text[start..i] };
+                return .{ .string = text[start..i] };
             },
             else => {
-                const start = self.at;
-                while (self.at < self.text.len) : (self.at += 1) {
-                    const d = self.text[self.at];
-                    if (d == ' ' or d == '\n' or d == '\t' or d == '\r' or d == '(' or d == ')' or d == '"' or d == ';') break;
-                }
-                return .{ .atom = self.text[start..self.at] };
+                const start = at;
+                while (at < text.len and !delimiter[text[at]]) at += 1;
+                if (at == start) return error.Unsupported;
+                self.at = at;
+                return .{ .atom = text[start..at] };
             },
         }
     }
@@ -115,6 +125,14 @@ fn name(out: *std.ArrayList(u8), gpa: std.mem.Allocator, text: []const u8) Error
 
 /// A `wast` integer literal: optional sign, decimal or `0x` hexadecimal, `_` separators.
 fn integer(text: []const u8, comptime bits: u16) Error!i64 {
+    // Most are a few decimal digits.
+    if (text.len > 0 and text.len < 10) {
+        var value: i64 = 0;
+        for (text) |c| {
+            if (c < '0' or c > '9') break;
+            value = value * 10 + (c - '0');
+        } else return value;
+    }
     var digits = text;
     var negative = false;
     if (digits.len > 0 and (digits[0] == '-' or digits[0] == '+')) {
@@ -152,15 +170,22 @@ fn unsigned(text: []const u8) Error!u32 {
 
 /// The bytes of a text-format string, escapes decoded.
 fn stringBytes(out: *std.ArrayList(u8), gpa: std.mem.Allocator, text: []const u8) Error!void {
+    // No escape is shorter than its byte.
+    try out.ensureUnusedCapacity(gpa, text.len);
     var i: usize = 0;
     while (i < text.len) : (i += 1) {
         const c = text[i];
         if (c != '\\') {
-            try out.append(gpa, c);
+            out.appendAssumeCapacity(c);
             continue;
         }
         i += 1;
         if (i >= text.len) return error.Unsupported;
+        if (i + 1 < text.len and hex[text[i]] < 16 and hex[text[i + 1]] < 16) {
+            out.appendAssumeCapacity(hex[text[i]] * 16 + hex[text[i + 1]]);
+            i += 1;
+            continue;
+        }
         switch (text[i]) {
             't' => try out.append(gpa, '\t'),
             'n' => try out.append(gpa, '\n'),
@@ -196,6 +221,15 @@ fn stringBytes(out: *std.ArrayList(u8), gpa: std.mem.Allocator, text: []const u8
         }
     }
 }
+
+/// Each byte's hexadecimal digit value, 16 for a byte that is none.
+const hex = blk: {
+    var table: [256]u8 = @splat(16);
+    for ("0123456789", 0..) |c, k| table[c] = k;
+    for ("abcdef", 10..) |c, k| table[c] = k;
+    for ("ABCDEF", 10..) |c, k| table[c] = k;
+    break :blk table;
+};
 
 fn valType(text: []const u8) Error!ValType {
     return std.meta.stringToEnum(ValType, text) orelse error.Unsupported;
@@ -271,15 +305,50 @@ const opcodes = std.StaticStringMap(Op).initComptime(.{
     .{ "i64.extend_u/i32", op(0xad) },
 });
 
+/// `opcodes` in an open-addressed table under `opcodeHash`, which reads a few bytes rather than all of them.
+const opcode_table = blk: {
+    @setEvalBranchQuota(100_000);
+    var table: [512]?struct { []const u8, Op } = @splat(null);
+    for (opcodes.keys(), opcodes.values()) |key, value| {
+        var slot = opcodeHash(key);
+        while (table[slot] != null) slot = (slot + 1) % table.len;
+        table[slot] = .{ key, value };
+    }
+    break :blk table;
+};
+
+fn opcodeHash(text: []const u8) usize {
+    const n = text.len;
+    const h = (n *% 0x9e3779b1) ^ (@as(usize, text[0]) *% 0x85ebca77) ^ (@as(usize, text[n - 1]) *% 0xc2b2ae3d) ^ (@as(usize, text[n - 2]) *% 0x27d4eb2f) ^ (@as(usize, text[n / 2]) *% 0x165667b1);
+    return (h >> 7) % 512;
+}
+
+fn opcode(text: []const u8) ?Op {
+    if (text.len < 2) return null;
+    var slot = opcodeHash(text);
+    while (opcode_table[slot]) |entry| : (slot = (slot + 1) % opcode_table.len) {
+        if (std.mem.eql(u8, entry[0], text)) return entry[1];
+    }
+    return null;
+}
+
 const Func = struct {
     id: ?[]const u8,
-    type_index: u32,
+    /// The `(type ...)` use, resolved once every type is known.
+    type_use: Sexp,
+    type_index: u32 = 0,
     /// Parameter and local names, by local index.
     names: std.ArrayList(struct { u32, []const u8 }) = .empty,
     locals: std.ArrayList(ValType) = .empty,
     local_ids: std.StringHashMapUnmanaged(u32) = .empty,
-    body: []const Sexp = &.{},
+    /// The body's encoding in `Module.code`, less the indexes of `refs`, which may name later fields.
+    start: usize = 0,
+    end: usize = 0,
+    refs: std.ArrayList(Ref) = .empty,
 };
+
+/// An index the body names before it may be known: at `at` in `Module.code`, a function, a table or a type.
+const Ref = struct { at: usize, kind: enum { func, table, type }, item: Sexp };
 
 const Module = struct {
     types: std.ArrayList([]const u8) = .empty,
@@ -300,6 +369,8 @@ const Module = struct {
     elems: std.ArrayList(Sexp) = .empty,
     elem_names: std.ArrayList(struct { u32, []const u8 }) = .empty,
     datas: std.ArrayList(Sexp) = .empty,
+    /// Every function body's encoding, one after another.
+    code: std.ArrayList(u8) = .empty,
 };
 
 fn id(item: []const Sexp, at: usize) ?[]const u8 {
@@ -339,7 +410,7 @@ fn funcType(arena: std.mem.Allocator, items: []const Sexp) Error![]const u8 {
     return out.items;
 }
 
-fn typeUse(m: *Module, item: Sexp) Error!u32 {
+fn typeUse(m: *const Module, item: Sexp) Error!u32 {
     if (!std.mem.eql(u8, item.head() orelse "", "type") or item.list.len != 2) return error.Unsupported;
     const ref = id(item.list, 1) orelse return unsigned(item.list[1].atom);
     return m.type_ids.get(ref) orelse error.Unsupported;
@@ -353,13 +424,18 @@ fn constExpr(out: *std.ArrayList(u8), gpa: std.mem.Allocator, item: Sexp) Error!
 }
 
 fn section(out: *std.ArrayList(u8), gpa: std.mem.Allocator, code: u8, count: u32, body: []const u8) Error!void {
-    var tmp: std.ArrayList(u8) = .empty;
-    defer tmp.deinit(gpa);
-    try uleb(&tmp, gpa, count);
-    try tmp.appendSlice(gpa, body);
     try out.append(gpa, code);
-    try uleb(out, gpa, tmp.items.len);
-    try out.appendSlice(gpa, tmp.items);
+    try uleb(out, gpa, ulebLength(count) + body.len);
+    try uleb(out, gpa, count);
+    try out.appendSlice(gpa, body);
+}
+
+/// The bytes `uleb` writes for `value`.
+fn ulebLength(value: u64) usize {
+    var v = value >> 7;
+    var n: usize = 1;
+    while (v != 0) : (v >>= 7) n += 1;
+    return n;
 }
 
 fn nameMap(out: *std.ArrayList(u8), gpa: std.mem.Allocator, entries: []const struct { u32, []const u8 }) Error!void {
@@ -376,86 +452,134 @@ fn subsection(out: *std.ArrayList(u8), gpa: std.mem.Allocator, code: u8, body: [
     try out.appendSlice(gpa, body);
 }
 
-fn instructions(arena: std.mem.Allocator, m: *Module, f: *const Func, out: *std.ArrayList(u8)) Error!void {
-    var i: usize = 0;
-    const body = f.body;
-    while (i < body.len) : (i += 1) {
-        const item = body[i];
-        if (item != .atom) return error.Unsupported;
-        const entry = opcodes.get(item.atom) orelse return error.Unsupported;
+/// A function field after `(func`: the header as `wast` reads it, then the body, encoded as it is read up to
+/// the field's closing parenthesis. Indexes of functions, tables and types are left to `Func.refs`.
+fn parseFunc(arena: std.mem.Allocator, m: *Module, lexer: *Lexer) Error!Func {
+    var token = (try lexer.next()) orelse return error.Unsupported;
+    var ident: ?[]const u8 = null;
+    if (token == .atom and token.atom.len > 1 and token.atom[0] == '$') {
+        ident = token.atom[1..];
+        token = (try lexer.next()) orelse return error.Unsupported;
+    }
+    if (token != .open) return error.Unsupported;
+    const use = try parseList(arena, lexer);
+    var f: Func = .{ .id = ident, .type_use = .{ .list = use } };
+    var local: u32 = 0;
+    while (true) {
+        token = (try lexer.next()) orelse return error.Unsupported;
+        if (token != .open) break;
+        const list = try parseList(arena, lexer);
+        const entry_head = (Sexp{ .list = list }).head() orelse return error.Unsupported;
+        const is_param = std.mem.eql(u8, entry_head, "param");
+        const is_local = std.mem.eql(u8, entry_head, "local");
+        if (!is_param and !is_local and !std.mem.eql(u8, entry_head, "result")) return error.Unsupported;
+        if (!is_param and !is_local) continue;
+        if (id(list, 1)) |name_id| {
+            if (list.len != 3 or list[2] != .atom) return error.Unsupported;
+            try f.local_ids.put(arena, name_id, local);
+            try f.names.append(arena, .{ local, name_id });
+            if (is_local) try f.locals.append(arena, try valType(list[2].atom));
+            local += 1;
+        } else for (list[1..]) |t| {
+            if (t != .atom) return error.Unsupported;
+            if (is_local) try f.locals.append(arena, try valType(t.atom));
+            local += 1;
+        }
+    }
+    const out = &m.code;
+    f.start = out.items.len;
+    // One token of lookahead, for the memory arguments that may follow a load or a store.
+    var pending: ?Token = token;
+    while (true) {
+        const current = pending orelse (try lexer.next()) orelse return error.Unsupported;
+        pending = null;
+        const text = switch (current) {
+            .close => break,
+            .atom => |a| a,
+            else => return error.Unsupported,
+        };
+        const entry = opcode(text) orelse return error.Unsupported;
         try out.append(arena, entry.code);
         switch (entry.immediate) {
             .none => {},
             .block => {
                 // `(result T)`: a block of one value; the size selections of mixed component signals.
-                const head = if (i + 1 < body.len) body[i + 1].head() else null;
-                if (head != null and std.mem.eql(u8, head.?, "result")) {
-                    const list = body[i + 1].list;
-                    if (list.len != 2 or list[1] != .atom) return error.Unsupported;
+                const next = (try lexer.next()) orelse return error.Unsupported;
+                if (next == .open) {
+                    const list = try parseList(arena, lexer);
+                    if (list.len != 2 or !list[0].isAtom("result") or list[1] != .atom) return error.Unsupported;
                     try out.append(arena, @backingInt(try valType(list[1].atom)));
-                    i += 1;
-                } else try out.append(arena, 0x40);
+                } else {
+                    try out.append(arena, 0x40);
+                    pending = next;
+                }
             },
             .memory => try out.append(arena, 0x00),
-            .depth => {
-                i += 1;
-                if (i >= body.len or body[i] != .atom) return error.Unsupported;
-                try uleb(out, arena, try unsigned(body[i].atom));
-            },
+            .depth => try uleb(out, arena, try unsigned(try atomAfter(lexer))),
             .local => {
-                i += 1;
-                if (i >= body.len or body[i] != .atom) return error.Unsupported;
-                const ref = id(body, i);
-                const index = if (ref) |r| f.local_ids.get(r) orelse return error.Unsupported else try unsigned(body[i].atom);
+                const ref = try atomAfter(lexer);
+                const index = if (ref.len > 1 and ref[0] == '$') f.local_ids.get(ref[1..]) orelse return error.Unsupported else try unsigned(ref);
                 try uleb(out, arena, index);
             },
             .call => {
-                i += 1;
-                if (i >= body.len or body[i] != .atom) return error.Unsupported;
-                const ref = id(body, i);
-                const index = if (ref) |r| m.func_ids.get(r) orelse return error.Unsupported else try unsigned(body[i].atom);
-                try uleb(out, arena, index);
+                const ref = try atomAfter(lexer);
+                if (ref.len > 1 and ref[0] == '$') {
+                    try f.refs.append(arena, .{ .at = out.items.len, .kind = .func, .item = .{ .atom = ref } });
+                } else try uleb(out, arena, try unsigned(ref));
             },
             .call_indirect => {
                 // `call_indirect $table (type $t)`: the type index, then the table index.
-                var table: u32 = 0;
-                i += 1;
-                if (i < body.len and body[i] == .atom) {
-                    const ref = id(body, i) orelse return error.Unsupported;
-                    table = m.table_ids.get(ref) orelse return error.Unsupported;
-                    i += 1;
+                var next = (try lexer.next()) orelse return error.Unsupported;
+                var table: ?[]const u8 = null;
+                if (next == .atom) {
+                    if (next.atom.len < 2 or next.atom[0] != '$') return error.Unsupported;
+                    table = next.atom;
+                    next = (try lexer.next()) orelse return error.Unsupported;
                 }
-                if (i >= body.len) return error.Unsupported;
-                try uleb(out, arena, try typeUse(m, body[i]));
-                try uleb(out, arena, table);
+                if (next != .open) return error.Unsupported;
+                try f.refs.append(arena, .{ .at = out.items.len, .kind = .type, .item = .{ .list = try parseList(arena, lexer) } });
+                if (table) |ref| {
+                    try f.refs.append(arena, .{ .at = out.items.len, .kind = .table, .item = .{ .atom = ref } });
+                } else try out.append(arena, 0);
             },
-            .i32 => {
-                i += 1;
-                if (i >= body.len or body[i] != .atom) return error.Unsupported;
-                try sleb(out, arena, try integer(body[i].atom, 32));
-            },
-            .i64 => {
-                i += 1;
-                if (i >= body.len or body[i] != .atom) return error.Unsupported;
-                try sleb(out, arena, try integer(body[i].atom, 64));
-            },
+            .i32 => try sleb(out, arena, try integer(try atomAfter(lexer), 32)),
+            .i64 => try sleb(out, arena, try integer(try atomAfter(lexer), 64)),
             .memarg => {
                 var at: u32 = 0;
                 var alignment: u32 = entry.align_log;
-                while (i + 1 < body.len and body[i + 1] == .atom) {
-                    const next = body[i + 1].atom;
-                    if (std.mem.startsWith(u8, next, "offset=")) {
-                        at = try unsigned(next["offset=".len..]);
-                    } else if (std.mem.startsWith(u8, next, "align=")) {
-                        alignment = std.math.log2_int(u32, try unsigned(next["align=".len..]));
-                    } else break;
-                    i += 1;
+                while (true) {
+                    const next = (try lexer.next()) orelse return error.Unsupported;
+                    if (next == .atom and std.mem.startsWith(u8, next.atom, "offset=")) {
+                        at = try unsigned(next.atom["offset=".len..]);
+                    } else if (next == .atom and std.mem.startsWith(u8, next.atom, "align=")) {
+                        alignment = std.math.log2_int(u32, try unsigned(next.atom["align=".len..]));
+                    } else {
+                        pending = next;
+                        break;
+                    }
                 }
                 try uleb(out, arena, alignment);
                 try uleb(out, arena, at);
             },
         }
     }
+    f.end = out.items.len;
+    return f;
+}
+
+/// The atom an immediate takes.
+fn atomAfter(lexer: *Lexer) Error![]const u8 {
+    const token = (try lexer.next()) orelse return error.Unsupported;
+    return if (token == .atom) token.atom else error.Unsupported;
+}
+
+/// The index a body's `ref` names.
+fn resolve(m: *const Module, ref: Ref) Error!u32 {
+    return switch (ref.kind) {
+        .func => m.func_ids.get(ref.item.atom[1..]) orelse error.Unsupported,
+        .table => m.table_ids.get(ref.item.atom[1..]) orelse error.Unsupported,
+        .type => typeUse(m, ref.item),
+    };
 }
 
 /// The binary module `wast` 39 encodes from `text`.
@@ -466,14 +590,35 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
     var lexer: Lexer = .{ .text = text };
     const first = (try lexer.next()) orelse return error.Unsupported;
     if (first != .open) return error.Unsupported;
-    const top = try parseList(arena, &lexer);
-    if ((try lexer.next()) != null) return error.Unsupported;
-    if (top.len == 0 or !top[0].isAtom("module")) return error.Unsupported;
+    const module = (try lexer.next()) orelse return error.Unsupported;
+    if (module != .atom or !std.mem.eql(u8, module.atom, "module")) return error.Unsupported;
     var m: Module = .{};
+    // The bodies' encoding is a few times shorter than their text.
+    try m.code.ensureTotalCapacity(arena, text.len / 8);
+    // Every field but a function's is kept as its list; a function's body is encoded as it is read.
+    const Field = union(enum) { list: []const Sexp, func: usize };
+    var fields: std.ArrayList(Field) = .empty;
+    while (true) {
+        const token = (try lexer.next()) orelse return error.Unsupported;
+        if (token == .close) break;
+        if (token != .open) return error.Unsupported;
+        const save = lexer.at;
+        const head = (try lexer.next()) orelse return error.Unsupported;
+        if (head == .atom and std.mem.eql(u8, head.atom, "func")) {
+            try m.funcs.append(arena, try parseFunc(arena, &m, &lexer));
+            try fields.append(arena, .{ .func = m.funcs.items.len - 1 });
+            continue;
+        }
+        lexer.at = save;
+        const list = try parseList(arena, &lexer);
+        if ((Sexp{ .list = list }).head() == null) return error.Unsupported;
+        try fields.append(arena, .{ .list = list });
+    }
+    if ((try lexer.next()) != null) return error.Unsupported;
 
     // Types first, so every later field can resolve its type use.
-    for (top[1..]) |field| {
-        if (!std.mem.eql(u8, field.head() orelse return error.Unsupported, "type")) continue;
+    for (fields.items) |field| {
+        if (field != .list or !std.mem.eql(u8, (Sexp{ .list = field.list }).head().?, "type")) continue;
         const items = field.list;
         const index: u32 = @intCast(m.types.items.len);
         var at: usize = 1;
@@ -487,9 +632,21 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
     }
     var func_index: u32 = 0;
     var elem_index: u32 = 0;
-    for (top[1..]) |field| {
-        const head = field.head().?;
-        const items = field.list;
+    for (fields.items) |field| {
+        const items = switch (field) {
+            .func => |index| {
+                const f = &m.funcs.items[index];
+                if (f.id) |ident| {
+                    try m.func_ids.put(arena, ident, func_index);
+                    try m.func_names.append(arena, .{ func_index, ident });
+                }
+                f.type_index = try typeUse(&m, f.type_use);
+                func_index += 1;
+                continue;
+            },
+            .list => |list| list,
+        };
+        const head = items[0].atom;
         if (std.mem.eql(u8, head, "type")) {
             continue;
         } else if (std.mem.eql(u8, head, "import")) {
@@ -508,39 +665,6 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
             if (at + 1 != desc.list.len) return error.Unsupported;
             try uleb(&m.imports, arena, try typeUse(&m, desc.list[at]));
             m.import_count += 1;
-            func_index += 1;
-        } else if (std.mem.eql(u8, head, "func")) {
-            var f: Func = .{ .id = id(items, 1), .type_index = 0 };
-            var at: usize = if (f.id != null) 2 else 1;
-            if (f.id) |ident| {
-                try m.func_ids.put(arena, ident, func_index);
-                try m.func_names.append(arena, .{ func_index, ident });
-            }
-            if (at >= items.len) return error.Unsupported;
-            f.type_index = try typeUse(&m, items[at]);
-            at += 1;
-            var local: u32 = 0;
-            while (at < items.len) : (at += 1) {
-                const entry_head = items[at].head() orelse break;
-                const is_param = std.mem.eql(u8, entry_head, "param");
-                const is_local = std.mem.eql(u8, entry_head, "local");
-                if (!is_param and !is_local and !std.mem.eql(u8, entry_head, "result")) break;
-                if (!is_param and !is_local) continue;
-                const list = items[at].list;
-                if (id(list, 1)) |ident| {
-                    if (list.len != 3) return error.Unsupported;
-                    try f.local_ids.put(arena, ident, local);
-                    try f.names.append(arena, .{ local, ident });
-                    if (is_local) try f.locals.append(arena, try valType(list[2].atom));
-                    local += 1;
-                } else for (list[1..]) |t| {
-                    if (t != .atom) return error.Unsupported;
-                    if (is_local) try f.locals.append(arena, try valType(t.atom));
-                    local += 1;
-                }
-            }
-            f.body = items[at..];
-            try m.funcs.append(arena, f);
             func_index += 1;
         } else if (std.mem.eql(u8, head, "table")) {
             var at: usize = 1;
@@ -566,13 +690,13 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
             } else return error.Unsupported;
             m.memory_count += 1;
         } else if (std.mem.eql(u8, head, "export")) {
-            try m.exports.append(arena, field);
+            try m.exports.append(arena, .{ .list = items });
         } else if (std.mem.eql(u8, head, "elem")) {
             if (id(items, 1)) |ident| try m.elem_names.append(arena, .{ elem_index, ident });
-            try m.elems.append(arena, field);
+            try m.elems.append(arena, .{ .list = items });
             elem_index += 1;
         } else if (std.mem.eql(u8, head, "data")) {
-            try m.datas.append(arena, field);
+            try m.datas.append(arena, .{ .list = items });
         } else return error.Unsupported;
     }
 
@@ -657,24 +781,40 @@ pub fn assemble(gpa: std.mem.Allocator, text: []const u8) Error![]u8 {
     }
     if (m.funcs.items.len > 0) {
         body.clearRetainingCapacity();
-        var code: std.ArrayList(u8) = .empty;
-        for (m.funcs.items) |*f| {
-            code.clearRetainingCapacity();
+        var head: std.ArrayList(u8) = .empty;
+        var indexes: std.ArrayList(u32) = .empty;
+        for (m.funcs.items) |f| {
+            head.clearRetainingCapacity();
             var runs: std.ArrayList(struct { u32, ValType }) = .empty;
             for (f.locals.items) |t| {
                 if (runs.items.len > 0 and runs.items[runs.items.len - 1][1] == t) {
                     runs.items[runs.items.len - 1][0] += 1;
                 } else try runs.append(arena, .{ 1, t });
             }
-            try uleb(&code, arena, runs.items.len);
+            try uleb(&head, arena, runs.items.len);
             for (runs.items) |run| {
-                try uleb(&code, arena, run[0]);
-                try code.append(arena, @backingInt(run[1]));
+                try uleb(&head, arena, run[0]);
+                try head.append(arena, @backingInt(run[1]));
             }
-            try instructions(arena, &m, f, &code);
-            try code.append(arena, 0x0b);
-            try uleb(&body, arena, code.items.len);
-            try body.appendSlice(arena, code.items);
+            // The size first, then the body with each index in its place.
+            indexes.clearRetainingCapacity();
+            var size = head.items.len + (f.end - f.start) + 1;
+            for (f.refs.items) |ref| {
+                const index = try resolve(&m, ref);
+                try indexes.append(arena, index);
+                size += ulebLength(index);
+            }
+            try uleb(&body, arena, size);
+            try body.ensureUnusedCapacity(arena, size);
+            body.appendSliceAssumeCapacity(head.items);
+            var from = f.start;
+            for (f.refs.items, indexes.items) |ref, index| {
+                body.appendSliceAssumeCapacity(m.code.items[from..ref.at]);
+                try uleb(&body, arena, index);
+                from = ref.at;
+            }
+            body.appendSliceAssumeCapacity(m.code.items[from..f.end]);
+            body.appendAssumeCapacity(0x0b);
         }
         try section(&out, gpa, 10, @intCast(m.funcs.items.len), body.items);
     }
