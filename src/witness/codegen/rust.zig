@@ -2,14 +2,19 @@
 //! It follows the Zig backend: each body becomes one function over Montgomery-form locals, components
 //! run as direct calls, constants are emitted in Montgomery form, long bodies run as chunks over a frame,
 //! and the static runtime files (a Rust port of the Zig runtime and of the witness io lane) are copied
-//! in. The code is shaped so that `cargo clippy -- -D warnings` passes: no `+ 0`, no tail `return`, no
-//! loop that never loops, collapsed nested `if`s and no unused items. Output depends only on the program.
+//! in. Function specializations that differ only in their sites and callees share one function, which
+//! takes the specialization's ID (`classes.zig`); registers and locals that feed integer operations
+//! hold canonical residues instead of Montgomery ones, and functions take and return values in the
+//! forms their code holds them in, so values convert only where a form changes. The code is shaped
+//! so that `cargo clippy -- -D warnings` passes: no `+ 0`, no tail `return`, no loop that never loops,
+//! collapsed nested `if`s and no unused items. Output depends only on the program.
 const std = @import("std");
 const api = @import("api");
 const ir = @import("ir.zig");
 const lower = @import("lower.zig");
 const zig_backend = @import("zig.zig");
 const pack = @import("pack.zig");
+const classes = @import("classes.zig");
 
 pub const File = zig_backend.File;
 
@@ -191,6 +196,8 @@ fn comment(w: *Writer, text: []const u8) Writer.Error!void {
 fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) Error![]const u8 {
     var emitter: Emitter = .{ .arena = arena, .program = program };
     try emitter.reach();
+    try emitter.group();
+    try emitter.deriveAbis();
     var code: Writer.Allocating = .init(arena);
     const c = &code.writer;
     try c.print(
@@ -207,7 +214,7 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
         if (emitter.body_reached[id]) try emitter.body(c, body, @intCast(id));
     }
     for (program.functions, 0..) |function, id| {
-        if (emitter.function_reached[id]) try emitter.function(c, function, @intCast(id));
+        if (emitter.function_reached[id] and emitter.classes.rep[id] == id) try emitter.function(c, function, @intCast(id));
     }
 
     var out: Writer.Allocating = .init(arena);
@@ -218,7 +225,7 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
         \\#![allow(unused_assignments)]
         \\
     );
-    if (emitter.uses_constants) emitter.uses_fe = true;
+    if (emitter.uses_constants or emitter.uses_canonical_constants) emitter.uses_fe = true;
     if (emitter.uses_field) try w.writeAll("use crate::field;\n");
     if (emitter.uses_fe) try w.writeAll("use crate::field::Fe;\n");
     try w.writeAll("use crate::runtime::{self as rt, State, Step};\n\n");
@@ -255,9 +262,15 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
     }
     try w.writeAll("];\n");
     try w.writeAll("/// Fault sites, six words each: function, block, instruction, span source, start and end, with\n/// `u32::MAX` for an absent function or span.\n");
-    try packedTable(arena, w, "SITES", 6, try pack.siteWords(arena, program.sites));
+    try packedTable(arena, w, "SITES", 6, try pack.siteWords(arena, emitter.sites));
     try w.writeAll("/// Frame cells of each chunked body.\n");
     try list(w, "FRAME_CELLS", emitter.frames.items);
+    if (emitter.calls.items.len > 0) {
+        try w.writeAll("/// Function to its first entry in `CALLS`, for functions whose code is shared and whose callees differ.\n");
+        try list(w, "CALL_AT", emitter.call_at);
+        try w.writeAll("/// The callee of each call statement of a function, in order.\n");
+        try list(w, "CALLS", emitter.calls.items);
+    }
     for (emitter.table_list.items, 0..) |values, id| {
         try w.writeAll("/// Numbers of a rolled loop, one per iteration.\n");
         try list(w, try std.fmt.allocPrint(arena, "TBL_{d}", .{id}), values);
@@ -267,6 +280,15 @@ fn circuitFile(arena: std.mem.Allocator, program: ir.Program, exe: []const u8) E
         for (program.constants) |constant| {
             try w.writeAll("    ");
             try fe(w, program.prime, ir.montgomery(program.prime, constant));
+            try w.writeAll(",\n");
+        }
+        try w.writeAll("];\n");
+    }
+    if (emitter.uses_canonical_constants) {
+        try w.print("/// The constant pool as canonical residues, for constants a rolled loop varies.\nstatic CANONICAL: [Fe; {d}] = [\n", .{program.constants.len});
+        for (program.constants) |constant| {
+            try w.writeAll("    ");
+            try fe(w, program.prime, constant);
             try w.writeAll(",\n");
         }
         try w.writeAll("];\n");
@@ -283,7 +305,124 @@ const Condition = struct { register: ir.Number, positive: bool };
 
 const Branch = @FieldType(ir.Statement, "branch");
 
-const Uses = struct { s: bool = false, inst: bool = false, base: bool = false, kids: bool = false, out: bool = false, args: bool = false, f: bool = false };
+/// How a register or local holds its value: in Montgomery form, as signals do, or as the canonical
+/// residue, which integer and comparison operations take without converting.
+const Form = enum { mont, canonical };
+
+/// The forms a function takes its arguments and returns its results in: those its own code holds the
+/// parameters and returned values in, so a call converts only where the caller holds the other form.
+const Abi = struct { parameters: []const Form, results: []const Form };
+
+const Uses = struct { s: bool = false, inst: bool = false, base: bool = false, kids: bool = false, out: bool = false, args: bool = false, f: bool = false, fid: bool = false };
+
+/// Union-find over a unit's variables (registers, then locals) with each group's vote for canonical
+/// form: positive wants canonical.
+const Votes = struct {
+    parent: []u32,
+    canonical: []i64,
+    registers: u32,
+    /// Per function, the representative whose `Abi` calls use; arguments, results, parameters and
+    /// returned values vote for it. Unset while the ABIs are being derived: they then vote nothing.
+    rep: []const u32 = &.{},
+    abi: ?[]const Abi = null,
+    /// The `Abi` of the function voting, if any.
+    own: ?Abi = null,
+
+    fn find(self: *Votes, variable: u32) u32 {
+        var at = variable;
+        while (self.parent[at] != at) {
+            self.parent[at] = self.parent[self.parent[at]];
+            at = self.parent[at];
+        }
+        return at;
+    }
+
+    fn position(self: *Votes, n: ir.Number, local: bool) ?u32 {
+        if (n.variable != null) return null;
+        return if (local) self.registers + n.first else n.first;
+    }
+
+    fn join(self: *Votes, a: ir.Number, a_local: bool, b: ir.Number, b_local: bool) void {
+        const x = self.find(self.position(a, a_local) orelse return);
+        const y = self.find(self.position(b, b_local) orelse return);
+        if (x == y) return;
+        const low = @min(x, y);
+        const high = @max(x, y);
+        self.parent[high] = low;
+        self.canonical[low] += self.canonical[high];
+    }
+
+    fn want(self: *Votes, n: ir.Number, local: bool, form: Form, weight: i64) void {
+        const root = self.find(self.position(n, local) orelse return);
+        self.canonical[root] += if (form == .canonical) weight else -weight;
+    }
+
+    fn block(self: *Votes, code: ir.Block, weight: i64) void {
+        for (code) |statement| switch (statement) {
+            .constant, .create_component, .assert => {},
+            .load_local => |op| self.join(op.result, false, op.local, true),
+            .store_local => |op| self.join(op.local, true, op.value, false),
+            .load_signal => |op| {
+                self.want(op.result, false, .mont, weight);
+                if (op.address.index) |index| self.want(index, false, .canonical, weight);
+            },
+            .store_signal => |op| {
+                self.want(op.value, false, .mont, weight);
+                if (op.address.index) |index| self.want(index, false, .canonical, weight);
+            },
+            .unary => |op| switch (op.opcode) {
+                .neg => self.join(op.result, false, op.operand, false),
+                .complement => {
+                    self.want(op.operand, false, .canonical, weight);
+                    self.want(op.result, false, .canonical, weight);
+                },
+                else => {},
+            },
+            .binary => |op| switch (op.opcode) {
+                .add, .sub => {
+                    self.join(op.result, false, op.left, false);
+                    self.join(op.result, false, op.right, false);
+                },
+                .eq, .ne => self.join(op.left, false, op.right, false),
+                .div => for ([_]ir.Number{ op.result, op.left, op.right }) |n| self.want(n, false, .mont, weight),
+                .pow => {
+                    self.want(op.left, false, .mont, weight);
+                    self.want(op.right, false, .canonical, weight);
+                    self.want(op.result, false, .mont, weight);
+                },
+                .int_div, .mod, .shl, .shr, .bit_and, .bit_or, .bit_xor => for ([_]ir.Number{ op.result, op.left, op.right }) |n| self.want(n, false, .canonical, weight),
+                .lt, .le, .gt, .ge => {
+                    self.want(op.left, false, .canonical, weight);
+                    self.want(op.right, false, .canonical, weight);
+                },
+                else => {},
+            },
+            .check_constraint => |op| self.join(op.left, false, op.right, false),
+            .branch => |op| {
+                self.block(op.then, weight);
+                self.block(op.otherwise, weight);
+            },
+            .loop => |op| {
+                const inner = weight *| 16;
+                self.block(op.header, inner);
+                self.block(op.body, inner);
+            },
+            .log => |op| for (op.arguments) |argument| switch (argument) {
+                .value => |value| self.want(value, false, .mont, weight),
+                .text => {},
+            },
+            .call => |op| if (self.abi) |abis| {
+                const abi = abis[self.rep[op.function]];
+                for (op.arguments, abi.parameters) |argument, form| self.want(argument, false, form, weight);
+                for (op.results, abi.results) |result, form| self.want(result, false, form, weight);
+            },
+            .@"return" => |op| if (self.own) |abi| {
+                for (op.values, abi.results) |value, form| self.want(value, false, form, weight);
+            },
+            .repeat => |op| self.block(op.body, weight *| op.count),
+        };
+    }
+};
 
 const Emitter = struct {
     arena: std.mem.Allocator,
@@ -314,6 +453,30 @@ const Emitter = struct {
     uses_constants: bool = false,
     uses_field: bool = false,
     uses_fe: bool = false,
+    classes: classes.Classes = undefined,
+    /// Per variable of the body or function being emitted (registers, then locals): its form.
+    forms: []const Form = &.{},
+    /// Per representative function, its `Abi`.
+    abis: []const Abi = &.{},
+    /// The `Abi` of the function being emitted.
+    own: Abi = .{ .parameters = &.{}, .results = &.{} },
+    /// Some varying constant reads the canonical constant table.
+    uses_canonical_constants: bool = false,
+    /// Per representative function: the functions sharing its code.
+    members: [][]const u32 = &.{},
+    /// The emitted site table; a representative's sites move down by `shift`.
+    sites: []const ir.Site = &.{},
+    first_site: []u32 = &.{},
+    shift: u32 = 0,
+    /// The emitted function's call statements, by site, to their position.
+    call_positions: std.AutoHashMapUnmanaged(u64, u32) = .empty,
+    /// Per function, its first entry in `calls` (zero when it has none).
+    call_at: []u32 = &.{},
+    calls: std.ArrayList(u32) = .empty,
+    /// Per representative: its members' callees are in `calls`.
+    tabled: []bool = &.{},
+    /// The representative being emitted.
+    current: u32 = 0,
 
     /// Marks the bodies and functions a run can reach from main; only those are emitted, since rustc
     /// reports unused functions.
@@ -335,6 +498,81 @@ const Emitter = struct {
                 try self.reachBlock(self.program.functions[id].code, &.{}, &bodies, &functions);
             } else break;
         }
+    }
+
+    /// Groups the reached functions sharing code (`classes.zig`) and lays out the site table: body
+    /// sites, then each representative's own, so specializations' sites are not emitted.
+    fn group(self: *Emitter) error{OutOfMemory}!void {
+        const program = self.program;
+        self.classes = try classes.group(self.arena, program, self.function_reached);
+        var members: std.AutoArrayHashMapUnmanaged(u32, std.ArrayList(u32)) = .empty;
+        for (self.classes.rep, 0..) |rep, id| {
+            if (rep == std.math.maxInt(u32)) continue;
+            const entry = try members.getOrPut(self.arena, rep);
+            if (!entry.found_existing) entry.value_ptr.* = .empty;
+            try entry.value_ptr.append(self.arena, @intCast(id));
+        }
+        self.members = try self.arena.alloc([]const u32, program.functions.len);
+        @memset(self.members, &.{});
+        for (members.keys(), members.values()) |rep, list_of| self.members[rep] = list_of.items;
+        self.call_at = try self.arena.alloc(u32, program.functions.len);
+        @memset(self.call_at, 0);
+        self.tabled = try self.arena.alloc(bool, program.functions.len);
+        @memset(self.tabled, false);
+        self.first_site = try self.arena.alloc(u32, program.functions.len);
+        @memcpy(self.first_site, self.classes.start);
+        if (!self.classes.contiguous) {
+            self.sites = program.sites;
+            return;
+        }
+        var sites: std.ArrayList(ir.Site) = .empty;
+        try sites.appendSlice(self.arena, program.sites[0..self.classes.body_sites]);
+        for (self.classes.rep, 0..) |rep, id| {
+            if (rep != id or self.classes.count[id] == 0) continue;
+            self.first_site[id] = @intCast(sites.items.len);
+            const start = self.classes.start[id];
+            try sites.appendSlice(self.arena, program.sites[start .. start + self.classes.count[id]]);
+        }
+        self.sites = sites.items;
+    }
+
+    /// Derives every representative's `Abi` from the forms its code would choose with calls,
+    /// parameters and returns voting nothing.
+    fn deriveAbis(self: *Emitter) error{OutOfMemory}!void {
+        const abis = try self.arena.alloc(Abi, self.program.functions.len);
+        for (abis, self.program.functions, 0..) |*abi, code, id| {
+            abi.* = .{ .parameters = &.{}, .results = &.{} };
+            if (self.classes.rep[id] != id) continue;
+            const forms = try self.chooseForms(code.code, code.registers, code.locals, null, code.indexed);
+            const parameters = try self.arena.alloc(Form, code.parameters);
+            @memcpy(parameters, forms[code.registers..][0..code.parameters]);
+            const votes = try self.arena.alloc(i64, code.results);
+            @memset(votes, 0);
+            returnVotes(code.code, forms, code.indexed, votes);
+            const results = try self.arena.alloc(Form, code.results);
+            for (results, votes) |*form, vote| form.* = if (vote > 0) .canonical else .mont;
+            abi.* = .{ .parameters = parameters, .results = results };
+        }
+        self.abis = abis;
+    }
+
+    fn returnVotes(block: ir.Block, forms: []const Form, indexed: bool, votes: []i64) void {
+        for (block) |statement| switch (statement) {
+            .@"return" => |op| for (op.values, votes) |value, *vote| {
+                const form: Form = if (indexed or value.variable != null) .mont else forms[value.first];
+                vote.* += if (form == .canonical) 1 else -1;
+            },
+            .branch => |op| {
+                returnVotes(op.then, forms, indexed, votes);
+                returnVotes(op.otherwise, forms, indexed, votes);
+            },
+            .loop => |op| {
+                returnVotes(op.header, forms, indexed, votes);
+                returnVotes(op.body, forms, indexed, votes);
+            },
+            .repeat => |op| returnVotes(op.body, forms, indexed, votes),
+            else => {},
+        };
     }
 
     fn reachBlock(self: *Emitter, block: ir.Block, slots: []const ir.Slot, bodies: *std.ArrayList(u32), functions: *std.ArrayList(u32)) error{OutOfMemory}!void {
@@ -375,6 +613,73 @@ const Emitter = struct {
         @memset(self.writes, indexed);
         self.uses = .{};
         self.used.clearRetainingCapacity();
+    }
+
+    /// Chooses each variable's form for code over `registers` and `locals`: variables an addition,
+    /// subtraction, negation, copy or equality joins share one, and each group takes the form most of
+    /// its weighted uses and definitions want (canonical for integer operations, comparisons and
+    /// indexes, Montgomery for signals, calls, `log`, field `/` and parameters). Indexed code keeps
+    /// Montgomery form throughout.
+    fn chooseForms(self: *Emitter, code: ir.Block, registers: u32, locals: u32, own: ?Abi, indexed: bool) error{OutOfMemory}![]const Form {
+        const count = registers + locals;
+        const forms = try self.arena.alloc(Form, count);
+        @memset(forms, .mont);
+        if (indexed or count == 0) return forms;
+        var votes: Votes = .{
+            .parent = try self.arena.alloc(u32, count),
+            .canonical = try self.arena.alloc(i64, count),
+            .registers = registers,
+            .rep = self.classes.rep,
+            .abi = if (self.abis.len > 0) self.abis else null,
+            .own = own,
+        };
+        for (votes.parent, 0..) |*parent, variable| parent.* = @intCast(variable);
+        @memset(votes.canonical, 0);
+        if (own) |abi| for (abi.parameters, 0..) |form, local| votes.want(.{ .first = @intCast(local) }, true, form, 1);
+        votes.block(code, 1);
+        for (forms, 0..) |*form, variable| {
+            if (votes.canonical[votes.find(@intCast(variable))] > 0) form.* = .canonical;
+        }
+        return forms;
+    }
+
+    /// The form of register (`local` false) or local `n`.
+    fn formOf(self: *Emitter, n: ir.Number, local: bool) Form {
+        if (self.indexed or n.variable != null) return .mont;
+        return self.forms[if (local) self.registers + n.first else n.first];
+    }
+
+    /// Register `n` in form `want`, converted when it is held in the other.
+    fn operand(self: *Emitter, w: *Writer, n: ir.Number, want: Form) Error!void {
+        const held = self.formOf(n, false);
+        if (held == want) return self.reg(w, n);
+        self.uses_field = true;
+        try w.writeAll(if (want == .mont) "field::to_mont(" else "field::from_mont(");
+        try self.reg(w, n);
+        try w.writeAll(")");
+    }
+
+    /// Opens a value of form `natural` assigned to `result`: a conversion when `result` holds the
+    /// other form. `closeValue` closes it.
+    fn openValue(self: *Emitter, w: *Writer, result: ir.Number, natural: Form) Error!bool {
+        if (self.formOf(result, false) == natural) return false;
+        self.uses_field = true;
+        try w.writeAll(if (natural == .mont) "field::from_mont(" else "field::to_mont(");
+        return true;
+    }
+
+    fn allMont(forms: []const Form) bool {
+        for (forms) |form| if (form != .mont) return false;
+        return true;
+    }
+
+    /// The conversion into `form`.
+    fn convert(form: Form) []const u8 {
+        return if (form == .mont) "to_mont" else "from_mont";
+    }
+
+    fn closeValue(w: *Writer, converted: bool) Writer.Error!void {
+        if (converted) try w.writeAll(")");
     }
 
     /// The variable of register `n` (fixed outside indexed units).
@@ -561,6 +866,8 @@ const Emitter = struct {
 
     fn body(self: *Emitter, w: *Writer, code: ir.Body, id: u32) Error!void {
         self.in_function = false;
+        self.shift = 0;
+        self.forms = try self.chooseForms(code.code, code.registers, code.locals, null, code.indexed);
         self.slots = code.slots;
         try w.writeAll("\n/// ");
         try comment(w, code.name);
@@ -644,6 +951,12 @@ const Emitter = struct {
 
     fn function(self: *Emitter, w: *Writer, code: ir.Function, id: u32) Error!void {
         try self.reset(code.registers, code.locals, code.indexed);
+        self.shift = self.classes.start[id] -% self.first_site[id];
+        self.current = id;
+        self.own = self.abis[id];
+        self.forms = try self.chooseForms(code.code, code.registers, code.locals, self.own, code.indexed);
+        self.call_positions.clearRetainingCapacity();
+        try classes.callPositions(self.arena, code.code, &self.call_positions);
         self.in_function = true;
         self.function_results = code.results;
         self.slots = &.{};
@@ -652,7 +965,8 @@ const Emitter = struct {
         try self.emitBlock(&text.writer, code.code, 1, !code.falls_through);
         if (code.falls_through) {
             self.uses.s = true;
-            try text.writer.print("    Err(rt::missing_return(s, {d}))\n", .{code.end_site});
+            self.uses.fid = true;
+            try text.writer.writeAll("    Err(rt::missing_return(s, fid))\n");
         }
         try w.writeAll("\n/// ");
         try comment(w, code.name);
@@ -672,14 +986,18 @@ const Emitter = struct {
             self.uses.args = true;
             try parameters.writer.print("    let {s}", .{if (self.writes[variable]) "mut " else ""});
             try self.name(&parameters.writer, variable);
-            try parameters.writer.print(" = args[{d}];\n", .{local});
+            if (self.forms[variable] != self.own.parameters[local]) {
+                self.uses_field = true;
+                try parameters.writer.print(" = field::{s}(args[{d}]);\n", .{ convert(self.forms[variable]), local });
+            } else try parameters.writer.print(" = args[{d}];\n", .{local});
         }
         // A recursive function may pass the state only to itself (clippy's `only_used_in_recursion`);
         // it must still take it, as every function does.
-        if (callsItself(code.code, id)) try w.writeAll("\n#[allow(clippy::only_used_in_recursion)]");
-        try w.print("\nfn func_{d}({s}: &mut State, {s}: &[Fe; {d}], {s}: &mut [Fe; {d}]) -> Step<()> {{\n", .{
+        if (self.callsItself(code.code, id)) try w.writeAll("\n#[allow(clippy::only_used_in_recursion)]");
+        try w.print("\nfn func_{d}({s}: &mut State, {s}: u32, {s}: &[Fe; {d}], {s}: &mut [Fe; {d}]) -> Step<()> {{\n", .{
             id,
             if (self.uses.s) "s" else "_s",
+            if (self.uses.fid) "fid" else "_fid",
             if (self.uses.args) "args" else "_args",
             code.parameters,
             if (self.uses.out) "out" else "_out",
@@ -698,19 +1016,22 @@ const Emitter = struct {
         try w.writeAll("}\n");
     }
 
-    fn callsItself(block: ir.Block, id: u32) bool {
+    fn callsItself(self: *Emitter, block: ir.Block, id: u32) bool {
         for (block) |statement| switch (statement) {
-            .call => |op| if (op.function == id) return true,
-            .branch => |op| if (callsItself(op.then, id) or callsItself(op.otherwise, id)) return true,
-            .loop => |op| if (callsItself(op.header, id) or callsItself(op.body, id)) return true,
-            .repeat => |op| if (callsItself(op.body, id)) return true,
+            .call => |op| if (self.classes.rep[op.function] == id) return true,
+            .branch => |op| if (self.callsItself(op.then, id) or self.callsItself(op.otherwise, id)) return true,
+            .loop => |op| if (self.callsItself(op.header, id) or self.callsItself(op.body, id)) return true,
+            .repeat => |op| if (self.callsItself(op.body, id)) return true,
             else => {},
         };
         return false;
     }
 
     fn frame(self: *Emitter) []const u8 {
-        if (self.in_function) return "rt::NONE";
+        if (self.in_function) {
+            self.uses.fid = true;
+            return "rt::FN | fid";
+        }
         self.uses.inst = true;
         return "inst";
     }
@@ -718,8 +1039,44 @@ const Emitter = struct {
     /// `, frame, site)?`, closing a runtime call.
     fn tail(self: *Emitter, w: *Writer, site: ir.Number) Error!void {
         try w.print(", {s}, ", .{self.frame()});
-        try self.num(w, site);
+        try self.siteNumber(w, site);
         try w.writeAll(")?");
+    }
+
+    /// A site number, moved to the emitted site table.
+    fn siteNumber(self: *Emitter, w: *Writer, n: ir.Number) Error!void {
+        if (n.variable == null or self.shift == 0) return self.num(w, if (n.variable == null) .fixed(n.first -% self.shift) else n);
+        try self.num(w, n);
+        try w.print(" - {d}", .{self.shift});
+    }
+
+    /// The function ID a call passes: the callee's, or in shared code, the callee of the running
+    /// specialization `fid`: itself, or looked up in `CALLS`.
+    fn callee(self: *Emitter, w: *Writer, op: @FieldType(ir.Statement, "call")) Error!void {
+        if (!self.in_function) return w.print("{d}", .{op.function});
+        const position = self.call_positions.get(classes.numberKey(op.site)).?;
+        const members = self.members[self.current];
+        const first = self.classes.callees[members[0]][position];
+        var same = true;
+        var itself = true;
+        for (members) |member| {
+            const target = self.classes.callees[member][position];
+            same = same and target == first;
+            itself = itself and target == member;
+        }
+        if (same) return w.print("{d}", .{first});
+        self.uses.fid = true;
+        if (itself) return w.writeAll("fid");
+        if (!self.tabled[self.current]) {
+            self.tabled[self.current] = true;
+            for (members) |member| {
+                self.call_at[member] = @intCast(self.calls.items.len);
+                try self.calls.appendSlice(self.arena, self.classes.callees[member]);
+            }
+        }
+        try w.writeAll("CALLS[CALL_AT[fid as usize] as usize");
+        if (position > 0) try w.print(" + {d}", .{position});
+        try w.writeAll("]");
     }
 
     fn indent(w: *Writer, depth: u32) Writer.Error!void {
@@ -756,7 +1113,7 @@ const Emitter = struct {
         try w.writeAll("{\n");
         if (at.index) |index| {
             try indent(w, depth + 1);
-            try w.writeAll("let i = rt::index(s, ");
+            try w.writeAll(if (self.formOf(index, false) == .canonical) "let i = rt::index_canonical(s, " else "let i = rt::index(s, ");
             try self.reg(w, index);
             try w.writeAll(", ");
             try self.num(w, at.extent);
@@ -794,20 +1151,29 @@ const Emitter = struct {
         try w.writeAll(" = ");
     }
 
+    /// `assign`, then `openValue` when the value is kept.
+    fn assignValue(self: *Emitter, w: *Writer, register: ir.Number, natural: Form) Error!bool {
+        if (!self.indexed and !self.reads[r(register)]) return false;
+        try self.assign(w, register);
+        return self.openValue(w, register, natural);
+    }
+
     fn emitStatement(self: *Emitter, w: *Writer, statement: ir.Statement, depth: u32, tail_value: bool) Error!void {
         switch (statement) {
             .constant => |op| {
                 if (!self.emits(statement)) return;
                 try indent(w, depth);
                 try self.assign(w, op.result);
+                const canonical = self.formOf(op.result, false) == .canonical;
                 if (op.constant.variable != null) {
-                    self.uses_constants = true;
-                    try w.writeAll("CONSTS[");
+                    if (canonical) self.uses_canonical_constants = true else self.uses_constants = true;
+                    try w.writeAll(if (canonical) "CANONICAL[" else "CONSTS[");
                     try self.num(w, op.constant);
                     try w.writeAll(" as usize];\n");
                     return;
                 }
-                try fe(w, self.program.prime, ir.montgomery(self.program.prime, self.program.constants[op.constant.first]));
+                const value = self.program.constants[op.constant.first];
+                try fe(w, self.program.prime, if (canonical) value else ir.montgomery(self.program.prime, value));
                 try w.writeAll(";\n");
             },
             .load_local => |op| {
@@ -830,20 +1196,22 @@ const Emitter = struct {
                     self.uses.s = true;
                     self.uses.kids = true;
                     try indent(w, depth);
-                    try self.assign(w, op.result);
+                    const converted = try self.assignValue(w, op.result, .mont);
                     try w.writeAll("rt::load_child(s, ");
                     try self.plus(w, "kids", op.address.slot.?);
                     try w.writeAll(", ");
                     try self.num(w, op.address.offset);
                     try self.tail(w, op.site);
+                    try closeValue(w, converted);
                     try w.writeAll(";\n");
                     return;
                 }
                 _ = try self.open(w, op.address, op.site, depth, true);
-                try self.assign(w, op.result);
+                const converted = try self.assignValue(w, op.result, .mont);
                 try w.writeAll("rt::load(s, ");
                 try self.cell(w, op.address);
                 try self.tail(w, op.site);
+                try closeValue(w, converted);
                 try w.writeAll(";\n");
                 try close(w, op.address, depth);
             },
@@ -864,7 +1232,7 @@ const Emitter = struct {
                     try w.writeAll(", ");
                     try self.num(w, op.address.offset);
                     try w.writeAll(", ");
-                    try self.reg(w, op.value);
+                    try self.operand(w, op.value, .mont);
                     try w.print(", rt::Trigger::{s}", .{trigger});
                     try self.tail(w, op.site);
                     if (op.trigger == .not_last) try w.writeAll(";\n") else try w.print(" {{\n", .{});
@@ -882,7 +1250,7 @@ const Emitter = struct {
                     try w.writeAll("rt::store_input(s, k, ");
                     try self.cell(w, op.address);
                     try w.writeAll(", ");
-                    try self.reg(w, op.value);
+                    try self.operand(w, op.value, .mont);
                     try w.print(", rt::Trigger::{s}", .{trigger});
                     try self.tail(w, op.site);
                     if (op.trigger == .not_last) {
@@ -902,7 +1270,7 @@ const Emitter = struct {
                     try w.writeAll("rt::store(s, ");
                     try self.cell(w, op.address);
                     try w.writeAll(", ");
-                    try self.reg(w, op.value);
+                    try self.operand(w, op.value, .mont);
                     try self.tail(w, op.site);
                     try w.writeAll(";\n");
                 }
@@ -912,57 +1280,36 @@ const Emitter = struct {
                 if (!self.emits(statement)) return;
                 self.uses_field = true;
                 try indent(w, depth);
-                const operation = switch (op.opcode) {
-                    .neg => "neg",
-                    .complement => "complement",
-                    .bool_not => "bool_not",
+                switch (op.opcode) {
+                    .neg => {
+                        try self.assign(w, op.result);
+                        try w.writeAll("field::neg(");
+                        try self.reg(w, op.operand);
+                        try w.writeAll(")");
+                    },
+                    .complement => {
+                        const converted = try self.assignValue(w, op.result, .canonical);
+                        try w.writeAll("field::complement_canonical(");
+                        try self.operand(w, op.operand, .canonical);
+                        try w.writeAll(")");
+                        try closeValue(w, converted);
+                    },
+                    .bool_not => {
+                        try self.assign(w, op.result);
+                        try w.writeAll(if (self.formOf(op.result, false) == .canonical) "field::flag(" else "field::boolean(");
+                        try self.reg(w, op.operand);
+                        try w.writeAll(" == field::ZERO)");
+                    },
                     else => unreachable,
-                };
-                try self.assign(w, op.result);
-                try w.print("field::{s}(", .{operation});
-                try self.reg(w, op.operand);
-                try w.writeAll(");\n");
+                }
+                try w.writeAll(";\n");
             },
             .binary => |op| {
                 // Field `/` by zero gives zero; `\` and `%` by zero fault.
-                const is_checked = checked(op.opcode);
                 if (!self.emits(statement)) return;
                 self.uses_field = true;
-                const operation: []const u8 = switch (op.opcode) {
-                    .add => "add",
-                    .sub => "sub",
-                    .mul => "mul",
-                    .div => "div",
-                    .pow => "power",
-                    .int_div => "int_div",
-                    .mod => "modulo",
-                    .shl => "shl",
-                    .shr => "shr",
-                    .bit_and => "bit_and",
-                    .bit_or => "bit_or",
-                    .bit_xor => "bit_xor",
-                    .eq => "eq",
-                    .ne => "ne",
-                    .lt => "lt",
-                    .le => "le",
-                    .gt => "gt",
-                    .ge => "ge",
-                    .bool_and => "bool_and",
-                    .bool_or => "bool_or",
-                    .neg, .complement, .bool_not => unreachable,
-                };
                 try indent(w, depth);
-                try self.assign(w, op.result);
-                if (is_checked) {
-                    self.uses.s = true;
-                    try w.writeAll("rt::arith(s, ");
-                }
-                try w.print("field::{s}(", .{operation});
-                try self.reg(w, op.left);
-                try w.writeAll(", ");
-                try self.reg(w, op.right);
-                try w.writeAll(")");
-                if (is_checked) try self.tail(w, op.site);
+                try self.binary(w, op);
                 try w.writeAll(";\n");
             },
             .check_constraint => |op| {
@@ -1039,7 +1386,7 @@ const Emitter = struct {
                     switch (argument) {
                         .value => |register| {
                             try w.writeAll("rt::LogArgument::Value(");
-                            try self.reg(w, register);
+                            try self.operand(w, register, .mont);
                             try w.writeAll(")");
                         },
                         .text => |text| {
@@ -1069,16 +1416,19 @@ const Emitter = struct {
                     try w.print("let mut out_ = [field::ZERO; {d}];\n", .{op.results.len});
                     try indent(w, depth + 1);
                 }
-                try w.print("func_{d}(s, ", .{op.function});
-                if (self.indexed and consecutive(op.arguments) != null) {
+                const abi = self.abis[self.classes.rep[op.function]];
+                try w.print("func_{d}(s, ", .{self.classes.rep[op.function]});
+                try self.callee(w, op);
+                try w.writeAll(", ");
+                if (self.indexed and consecutive(op.arguments) != null and allMont(abi.parameters)) {
                     self.uses.f = true;
                     const first = consecutive(op.arguments).?;
                     try w.print("f[{d}..{d}].try_into().unwrap()", .{ first, first + op.arguments.len });
                 } else {
                     try w.writeAll("&[");
-                    for (op.arguments, 0..) |argument, position| {
+                    for (op.arguments, abi.parameters, 0..) |argument, form, position| {
                         if (position > 0) try w.writeAll(", ");
-                        try self.reg(w, argument);
+                        try self.operand(w, argument, form);
                     }
                     try w.writeAll("]");
                 }
@@ -1093,7 +1443,7 @@ const Emitter = struct {
                 try indent(w, depth + @intFromBool(kept));
                 try w.writeAll("s.depth -= 1;\n");
                 if (kept) {
-                    if (self.indexed and consecutive(op.results) != null) {
+                    if (self.indexed and consecutive(op.results) != null and allMont(abi.results)) {
                         const first = consecutive(op.results).?;
                         try indent(w, depth + 1);
                         try w.print("f[{d}..{d}].copy_from_slice(&out_);\n", .{ first, first + op.results.len });
@@ -1101,7 +1451,11 @@ const Emitter = struct {
                         if (!self.indexed and !self.reads[r(result)]) continue;
                         try indent(w, depth + 1);
                         try self.reg(w, result);
-                        try w.print(" = out_[{d}];\n", .{position});
+                        const form = self.formOf(result, false);
+                        if (form != abi.results[position]) {
+                            self.uses_field = true;
+                            try w.print(" = field::{s}(out_[{d}]);\n", .{ convert(form), position });
+                        } else try w.print(" = out_[{d}];\n", .{position});
                     }
                     try indent(w, depth);
                     try w.writeAll("}\n");
@@ -1116,9 +1470,9 @@ const Emitter = struct {
                         try w.print("out.copy_from_slice(&f[{d}..{d}]);\n", .{ first, first + op.values.len });
                     } else {
                         try w.writeAll("*out = [");
-                        for (op.values, 0..) |value, position| {
+                        for (op.values, self.own.results, 0..) |value, form, position| {
                             if (position > 0) try w.writeAll(", ");
-                            try self.reg(w, value);
+                            try self.operand(w, value, form);
                         }
                         try w.writeAll("];\n");
                     }
@@ -1160,6 +1514,97 @@ const Emitter = struct {
                 try w.writeAll("}\n");
             },
         }
+    }
+
+    /// The assignment of a binary operation, without its `;`, in the forms its operands and result
+    /// are held in.
+    fn binary(self: *Emitter, w: *Writer, op: @FieldType(ir.Statement, "binary")) Error!void {
+        const left = self.formOf(op.left, false);
+        const right = self.formOf(op.right, false);
+        const result = self.formOf(op.result, false);
+        switch (op.opcode) {
+            .add, .sub => {
+                // Joined: the operands and the result share a form.
+                try self.assign(w, op.result);
+                try w.print("field::{s}(", .{if (op.opcode == .add) "add" else "sub"});
+                try self.reg(w, op.left);
+                try w.writeAll(", ");
+                try self.reg(w, op.right);
+                try w.writeAll(")");
+            },
+            .mul => {
+                // A Montgomery product with one canonical factor is canonical.
+                const natural: Form = if (left == right and left == .canonical) result else if (left == right) .mont else .canonical;
+                const converted = try self.assignValue(w, op.result, natural);
+                try w.writeAll(if (left == .canonical and right == .canonical) (if (result == .canonical) "field::mul_canonical(" else "field::mul_to_mont(") else "field::mul(");
+                try self.reg(w, op.left);
+                try w.writeAll(", ");
+                try self.reg(w, op.right);
+                try w.writeAll(")");
+                try closeValue(w, converted);
+            },
+            .div => try self.call2(w, op, "field::div(", .mont, .mont, false),
+            .pow => {
+                const converted = try self.assignValue(w, op.result, .mont);
+                try w.writeAll(if (right == .canonical) "field::pow(" else "field::power(");
+                try self.operand(w, op.left, .mont);
+                try w.writeAll(", ");
+                try self.reg(w, op.right);
+                try w.writeAll(")");
+                try closeValue(w, converted);
+            },
+            .int_div => try self.call2(w, op, "field::int_div_canonical(", .canonical, .canonical, true),
+            .mod => try self.call2(w, op, "field::modulo_canonical(", .canonical, .canonical, true),
+            .shl => try self.call2(w, op, "field::shl_canonical(", .canonical, .canonical, false),
+            .shr => try self.call2(w, op, "field::shr_canonical(", .canonical, .canonical, false),
+            .bit_and => try self.call2(w, op, "field::bit_and_canonical(", .canonical, .canonical, false),
+            .bit_or => try self.call2(w, op, "field::bit_or_canonical(", .canonical, .canonical, false),
+            .bit_xor => try self.call2(w, op, "field::bit_xor_canonical(", .canonical, .canonical, false),
+            .eq, .ne, .bool_and, .bool_or, .lt, .le, .gt, .ge => {
+                try self.assign(w, op.result);
+                try w.writeAll(if (result == .canonical) "field::flag(" else "field::boolean(");
+                switch (op.opcode) {
+                    .eq, .ne => {
+                        // Joined: both operands share a form.
+                        try self.reg(w, op.left);
+                        try w.writeAll(if (op.opcode == .eq) " == " else " != ");
+                        try self.reg(w, op.right);
+                    },
+                    .bool_and, .bool_or => {
+                        try self.reg(w, op.left);
+                        try w.writeAll(if (op.opcode == .bool_and) " != field::ZERO && " else " != field::ZERO || ");
+                        try self.reg(w, op.right);
+                        try w.writeAll(" != field::ZERO");
+                    },
+                    else => {
+                        try w.print("field::{s}_canonical(", .{@tagName(op.opcode)});
+                        try self.operand(w, op.left, .canonical);
+                        try w.writeAll(", ");
+                        try self.operand(w, op.right, .canonical);
+                        try w.writeAll(")");
+                    },
+                }
+                try w.writeAll(")");
+            },
+            .neg, .complement, .bool_not => unreachable,
+        }
+    }
+
+    /// `result = open(operands)`, the operands converted to `want_left` and `want_right` and the
+    /// result produced in `want_left`'s form; `checked` operations fault through `rt::arith`.
+    fn call2(self: *Emitter, w: *Writer, op: @FieldType(ir.Statement, "binary"), open_text: []const u8, want_left: Form, want_right: Form, is_checked: bool) Error!void {
+        const converted = try self.assignValue(w, op.result, want_left);
+        if (is_checked) {
+            self.uses.s = true;
+            try w.writeAll("rt::arith(s, ");
+        }
+        try w.writeAll(open_text);
+        try self.operand(w, op.left, want_left);
+        try w.writeAll(", ");
+        try self.operand(w, op.right, want_right);
+        try w.writeAll(")");
+        if (is_checked) try self.tail(w, op.site);
+        try closeValue(w, converted);
     }
 
     /// `base + stride * counter`, as a u32 expression without identity operations.

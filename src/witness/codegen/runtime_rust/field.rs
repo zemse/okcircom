@@ -64,12 +64,18 @@ fn sub_raw(a: &Fe, b: &Fe) -> (Fe, bool) {
     (out, borrow)
 }
 
+/// `a - p` when `a >= p`, without branching on the values.
+#[inline]
 fn reduce(a: Fe) -> Fe {
-    if less(&a, &MODULUS) {
-        a
-    } else {
-        sub_raw(&a, &MODULUS).0
-    }
+    let (difference, borrow) = sub_raw(&a, &MODULUS);
+    select(borrow, &a, &difference)
+}
+
+/// `a` when `keep`, else `b`, without branching.
+#[inline]
+fn select(keep: bool, a: &Fe, b: &Fe) -> Fe {
+    let mask = (keep as u64).wrapping_neg();
+    std::array::from_fn(|limb| (a[limb] & mask) | (b[limb] & !mask))
 }
 
 pub fn add(a: Fe, b: Fe) -> Fe {
@@ -85,11 +91,8 @@ pub fn add(a: Fe, b: Fe) -> Fe {
 
 pub fn sub(a: Fe, b: Fe) -> Fe {
     let (difference, borrow) = sub_raw(&a, &b);
-    if borrow {
-        add_raw(&difference, &MODULUS).0
-    } else {
-        difference
-    }
+    let mask = (borrow as u64).wrapping_neg();
+    add_raw(&difference, &std::array::from_fn(|limb| MODULUS[limb] & mask)).0
 }
 
 pub fn neg(a: Fe) -> Fe {
@@ -160,14 +163,65 @@ pub fn square(a: Fe) -> Fe {
     mul(a, a)
 }
 
+/// Factors below this many bits have a product below the modulus: `2 * SMALL_BITS < BITS`.
+const SMALL_BITS: u32 = if LIMBS == 1 { 31 } else { 126 };
+
+/// Limb `index` of `a`, zero past its limbs.
+#[inline]
+fn limb(a: &Fe, index: usize) -> u64 {
+    if index < LIMBS {
+        a[index]
+    } else {
+        0
+    }
+}
+
+/// The product of two canonical residues, canonical: the integer product when both are small,
+/// otherwise a Montgomery product (`a * b / R`) taken back up by `R2`.
+#[inline]
+pub fn mul_canonical(a: Fe, b: Fe) -> Fe {
+    if LIMBS == 1 {
+        if (a[0] | b[0]) >> SMALL_BITS == 0 {
+            return small(a[0] * b[0]);
+        }
+    } else if (limb(&a, 2) | limb(&b, 2) | limb(&a, 3) | limb(&b, 3)) == 0 && (limb(&a, 1) | limb(&b, 1)) >> (SMALL_BITS - 64) == 0 {
+        let (a0, a1, b0, b1) = (a[0] as u128, limb(&a, 1) as u128, b[0] as u128, limb(&b, 1) as u128);
+        let low = a0 * b0;
+        // Below 2^127: the factors' high limbs are below 2^62.
+        let middle = a0 * b1 + a1 * b0 + (low >> 64);
+        let high = a1 * b1 + (middle >> 64);
+        let words = [low as u64, middle as u64, high as u64, (high >> 64) as u64];
+        return std::array::from_fn(|index| words[index]);
+    }
+    mul(mul(a, b), R2)
+}
+
+/// The product of two canonical residues in Montgomery form.
+#[inline]
+pub fn mul_to_mont(a: Fe, b: Fe) -> Fe {
+    mul(mul(a, b), R3)
+}
+
 /// Canonical residue to Montgomery form.
 pub fn to_mont(canonical: Fe) -> Fe {
     mul(canonical, R2)
 }
 
-/// Montgomery form to the canonical residue.
+/// Montgomery form to the canonical residue: the reduction steps of a product by one. Every step
+/// keeps the running value at most p, so it fits the limbs.
 pub fn from_mont(a: Fe) -> Fe {
-    mul(a, small(1))
+    let mut t = a;
+    for _ in 0..LIMBS {
+        let m = t[0].wrapping_mul(INV);
+        let mut carry = ((m as u128 * MODULUS[0] as u128 + t[0] as u128) >> 64) as u64;
+        for j in 1..LIMBS {
+            let s = m as u128 * MODULUS[j] as u128 + t[j] as u128 + carry as u128;
+            t[j - 1] = s as u64;
+            carry = (s >> 64) as u64;
+        }
+        t[LIMBS - 1] = carry;
+    }
+    reduce(t)
 }
 
 fn bit(a: &Fe, index: u32) -> bool {
@@ -365,6 +419,9 @@ fn low(a: &Fe) -> u128 {
 
 /// Quotient and remainder of canonical residues, `y` nonzero.
 fn divide(x: &Fe, y: &Fe) -> (Fe, Fe) {
+    if x[1..].iter().all(|&limb| limb == 0) && y[1..].iter().all(|&limb| limb == 0) {
+        return (small(x[0] / y[0]), small(x[0] % y[0]));
+    }
     if bit_length(x) <= 128 && bit_length(y) <= 128 {
         let (a, b) = (low(x), low(y));
         let (q, r) = (a / b, a % b);
@@ -388,55 +445,108 @@ fn divide(x: &Fe, y: &Fe) -> (Fe, Fe) {
     (quotient, remainder)
 }
 
-pub fn int_div(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
-    let y = from_mont(b);
+/// `\\` of canonical residues.
+pub fn int_div_canonical(x: Fe, y: Fe) -> Result<Fe, DivisionByZero> {
     if y == ZERO {
         return Err(DivisionByZero);
     }
-    Ok(to_mont(divide(&from_mont(a), &y).0))
+    Ok(divide(&x, &y).0)
 }
 
-pub fn modulo(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
-    let y = from_mont(b);
+/// `%` of canonical residues.
+pub fn modulo_canonical(x: Fe, y: Fe) -> Result<Fe, DivisionByZero> {
     if y == ZERO {
         return Err(DivisionByZero);
     }
-    Ok(to_mont(divide(&from_mont(a), &y).1))
+    Ok(divide(&x, &y).1)
 }
 
 /// The reference runtime (`Fr_shl`/`Fr_shr`) yields zero where the shift amount converts to no host integer.
-pub fn shl(a: Fe, b: Fe) -> Fe {
-    to_mont(shift_left_canonical(&from_mont(a), &from_mont(b)).unwrap_or(ZERO))
+pub fn shl_canonical(x: Fe, y: Fe) -> Fe {
+    shift_left_canonical(&x, &y).unwrap_or(ZERO)
 }
 
-pub fn shr(a: Fe, b: Fe) -> Fe {
-    to_mont(shift_right_canonical(&from_mont(a), &from_mont(b)).unwrap_or(ZERO))
+pub fn shr_canonical(x: Fe, y: Fe) -> Fe {
+    shift_right_canonical(&x, &y).unwrap_or(ZERO)
 }
 
-pub fn bit_and(a: Fe, b: Fe) -> Fe {
-    to_mont(and(&from_mont(a), &from_mont(b)))
+pub fn bit_and_canonical(x: Fe, y: Fe) -> Fe {
+    and(&x, &y)
 }
 
-pub fn bit_or(a: Fe, b: Fe) -> Fe {
-    let (x, y) = (from_mont(a), from_mont(b));
+pub fn bit_or_canonical(x: Fe, y: Fe) -> Fe {
     let mut out = ZERO;
     for limb in 0..LIMBS {
         out[limb] = x[limb] | y[limb];
     }
-    to_mont(reduce(out))
+    reduce(out)
 }
 
-pub fn bit_xor(a: Fe, b: Fe) -> Fe {
-    let (x, y) = (from_mont(a), from_mont(b));
+pub fn bit_xor_canonical(x: Fe, y: Fe) -> Fe {
     let mut out = ZERO;
     for limb in 0..LIMBS {
         out[limb] = x[limb] ^ y[limb];
     }
-    to_mont(reduce(out))
+    reduce(out)
+}
+
+pub fn complement_canonical(x: Fe) -> Fe {
+    reduce(sub_raw(&MASK, &x).0)
+}
+
+pub fn lt_canonical(x: Fe, y: Fe) -> bool {
+    less_canonical(&x, &y)
+}
+
+pub fn le_canonical(x: Fe, y: Fe) -> bool {
+    !less_canonical(&y, &x)
+}
+
+pub fn gt_canonical(x: Fe, y: Fe) -> bool {
+    less_canonical(&y, &x)
+}
+
+pub fn ge_canonical(x: Fe, y: Fe) -> bool {
+    !less_canonical(&x, &y)
+}
+
+/// One or zero as a canonical residue.
+pub fn flag(value: bool) -> Fe {
+    small(value as u64)
+}
+
+// The operations on Montgomery residues: convert, compute on the canonical residues, convert back.
+
+pub fn int_div(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
+    int_div_canonical(from_mont(a), from_mont(b)).map(to_mont)
+}
+
+pub fn modulo(a: Fe, b: Fe) -> Result<Fe, DivisionByZero> {
+    modulo_canonical(from_mont(a), from_mont(b)).map(to_mont)
+}
+
+pub fn shl(a: Fe, b: Fe) -> Fe {
+    to_mont(shl_canonical(from_mont(a), from_mont(b)))
+}
+
+pub fn shr(a: Fe, b: Fe) -> Fe {
+    to_mont(shr_canonical(from_mont(a), from_mont(b)))
+}
+
+pub fn bit_and(a: Fe, b: Fe) -> Fe {
+    to_mont(bit_and_canonical(from_mont(a), from_mont(b)))
+}
+
+pub fn bit_or(a: Fe, b: Fe) -> Fe {
+    to_mont(bit_or_canonical(from_mont(a), from_mont(b)))
+}
+
+pub fn bit_xor(a: Fe, b: Fe) -> Fe {
+    to_mont(bit_xor_canonical(from_mont(a), from_mont(b)))
 }
 
 pub fn complement(a: Fe) -> Fe {
-    to_mont(reduce(sub_raw(&MASK, &from_mont(a)).0))
+    to_mont(complement_canonical(from_mont(a)))
 }
 
 pub fn eq(a: Fe, b: Fe) -> Fe {
@@ -448,19 +558,19 @@ pub fn ne(a: Fe, b: Fe) -> Fe {
 }
 
 pub fn lt(a: Fe, b: Fe) -> Fe {
-    boolean(less_canonical(&from_mont(a), &from_mont(b)))
+    boolean(lt_canonical(from_mont(a), from_mont(b)))
 }
 
 pub fn le(a: Fe, b: Fe) -> Fe {
-    boolean(!less_canonical(&from_mont(b), &from_mont(a)))
+    boolean(le_canonical(from_mont(a), from_mont(b)))
 }
 
 pub fn gt(a: Fe, b: Fe) -> Fe {
-    boolean(less_canonical(&from_mont(b), &from_mont(a)))
+    boolean(gt_canonical(from_mont(a), from_mont(b)))
 }
 
 pub fn ge(a: Fe, b: Fe) -> Fe {
-    boolean(!less_canonical(&from_mont(a), &from_mont(b)))
+    boolean(ge_canonical(from_mont(a), from_mont(b)))
 }
 
 pub fn bool_and(a: Fe, b: Fe) -> Fe {
@@ -477,7 +587,11 @@ pub fn bool_not(a: Fe) -> Fe {
 
 /// A host index from a residue, or `None` at or above `extent`.
 pub fn index(a: Fe, extent: u32) -> Option<u32> {
-    let value = from_mont(a);
+    index_canonical(from_mont(a), extent)
+}
+
+/// `index` of a canonical residue.
+pub fn index_canonical(value: Fe, extent: u32) -> Option<u32> {
     if value[1..].iter().all(|&limb| limb == 0) && value[0] < extent as u64 {
         Some(value[0] as u32)
     } else {

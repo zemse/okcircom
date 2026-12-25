@@ -66,4 +66,5 @@ test "support is enabled and declarations compile" {
     std.testing.refAllDecls(@This());
     _ = @import("roll.zig");
     _ = @import("pack.zig");
+    _ = @import("classes.zig");
 }

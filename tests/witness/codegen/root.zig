@@ -325,6 +325,32 @@ const field_driver =
     \\            "bool_not" => Ok(field::bool_not(x)),
     \\            other => panic!("unknown opcode {other}"),
     \\        };
+    \\        // The canonical-form operations agree with the Montgomery ones.
+    \\        let (a, b) = (parse(parts[1]), parse(parts[2]));
+    \\        let canonical = match parts[0] {
+    \\            "mul" => {
+    \\                assert_eq!(field::mul_to_mont(a, b), field::mul(x, y), "{line}");
+    \\                assert_eq!(field::mul(a, y), field::from_mont(field::mul(x, y)), "{line}");
+    \\                Some(Ok(field::mul_canonical(a, b)))
+    \\            }
+    \\            "pow" => Some(Ok(field::from_mont(field::pow(x, b)))),
+    \\            "int_div" => Some(field::int_div_canonical(a, b)),
+    \\            "mod" => Some(field::modulo_canonical(a, b)),
+    \\            "shl" => Some(Ok(field::shl_canonical(a, b))),
+    \\            "shr" => Some(Ok(field::shr_canonical(a, b))),
+    \\            "bit_and" => Some(Ok(field::bit_and_canonical(a, b))),
+    \\            "bit_or" => Some(Ok(field::bit_or_canonical(a, b))),
+    \\            "bit_xor" => Some(Ok(field::bit_xor_canonical(a, b))),
+    \\            "complement" => Some(Ok(field::complement_canonical(a))),
+    \\            "lt" => Some(Ok(field::flag(field::lt_canonical(a, b)))),
+    \\            "le" => Some(Ok(field::flag(field::le_canonical(a, b)))),
+    \\            "gt" => Some(Ok(field::flag(field::gt_canonical(a, b)))),
+    \\            "ge" => Some(Ok(field::flag(field::ge_canonical(a, b)))),
+    \\            _ => None,
+    \\        };
+    \\        if let Some(canonical) = canonical {
+    \\            assert_eq!(canonical, result.map(field::from_mont), "{line}");
+    \\        }
     \\        match result {
     \\            Ok(value) => {
     \\                let bytes = field::to_bytes(&field::from_mont(value));

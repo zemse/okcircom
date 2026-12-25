@@ -185,8 +185,9 @@ pub struct Halt;
 
 pub type Step<T> = Result<T, Halt>;
 
-/// The frame of function code, which belongs to no instance.
-pub const NONE: u32 = u32::MAX;
+/// Set in the frame of function code, whose other bits are the function ID; any other frame is an
+/// instance.
+pub const FN: u32 = 1 << 31;
 
 pub struct Input {
     pub name: &'static [u8],
@@ -204,6 +205,7 @@ pub enum LogArgument<'a> {
 /// Storage preallocated for one run; nothing allocates while it runs.
 pub struct State<'a> {
     pub signals: Vec<Fe>,
+    /// Which cells were stored, kept under `strict` only.
     pub assigned: Vec<bool>,
     pub created: Vec<bool>,
     pub ran: Vec<bool>,
@@ -233,7 +235,7 @@ pub fn enter(s: &mut State, frame: u32, site: u32) -> Step<()> {
     Ok(())
 }
 
-/// Records a fault at `site` of `frame` (an instance, or `NONE` in function code).
+/// Records a fault at `site` of `frame` (an instance, or `FN | function`).
 #[cold]
 #[inline(never)]
 pub fn fail(s: &mut State, reason: Reason, frame: u32, site: u32, spanned: bool, cell: Option<u32>) -> Halt {
@@ -241,8 +243,8 @@ pub fn fail(s: &mut State, reason: Reason, frame: u32, site: u32, spanned: bool,
     s.fault = Fault {
         reason,
         span: if spanned { at.span } else { None },
-        instance: if frame == NONE { None } else { Some(frame) },
-        function: at.function,
+        instance: if frame & FN != 0 { None } else { Some(frame) },
+        function: if frame & FN != 0 { Some(frame & !FN) } else { at.function },
         block: Some(at.block),
         instruction: Some(at.instruction),
         signal: cell.map(|c| circuit::ORIGINAL.get(c, 0)),
@@ -252,7 +254,13 @@ pub fn fail(s: &mut State, reason: Reason, frame: u32, site: u32, spanned: bool,
 
 #[inline]
 pub fn index(s: &mut State, value: Fe, extent: u32, frame: u32, site: u32) -> Step<u32> {
-    match field::index(value, extent) {
+    index_canonical(s, field::from_mont(value), extent, frame, site)
+}
+
+/// `index` of a canonical residue.
+#[inline]
+pub fn index_canonical(s: &mut State, value: Fe, extent: u32, frame: u32, site: u32) -> Step<u32> {
+    match field::index_canonical(value, extent) {
         Some(index) => Ok(index),
         None => Err(fail(s, Reason::IndexOutOfRange, frame, site, true, None)),
     }
@@ -295,11 +303,13 @@ pub fn load(s: &mut State, cell: u32, frame: u32, site: u32) -> Step<Fe> {
 
 #[inline]
 pub fn store(s: &mut State, cell: u32, value: Fe, frame: u32, site: u32) -> Step<()> {
-    if s.strict && s.assigned[cell as usize] {
-        return Err(fail(s, Reason::SignalReassigned, frame, site, true, Some(cell)));
+    if s.strict {
+        if s.assigned[cell as usize] {
+            return Err(fail(s, Reason::SignalReassigned, frame, site, true, Some(cell)));
+        }
+        s.assigned[cell as usize] = true;
     }
     s.signals[cell as usize] = value;
-    s.assigned[cell as usize] = true;
     Ok(())
 }
 
@@ -413,8 +423,8 @@ pub fn assert_true(s: &mut State, condition: Fe, frame: u32, site: u32) -> Step<
 
 /// The interpreter reports the last instruction it ran here; this names only the function.
 #[cold]
-pub fn missing_return(s: &mut State, site: u32) -> Halt {
-    s.fault = Fault { function: site_at(site).function, ..Fault::new(Reason::MissingReturn) };
+pub fn missing_return(s: &mut State, function: u32) -> Halt {
+    s.fault = Fault { function: Some(function), ..Fault::new(Reason::MissingReturn) };
     Halt
 }
 
