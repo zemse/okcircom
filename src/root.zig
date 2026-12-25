@@ -522,8 +522,10 @@ pub const SupportLoader = wasm.support.Loader;
 pub const WasmWant = struct { wat: bool, wasm: bool, inputs: bool = false, irout: bool = false };
 
 /// `<stem>_js/`'s files from a generator that observed the compilation's elaboration (`Request.observed`). The
-/// files are copied into `arena`; the text the module is encoded from stays in the generator's arena.
-pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, support: *SupportLoader, generator: *wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
+/// files are produced in `arena`, which no other thread may use meanwhile; the generator is only read, so
+/// `cppFiles` may run beside this. With both `.wat` and `.wasm` the commented text is rendered once and the
+/// module encoded from it, as the assembler skips comments.
+pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, support: *SupportLoader, generator: *const wasm.Generator, wire_signals: []const api.SignalId, want: WasmWant, reason: *[]const u8) api.Failure!WasmFiles {
     const files = wasm.loadFiles(arena, support, generator.prime) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => return error.Io,
@@ -535,18 +537,21 @@ pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, support
         reason.* = generator.reason orelse "this circuit";
         return error.UnsupportedFeature;
     };
-    for ([_]bool{ true, false }) |comments| {
-        if (comments and !want.wat) continue;
-        if (!comments and !want.wasm) continue;
-        const text = generator.wat(wire_signals, files.support, comments) catch |err| {
-            if (err == error.OutOfMemory) return error.OutOfMemory;
-            reason.* = generator.reason orelse "this circuit";
-            return error.UnsupportedFeature;
-        };
-        if (comments) {
-            out.wat = try arena.dupe(u8, text);
-            continue;
-        }
+    if (!want.wat and !want.wasm) return out;
+    // The text only the module needs is freed once it is encoded.
+    var scratch_state = std.heap.ArenaAllocator.init(allocator);
+    defer scratch_state.deinit();
+    const text_start = api.phases.begin();
+    const text = generator.wat(if (want.wat) arena else scratch_state.allocator(), wire_signals, files.support, want.wat) catch |err| {
+        if (err == error.OutOfMemory) return error.OutOfMemory;
+        reason.* = generator.reason orelse "this circuit";
+        return error.UnsupportedFeature;
+    };
+    api.phases.end("wasm.text", text_start);
+    if (want.wat) out.wat = text;
+    if (want.wasm) {
+        const assemble_start = api.phases.begin();
+        defer api.phases.end("wasm.assemble", assemble_start);
         const module = wasm.assemble(allocator, text) catch |err| {
             if (err == error.OutOfMemory) return error.OutOfMemory;
             reason.* = "text the assembler does not encode";
@@ -558,12 +563,30 @@ pub fn wasmFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, support
     return out;
 }
 
+/// `wasmFiles` for a thread of its own, with the arguments and the outcome.
+const WasmJob = struct {
+    arena: std.mem.Allocator,
+    allocator: std.mem.Allocator,
+    support: *SupportLoader,
+    generator: *const wasm.Generator,
+    wire_signals: []const api.SignalId,
+    want: WasmWant,
+    reason: []const u8 = "",
+    result: ?api.Failure!WasmFiles = null,
+
+    fn run(self: *WasmJob) void {
+        const wasm_start = api.phases.begin();
+        defer api.phases.end("wasm", wasm_start);
+        self.result = wasmFiles(self.arena, self.allocator, self.support, self.generator, self.wire_signals, self.want, &self.reason);
+    }
+};
+
 /// B40: `<stem>_cpp/` as `circom --c` writes it, from a generator that observed the compilation's elaboration
 /// with the `parallel` marks (`Request.observed`); `error.UnsupportedFeature` with `reason` set outside the C
 /// subset, `error.Io` with `loader.failure` set when Circom's support files cannot be had. With `inputs_log`,
 /// also the `--inputs` logs, and with `ir_log` the `--irout` files. The files are produced in a scratch arena
 /// over `allocator` and copied into `arena`.
-pub fn cppFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, loader: *SupportLoader, generator: *wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
+pub fn cppFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, loader: *SupportLoader, generator: *const wasm.Generator, wire_signals: []const api.SignalId, options: cpp.Options, inputs_log: ?*?[2][]const u8, ir_log: ?*?[]const IrLogFile, reason: *[]const u8) api.Failure!cpp.Output {
     const support = cpp.loadSupport(loader) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         error.MissingSupport => return error.Io,
@@ -1063,16 +1086,37 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     const start_start = api.phases.begin();
     try emission.start(compiled);
     api.phases.end("emit.start", start_start);
+    // The wasm producer runs on its own thread beside the C producer, each in its own arena.
+    var wasm_state = std.heap.ArenaAllocator.init(allocator);
+    defer wasm_state.deinit();
+    var cpp_state = std.heap.ArenaAllocator.init(allocator);
+    defer cpp_state.deinit();
+    var wasm_job: WasmJob = .{
+        .arena = wasm_state.allocator(),
+        .allocator = allocator,
+        .support = &support,
+        .generator = &generator,
+        .wire_signals = compiled.wire_signals,
+        .want = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout },
+    };
+    const wasm_thread: ?std.Thread = if ((cmd.wasm or cmd.wat) and cmd.c and request.options.threads != 1) std.Thread.spawn(.{}, WasmJob.run, .{&wasm_job}) catch null else null;
+    if ((cmd.wasm or cmd.wat) and wasm_thread == null) wasm_job.run();
+    var cpp_reason: []const u8 = "";
+    var cpp_inputs_log: ?[2][]const u8 = null;
+    var cpp_ir_log: ?[]const IrLogFile = null;
+    var cpp_result: ?api.Failure!cpp.Output = null;
+    if (cmd.c) {
+        const c_start = api.phases.begin();
+        defer api.phases.end("c", c_start);
+        cpp_result = cppFiles(cpp_state.allocator(), allocator, &support, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &cpp_inputs_log else null, if (cmd.irout) &cpp_ir_log else null, &cpp_reason);
+    }
+    if (wasm_thread) |thread| thread.join();
     var wasm_files: ?WasmFiles = null;
-    if (cmd.wasm or cmd.wat) {
-        var reason: []const u8 = "";
-        const want: WasmWant = .{ .wat = cmd.wat, .wasm = cmd.wasm, .inputs = cmd.inputs, .irout = cmd.irout };
-        const wasm_start = api.phases.begin();
-        defer api.phases.end("wasm", wasm_start);
-        wasm_files = wasmFiles(arena, allocator, &support, &generator, compiled.wire_signals, want, &reason) catch |e| {
+    if (wasm_job.result) |result| {
+        wasm_files = result catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
-                err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{reason}) catch {};
+                err.print("okcircom: error[UnsupportedFeature]: --wasm and --wat for {s} are not implemented yet (owner B39)\n", .{wasm_job.reason}) catch {};
                 return failedRun(err);
             }
             if (e == error.Io) return missingSupport(err, wasmFlags(cmd), support.failure);
@@ -1082,19 +1126,18 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var inputs_log: ?[2][]const u8 = if (wasm_files) |files| files.inputs_log else null;
     var ir_log: ?[]const IrLogFile = if (wasm_files) |files| files.ir_log else null;
     var cpp_files: ?cpp.Output = null;
-    if (cmd.c) {
-        var reason: []const u8 = "";
-        const c_start = api.phases.begin();
-        defer api.phases.end("c", c_start);
-        cpp_files = cppFiles(arena, allocator, &support, &generator, compiled.wire_signals, .{ .stem = cmd.stem, .sanity_check = cmd.sanity_check, .no_asm = cmd.no_asm, .prime = cmd.prime }, if (cmd.inputs) &inputs_log else null, if (cmd.irout) &ir_log else null, &reason) catch |e| {
+    if (cpp_result) |result| {
+        cpp_files = result catch |e| {
             if (e == error.OutOfMemory) return error.OutOfMemory;
             if (e == error.UnsupportedFeature) {
-                err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{reason}) catch {};
+                err.print("okcircom: error[UnsupportedFeature]: --c for {s} is not implemented yet (owner B40)\n", .{cpp_reason}) catch {};
                 return failedRun(err);
             }
             if (e == error.Io) return missingSupport(err, "--c", support.failure);
             return reportFailure(out, err, cmd, &report, e);
         };
+        if (cpp_inputs_log) |logs| inputs_log = logs;
+        if (cpp_ir_log) |files| ir_log = files;
     }
     // Both producers copied their files out.
     const generator_start = api.phases.begin();

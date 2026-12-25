@@ -105,7 +105,7 @@ pub const Output = struct {
 
 /// Generates `<stem>_cpp/` from a generator that observed the circuit's elaboration; `error.Unsupported`
 /// when the circuit is outside the subset, with `reason` set.
-pub fn generate(arena: std.mem.Allocator, generator: *wasm.Generator, witness: []const api.SignalId, support: Support, options: Options, reason: *[]const u8) error{ OutOfMemory, Unsupported }!Output {
+pub fn generate(arena: std.mem.Allocator, generator: *const wasm.Generator, witness: []const api.SignalId, support: Support, options: Options, reason: *[]const u8) error{ OutOfMemory, Unsupported }!Output {
     if (generator.reason) |why| {
         reason.* = why;
         return error.Unsupported;

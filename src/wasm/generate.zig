@@ -574,7 +574,7 @@ pub const Generator = struct {
 
     /// `main_input_list`: main's inputs by name, a bus input as every signal it holds under its qualified
     /// name, then the bus itself.
-    pub fn mainInputs(self: *Generator, a: std.mem.Allocator) error{ OutOfMemory, Unsupported }![]const emit.InputInfo {
+    pub fn mainInputs(self: *const Generator, a: std.mem.Allocator) error{ OutOfMemory, Unsupported }![]const emit.InputInfo {
         const instances = self.instances.items;
         const main = instances[instances.len - 1];
         var list: std.ArrayList(emit.InputInfo) = .empty;
@@ -603,7 +603,7 @@ pub const Generator = struct {
     }
 
     /// `get_qualified_names`.
-    fn qualified(self: *Generator, a: std.mem.Allocator, list: *std.ArrayList(emit.InputInfo), bus: usize, start: usize, prefix: []const u8) error{OutOfMemory}!void {
+    fn qualified(self: *const Generator, a: std.mem.Allocator, list: *std.ArrayList(emit.InputInfo), bus: usize, start: usize, prefix: []const u8) error{OutOfMemory}!void {
         for (self.buses.items[bus].fields) |field| {
             const name = try std.mem.concat(a, u8, &.{ prefix, ".", field.name });
             const inner = field.bus orelse {
@@ -624,7 +624,7 @@ pub const Generator = struct {
     }
 
     /// `get_info_buses`: per bus instance, its fields in declaration order.
-    pub fn busFields(self: *Generator, a: std.mem.Allocator) error{OutOfMemory}![]const []const emit.FieldDef {
+    pub fn busFields(self: *const Generator, a: std.mem.Allocator) error{OutOfMemory}![]const []const emit.FieldDef {
         const out = try a.alloc([]const emit.FieldDef, self.buses.items.len);
         for (out, self.buses.items) |*slot, bus| {
             const fields = try a.alloc(emit.FieldDef, bus.fields.len);
@@ -635,7 +635,7 @@ pub const Generator = struct {
     }
 
     /// `--irout`: `ir_log/template_<id>.txt` for every template instance, then `ir_log/function_<id>.txt`.
-    pub fn irLog(self: *Generator, a: std.mem.Allocator) error{ OutOfMemory, Unsupported }![]const LogFile {
+    pub fn irLog(self: *const Generator, a: std.mem.Allocator) error{ OutOfMemory, Unsupported }![]const LogFile {
         if (self.reason != null) return error.Unsupported;
         var files: std.ArrayList(LogFile) = .empty;
         for (self.instances.items, 0..) |instance, id| {
@@ -651,7 +651,7 @@ pub const Generator = struct {
 
     /// `--inputs`: `log_input_signals.txt` (`write_main_inputs_log_old`) and `log_input_signals_new.txt`
     /// (`write_main_inputs_log_new`, a bus's fields in name order as its `BTreeMap` keeps them).
-    pub fn inputsLog(self: *Generator, a: std.mem.Allocator) error{OutOfMemory}![2][]const u8 {
+    pub fn inputsLog(self: *const Generator, a: std.mem.Allocator) error{OutOfMemory}![2][]const u8 {
         const instances = self.instances.items;
         const main = instances[instances.len - 1];
         var old: std.Io.Writer.Allocating = .init(a);
@@ -664,7 +664,7 @@ pub const Generator = struct {
         return .{ old.written(), new.written() };
     }
 
-    fn inputLine(self: *Generator, a: std.mem.Allocator, out: *std.Io.Writer, name: []const u8, dims: []const usize, bus: ?usize) error{OutOfMemory}!void {
+    fn inputLine(self: *const Generator, a: std.mem.Allocator, out: *std.Io.Writer, name: []const u8, dims: []const usize, bus: ?usize) error{OutOfMemory}!void {
         const length = translate.product(dims);
         const id = bus orelse {
             out.print("{s} {d} 0\n", .{ name, length }) catch return error.OutOfMemory;
@@ -720,10 +720,10 @@ pub const Generator = struct {
 
     pub const Support = emit.Support;
 
-    /// The `.wat` text; null with `reason` set when the circuit is outside the subset.
-    pub fn wat(self: *Generator, witness: []const api.SignalId, support: Support, comments: bool) error{ OutOfMemory, Unsupported }![]const u8 {
+    /// The `.wat` text in `a`; null with `reason` set when the circuit is outside the subset. It only reads the
+    /// generator, so the C producer may read it at the same time.
+    pub fn wat(self: *const Generator, a: std.mem.Allocator, witness: []const api.SignalId, support: Support, comments: bool) error{ OutOfMemory, Unsupported }![]const u8 {
         if (self.reason != null) return error.Unsupported;
-        const a = self.arena;
         const instances = self.instances.items;
         if (instances.len == 0) return error.Unsupported;
         const main = instances[instances.len - 1];

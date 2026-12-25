@@ -71,10 +71,13 @@ pub const Loader = struct {
     }
 
     /// `<dir>/<name>` with SHA-256 `digest` (lower-case hex); `error.MissingSupport` with `failure` set when
-    /// no source has it.
+    /// no source has it. A file loaded before is found without allocating, so threads may read it at once.
     pub fn load(self: *Loader, dir: Dir, name: []const u8, digest: []const u8) error{ OutOfMemory, MissingSupport }![]const u8 {
+        var buffer: [std.fs.max_path_bytes]u8 = undefined;
+        if (std.fmt.bufPrint(&buffer, "{s}" ++ std.fs.path.sep_str ++ "{s}", .{ @tagName(dir), name })) |key| {
+            if (self.loaded.get(key)) |bytes| return bytes;
+        } else |_| {}
         const relative = try std.fs.path.join(self.arena, &.{ @tagName(dir), name });
-        if (self.loaded.get(relative)) |bytes| return bytes;
         const bytes = try self.find(dir, name, relative, digest);
         try self.loaded.put(self.arena, relative, bytes);
         return bytes;
