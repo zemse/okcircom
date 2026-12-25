@@ -64,18 +64,12 @@ fn sub_raw(a: &Fe, b: &Fe) -> (Fe, bool) {
     (out, borrow)
 }
 
-/// `a - p` when `a >= p`, without branching on the values.
-#[inline]
 fn reduce(a: Fe) -> Fe {
-    let (difference, borrow) = sub_raw(&a, &MODULUS);
-    select(borrow, &a, &difference)
-}
-
-/// `a` when `keep`, else `b`, without branching.
-#[inline]
-fn select(keep: bool, a: &Fe, b: &Fe) -> Fe {
-    let mask = (keep as u64).wrapping_neg();
-    std::array::from_fn(|limb| (a[limb] & mask) | (b[limb] & !mask))
+    if less(&a, &MODULUS) {
+        a
+    } else {
+        sub_raw(&a, &MODULUS).0
+    }
 }
 
 pub fn add(a: Fe, b: Fe) -> Fe {
@@ -91,8 +85,11 @@ pub fn add(a: Fe, b: Fe) -> Fe {
 
 pub fn sub(a: Fe, b: Fe) -> Fe {
     let (difference, borrow) = sub_raw(&a, &b);
-    let mask = (borrow as u64).wrapping_neg();
-    add_raw(&difference, &std::array::from_fn(|limb| MODULUS[limb] & mask)).0
+    if borrow {
+        add_raw(&difference, &MODULUS).0
+    } else {
+        difference
+    }
 }
 
 pub fn neg(a: Fe) -> Fe {
@@ -251,34 +248,29 @@ pub fn pow(base: Fe, exponent: Fe) -> Fe {
     result
 }
 
-/// `a >> 1`.
-fn half(a: &Fe) -> Fe {
-    let mut out = ZERO;
-    for limb in 0..LIMBS {
-        out[limb] = a[limb] >> 1;
-        if limb + 1 < LIMBS {
-            out[limb] |= a[limb + 1] << 63;
-        }
-    }
-    out
+/// `a >> bits`, for `0 < bits < 64`.
+fn shift_right_small(a: &Fe, bits: u32) -> Fe {
+    std::array::from_fn(|at| (a[at] >> bits) | (limb(a, at + 1) << (64 - bits)))
 }
 
-/// `x / 2 mod p` for `x < p`.
-fn halve(x: &Fe) -> Fe {
-    if x[0] & 1 == 0 {
-        half(x)
-    } else {
-        let (sum, carry) = add_raw(x, &MODULUS);
-        let mut out = half(&sum);
-        if carry {
-            out[LIMBS - 1] |= 1 << 63;
-        }
-        out
+/// `x / 2^bits mod p` for `x < p` and `0 < bits < 64`: adds the multiple of p that clears the low
+/// `bits` bits, then shifts. The sum stays below `2^64 * p`, and the result below p.
+fn halve_by(x: &Fe, bits: u32) -> Fe {
+    let m = x[0].wrapping_mul(INV) & ((1 << bits) - 1);
+    let mut sum = [0u64; 5];
+    let mut carry: u64 = 0;
+    for limb in 0..LIMBS {
+        let s = m as u128 * MODULUS[limb] as u128 + x[limb] as u128 + carry as u128;
+        sum[limb] = s as u64;
+        carry = (s >> 64) as u64;
     }
+    sum[LIMBS] = carry;
+    std::array::from_fn(|limb| (sum[limb] >> bits) | (sum[limb + 1] << (64 - bits)))
 }
 
 /// Binary extended Euclid on the Montgomery value `aR`, giving `a^-1 R^-1`; the product with `R^3`
-/// is `a^-1 R`. Several times faster than Fermat's `a^(p-2)`.
+/// is `a^-1 R`. Each run of zero bits shifts out at once. Several times faster than Fermat's
+/// `a^(p-2)`.
 pub fn inverse(a: Fe) -> Result<Fe, DivisionByZero> {
     if a == ZERO {
         return Err(DivisionByZero);
@@ -290,12 +282,14 @@ pub fn inverse(a: Fe) -> Result<Fe, DivisionByZero> {
     let mut x2 = ZERO;
     while u != one && v != one {
         while u[0] & 1 == 0 {
-            u = half(&u);
-            x1 = halve(&x1);
+            let bits = u[0].trailing_zeros().min(63);
+            u = shift_right_small(&u, bits);
+            x1 = halve_by(&x1, bits);
         }
         while v[0] & 1 == 0 {
-            v = half(&v);
-            x2 = halve(&x2);
+            let bits = v[0].trailing_zeros().min(63);
+            v = shift_right_small(&v, bits);
+            x2 = halve_by(&x2, bits);
         }
         if !less(&u, &v) {
             u = sub_raw(&u, &v).0;
