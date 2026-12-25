@@ -5,11 +5,12 @@ const lanes = @import("lanes.zig");
 
 /// Validates every record and returns the exact encoded length without writing.
 pub fn check(circuit: api.ArtifactCircuit) api.Failure!u64 {
-    return checkRange(circuit, null, 0, circuit.symbols.len);
+    // Without names nothing is allocated.
+    return checkRange(std.heap.page_allocator, circuit, null, 0, circuit.symbols.len);
 }
 
 /// Names for symbols that carry none: symbol `i` is signal `i + 1` of `names`, and its name is the two
-/// `names.parts` joined by a dot, written from those parts without being built.
+/// `Seek.parts` joined by a dot, written from those parts without being built.
 pub const Names = struct {
     names: api.SignalNames,
     /// The circuit carries no symbols: symbol `i` is signal `i + 1`, its label its index and its instance its
@@ -32,29 +33,30 @@ fn symbolAt(circuit: api.ArtifactCircuit, names: ?Names, index: usize, seek: *ap
     return .{ .label = index + 1, .wire = circuit.signal_to_wire[index + 1], .instance = @fromBackingInt(node), .name = "" };
 }
 
-/// The pieces of symbol `index`'s name.
-fn nameOf(names: ?Names, symbol: api.Symbol, index: usize, seek: *api.SignalNames.Seek) api.Failure![3][]const u8 {
+/// The pieces of symbol `index`'s name, its path built in `seek` with `scratch`.
+fn nameOf(scratch: std.mem.Allocator, names: ?Names, symbol: api.Symbol, index: usize, seek: *api.SignalNames.Seek) api.Failure![3][]const u8 {
     const lazy = names orelse return .{ symbol.name, "", "" };
     if (index + 1 >= lazy.names.count) return error.InvalidCircuit;
-    const path, const local = lazy.names.parts(seek.find(lazy.names, index + 1), index + 1);
+    const path, const local = try seek.parts(scratch, lazy.names, index + 1);
     return .{ path, ".", local };
 }
 
-fn checkRange(circuit: api.ArtifactCircuit, names: ?Names, first: usize, end: usize) api.Failure!u64 {
+fn checkRange(scratch: std.mem.Allocator, circuit: api.ArtifactCircuit, names: ?Names, first: usize, end: usize) api.Failure!u64 {
     var length: u64 = 0;
-    // The first part searched last, which symbols of one instance share as their path.
-    var searched: []const u8 = "";
+    // The instance whose path was searched last, which its symbols share.
+    var searched: ?u32 = null;
     var seek: api.SignalNames.Seek = .{};
+    defer seek.deinit(scratch);
     for (first..end) |index| {
         const symbol = try symbolAt(circuit, names, index, &seek);
         if (symbol.label >= circuit.label_count) return error.InvalidCircuit;
         if (symbol.wire) |wire| if (wire.index() >= circuit.wire_to_label.len) return error.InvalidCircuit;
-        const name = try nameOf(names, symbol, index, &seek);
+        const name = try nameOf(scratch, names, symbol, index, &seek);
         const name_length = name[0].len + name[1].len + name[2].len;
         if (name_length == 0) return error.InvalidCircuit;
-        if (name[0].ptr != searched.ptr or name[0].len != searched.len) {
+        if (names == null or seek.built != searched) {
             if (std.mem.indexOfScalar(u8, name[0], '\n') != null) return error.InvalidCircuit;
-            searched = name[0];
+            searched = seek.built;
         }
         for (name[1..]) |part| if (std.mem.indexOfScalar(u8, part, '\n') != null) return error.InvalidCircuit;
         const wire_length = if (symbol.wire) |wire| decimal.length(wire.index()) else 2;
@@ -76,21 +78,22 @@ const Records = struct {
     offsets: []u64,
     buffer: []u8 = &.{},
 
-    fn measure(self: *const Records, _: std.mem.Allocator, chunk: usize) api.Failure!void {
-        self.lengths[chunk] = try checkRange(self.circuit, self.names, self.plan.begin(chunk), self.plan.end(chunk));
+    fn measure(self: *const Records, scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
+        self.lengths[chunk] = try checkRange(scratch, self.circuit, self.names, self.plan.begin(chunk), self.plan.end(chunk));
     }
 
-    fn write(self: *const Records, _: std.mem.Allocator, chunk: usize) api.Failure!void {
-        try self.render(chunk, self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
+    fn write(self: *const Records, scratch: std.mem.Allocator, chunk: usize) api.Failure!void {
+        try self.render(scratch, chunk, self.buffer[self.offsets[chunk]..][0..self.lengths[chunk]]);
     }
 
     /// Writes the chunk's measured records into `bytes`, its exact length.
-    fn render(self: *const Records, chunk: usize, bytes: []u8) api.Failure!void {
+    fn render(self: *const Records, scratch: std.mem.Allocator, chunk: usize, bytes: []u8) api.Failure!void {
         var writer: std.Io.Writer = .fixed(bytes);
         var seek: api.SignalNames.Seek = .{};
+        defer seek.deinit(scratch);
         for (self.plan.begin(chunk)..self.plan.end(chunk)) |index| {
             const symbol = try symbolAt(self.circuit, self.names, index, &seek);
-            emit(&writer, symbol, try nameOf(self.names, symbol, index, &seek)) catch return error.Io;
+            emit(&writer, symbol, try nameOf(scratch, self.names, symbol, index, &seek)) catch return error.Io;
         }
         std.debug.assert(writer.end == writer.buffer.len);
     }
@@ -140,8 +143,8 @@ pub fn stream(allocator: std.mem.Allocator, circuit: api.ArtifactCircuit, names:
 }
 
 /// `Records.render` for `lanes.stream`.
-fn renderInto(records: *const Records, _: std.mem.Allocator, chunk: usize, bytes: []u8) api.Failure!void {
-    try records.render(chunk, bytes);
+fn renderInto(records: *const Records, scratch: std.mem.Allocator, chunk: usize, bytes: []u8) api.Failure!void {
+    try records.render(scratch, chunk, bytes);
 }
 
 /// Writes `label,wire,component,name\n` per symbol in the supplied order, with `-1` for an eliminated wire.
@@ -210,8 +213,10 @@ test "names written from their parts match built names past the lane threshold" 
     const count = 30_000;
     const locals = try arena.alloc([]const u8, 100);
     for (locals, 0..) |*local, index| local.* = try std.fmt.allocPrint(arena, "x[{d}]", .{index});
-    const instances = try arena.alloc(api.SignalNames.Instance, count / 100 + 1);
-    for (instances, 0..) |*instance, index| instance.* = .{ .path = try std.fmt.allocPrint(arena, "main.c[{d}]", .{index}), .first = @intCast(1 + 100 * index) };
+    // Main owns no signal of its own: `c[i]`, its child, owns 100 from `1 + 100 * i`.
+    const instances = try arena.alloc(api.SignalNames.Instance, count / 100 + 2);
+    instances[0] = .{ .first = 1, .label = "main" };
+    for (instances[1..], 0..) |*instance, index| instance.* = .{ .first = @intCast(1 + 100 * index), .label = try std.fmt.allocPrint(arena, "c[{d}]", .{index}) };
     const names: Names = .{ .names = .{ .instances = instances, .count = count + 1, .locals = &.{locals} } };
     const built = try arena.alloc(api.Symbol, count);
     const bare = try arena.alloc(api.Symbol, count);
@@ -266,11 +271,11 @@ test "names written from their parts match built names past the lane threshold" 
     try stream(allocator, derived, from_signals, layout, &Pieces{ .buffer = streamed });
     try std.testing.expectEqualStrings(expected_wired.value, streamed);
     // A newline in an instance's path, searched once for its symbols in a chunk, or in a local name.
-    const path = instances[250].path;
-    instances[250].path = "main.c\n";
+    const label = instances[251].label;
+    instances[251].label = "c\n";
     try std.testing.expectError(error.InvalidCircuit, encode(allocator, derived, from_signals));
     try std.testing.expectError(error.InvalidCircuit, measure(arena, derived, from_signals));
-    instances[250].path = path;
+    instances[251].label = label;
     const local = locals[57];
     locals[57] = "x\n";
     try std.testing.expectError(error.InvalidCircuit, measure(arena, derived, from_signals));

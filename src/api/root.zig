@@ -515,18 +515,21 @@ pub const RawCircuit = struct {
     }
 };
 
-/// The full `.sym` names of a raw circuit's signals, kept as each component instance's path and its template's
-/// local names: signal `i` is local `i - first` of its instance, the last one with `first` at most `i`, whose
-/// `node` is the signal's `instance`.
+/// The full `.sym` names of a raw circuit's signals, kept as the component instance tree and its templates' local
+/// names: signal `i` is local `i - first` of its instance, the last one with `first` at most `i`, whose `node` is the
+/// signal's `instance`.
 pub const SignalNames = struct {
-    /// In signal order: each instance's own signals come before those of the instances after it.
+    /// In signal order: each instance's own signals come before those of the instances after it, and its parent
+    /// before it.
     instances: []const Instance,
     /// How many signals the circuit has.
     count: u32,
     /// Per DAG node, its locals' names in local order.
     locals: []const []const []const u8,
 
-    pub const Instance = struct { path: []const u8, first: u32, node: u32 = 0 };
+    /// A component instance: its parent (unused for main, the first), first signal and DAG node, and the label its
+    /// parent gives it, `main` for main. Its path is its ancestors' labels and its own joined by dots.
+    pub const Instance = struct { parent: u32 = 0, first: u32, node: u32 = 0, label: []const u8 };
 
     /// The instance of signal `index`; zero for the constant one.
     pub fn instanceOf(self: SignalNames, index: usize) u32 {
@@ -539,9 +542,23 @@ pub const SignalNames = struct {
         return @intCast(low -| 1);
     }
 
-    /// The instances of ascending signals, each found from the one before.
+    /// The instances of ascending signals, each found from the one before, and the path of the last one, built
+    /// from the part it shares with the one before.
     pub const Seek = struct {
         instance: ?u32 = null,
+        /// The instance whose path `path` holds.
+        built: ?u32 = null,
+        path: std.ArrayList(u8) = .empty,
+        /// The instances `path` goes through, main first, each with where its label ends in `path`.
+        chain: std.ArrayList([2]u32) = .empty,
+        /// The instances `build` adds to `chain`, deepest first.
+        pending: std.ArrayList(u32) = .empty,
+
+        pub fn deinit(self: *Seek, gpa: std.mem.Allocator) void {
+            self.path.deinit(gpa);
+            self.chain.deinit(gpa);
+            self.pending.deinit(gpa);
+        }
 
         pub fn find(self: *Seek, names: SignalNames, index: usize) u32 {
             var at = self.instance orelse names.instanceOf(index);
@@ -549,18 +566,51 @@ pub const SignalNames = struct {
             self.instance = at;
             return at;
         }
+
+        /// The instance path and the local name that `name` joins with a dot, the path valid until the next call.
+        pub fn parts(self: *Seek, gpa: std.mem.Allocator, names: SignalNames, index: usize) error{ OutOfMemory, InvalidCircuit }![2][]const u8 {
+            const at = self.find(names, index);
+            if (self.built != at) try self.build(gpa, names, at);
+            const found = names.instances[at];
+            return .{ self.path.items, names.locals[found.node][index - found.first] };
+        }
+
+        /// Makes `path` instance `at`'s: back to its deepest ancestor on `chain`, then down to it. Rejects a parent
+        /// that does not come first.
+        fn build(self: *Seek, gpa: std.mem.Allocator, names: SignalNames, at: u32) error{ OutOfMemory, InvalidCircuit }!void {
+            self.built = null;
+            self.pending.clearRetainingCapacity();
+            var up = at;
+            var kept = self.chain.items.len;
+            while (true) {
+                while (kept > 0 and self.chain.items[kept - 1][0] > up) kept -= 1;
+                if (kept > 0 and self.chain.items[kept - 1][0] == up) break;
+                try self.pending.append(gpa, up);
+                if (up == 0) break;
+                const parent = names.instances[up].parent;
+                if (parent >= up) return error.InvalidCircuit;
+                up = parent;
+            }
+            self.chain.shrinkRetainingCapacity(kept);
+            self.path.shrinkRetainingCapacity(if (kept > 0) self.chain.items[kept - 1][1] else 0);
+            var pending = self.pending.items.len;
+            while (pending > 0) {
+                pending -= 1;
+                const instance = self.pending.items[pending];
+                if (self.path.items.len > 0) try self.path.append(gpa, '.');
+                try self.path.appendSlice(gpa, names.instances[instance].label);
+                try self.chain.append(gpa, .{ instance, @intCast(self.path.items.len) });
+            }
+            self.built = at;
+        }
     };
 
     /// The name of signal `index`, allocated in `arena`.
-    pub fn name(self: SignalNames, arena: std.mem.Allocator, index: usize) error{OutOfMemory}![]const u8 {
-        const path, const local = self.parts(self.instanceOf(index), index);
-        return std.mem.concat(arena, u8, &.{ path, ".", local });
-    }
-
-    /// The instance path and the local name that `name` joins with a dot, for signal `index` of `instance`.
-    pub fn parts(self: SignalNames, instance: u32, index: usize) [2][]const u8 {
-        const found = self.instances[instance];
-        return .{ found.path, self.locals[found.node][index - found.first] };
+    pub fn name(self: SignalNames, arena: std.mem.Allocator, index: usize) error{ OutOfMemory, InvalidCircuit }![]const u8 {
+        var seek: Seek = .{};
+        defer seek.deinit(arena);
+        const prefix, const local = try seek.parts(arena, self, index);
+        return std.mem.concat(arena, u8, &.{ prefix, ".", local });
     }
 };
 
@@ -622,10 +672,10 @@ test "IDs are distinct and reject overflow" {
 test "a signal's instance is the last one starting at or before it" {
     // Main owns 1 and 2; the next instance has no signals of its own, its child owns 3 to 6, the last owns 7.
     const instances = [_]SignalNames.Instance{
-        .{ .path = "main", .first = 1, .node = 3 },
-        .{ .path = "main.a", .first = 3, .node = 0 },
-        .{ .path = "main.a.b", .first = 3, .node = 1 },
-        .{ .path = "main.c", .first = 7, .node = 2 },
+        .{ .first = 1, .node = 3, .label = "main" },
+        .{ .parent = 0, .first = 3, .node = 0, .label = "a" },
+        .{ .parent = 1, .first = 3, .node = 1, .label = "b" },
+        .{ .parent = 0, .first = 7, .node = 2, .label = "c[2]" },
     };
     const names: SignalNames = .{ .instances = &instances, .count = 8, .locals = &.{ &.{}, &.{ "x", "y", "z", "w" }, &.{"v"}, &.{ "out", "in" } } };
     const expected = [_]u32{ 0, 0, 0, 2, 2, 2, 2, 3 };
@@ -639,6 +689,12 @@ test "a signal's instance is the last one starting at or before it" {
     var arena: std.heap.ArenaAllocator = .init(std.testing.allocator);
     defer arena.deinit();
     try std.testing.expectEqualStrings("main.a.b.z", try names.name(arena.allocator(), 5));
+    try std.testing.expectEqualStrings("main.c[2].v", try names.name(arena.allocator(), 7));
+    try std.testing.expectEqualStrings("main.out", try names.name(arena.allocator(), 1));
+    var looped = instances;
+    looped[2].parent = 2;
+    const broken: SignalNames = .{ .instances = &looped, .count = 8, .locals = names.locals };
+    try std.testing.expectError(error.InvalidCircuit, broken.name(arena.allocator(), 5));
     const circuit: RawCircuit = .{ .signals = &.{}, .constraints = &.{}, .protected_signals = &.{}, .public_outputs = 1, .public_inputs = 0, .private_inputs = 1, .label_count = 8, .names = names };
     try std.testing.expectEqual(@as(usize, 8), circuit.signalCount());
     try std.testing.expectEqual(.constant, circuit.signal(0).kind);

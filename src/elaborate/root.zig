@@ -123,8 +123,10 @@ const Assembly = struct {
     instances: []ir.Instance,
     /// Whether the witness plan is built: its instances here, the bodies and function copies in `assemble`.
     plan: bool,
-    /// Without names, each instance's path, first signal and node, for `api.SignalNames`.
+    /// Without names, each instance's parent, first signal, node and label, for `api.SignalNames`, and per node its
+    /// edges' labels.
     paths: []api.SignalNames.Instance = &.{},
+    labels: []const []const []const u8 = &.{},
     /// Per node, its subtree's sizes; a subtree of at most `grain` rows and terms goes to a lane.
     subtree: []const Sizes,
     /// Per node, its own rows flattened, which every visit of the node copies.
@@ -136,15 +138,15 @@ const Assembly = struct {
     uses: std.ArrayList(api.CustomGates.Use) = .empty,
     protected: std.ArrayList(api.SignalId) = .empty,
 
-    /// Visits one component subtree at `offset`, filling from `at` on; returns its witness instance. With
-    /// `tasks`, subtrees of at most `grain` rows and terms and the chunks of a node of more than `chunk_rows` rows are
-    /// left there, `at` moved past them.
-    fn visit(self: *Assembly, arena: std.mem.Allocator, at: *Cursor, node_index: u32, offset: u32, path: []const u8, tasks: ?*std.ArrayList(Task)) api.Failure!api.InstanceId {
+    /// Visits one component subtree at `offset`, filling from `at` on; returns its witness instance. Its path is
+    /// `path` with names, else its parent's and `label`. With `tasks`, subtrees of at most `grain` rows and terms and
+    /// the chunks of a node of more than `chunk_rows` rows are left there, `at` moved past them.
+    fn visit(self: *Assembly, arena: std.mem.Allocator, at: *Cursor, node_index: u32, offset: u32, path: []const u8, parent: u32, label: []const u8, tasks: ?*std.ArrayList(Task)) api.Failure!api.InstanceId {
         const node = self.nodes[node_index];
         const instance = try api.InstanceId.fromIndex(at.instance);
         at.instance += 1;
         const main = node_index == self.root and offset == 0;
-        if (self.paths.len > 0) self.paths[instance.index()] = .{ .path = path, .first = offset + 1, .node = node_index };
+        if (self.paths.len > 0) self.paths[instance.index()] = .{ .parent = parent, .first = offset + 1, .node = node_index, .label = label };
         const owned = try arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
         if (self.paths.len == 0 or owned.len > 0) for (node.locals, 1..) |local, position| {
             const id = offset + @as(u32, @intCast(position));
@@ -173,24 +175,25 @@ const Assembly = struct {
         }
         const own = self.subtree[node_index];
         if (tasks) |list| if (own.chunks.len > 0) {
-            for (own.chunks, 0..) |start, chunk| try list.append(arena, .{ .node = node_index, .offset = offset, .path = path, .at = .{ .row = at.row + chunk * chunk_rows, .term = at.term + start }, .chunk = @intCast(chunk) });
+            for (own.chunks, 0..) |start, chunk| try list.append(arena, .{ .node = node_index, .offset = offset, .at = .{ .row = at.row + chunk * chunk_rows, .term = at.term + start }, .chunk = @intCast(chunk) });
             at.row += self.flats[node_index].counts.len;
             at.term += own.own_terms;
         };
         if (tasks == null or own.chunks.len == 0) self.fill(at, node_index, 0, self.flats[node_index].counts.len, offset);
         const children = try arena.alloc(api.InstanceId, if (self.plan) node.edges.len else 0);
         for (node.edges, 0..) |edge, position| {
-            const child_path = try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, edge.label });
+            const child_path = if (self.paths.len > 0) "" else try std.fmt.allocPrint(arena, "{s}.{s}", .{ path, edge.label });
+            const child_label = if (self.paths.len > 0) self.labels[node_index][position] else "";
             const sizes = self.subtree[edge.child];
             if (tasks) |list| if (sizes.rows + sizes.terms <= self.grain) {
-                try list.append(arena, .{ .node = edge.child, .offset = offset + edge.in_number, .path = child_path, .at = at.* });
+                try list.append(arena, .{ .node = edge.child, .offset = offset + edge.in_number, .path = child_path, .parent = @intCast(instance.index()), .label = child_label, .at = at.* });
                 if (self.plan) children[position] = try api.InstanceId.fromIndex(at.instance);
                 at.row += sizes.rows;
                 at.term += sizes.terms;
                 at.instance += sizes.instances;
                 continue;
             };
-            const child = try self.visit(arena, at, edge.child, offset + edge.in_number, child_path, tasks);
+            const child = try self.visit(arena, at, edge.child, offset + edge.in_number, child_path, @intCast(instance.index()), child_label, tasks);
             if (self.plan) children[position] = child;
         }
         if (!self.plan) return instance;
@@ -253,7 +256,7 @@ const Assembly = struct {
                             state.assembly.fill(&at, task.node, begin, @min(state.assembly.flats[task.node].counts.len, begin + chunk_rows), task.offset);
                             continue;
                         }
-                        _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, null) catch |err| {
+                        _ = state.assembly.visit(lane.allocator(), &at, task.node, task.offset, task.path, task.parent, task.label, null) catch |err| {
                             state.failures[index] = err;
                         };
                     }
@@ -349,9 +352,9 @@ const Flat = struct {
 /// Where a visit writes next: its row, term and witness instance.
 const Cursor = struct { row: usize = 0, term: usize = 0, instance: usize = 0 };
 
-/// A subtree left for a lane: its node, signal offset, path and where it starts filling; with `chunk`, only
-/// that chunk of the node's own rows.
-const Task = struct { node: u32, offset: u32, path: []const u8, at: Cursor, chunk: ?u32 = null };
+/// A subtree left for a lane: its node, signal offset, path (or parent and label) and where it starts filling;
+/// with `chunk`, only that chunk of the node's own rows.
+const Task = struct { node: u32, offset: u32, path: []const u8 = "", parent: u32 = 0, label: []const u8 = "", at: Cursor, chunk: ?u32 = null };
 
 /// Lanes that fill the raw circuit's subtrees.
 const max_lanes = 12;
@@ -452,6 +455,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
         .flats = try Flat.of(scratch, nodes, subtree, lanes),
     };
     const local_names = if (names) &.{} else try localNames(arena, nodes);
+    if (!names) assembly.labels = try edgeLabels(arena, nodes);
     const inputs = try arena.alloc(api.SignalId, main.inputs);
     var position: usize = 0;
     for (main.locals, 1..) |local, id| {
@@ -474,7 +478,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
     var tasks: std.ArrayList(Task) = .empty;
     var at: Cursor = .{};
     const top = api.phases.begin();
-    const main_instance = try assembly.visit(arena, &at, root, 0, "main", if (parallel) &tasks else null);
+    const main_instance = try assembly.visit(arena, &at, root, 0, "main", 0, "main", if (parallel) &tasks else null);
     api.phases.end("assemble.top", top);
     std.debug.assert(at.row == sizes.rows and at.term == sizes.terms and at.instance == sizes.instances);
     const filled = api.phases.begin();
@@ -537,6 +541,17 @@ fn shapesOf(arena: std.mem.Allocator, nodes: []const execute.Node, names: bool) 
         };
     }
     return copies;
+}
+
+/// Per node, its edges' labels, copied out of the executor's scratch.
+fn edgeLabels(arena: std.mem.Allocator, nodes: []const execute.Node) error{OutOfMemory}![]const []const []const u8 {
+    const table = try arena.alloc([]const []const u8, nodes.len);
+    for (table, nodes) |*labels, node| {
+        const copies = try arena.alloc([]const u8, node.edges.len);
+        for (copies, node.edges) |*copy, edge| copy.* = try arena.dupe(u8, edge.label);
+        labels.* = copies;
+    }
+    return table;
 }
 
 /// Per node, its locals' names, copied out of the executor's scratch.
