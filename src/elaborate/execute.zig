@@ -2657,6 +2657,7 @@ pub const Executor = struct {
             },
             .custom = if (definition.custom) try self.customNode(frame, arguments orelse return self.malformed(null), correspondence) else null,
         });
+        api.progress.completeOne();
         const entry = try self.instances.getOrPut(self.scratch, .{ .template = frame.template, .params = frame.params });
         if (!entry.found_existing) entry.value_ptr.* = index;
         if (frame.raw) |at| self.rows.?.restore(at);

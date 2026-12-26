@@ -66,6 +66,8 @@ pub const Directory = struct {
     /// The first `published` artifacts are in place, including after a failed commit.
     published: usize = 0,
     committed: bool = false,
+    /// Where each file `write` writes shows on the progress display.
+    progress: std.Progress.Node = .none,
 
     pub fn init(io: Io, dir: Dir) Directory {
         return .{ .io = io, .dir = dir };
@@ -107,6 +109,8 @@ pub const Directory = struct {
 
     fn write(raw: *anyopaque, metadata: api.ArtifactMetadata, bytes: []const u8) api.Failure!void {
         const self: *Directory = @ptrCast(@alignCast(raw));
+        const node = self.progress.start(metadata.path, 0);
+        defer node.end();
         const file = try self.create(metadata);
         defer file.close(self.io);
         writeAll(self.io, file, bytes) catch return error.Io;

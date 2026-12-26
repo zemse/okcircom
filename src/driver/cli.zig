@@ -1,9 +1,9 @@
 //! `okcircom` arguments: the command line of Circom v2.2.3 as clap 2.34 parses it (circom/src/input_user.rs,
 //! clap's app/parser.rs, validator.rs, usage.rs and errors.rs), with the same flags, options, defaults, value
 //! forms, `--` handling, help, version and error texts, plus the okcircom extensions `--wtns`,
-//! `--strict-witness`, `--zig`, `--rust`, `--json-bin`, `--okcircomsub` and `--threads`, and the aliases
-//! `--witness-cpp` (`--c`) and `--witness-rust` (`--rust`). `settle` then applies circom's own input checks in
-//! its order. `okcircom o2-substitution` is a command of okcircom's own (`parseSubstitution`).
+//! `--strict-witness`, `--zig`, `--rust`, `--json-bin`, `--okcircomsub`, `--threads` and `--no-progress`, and
+//! the aliases `--witness-cpp` (`--c`) and `--witness-rust` (`--rust`). `settle` then applies circom's own input
+//! checks in its order. `okcircom o2-substitution` is a command of okcircom's own (`parseSubstitution`).
 const std = @import("std");
 const api = @import("api");
 const version_options = @import("version_options");
@@ -57,6 +57,7 @@ const args = [_]Arg{
     .{ .name = "okcircom_json_bin", .long = "json-bin", .extension = true },
     .{ .name = "okcircom_okcircomsub", .long = "okcircomsub", .extension = true },
     .{ .name = "okcircom_threads", .long = "threads", .value = "count", .extension = true },
+    .{ .name = "okcircom_no_progress", .long = "no-progress", .extension = true },
 };
 
 /// okcircom's other long names for an argument: an alias counts as an occurrence of its argument, so giving
@@ -67,7 +68,7 @@ const aliases = [_]struct { long: []const u8, id: Id }{
 };
 
 /// `args` positions, in the same order.
-const Id = enum { O0, O1, O2, json, irout, inspect, simplification_substitution, sym, r1cs, wasm, wat, no_asm, c, parallel, inputs, verbose, no_init, old_heuristics, help, version, O2round, output, sanity_check, link, prime, wtns, strict_witness, zig, rust, json_bin, okcircomsub, threads };
+const Id = enum { O0, O1, O2, json, irout, inspect, simplification_substitution, sym, r1cs, wasm, wat, no_asm, c, parallel, inputs, verbose, no_init, old_heuristics, help, version, O2round, output, sanity_check, link, prime, wtns, strict_witness, zig, rust, json_bin, okcircomsub, threads, no_progress };
 
 comptime {
     std.debug.assert(std.enums.values(Id).len == args.len);
@@ -499,6 +500,8 @@ pub const extensions_help = "\nOKCIRCOM EXTENSIONS (okcircom " ++ okcircom_versi
     \\                               (docs/design/okcircomsub-v1.md), with or without --simplification_substitution
     \\        --threads <count>      Runs each parallel stage on at most <count> threads, 1 keeping the run on one;
     \\                               by default the CPU count, at most 12. Outputs are the same for every count
+    \\        --no-progress          Draws no progress display; without it one is drawn on stderr while stderr is a
+    \\                               terminal whose TERM is not dumb, and erased before each line and at exit
     \\
     \\OKCIRCOM COMMANDS:
     \\    o2-substitution    Converts a --simplification_substitution log (--O2 or --O1) to and from .okcircomsub,
@@ -611,6 +614,8 @@ pub const Command = struct {
     okcircomsub: bool,
     /// The `--threads` count as given.
     threads: ?[]const u8 = null,
+    /// `--no-progress`: no progress display on a terminal.
+    no_progress: bool = false,
 
     /// The `--threads` count, 0 without the flag, or null when it is not a whole number from 1.
     pub fn threadCount(self: Command) ?usize {
@@ -717,6 +722,7 @@ pub fn settle(allocator: std.mem.Allocator, matches: *const Matches, probe: anyt
         .json_bin = matches.flag(.json_bin),
         .okcircomsub = matches.flag(.okcircomsub),
         .threads = if (threads.len > 0) threads[0] else null,
+        .no_progress = matches.flag(.no_progress),
     } };
 }
 
@@ -818,6 +824,8 @@ test "extensions parse beside Circom's flags" {
     try std.testing.expectEqual(Kind.empty_value, (try parseTest(arena, &.{ "c.circom", "--threads" })).usage_error.kind);
     try std.testing.expectEqual(@as(?usize, null), try suggest(arena, "thread"));
     try std.testing.expectEqual(@as(?usize, null), try suggest(arena, "okcircomsu"));
+    try std.testing.expect(!witness.no_progress and (try settleTest(arena, &.{ "c.circom", "--no-progress" })).command.no_progress);
+    try std.testing.expectEqual(Kind.unexpected_multiple_usage, (try parseTest(arena, &.{ "--no-progress", "c.circom", "--no-progress" })).usage_error.kind);
 }
 
 test "clap value forms, defaults for bare options and the -- separator" {

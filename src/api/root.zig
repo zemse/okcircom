@@ -4,6 +4,8 @@ pub const witness = @import("witness.zig");
 pub const features = @import("features.zig");
 /// `OKCIRCOM_PHASES` timing of the `okcircom` command.
 pub const phases = @import("phases.zig");
+/// The `okcircom` command's progress display on a terminal.
+pub const progress = @import("progress.zig");
 
 pub const version: u32 = 1;
 pub const oracle_revision = "ad44e915a12bb047b05745c2884aad9cc8326bc6";
@@ -557,6 +559,7 @@ test {
     _ = witness;
     _ = features;
     _ = phases;
+    _ = progress;
 }
 
 test "IDs are distinct and reject overflow" {

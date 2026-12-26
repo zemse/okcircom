@@ -25,14 +25,21 @@ pub fn main(init: std.process.Init) u8 {
     };
     const terminal = std.Io.File.stderr().isTty(init.io) catch false;
     const term = init.environ_map.get("TERM");
+    const color = terminal and !(term != null and std.mem.eql(u8, term.?, "dumb"));
     const console: circom.Console = .{
         .program = if (all.len > 0) programName(all[0]) else "circom compiler",
-        .color = terminal and !(term != null and std.mem.eql(u8, term.?, "dumb")),
+        .color = color,
         .environ = init.environ_map,
+        .progress = color,
     };
+    // Where the progress display may be drawn, the console streams erase it before they write.
+    var stdout_stream: circom.driver.progress.Stream = .init(init.io, .stdout(), &out_buffer);
+    var stderr_stream: circom.driver.progress.Stream = .init(init.io, .stderr(), &err_buffer);
+    const out = if (console.progress) &stdout_stream.interface else &stdout.interface;
+    const err = if (console.progress) &stderr_stream.interface else &stderr.interface;
     const args = arena.alloc([]const u8, if (all.len > 0) all.len - 1 else 0) catch return circom.exit_failure;
     for (args, 1..) |*arg, index| arg.* = all[index];
-    const status = circom.runConsole(gpa, init.io, console, args, &stdout.interface, &stderr.interface);
+    const status = circom.runConsole(gpa, init.io, console, args, out, err);
     circom.api.phases.finish(gpa);
     return status;
 }

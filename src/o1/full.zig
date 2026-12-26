@@ -2310,6 +2310,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
 
     // Equality rows stay as their two signals; every other row gets its maps.
+    api.progress.step("read rows", circuit.constraints.len);
     var phase = api.phases.begin();
     var reading: Reading = .{
         .constraints = circuit.constraints,
@@ -2348,6 +2349,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         }
         bands.appendAssumeCapacity(read.state);
         read = .init(std.heap.page_allocator);
+        api.progress.addRows(@min((band + 1) * band_rows, circuit.constraints.len) - band * band_rows);
     }
     const rows = reading.rows;
     api.phases.end("o2.read", phase);
@@ -2383,6 +2385,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.release", phase);
     phase = api.phases.begin();
 
+    api.progress.step("equality rows", lists.equalities.items.len);
     var deleted: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
     var log: std.ArrayList(api.Substitution) = .empty;
 
@@ -2414,6 +2417,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     try forRows(lanes.items, gpa, signal_count, &aliased, Aliased.delete);
     api.phases.end("o2.equalities.deleted", deleted_start);
     api.phases.end("o2.equalities", phase);
+    api.progress.step("constant and linear frames", lists.constant_equalities.items.len + lists.linear.items.len);
     phase = api.phases.begin();
     var constants: Constants = .{
         .rows = rows,
@@ -2473,6 +2477,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     for (lists.linear.items) |index| linear_rows.appendAssumeCapacity(rows[index]);
     var first: Pass = .{ .remaining = linear_rows };
     if (options.linear) {
+        api.progress.step("first linear pass", linear_rows.items.len);
         state.lanes_read = true;
         first = try linearPass(&state, linear_rows.items);
         state.lanes_read = false;
@@ -2492,6 +2497,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     for (first.remaining.items) |row| try lconst.append(gpa, try exactRow(gpa, row));
     api.phases.end("o2.framing.frame", phase);
     const bands_start = api.phases.begin();
+    api.progress.step("non-linear rows", lists.non_linear.items.len);
 
     // Non-linear rows under the three frames; rows that become linear feed the rounds. The others move to the
     // front of `rows`, which nothing reads after this, and are the storage in place.
@@ -2504,6 +2510,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         const slot_end = if (chunk_end < reading.slots.len) reading.slots[chunk_end] else slot_count;
         while (member < lists.non_linear.items.len and lists.non_linear.items[member] < slot_end) member += 1;
         try forReadRows(lanes.items, gpa, read.allocator(), band_first, member, &framing, Framing.apply);
+        api.progress.addRows(member - band_first);
         for (bands.items[band * (lanes.items.len + 1) ..][0 .. lanes.items.len + 1]) |*arena| {
             arena.promote(std.heap.page_allocator).deinit();
             arena.* = .init;
@@ -2542,6 +2549,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     phase = api.phases.begin();
     var current = linear.items;
     var passes: u64 = 0;
+    if (rounds > 0 and current.len > 0) api.progress.step("rounds", if (rounds == std.math.maxInt(usize)) 0 else rounds);
     while (rounds > 0 and current.len > 0) {
         passes += 1;
         const pass = try linearPass(&state, current);
@@ -2549,6 +2557,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         try lconst.appendSlice(gpa, pass.remaining.items);
         current = try applyToStorage(gpa, storage.items, &occurring, pass.substitutions.items);
         rounds -= 1;
+        api.progress.addRows(1);
     }
     api.phases.end("o2.rounds", phase);
     api.phases.count("o2.rounds", passes);
@@ -2570,6 +2579,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
 
     api.phases.end("o2.publish.tail", phase);
+    api.progress.step("publish rows", storage.items.len);
     const witness_start = api.phases.begin();
     // `rebuild_witness` with `remove_unused`: a signal not deleted keeps its wire when it is forbidden or occurs, and
     // is deleted otherwise, a word of signals at a time.

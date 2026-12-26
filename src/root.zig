@@ -155,18 +155,31 @@ const Tracker = struct {
     prelude: []const api.Reference = &.{},
     /// `CompileOptions.no_init`, for the parser.
     no_init: bool = false,
+    /// `CompileOptions.optimization`, which names the simplification stage on the progress display.
+    optimization: @FieldType(api.CompileOptions, "optimization") = .O1,
 
     fn init(options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report) api.Failure!Tracker {
         if (options.observer != null and clock == null) return error.InvalidCircuit;
-        return .{ .observer = options.observer, .clock = clock, .report = report, .no_init = options.no_init };
+        return .{ .observer = options.observer, .clock = clock, .report = report, .no_init = options.no_init, .optimization = options.optimization };
     }
 
     fn begin(self: *const Tracker, stage: api.Stage) void {
         if (self.observer != null) driver.observe(self.observer, self.clock.?, stage, .begin);
+        api.progress.begin(switch (stage) {
+            .source => "read sources",
+            .parse => "parse",
+            .semantic => "check",
+            .elaborate => "constraint generation",
+            .o1 => if (self.optimization == .O2) "simplification O2" else "simplification O1",
+            .numbering => "numbering",
+            .output => "lay out r1cs and sym",
+            .witness => "generate project",
+        }, 0);
     }
 
     fn end(self: *const Tracker, stage: api.Stage) void {
         if (self.observer != null) driver.observe(self.observer, self.clock.?, stage, .end);
+        api.progress.finish();
     }
 
     /// Records `err` at `stage` with the lane's code and diagnostic, if it reported one, and returns it.
@@ -177,6 +190,7 @@ const Tracker = struct {
     /// `fail` after the stage reported `warnings`, which circom prints before its error.
     fn failAfter(self: *const Tracker, stage: api.Stage, err: api.Failure, code: []const u8, diagnostic: ?api.Diagnostic, warnings: []const api.Reference) api.Failure {
         if (self.observer != null) driver.observe(self.observer, self.clock.?, stage, .failed);
+        api.progress.finish();
         const out = self.report orelse return err;
         out.* = .{ .stage = stage, .code = if (code.len > 0) code else @errorName(err), .message = if (diagnostic) |d| d.message else "", .arena = out.arena, .verbose = out.verbose, .inspect = out.inspect, .stdout = out.stdout };
         if (out.arena) |arena| if (diagnostic) |found| if (found.reference) |reference| {
@@ -884,6 +898,9 @@ pub const Console = struct {
     color: bool = false,
     /// The process environment, which locates Circom's support files (`wasm.support.Locations.fromEnviron`).
     environ: ?*const std.process.Environ.Map = null,
+    /// stderr is a terminal whose `TERM` is not `dumb`, and `out` and `err` erase the progress display before
+    /// they write (`driver.progress.Stream`): a compilation draws the display there unless `--no-progress`.
+    progress: bool = false,
 };
 
 /// `runConsole` as the program `okcircom` with uncoloured clap errors.
@@ -1033,6 +1050,10 @@ fn substitutionCommand(allocator: std.mem.Allocator, io: std.Io, invocation: Con
 }
 
 fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, invocation: Console, cmd: cli.Command, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
+    // The stages: sources, parse, check, constraint generation, simplification, numbering, layout, the outputs,
+    // the witness and each witness generator project.
+    if (invocation.progress and !cmd.no_progress) driver.progress.start(io, 7 + @as(usize, @intFromBool(cmd.simplification != .O0)) + @intFromBool(cmd.wtns != null) + @intFromBool(cmd.zig) + @intFromBool(cmd.rust));
+    defer driver.progress.stop();
     // Circom's support files are found (and downloaded) first, so a run without them writes nothing.
     var support: SupportLoader = .init(arena, io, if (invocation.environ) |environ| try .fromEnviron(arena, environ) else .{});
     defer support.deinit();
@@ -1085,6 +1106,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     }
     api.phases.end("compile", compile_start);
     const compiled = if (witnessed) |built| built.compiled.value else plain.?.value;
+    // A node per file or folder written; those written at once are siblings.
+    const outputs = api.progress.parent.start("write outputs", @as(usize, @intFromBool(cmd.r1cs)) + @intFromBool(cmd.sym) + @intFromBool(cmd.json) + @intFromBool(cmd.simplification_substitution) + @intFromBool(cmd.wtns != null) + @intFromBool(cmd.json_bin) + @intFromBool(cmd.okcircomsub) + @intFromBool(cmd.wasm or cmd.wat) + @intFromBool(cmd.c));
+    emission.progress = outputs;
+    const wasm_node = if (cmd.wasm or cmd.wat) outputs.startFmt(0, "{s}_js", .{cmd.stem}) else std.Progress.Node.none;
+    const cpp_node = if (cmd.c) outputs.startFmt(0, "{s}_cpp", .{cmd.stem}) else std.Progress.Node.none;
     const start_start = api.phases.begin();
     try emission.start(compiled);
     api.phases.end("emit.start", start_start);
@@ -1154,6 +1180,8 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
 
     var witness_bytes: ?[]const u8 = null;
     if (witnessed) |built| {
+        const witness_node = api.progress.parent.start("witness", 0);
+        defer witness_node.end();
         const elaborated = built.elaborated.value;
         var fault: witness_io.Failed = .{ .runtime = .{ .reason = .invalid_plan } };
         var witness = witness_io.generate(allocator, elaborated.witness, elaborated.circuit.signals, compiled.wire_signals, json, .{ .strict = cmd.strict_witness, .log = out }, &fault) catch |e| {
@@ -1166,6 +1194,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     var projects: [2]?[]const u8 = .{ null, null };
     for ([_]struct { bool, Backend, []const u8 }{ .{ cmd.zig, .zig, "cannot write the Zig project into" }, .{ cmd.rust, .rust, "cannot write the Rust project into" } }, &projects) |entry, *name| {
         if (!entry[0]) continue;
+        // The project's compilation shows its stages under the project's node.
+        const project_node = driver.progress.root.startFmt(0, "{t} project", .{entry[1]});
+        defer project_node.end();
+        api.progress.parent = project_node;
+        defer api.progress.parent = driver.progress.root;
         var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(out, err, cmd, &report, e);
         defer project.deinit();
         writeProject(io, cmd.output_dir, project.value) catch |e| {
@@ -1216,6 +1249,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         const write_start = api.phases.begin();
         writeCpp(io, c_folder, cmd.stem, files) catch return failedRun(err);
         api.phases.end("c.write", write_start);
+        cpp_node.end();
         for (files.notices) |notice| out.writeAll(notice) catch {};
         const c_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".cpp"));
         const dat_file = try cli.outputPath(arena, c_folder, try cli.stemName(arena, cmd.stem, ".dat"));
@@ -1229,6 +1263,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         const write_start = api.phases.begin();
         writeWasm(io, js_folder, stem, files) catch return failedRun(err);
         api.phases.end("wasm.write", write_start);
+        wasm_node.end();
         if (files.wat != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wat"))) catch {};
         if (files.wasm != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wasm"))) catch {};
     }
@@ -1240,6 +1275,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         const directory = project orelse continue;
         console.written(out, try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ directory, "/" }))) catch {};
     }
+    outputs.end();
     console.okay(out) catch {};
     return 0;
 }
@@ -1440,6 +1476,8 @@ const Emission = struct {
     circuit: api.ArtifactCircuit = undefined,
     streamed: ?Streamed = null,
     committed: bool = false,
+    /// The progress display's node for the outputs, set before `start`; each file written shows under it.
+    progress: std.Progress.Node = .none,
 
     const Entry = struct { bool, api.ArtifactKind, []const u8, []const u8 };
 
@@ -1479,6 +1517,7 @@ const Emission = struct {
             .sym => artifact.metadata.byte_length = layouts.sym.length,
             else => {},
         };
+        if (self.dir != null) self.directory.progress = self.progress;
         if (self.count == 0) return;
         self.staged = self.count;
         // `--threads 1` writes them here, before the rest of the run.
@@ -1500,6 +1539,7 @@ const Emission = struct {
             self.createSubstitutions();
         }
         const writer: ?std.Thread = if (self.failure == null and self.staged > 1 and self.threads != 1) std.Thread.spawn(.{}, writeStaged, .{self}) catch null else null;
+        const node = self.progress.start(self.artifacts[0].metadata.path, 0);
         const render_start = api.phases.begin();
         const length = self.streamRest();
         api.phases.end("emit.substitutions", render_start);
@@ -1510,6 +1550,7 @@ const Emission = struct {
             api.phases.end("emit.substitutions.sync", sync_start);
             self.substitutions = null;
         }
+        node.end();
         if (writer) |thread| thread.join() else self.writeStaged();
         self.artifacts[0].metadata.byte_length = length catch |err| {
             self.render_failure = err;
@@ -1604,6 +1645,7 @@ const Emission = struct {
             return;
         };
         self.directory = .init(self.io, self.dir.?);
+        self.directory.progress = self.progress;
         driver.begin(self.directory.publication(), &.{}) catch |err| {
             self.failure = err;
         };
@@ -1627,7 +1669,7 @@ const Emission = struct {
         var count: usize = 0;
         defer for (files[0..count]) |*file| file.file.close(self.io);
         for (self.artifacts[first..self.staged]) |artifact| {
-            files[count] = .{ .io = self.io, .kind = artifact.metadata.kind, .file = self.directory.create(artifact.metadata) catch |err| return self.abandon(err) };
+            files[count] = .{ .io = self.io, .kind = artifact.metadata.kind, .path = artifact.metadata.path, .file = self.directory.create(artifact.metadata) catch |err| return self.abandon(err) };
             count += 1;
         }
         const helper: ?std.Thread = if (count == 2 and self.threads != 1) std.Thread.spawn(.{}, writeStreamed, .{ self, &files[0] }) catch null else null;
@@ -1645,8 +1687,12 @@ const Emission = struct {
     fn writeStreamed(self: *Emission, file: *Pieces) void {
         api.threads = self.threads;
         const layouts = self.streamed.?;
+        const length = if (file.kind == .r1cs) layouts.r1cs.length else layouts.sym.length;
+        // In KiB written.
+        file.node = self.progress.start(file.path, length >> 10);
+        defer file.node.end();
         // Sized first, so the lanes write inside the file instead of each extending it.
-        file.file.setLength(self.io, if (file.kind == .r1cs) layouts.r1cs.length else layouts.sym.length) catch {
+        file.file.setLength(self.io, length) catch {
             file.failure = error.Io;
             return;
         };
@@ -1675,13 +1721,17 @@ const Emission = struct {
     const Pieces = struct {
         io: std.Io,
         kind: api.ArtifactKind,
+        path: []const u8,
         file: std.Io.File,
         failed: std.atomic.Value(bool) = .init(false),
         failure: ?api.Failure = null,
+        node: std.Progress.Node = .none,
+        written: std.atomic.Value(u64) = .init(0),
 
         pub fn put(self: *Pieces, offset: u64, bytes: []const u8) void {
             if (self.failed.load(.monotonic)) return;
             driver.files.writePositionalAll(self.io, self.file, bytes, offset) catch self.failed.store(true, .monotonic);
+            if (self.node.index != .none) self.node.setCompletedItems((self.written.fetchAdd(bytes.len, .monotonic) + bytes.len) >> 10);
         }
     };
 
