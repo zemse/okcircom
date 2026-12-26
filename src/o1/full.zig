@@ -1158,10 +1158,16 @@ const Frame = struct {
     slots: []u32,
     values: std.ArrayList(Map) = .empty,
 
+    /// `slots` is mapped on its own, so `deinit` unmaps it before the scratch arena goes.
     fn init(lanes: []Lane, gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!Frame {
-        const slots = try gpa.alloc(u32, signal_count);
+        const slots = try mapTable(u32, signal_count);
+        errdefer std.heap.page_allocator.free(slots);
         try setAll(u32, lanes, gpa, slots, none);
         return .{ .slots = slots };
+    }
+
+    fn deinit(self: *Frame) void {
+        unmapTable(u32, &self.slots);
     }
 
     fn get(self: *const Frame, signal: api.SignalId) ?Map {
@@ -1196,7 +1202,8 @@ const Frame = struct {
 
 /// `SignalToConstraints`: per signal the storage rows it reached, first occurrences in order. A signal stays a
 /// key once added, even when no row keeps it, and keeps its wire (`rebuild_witness`). The rows of the first
-/// storage are `first[offsets[s]..offsets[s + 1]]`, ascending; rows reached later follow in `later`.
+/// storage are `first[offsets[s]..offsets[s + 1]]`, ascending; rows reached later follow in `later`. `offsets` and
+/// `first` are mapped on their own, unmapped by `release` once no row is looked up.
 const Occurring = struct {
     offsets: []u32,
     first: []u32,
@@ -1210,13 +1217,15 @@ const Occurring = struct {
     fn init(lanes: []Lane, gpa: std.mem.Allocator, signal_count: usize, storage: []const Row) api.Failure!Occurring {
         if (lanes.len < 2 or storage.len < @max(parallel_rows, 1)) return initSerial(gpa, signal_count, storage);
         var present: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
-        const offsets = try gpa.alloc(u32, signal_count + 1);
+        var offsets = try mapTable(u32, signal_count + 1);
+        errdefer unmapTable(u32, &offsets);
         try setAll(u32, lanes, gpa, offsets, 0);
         var listing: Listing = .{ .storage = storage, .offsets = offsets, .cursor = offsets[1..] };
         try forRows(lanes, gpa, storage.len, &listing, Listing.count);
         // The counts summed into offsets per part of `signal_part` signals, whole words of `present`, then the
         // parts' sums, then each part from the sum before it.
-        var summing: Summing = .{ .offsets = offsets, .present = &present, .sums = try gpa.alloc(u64, (signal_count + signal_part - 1) / signal_part), .cursor = try gpa.alloc(u32, signal_count) };
+        var summing: Summing = .{ .offsets = offsets, .present = &present, .sums = try gpa.alloc(u64, (signal_count + signal_part - 1) / signal_part), .cursor = try mapTable(u32, signal_count) };
+        defer unmapTable(u32, &summing.cursor);
         try forParts(lanes, gpa, summing.sums.len, &summing, Summing.total);
         var total: u64 = 0;
         for (summing.sums) |*sum| {
@@ -1225,7 +1234,8 @@ const Occurring = struct {
         }
         if (total > std.math.maxInt(u32)) return error.CapacityExceeded;
         try forParts(lanes, gpa, summing.sums.len, &summing, Summing.prefix);
-        listing.first = try gpa.alloc(u32, offsets[signal_count]);
+        listing.first = try mapTable(u32, offsets[signal_count]);
+        errdefer unmapTable(u32, &listing.first);
         listing.cursor = summing.cursor;
         try forRows(lanes, gpa, storage.len, &listing, Listing.fill);
         try forRows(lanes, gpa, signal_count, &listing, Listing.sort);
@@ -1234,10 +1244,12 @@ const Occurring = struct {
 
     fn initSerial(gpa: std.mem.Allocator, signal_count: usize, storage: []const Row) api.Failure!Occurring {
         var present: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
-        const offsets = try gpa.alloc(u32, signal_count + 1);
+        var offsets = try mapTable(u32, signal_count + 1);
+        errdefer unmapTable(u32, &offsets);
         @memset(offsets, 0);
         // The last row counted per signal, so a signal in several factors of one row counts once.
-        const last = try gpa.alloc(u32, signal_count);
+        var last = try mapTable(u32, signal_count);
+        defer unmapTable(u32, &last);
         @memset(last, none);
         for (storage, 0..) |row, position| {
             const id: u32 = @intCast(position);
@@ -1251,7 +1263,7 @@ const Occurring = struct {
         for (offsets[1..], offsets[0 .. offsets.len - 1]) |*offset, previous| {
             offset.* = std.math.add(u32, offset.*, previous) catch return error.CapacityExceeded;
         }
-        const first = try gpa.alloc(u32, offsets[signal_count]);
+        const first = try mapTable(u32, offsets[signal_count]);
         const cursor = last;
         @memcpy(cursor, offsets[0..signal_count]);
         for (storage, 0..) |row, position| {
@@ -1347,6 +1359,11 @@ const Occurring = struct {
             }
         }
     };
+
+    fn release(self: *Occurring) void {
+        unmapTable(u32, &self.offsets);
+        unmapTable(u32, &self.first);
+    }
 
     fn firstRows(self: *const Occurring, signal: api.SignalId) []const u32 {
         return self.first[self.offsets[signal.index()]..self.offsets[signal.index() + 1]];
@@ -1461,6 +1478,18 @@ fn setAll(comptime T: type, lanes: []Lane, gpa: std.mem.Allocator, items: []T, v
         }
     };
     try forParts(lanes, gpa, (items.len + signal_part - 1) / signal_part, &Parts{ .items = items, .value = value }, Parts.set);
+}
+
+/// A table of `run` mapped on its own, so it can be unmapped at its last use: the scratch arena returns nothing
+/// before O2 ends.
+fn mapTable(comptime T: type, count: usize) error{OutOfMemory}![]T {
+    return std.heap.page_allocator.alloc(T, count);
+}
+
+/// Unmaps a table of `mapTable` and leaves it empty, so a later call does nothing.
+fn unmapTable(comptime T: type, table: *[]T) void {
+    std.heap.page_allocator.free(table.*);
+    table.* = &.{};
 }
 
 /// Runs `body(context, allocator, begin, end)` over the rows `[0, count)`: on this thread with `gpa`, or in chunks of
@@ -2206,12 +2235,18 @@ const Publishing = struct {
         }
     }
 
-    fn fill(self: *Publishing, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
+    /// The rows `[begin, end)`; those of `begin`'s chunk before it are counted from their headers alone.
+    fn fill(self: *Publishing, _: std.mem.Allocator, _: std.mem.Allocator, _: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
         if (begin == end) return;
         var kept = self.rows[begin / row_chunk];
-        var block: []api.Term = &.{};
+        var block = self.blocks[begin / row_chunk];
+        for (self.storage[begin - begin % row_chunk .. begin]) |row| {
+            if (row.isEmpty()) continue;
+            kept += 1;
+            block = block[row.a.count() + row.b.count() + row.c.count() ..];
+        }
         for (self.storage[begin..end], begin..) |row, position| {
-            if (position % row_chunk == 0 or position == begin) block = self.blocks[position / row_chunk];
+            if (position % row_chunk == 0) block = self.blocks[position / row_chunk];
             if (row.isEmpty()) continue;
             self.published[kept] = .{ .a = combination(&block, row.a), .b = combination(&block, row.b), .c = combination(&block, row.c), .span = null };
             kept += 1;
@@ -2315,11 +2350,14 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     var reading: Reading = .{
         .constraints = circuit.constraints,
         .signal_count = signal_count,
-        .pairs = try gpa.alloc([2]api.SignalId, circuit.constraints.len),
-        .kinds = try gpa.alloc(Kind, circuit.constraints.len),
+        .pairs = try mapTable([2]api.SignalId, circuit.constraints.len),
+        .kinds = &.{},
         .slots = try gpa.alloc(usize, (circuit.constraints.len + row_chunk - 1) / row_chunk),
         .kinds_in = try gpa.alloc([4]u32, (circuit.constraints.len + row_chunk - 1) / row_chunk),
     };
+    defer unmapTable([2]api.SignalId, &reading.pairs);
+    reading.kinds = try mapTable(Kind, circuit.constraints.len);
+    defer unmapTable(Kind, &reading.kinds);
     @memset(reading.slots, 0);
     @memset(reading.kinds_in, @splat(0));
     try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.classify);
@@ -2361,7 +2399,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         count.* = total.* - count.*;
     };
     var sorting: Sorting = .{ .reading = &reading, .constraints = circuit.constraints, .forbidden = forbidden, .lists = undefined, .kept = try gpa.alloc(std.ArrayList(EqualitySource.Kept), reading.slots.len) };
-    for (&sorting.lists, totals) |*list, total| list.* = try gpa.alloc(u32, total);
+    for (&sorting.lists) |*list| list.* = &.{};
+    defer for (&sorting.lists) |*list| unmapTable(u32, list);
+    for (&sorting.lists, totals) |*list, total| list.* = try mapTable(u32, total);
     @memset(sorting.kept, .empty);
     try forRows(lanes.items, gpa, circuit.constraints.len, &sorting, Sorting.fill);
     const lists: o1.Classified = .{
@@ -2373,6 +2413,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     var kept_equalities: std.ArrayList(EqualitySource.Kept) = .empty;
     for (sorting.kept) |kept| try kept_equalities.appendSlice(gpa, kept.items);
     const equalities: EqualitySource = .{ .pairs = reading.pairs, .kept = kept_equalities.items };
+    unmapTable(Kind, &reading.kinds);
     api.phases.end("o2.lists", phase);
     api.phases.count("o2.rows", circuit.constraints.len);
     api.phases.count("o2.rows.equality", lists.equalities.items.len);
@@ -2391,7 +2432,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
 
     // Single-assignment frame, as O1.
     var retained_equalities: std.ArrayList(o1.Retained) = .empty;
-    const representative = try gpa.alloc(?api.SignalId, signal_count);
+    var representative = try mapTable(?api.SignalId, signal_count);
+    defer unmapTable(?api.SignalId, &representative);
     try setAll(?api.SignalId, lanes.items, gpa, representative, null);
     {
         // The clusters and their lists are unmapped once the frame and the log hold what they give.
@@ -2411,6 +2453,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
             try o1.simplifyEqualities(gpa, scratch, log_list, equalities, clusters, forbidden, representative, &retained_equalities, &log);
         }
     }
+    unmapTable([2]api.SignalId, &reading.pairs);
+    unmapTable(u32, &sorting.lists[@backingInt(Kind.equality)]);
     const deleted_start = api.phases.begin();
     if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
     const aliased: Aliased = .{ .representative = representative, .deleted = &deleted };
@@ -2432,6 +2476,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     var lconst: std.ArrayList(Row) = .empty;
     for (retained_equalities.items) |retained| try lconst.append(gpa, retained.row);
     var constant_frame: Frame = try .init(lanes.items, gpa, signal_count);
+    defer constant_frame.deinit();
     for (constants.outcomes) |outcome| switch (outcome) {
         .kept => |row| try lconst.append(gpa, row),
         .cleared => |cleared| {
@@ -2442,6 +2487,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .failed => unreachable,
     };
     if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
+    unmapTable(u32, &sorting.lists[@backingInt(Kind.constant_equality)]);
     api.phases.end("o2.frames.constant", phase);
     const linear_framing_start = api.phases.begin();
     var linear_framing: LinearFraming = .{ .rows = rows, .members = lists.linear.items, .representative = representative, .constant_frame = &constant_frame };
@@ -2463,23 +2509,26 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .log_list = log_list,
         .out = log_out,
         .eliminated = try .initEmpty(gpa, signal_count),
-        .signal_to_cluster = try gpa.alloc(u32, signal_count),
+        .signal_to_cluster = try mapTable(u32, signal_count),
         .cluster = &cluster,
         .signals = &signals,
     };
+    defer unmapTable(u32, &state.signal_to_cluster);
     try setAll(u32, lanes.items, gpa, state.signal_to_cluster, none);
     state.lanes = lanes.items;
 
     // First linear pass over the classified linear rows. Its substitutions serve only the linear frame, so the lanes
     // keep them in their read arenas, unmapped after the framing.
     // Under O1 the linear rows are all remaining rows of a pass that substitutes nothing.
-    var linear_rows: std.ArrayList(Row) = try .initCapacity(gpa, lists.linear.items.len);
-    for (lists.linear.items) |index| linear_rows.appendAssumeCapacity(rows[index]);
-    var first: Pass = .{ .remaining = linear_rows };
+    var linear_rows = try mapTable(Row, lists.linear.items.len);
+    defer unmapTable(Row, &linear_rows);
+    for (lists.linear.items, linear_rows) |index, *row| row.* = rows[index];
+    unmapTable(u32, &sorting.lists[@backingInt(Kind.linear)]);
+    var first: Pass = .{ .remaining = .fromOwnedSlice(linear_rows) };
     if (options.linear) {
-        api.progress.stepOver("linear rows, first pass", linear_rows.items.len);
+        api.progress.stepOver("linear rows, first pass", linear_rows.len);
         state.lanes_read = true;
-        first = try linearPass(&state, linear_rows.items);
+        first = try linearPass(&state, linear_rows);
         state.lanes_read = false;
         if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
     }
@@ -2490,11 +2539,13 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.tables", phase);
     phase = api.phases.begin();
     var linear_frame: Frame = try .init(lanes.items, gpa, signal_count);
+    defer linear_frame.deinit();
     for (first.substitutions.items) |substitution| {
         deleted.set(substitution.from.index());
         try linear_frame.put(gpa, substitution.from, substitution.to);
     }
     for (first.remaining.items) |row| try lconst.append(gpa, try exactRow(gpa, row));
+    unmapTable(Row, &linear_rows);
     api.phases.end("o2.framing.frame", phase);
     const bands_start = api.phases.begin();
     api.progress.step("non-linear rows", lists.non_linear.items.len);
@@ -2503,20 +2554,48 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     // front of `rows`, which nothing reads after this, and are the storage in place.
     var linear: std.ArrayList(Row) = .empty;
     var framing: Framing = .{ .rows = rows, .members = lists.non_linear.items, .representative = representative, .constant_frame = &constant_frame, .linear_frame = &linear_frame };
-    var member: usize = 0;
-    for (0..band_count) |band| {
-        const band_first = member;
-        const chunk_end = (band + 1) * band_rows / row_chunk;
-        const slot_end = if (chunk_end < reading.slots.len) reading.slots[chunk_end] else slot_count;
-        while (member < lists.non_linear.items.len and lists.non_linear.items[member] < slot_end) member += 1;
-        try forReadRows(lanes.items, gpa, read.allocator(), band_first, member, &framing, Framing.apply);
-        api.progress.addRows(member - band_first);
-        for (bands.items[band * (lanes.items.len + 1) ..][0 .. lanes.items.len + 1]) |*arena| {
-            arena.promote(std.heap.page_allocator).deinit();
-            arena.* = .init;
-        }
+    // A band's framed rows go to arenas of their own, its lanes' and `framed`'s, kept in `stored` until the band is
+    // published. `band_ends` holds where each band's members end, then its rows in storage.
+    var stored: std.ArrayList(std.heap.ArenaAllocator.State) = .empty;
+    defer for (stored.items) |band| band.promote(std.heap.page_allocator).deinit();
+    try stored.ensureTotalCapacity(gpa, band_count * (lanes.items.len + 1));
+    const band_ends = try gpa.alloc(usize, band_count);
+    const results = try gpa.alloc(std.heap.ArenaAllocator.State, lanes.items.len);
+    for (lanes.items, results) |*lane, *held| {
+        held.* = lane.results.state;
+        lane.results = .init(std.heap.page_allocator);
     }
-    std.debug.assert(member == lists.non_linear.items.len);
+    {
+        defer for (lanes.items, results) |*lane, held| {
+            lane.results.deinit();
+            lane.results = held.promote(std.heap.page_allocator);
+        };
+        var member: usize = 0;
+        for (0..band_count) |band| {
+            const band_first = member;
+            const chunk_end = (band + 1) * band_rows / row_chunk;
+            const slot_end = if (chunk_end < reading.slots.len) reading.slots[chunk_end] else slot_count;
+            while (member < lists.non_linear.items.len and lists.non_linear.items[member] < slot_end) member += 1;
+            var framed = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+            errdefer framed.deinit();
+            try forReadRows(lanes.items, framed.allocator(), read.allocator(), band_first, member, &framing, Framing.apply);
+            for (lanes.items) |*lane| {
+                stored.appendAssumeCapacity(lane.results.state);
+                lane.results = .init(std.heap.page_allocator);
+            }
+            stored.appendAssumeCapacity(framed.state);
+            band_ends[band] = member;
+            api.progress.addRows(member - band_first);
+            for (bands.items[band * (lanes.items.len + 1) ..][0 .. lanes.items.len + 1]) |*arena| {
+                arena.promote(std.heap.page_allocator).deinit();
+                arena.* = .init;
+            }
+        }
+        std.debug.assert(member == lists.non_linear.items.len);
+    }
+    unmapTable(?api.SignalId, &representative);
+    constant_frame.deinit();
+    linear_frame.deinit();
     api.phases.end("o2.framing.bands", bands_start);
     const split_start = api.phases.begin();
     for (lanes.items) |*lane| {
@@ -2526,7 +2605,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     _ = read.reset(.free_all);
     api.phases.end("o2.framing.free", split_start);
     var kept: usize = 0;
-    for (lists.non_linear.items) |index| {
+    var band_at: usize = 0;
+    for (lists.non_linear.items, 0..) |index, position| {
+        while (band_at < band_count and band_ends[band_at] == position) : (band_at += 1) band_ends[band_at] = kept;
         const row = rows[index];
         if (row.isLinear()) {
             if (!row.isEmpty()) try linear.append(gpa, row);
@@ -2536,6 +2617,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
             kept += 1;
         }
     }
+    while (band_at < band_count) : (band_at += 1) band_ends[band_at] = kept;
+    unmapTable(u32, &sorting.lists[@backingInt(Kind.non_linear)]);
     var storage: std.ArrayList(Row) = .fromOwnedSlice(rows);
     storage.shrinkRetainingCapacity(kept);
     var rounds = if (options.linear) options.rounds else 0;
@@ -2545,6 +2628,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     phase = api.phases.begin();
 
     var occurring: Occurring = try .init(lanes.items, gpa, signal_count, storage.items);
+    defer occurring.release();
     api.phases.end("o2.occurring", phase);
     phase = api.phases.begin();
     var current = linear.items;
@@ -2559,6 +2643,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         rounds -= 1;
         api.progress.addRows(1);
     }
+    // Only `present` is read after the rounds.
+    occurring.release();
+    unmapTable(u32, &state.signal_to_cluster);
     api.phases.end("o2.rounds", phase);
     api.phases.count("o2.rounds", passes);
     phase = api.phases.begin();
@@ -2627,7 +2714,18 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     publishing.published = try out.alloc(api.Constraint, row_count);
     publishing.blocks = try gpa.alloc([]api.Term, publishing.terms.len);
     for (publishing.blocks, publishing.terms) |*block, terms| block.* = try out.alloc(api.Term, terms);
-    try forRows(lanes.items, gpa, storage.items.len, &publishing, Publishing.fill);
+    // The rows after the framed ones first, since they may hold terms of any band, then band by band, each band's
+    // arenas unmapped once its rows are copied.
+    try forReadRows(lanes.items, gpa, gpa, kept, storage.items.len, &publishing, Publishing.fill);
+    var band_first: usize = 0;
+    for (band_ends, 0..) |band_end, band| {
+        try forReadRows(lanes.items, gpa, gpa, band_first, band_end, &publishing, Publishing.fill);
+        for (stored.items[band * (lanes.items.len + 1) ..][0 .. lanes.items.len + 1]) |*arena| {
+            arena.promote(std.heap.page_allocator).deinit();
+            arena.* = .init;
+        }
+        band_first = band_end;
+    }
     api.phases.end("o2.publish", phase);
     api.phases.count("o2.rows.out", row_count);
     return .{
@@ -3159,7 +3257,9 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
     const representative = try arena.alloc(?api.SignalId, signal_count);
     @memset(representative, null);
     var constant_frame: Frame = try .init(&.{}, arena, signal_count);
+    defer constant_frame.deinit();
     var linear_frame: Frame = try .init(&.{}, arena, signal_count);
+    defer linear_frame.deinit();
     for (16..signal_count) |index| {
         switch (index % 4) {
             0 => representative[index] = signalId(random.intRangeLessThan(u32, 1, 16)),

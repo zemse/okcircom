@@ -76,7 +76,8 @@ pub fn simplifyLogged(allocator: std.mem.Allocator, circuit: api.RawCircuit) api
 pub fn simplifyFull(allocator: std.mem.Allocator, circuit: api.RawCircuit, options: full.Options) api.Failure!api.Owned(full.Full) {
     var owned = try api.Owned(full.Full).init(allocator);
     errdefer owned.deinit();
-    var scratch = std.heap.ArenaAllocator.init(allocator);
+    // Mapped from the pages, so o2.free returns them: a malloc may keep large blocks it frees.
+    var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer {
         const free_start = api.phases.begin();
         scratch.deinit();
