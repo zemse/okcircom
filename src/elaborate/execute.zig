@@ -410,7 +410,6 @@ pub const LaterWire = struct { dimensions: []const api.NodeId, bus: bool };
 /// `Connexion`: one initialized component cell.
 pub const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
 
-/// `original` is the canonical name of the template a lowering copied this one from.
 /// `Executor.named`'s entry of a name: the indexes of its template and function root, `none` for neither.
 pub const Named = struct {
     template: u32 = none,
@@ -419,6 +418,7 @@ pub const Named = struct {
     pub const none = std.math.maxInt(u32);
 };
 
+/// `original` is the canonical name of the template a lowering copied this one from.
 pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId, custom: bool = false, original: ?api.NameId = null };
 
 /// B42: what the `.r1cs` custom gates sections need of a custom template's node.
