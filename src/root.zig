@@ -494,11 +494,11 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
 }
 
 /// Names the main inputs of an elaboration that left its signals' names to `names`, for the witness.
-fn nameInputs(arena: std.mem.Allocator, names: api.SignalNames, elaborated: api.Elaborated) error{OutOfMemory}!void {
+fn nameInputs(arena: std.mem.Allocator, names: api.SignalNames, elaborated: api.Elaborated) error{ OutOfMemory, InvalidCircuit }!void {
     // The signals live in the elaboration's arena.
     const signals: []api.Signal = @constCast(elaborated.circuit.signals);
     for (signals, 0..) |*signal, index| switch (signal.kind) {
-        .public_input, .private_input => signal.name = try names.name(arena, signals, index),
+        .public_input, .private_input => signal.name = try names.name(arena, index),
         else => {},
     };
 }
