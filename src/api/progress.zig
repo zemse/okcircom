@@ -43,6 +43,14 @@ pub fn step(name: []const u8, total: usize) void {
     step_node = stage.start(name, total);
 }
 
+/// `step` for a step that does not count its rows as they go: `count` shows in its name.
+pub fn stepOver(comptime name: []const u8, count: usize) void {
+    if (stage.index == .none) return;
+    step_node.end();
+    rows.store(0, .monotonic);
+    step_node = stage.startFmt(0, "{d} " ++ name, .{count});
+}
+
 /// `count` more rows of the step done, from any lane. Lanes finishing at once may show a smaller count until
 /// the next one.
 pub fn addRows(count: usize) void {
@@ -53,6 +61,7 @@ pub fn addRows(count: usize) void {
 test "probes do nothing while off" {
     begin("parse", 3);
     step("classify", 10);
+    stepOver("rows", 10);
     addRows(4);
     completeOne();
     finish();

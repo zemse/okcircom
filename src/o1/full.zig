@@ -2385,7 +2385,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.release", phase);
     phase = api.phases.begin();
 
-    api.progress.step("equality rows", lists.equalities.items.len);
+    api.progress.stepOver("equality rows", lists.equalities.items.len);
     var deleted: std.DynamicBitSetUnmanaged = try .initEmpty(gpa, signal_count);
     var log: std.ArrayList(api.Substitution) = .empty;
 
@@ -2417,7 +2417,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     try forRows(lanes.items, gpa, signal_count, &aliased, Aliased.delete);
     api.phases.end("o2.equalities.deleted", deleted_start);
     api.phases.end("o2.equalities", phase);
-    api.progress.step("constant and linear frames", lists.constant_equalities.items.len + lists.linear.items.len);
+    api.progress.stepOver("rows in the constant and linear frames", lists.constant_equalities.items.len + lists.linear.items.len);
     phase = api.phases.begin();
     var constants: Constants = .{
         .rows = rows,
@@ -2477,7 +2477,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     for (lists.linear.items) |index| linear_rows.appendAssumeCapacity(rows[index]);
     var first: Pass = .{ .remaining = linear_rows };
     if (options.linear) {
-        api.progress.step("first linear pass", linear_rows.items.len);
+        api.progress.stepOver("linear rows, first pass", linear_rows.items.len);
         state.lanes_read = true;
         first = try linearPass(&state, linear_rows.items);
         state.lanes_read = false;
@@ -2579,7 +2579,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
 
     api.phases.end("o2.publish.tail", phase);
-    api.progress.step("publish rows", storage.items.len);
+    api.progress.stepOver("rows published", storage.items.len);
     const witness_start = api.phases.begin();
     // `rebuild_witness` with `remove_unused`: a signal not deleted keeps its wire when it is forbidden or occurs, and
     // is deleted otherwise, a word of signals at a time.
