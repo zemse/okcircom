@@ -53,6 +53,20 @@ pub inline fn count(comptime name: []const u8, value: u64) void {
     if (enabled) put(.{ .name = name, .start = 0, .end = value, .thread = std.Thread.getCurrentId(), .counter = true });
 }
 
+/// Where the next recorded entry goes, for `spans`.
+pub fn mark() usize {
+    return used.load(.monotonic);
+}
+
+/// The spans named `name` recorded since `from`, a `mark`.
+pub fn spans(name: []const u8, from: usize) usize {
+    var found: usize = 0;
+    for (entries[@min(from, capacity)..@min(used.load(.monotonic), capacity)]) |entry| {
+        if (!entry.counter and std.mem.eql(u8, entry.name, name)) found += 1;
+    }
+    return found;
+}
+
 fn footprint() Footprint {
     if (builtin.os.tag != .macos) return .{};
     var info: std.c.task_vm_info_data_t = undefined;

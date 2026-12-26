@@ -230,7 +230,7 @@ fn locate(buffer: []u8, sources: []const api.Source, span: api.Span) []const u8 
     return std.fmt.bufPrint(buffer, "{s}:{d}:{d}", .{ src.path, line, column }) catch "";
 }
 
-/// Resolves, compiles and elaborates the entry as `compileFiles` does, then generates the Zig witness
+/// Resolves and compiles the entry once as `compileWitnessFiles` does, then generates the Zig witness
 /// generator project for its witness plan, named after the entry's file stem. Nothing is written. A plan
 /// the generator cannot represent fails with `InvalidCircuit` at stage `witness`, `rejection` set.
 pub fn generateZig(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report, rejection: ?*witness_codegen.Rejection) api.Failure!api.Owned(witness_codegen.Project) {
@@ -245,22 +245,27 @@ pub fn generateRust(allocator: std.mem.Allocator, io: std.Io, request: Request, 
 const Backend = enum { zig, rust };
 
 fn generateWitness(allocator: std.mem.Allocator, io: std.Io, request: Request, report: ?*Report, rejection: ?*witness_codegen.Rejection, backend: Backend) api.Failure!api.Owned(witness_codegen.Project) {
-    var tracker: Tracker = try .init(request.options, request.clock, report);
-    var sources = try resolveSources(allocator, io, request, report);
-    defer sources.deinit();
-    var compiled = try compileSources(allocator, sources.value, request.options, request.clock, report);
-    defer compiled.deinit();
-    tracker.sources = sources.value;
-    var elaborated = try elaborateSourcesOptions(allocator, sources.value, request.options, report, &registered_features);
-    defer elaborated.deinit();
+    var planned = request;
+    planned.substitution_log = false;
+    planned.observed = null;
+    planned.stream_outputs = false;
+    planned.log_stream = null;
+    var built = try compileWitnessFiles(allocator, io, planned, report);
+    defer built.deinit();
+    return generateProject(allocator, request.options, request.clock, report, built, std.fs.path.stem(request.entry), backend, rejection);
+}
+
+/// The `backend` witness generator project for `built`'s witness plan, named after `stem`, as stage `witness`.
+fn generateProject(allocator: std.mem.Allocator, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, built: Witnessed, stem: []const u8, backend: Backend, rejection: ?*witness_codegen.Rejection) api.Failure!api.Owned(witness_codegen.Project) {
+    var tracker: Tracker = try .init(options, clock, report);
+    tracker.sources = built.sources.value;
     tracker.begin(.witness);
     var failed: witness_codegen.Rejection = .{ .reason = .invalid_plan };
     const generate_request: witness_codegen.Request = .{
-        .plan = elaborated.value.witness,
-        .signals = elaborated.value.circuit.signals,
-        .wire_signals = compiled.value.wire_signals,
+        .plan = built.elaborated.value.witness,
+        .signals = built.elaborated.value.circuit.signals,
+        .wire_signals = built.compiled.value.wire_signals,
     };
-    const stem = std.fs.path.stem(request.entry);
     const project = switch (backend) {
         .zig => witness_codegen.generateZig(allocator, generate_request, stem, &failed),
         .rust => witness_codegen.generateRust(allocator, generate_request, stem, &failed),
@@ -297,7 +302,7 @@ pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, 
 }
 
 /// A compilation that keeps what running its witness needs: the sources (for fault locations) and the
-/// elaborated circuit with its witness plan, alongside the artifacts.
+/// elaborated circuit with its witness plan, its raw rows freed, alongside the artifacts.
 pub const Witnessed = struct {
     sources: api.Owned([]const api.Source),
     compiled: api.Owned(Compiled),
@@ -381,7 +386,8 @@ pub fn compileSourcesWith(allocator: std.mem.Allocator, sources: []const api.Sou
 }
 
 /// `compileSourcesWith`; on success `keep`, if set, receives the elaboration the artifacts were numbered from,
-/// and with `substitution_log` the O1 log is kept in `Compiled.substitutions`; `observed` sees the elaboration.
+/// without its raw rows, and with `substitution_log` the O1 log is kept in `Compiled.substitutions`; `observed`
+/// sees the elaboration.
 /// With `stream_outputs`, `.r1cs` and `.sym` are checked and laid out in `Compiled.streamed`, not encoded.
 /// `log_stream` takes the O2 log's prefixes as `Request.log_stream` says.
 fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, options: api.CompileOptions, clock: ?driver.Clock, report: ?*Report, features: *const Features, keep: ?*api.Owned(api.Elaborated), substitution_log: bool, observed: ?*Observed, stream_outputs: bool, log_stream: ?LogStream) api.Failure!api.Owned(Compiled) {
@@ -407,31 +413,37 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     };
     var printed: Printed = .{};
     // Only a kept elaboration needs its witness plan; the artifacts read its body count. An O1 or O2 circuit's
-    // symbols borrow the names, so without `keep` they are built only for `.sym`.
+    // symbols borrow the names, so they are built only for `.sym`, and the witness reads the main inputs'.
     const borrowed = options.optimization != .O0;
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = keep != null or !borrowed });
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = !borrowed });
+    if (keep != null) if (elaborated.value.circuit.names) |names| nameInputs(elaborated.arena.allocator(), names, elaborated.value) catch |err| {
+        elaborated.deinit();
+        return err;
+    };
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
     };
     const template_instances = elaborated.value.witness.bodies.len;
     var substitutions: []const api.Substitution = &.{};
-    // Without `keep`, O1 and O2 free the raw rows once they read them.
+    // O1 and O2 free the raw rows once they read them; a kept elaboration needs only its plan and signals.
     const release: o1.full.Options.Release = .{ .context = &elaborated.value, .call = struct {
         fn call(context: *anyopaque) void {
             const value: *api.Elaborated = @ptrCast(@alignCast(context));
             value.release();
         }
     }.call };
-    // Without `keep`, `.sym` writes an O1 or O2 circuit's symbols from the signals when it builds their names.
-    const derived = keep == null and borrowed and elaborated.value.circuit.names != null;
+    // `.sym` writes an O1 or O2 circuit's symbols from the signals when it builds their names.
+    const derived = borrowed and elaborated.value.circuit.names != null;
     const simplify_start = api.phases.begin();
     var kept: ?[]const api.SignalId = null;
-    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, if (derived) .derive else .borrow, if (keep == null) release else null, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null, &kept) catch |err| {
+    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, if (derived) .derive else .borrow, release, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null, &kept) catch |err| {
         elaborated.deinit();
         return err;
     };
     api.phases.end("simplify", simplify_start);
+    // A kept elaboration's raw rows go here at O0, whose numbering copied them.
+    if (keep != null) elaborated.value.release();
     // Without `keep`, the elaboration is freed before serialization, or once `.sym` is written when an O1 or O2
     // circuit's symbols borrow its names.
     var freed = false;
@@ -479,6 +491,16 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     if (keep) |out| out.* = elaborated;
     if (observed) |o| o.program = program else program.deinit();
     return owned;
+}
+
+/// Names the main inputs of an elaboration that left its signals' names to `names`, for the witness.
+fn nameInputs(arena: std.mem.Allocator, names: api.SignalNames, elaborated: api.Elaborated) error{OutOfMemory}!void {
+    // The signals live in the elaboration's arena.
+    const signals: []api.Signal = @constCast(elaborated.circuit.signals);
+    for (signals, 0..) |*signal, index| switch (signal.kind) {
+        .public_input, .private_input => signal.name = try names.name(arena, signals, index),
+        else => {},
+    };
 }
 
 /// What the console needs from the parsed program: the sources without a version pragma (a root `pragma`
@@ -1050,8 +1072,8 @@ fn substitutionCommand(allocator: std.mem.Allocator, io: std.Io, invocation: Con
 }
 
 fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, invocation: Console, cmd: cli.Command, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
-    // The stages: sources, parse, check, constraint generation, simplification, numbering, layout, the outputs,
-    // the witness and each witness generator project.
+    // The stages, each once: sources, parse, check, constraint generation, simplification, numbering, layout,
+    // the outputs, the witness and each witness generator project.
     if (invocation.progress and !cmd.no_progress) driver.progress.start(io, 7 + @as(usize, @intFromBool(cmd.simplification != .O0)) + @intFromBool(cmd.wtns != null) + @intFromBool(cmd.zig) + @intFromBool(cmd.rust));
     defer driver.progress.stop();
     // Circom's support files are found (and downloaded) first, so a run without them writes nothing.
@@ -1099,7 +1121,8 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     // O2 hands the substitution log over a stable prefix at a time, which is written while O2 goes on.
     if (cmd.simplification_substitution and request.options.optimization == .O2 and request.options.threads != 1) request.log_stream = emission.logStream();
     const compile_start = api.phases.begin();
-    if (cmd.wtns != null) {
+    // The witness and the generator projects read the one compilation's witness plan.
+    if (cmd.wtns != null or cmd.zig or cmd.rust) {
         witnessed = compileWitnessFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
     } else {
         plain = compileFiles(allocator, io, request, &report) catch |e| return reportFailure(out, err, cmd, &report, e);
@@ -1179,7 +1202,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     console.templateInstances(out, compiled.template_instances) catch {};
 
     var witness_bytes: ?[]const u8 = null;
-    if (witnessed) |built| {
+    if (witnessed) |built| if (cmd.wtns != null) {
         const witness_node = api.progress.parent.start("witness", 0);
         defer witness_node.end();
         const elaborated = built.elaborated.value;
@@ -1190,16 +1213,16 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         };
         defer witness.deinit();
         witness_bytes = try arena.dupe(u8, witness.value);
-    }
+    };
     var projects: [2]?[]const u8 = .{ null, null };
     for ([_]struct { bool, Backend, []const u8 }{ .{ cmd.zig, .zig, "cannot write the Zig project into" }, .{ cmd.rust, .rust, "cannot write the Rust project into" } }, &projects) |entry, *name| {
         if (!entry[0]) continue;
-        // The project's compilation shows its stages under the project's node.
+        // The project's generation shows under the project's node.
         const project_node = driver.progress.root.startFmt(0, "{t} project", .{entry[1]});
         defer project_node.end();
         api.progress.parent = project_node;
         defer api.progress.parent = driver.progress.root;
-        var project = generateWitness(allocator, io, request, &report, null, entry[1]) catch |e| return reportFailure(out, err, cmd, &report, e);
+        var project = generateProject(allocator, request.options, request.clock, &report, witnessed.?, std.fs.path.stem(request.entry), entry[1], null) catch |e| return reportFailure(out, err, cmd, &report, e);
         defer project.deinit();
         writeProject(io, cmd.output_dir, project.value) catch |e| {
             complain(err, @errorName(e), entry[2], cmd.output_dir);

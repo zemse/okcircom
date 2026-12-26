@@ -911,6 +911,40 @@ test "the in-process run writes log output to its stdout writer before the writt
     try testing.expectEqualSlices(u8, case.wtns.?, try read(arena, tmp.dir, "out/main.wtns"));
 }
 
+test "the witness and both generator projects come from one compilation" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var root = try repositoryRoot(arena);
+    defer root.close(testing.io);
+    var tmp = testing.tmpDir(.{ .iterate = true });
+    defer tmp.cleanup();
+    const case = try goldenCase(arena, root, &.{}, "runtime_log_o1");
+    try stage(tmp.dir, case);
+    const prefix = try std.fmt.allocPrint(arena, ".zig-cache/tmp/{s}/", .{tmp.sub_path});
+    const args: []const []const u8 = &.{ try std.mem.concat(arena, u8, &.{ prefix, "sources/main.circom" }), "--O1", "--r1cs", "--sym", "--zig", "--rust", "--wtns", try std.mem.concat(arena, u8, &.{ prefix, "input.json" }), "-o", try std.mem.concat(arena, u8, &.{ prefix, "out" }) };
+    var out: Io.Writer.Allocating = .init(arena);
+    var err: Io.Writer.Allocating = .init(arena);
+    // The phase spans count the stages run.
+    api.phases.start(testing.io, try std.mem.concat(arena, u8, &.{ prefix, "phases.jsonl" }));
+    defer api.phases.enabled = false;
+    const from = api.phases.mark();
+    try testing.expectEqual(@as(u8, 0), core.run(testing.allocator, testing.io, args, &out.writer, &err.writer));
+    api.phases.enabled = false;
+    try testing.expectEqualStrings("", err.written());
+    for ([_][]const u8{ "source", "parse", "semantic", "elaborate", "o1", "numbering" }) |name| {
+        testing.expectEqual(@as(usize, 1), api.phases.spans(name, from)) catch |e| {
+            std.debug.print("stage {s} ran {d} times\n", .{ name, api.phases.spans(name, from) });
+            return e;
+        };
+    }
+    try testing.expectEqualSlices(u8, case.wtns.?, try read(arena, tmp.dir, "out/main.wtns"));
+    for ([_][]const u8{ "out/main_zig", "out/main_rust" }) |project| {
+        var dir = try tmp.dir.openDir(testing.io, project, .{});
+        dir.close(testing.io);
+    }
+}
+
 test "appended stdout and stderr keep their earlier content" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
