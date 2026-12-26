@@ -127,7 +127,13 @@ pub fn kindOf(value: Spelling) Kind {
 /// Terminal of a keyword, operator or punctuation token.
 pub fn spelling(src: api.Source, token: api.Token) error{InvalidSpan}!?Spelling {
     return switch (token.kind) {
-        .keyword, .operator, .punctuation => std.meta.stringToEnum(Spelling, try token.span.bytes(src)),
+        .keyword => std.meta.stringToEnum(Spelling, try token.span.bytes(src)),
+        .operator, .punctuation => {
+            const bytes = try token.span.bytes(src);
+            if (bytes.len == 0) return null;
+            const value = lexical.symbol(bytes, 0) orelse return null;
+            return if (value.text().len == bytes.len) value else null;
+        },
         else => null,
     };
 }

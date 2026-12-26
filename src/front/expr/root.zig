@@ -48,6 +48,9 @@ const Parsed = struct { node: api.NodeId, first: usize, last: usize };
 const Parser = struct {
     context: *api.ParseContext,
     report: ?*api.Diagnostic,
+    /// The cursor position `peek` last read and its terminal: every infix tier peeks at the same token.
+    peeked_at: usize = std.math.maxInt(usize),
+    peeked: ?Spelling = null,
 
     fn fail(self: *Parser, kind: DiagnosticKind, span: ?api.Span, message: []const u8, err: api.ParseError) api.ParseError {
         if (self.report) |out| out.* = .{ .kind = kind, .span = span, .message = message, .arena = out.arena };
@@ -76,9 +79,13 @@ const Parser = struct {
 
     /// Terminal of the current token, or null for identifiers, numbers, strings and EOF.
     fn peek(self: *Parser) api.ParseError!?Spelling {
+        const position = self.context.cursor.position;
+        if (position == self.peeked_at) return self.peeked;
         const token = try self.current();
-        return lexer.spelling(try self.sourceOf(token), token) catch
+        self.peeked = lexer.spelling(try self.sourceOf(token), token) catch
             return self.fail(.invalid_source, token.span, "token span outside its source", error.InvalidSource);
+        self.peeked_at = position;
+        return self.peeked;
     }
 
     fn expect(self: *Parser, value: Spelling, message: []const u8) api.ParseError!usize {
