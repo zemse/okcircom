@@ -265,10 +265,10 @@ const Fatal = union(enum) {
 /// What a stack symbol carries for the actions that report: whether an expression is `AnonymousComp`, a
 /// `ParseVariable`'s name, a `ParsePragma+` list, an `error`'s `ErrorRecovery`.
 const Symbol = struct {
-    start: usize,
-    end: usize,
+    start: u32,
+    end: u32,
     anonymous: bool = false,
-    name: ?[2]usize = null,
+    name: ?[2]u32 = null,
     pragma: ?u32 = null,
     recovery: ?u32 = null,
 };
@@ -364,7 +364,7 @@ const Parser = struct {
                 const next = action(self.top(), lookahead.terminal);
                 if (next > 0) {
                     try self.states.append(self.arena, next - 1);
-                    try self.symbols.append(self.arena, .{ .start = lookahead.start, .end = lookahead.end });
+                    try self.symbols.append(self.arena, .{ .start = @intCast(lookahead.start), .end = @intCast(lookahead.end) });
                     continue :shift;
                 } else if (next < 0) {
                     if (try self.reduce(@intCast(-(next + 1)), lookahead.start)) return .{ .extra_token = .{ .token = lookahead } };
@@ -440,7 +440,7 @@ const Parser = struct {
             .unrecognized_token => |found_token| .{ .eof = false, .start = found_token.token.start, .end = found_token.token.end },
             else => .{ .eof = true, .start = 0, .end = 0 },
         });
-        try self.symbols.append(self.arena, .{ .start = start, .end = end, .recovery = recovery });
+        try self.symbols.append(self.arena, .{ .start = @intCast(start), .end = @intCast(end), .recovery = recovery });
         return if (lookahead) |token| .{ .token = token } else .eof;
     }
 
@@ -468,7 +468,7 @@ const Parser = struct {
         if (rule.kind == .accept) return true;
         const popped = self.symbols.items[self.symbols.items.len - rule.pop ..];
         var symbol: Symbol = if (rule.pop == 0) blk: {
-            const at = lookahead_start orelse if (self.symbols.items.len > 0) self.symbols.items[self.symbols.items.len - 1].end else 0;
+            const at: u32 = if (lookahead_start) |start| @intCast(start) else if (self.symbols.items.len > 0) self.symbols.items[self.symbols.items.len - 1].end else 0;
             break :blk .{ .start = at, .end = at };
         } else .{ .start = popped[0].start, .end = popped[popped.len - 1].end };
         switch (rule.kind) {
@@ -532,10 +532,17 @@ const Parser = struct {
             // `usize::from_str(..).expect("failed to parse number")`.
             .small_number => _ = std.fmt.parseInt(u64, self.text[popped[0].start..popped[0].end], 10) catch return error.Panic,
         }
-        self.symbols.shrinkRetainingCapacity(self.symbols.items.len - rule.pop);
-        self.states.shrinkRetainingCapacity(self.states.items.len - rule.pop);
-        try self.symbols.append(self.arena, symbol);
-        try self.states.append(self.arena, goto(self.top(), rule.nonterminal));
+        if (rule.pop == 0) {
+            try self.symbols.append(self.arena, symbol);
+            try self.states.append(self.arena, goto(self.top(), rule.nonterminal));
+            return false;
+        }
+        // The result takes the first popped slot, so neither stack grows.
+        const at = self.symbols.items.len - rule.pop;
+        self.symbols.items[at] = symbol;
+        self.symbols.items.len = at + 1;
+        self.states.items.len = at + 2;
+        self.states.items[at + 1] = goto(self.states.items[at], rule.nonterminal);
         return false;
     }
 
