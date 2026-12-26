@@ -72,7 +72,22 @@ fn preprocess(arena: std.mem.Allocator, bytes: []const u8) error{OutOfMemory}!un
     var location: usize = 0;
     var block_start: usize = 0;
     var view = std.unicode.Utf8View.initUnchecked(bytes).iterator();
-    while (view.nextCodepointSlice()) |c0| {
+    while (true) {
+        // Runs with no `/`, `\n` or `*` the state cares about pass through whole; neither byte occurs inside a
+        // multibyte sequence.
+        const stop: u8 = switch (state) {
+            .code => '/',
+            .line => '\n',
+            .block => '*',
+        };
+        const run_end = std.mem.indexOfScalarPos(u8, bytes, view.i, stop) orelse bytes.len;
+        if (run_end > view.i) {
+            const run = bytes[view.i..run_end];
+            location += std.unicode.utf8CountCodepoints(run) catch unreachable;
+            if (state == .code) try out.appendSlice(arena, run) else try out.appendNTimes(arena, ' ', run.len);
+            view.i = run_end;
+        }
+        const c0 = view.nextCodepointSlice() orelse break;
         location += 1;
         switch (state) {
             .code => if (c0[0] == '/') {
@@ -241,6 +256,14 @@ fn match(text: []const u8, column: u8) usize {
 fn whitespace(text: []const u8) usize {
     var end: usize = 0;
     while (end < text.len) {
+        switch (text[end]) {
+            0x09...0x0d, 0x20 => {
+                end += 1;
+                continue;
+            },
+            0x00...0x08, 0x0e...0x1f, 0x21...0x7f => return end,
+            else => {},
+        }
         const length = std.unicode.utf8ByteSequenceLength(text[end]) catch return end;
         if (end + length > text.len) return end;
         const c = std.unicode.utf8Decode(text[end .. end + length]) catch return end;
