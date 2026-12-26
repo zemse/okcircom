@@ -114,18 +114,40 @@ pub fn keyword(bytes: []const u8) ?Spelling {
     return if (value.isKeyword()) value else null;
 }
 
+/// The symbols by first byte, longest first.
+const symbols_by_first = blk: {
+    @setEvalBranchQuota(256 * symbols.len * 8);
+    var table: [256][]const Spelling = @splat(&.{});
+    for (0..256) |first| {
+        var list: [symbols.len]Spelling = undefined;
+        var n = 0;
+        for (symbols) |value| {
+            if (value.text()[0] != first) continue;
+            var at = n;
+            while (at > 0 and list[at - 1].text().len < value.text().len) : (at -= 1) list[at] = list[at - 1];
+            list[at] = value;
+            n += 1;
+        }
+        const found = list[0..n].*;
+        table[first] = &found;
+    }
+    break :blk table;
+};
+
 /// Longest symbol terminal starting at `index`.
 pub fn symbol(bytes: []const u8, index: usize) ?Spelling {
-    var best: ?Spelling = null;
-    for (symbols) |value| {
-        if (!std.mem.startsWith(u8, bytes[index..], value.text())) continue;
-        if (best == null or value.text().len > best.?.text().len) best = value;
+    for (symbols_by_first[bytes[index]]) |value| {
+        if (std.mem.startsWith(u8, bytes[index..], value.text())) return value;
     }
-    return best;
+    return null;
 }
 
 /// Byte length of the `char::is_whitespace` code point at `index`, or zero. Assumes valid UTF-8.
 pub fn whitespace(bytes: []const u8, index: usize) usize {
+    if (bytes[index] < 0x80) return switch (bytes[index]) {
+        0x09...0x0d, 0x20 => 1,
+        else => 0,
+    };
     const length = std.unicode.utf8ByteSequenceLength(bytes[index]) catch return 0;
     if (index + length > bytes.len) return 0;
     const point = std.unicode.utf8Decode(bytes[index..][0..length]) catch return 0;
