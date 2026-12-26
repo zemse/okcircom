@@ -245,7 +245,7 @@ test "malformed node references fail closed" {
     const src = testSource("x");
     const at: api.Span = .{ .source = src.id, .start = 0, .end = 1 };
     const nodes = [_]api.Node{.{ .span = at, .data = .{ .main = .{ .public_inputs = &.{}, .initializer = @fromBackingInt(9) } } }};
-    var report: Report = undefined;
+    var report: Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     try std.testing.expectError(error.InvalidSource, analyzeReport(std.testing.allocator, .{ .sources = &.{src}, .names = &.{}, .nodes = &nodes, .roots = &.{@fromBackingInt(0)} }, &report));
     try std.testing.expectEqual(Code.malformed_program, report.code);
 }
@@ -257,7 +257,7 @@ test "cyclic expressions exhaust the depth limit" {
         .{ .span = at, .data = .{ .unary = .{ .op = .negate, .operand = @fromBackingInt(0) } } },
         .{ .span = at, .data = .{ .main = .{ .public_inputs = &.{}, .initializer = @fromBackingInt(0) } } },
     };
-    var report: Report = undefined;
+    var report: Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     try std.testing.expectError(error.CapacityExceeded, analyzeReport(std.testing.allocator, .{ .sources = &.{src}, .names = &.{}, .nodes = &nodes, .roots = &.{@fromBackingInt(1)} }, &report));
     try std.testing.expectEqual(Code.capacity, report.code);
 }

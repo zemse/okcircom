@@ -29,7 +29,7 @@ fn expectTokens(bytes: []const u8, expected: []const Expected) !void {
 }
 
 fn expectInvalid(bytes: []const u8, at: u32) !void {
-    var diagnostic: api.Diagnostic = undefined;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
     try std.testing.expectError(error.InvalidSource, lane.tokenizeReport(std.testing.allocator, from(bytes), &diagnostic));
     try std.testing.expectEqual(.invalid_source, diagnostic.kind);
     try std.testing.expectEqual(at, diagnostic.span.?.start);
@@ -157,7 +157,7 @@ test "unicode whitespace separates tokens and spans are byte offsets" {
     try std.testing.expectEqual(@as(u32, 10), owned.value[2].span.start);
     try expectInvalid("\u{feff}a", 0);
     try expectInvalid("a\u{200b}b", 1);
-    var diagnostic: api.Diagnostic = undefined;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
     try std.testing.expectError(error.InvalidSource, lane.tokenizeReport(std.testing.allocator, from("a\xffb"), &diagnostic));
 }
 

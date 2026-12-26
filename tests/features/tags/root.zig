@@ -277,7 +277,7 @@ test "accepted fixtures specialize like the reference and elaborate to valid wit
 test "the tag state API follows perform_tag_propagation, compute_propagated_tags and the tag T3001 reports" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
-    var report: elaborate.Report = undefined;
+    var report: elaborate.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var ex: elaborate.Executor = .{
         .scratch = arena.allocator(),
         .program = .{ .sources = &.{}, .names = &.{ "max", "bin", "extra" }, .nodes = &.{}, .roots = &.{} },

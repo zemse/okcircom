@@ -53,7 +53,7 @@ fn compileCase(allocator: std.mem.Allocator, case: Case, report: *lane.Report) !
 }
 
 fn expectOutcome(files: []const []const u8, expected: Outcome) !void {
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     return expectResult(compile(std.testing.allocator, files, &report), &report, expected);
 }
 
@@ -150,15 +150,15 @@ const corpus = [_]Case{
 test "foundation corpus classification" {
     for (corpus) |case| {
         errdefer std.debug.print("corpus case {s}\n", .{case.name});
-        var report: lane.Report = undefined;
+        var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
         try expectResult(compileCase(std.testing.allocator, case, &report), &report, case.outcome);
     }
 }
 
 test "foundation corpus diagnostics are deterministic" {
     for (corpus) |case| {
-        var first: lane.Report = undefined;
-        var second: lane.Report = undefined;
+        var first: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
+        var second: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
         var a = compileCase(std.testing.allocator, case, &first);
         const b = compileCase(std.testing.allocator, case, &second);
         if (a) |*typed| {
@@ -177,7 +177,7 @@ test "foundation corpus diagnostics are deterministic" {
 
 test "the unknown-branch rejection points at the condition" {
     const source = @embedFile("corpus/reject_unknown_branch.circom");
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     try std.testing.expectError(error.InvalidSource, compile(std.testing.allocator, &.{source}, &report));
     try std.testing.expectEqualStrings("T2005", report.code.reference());
     const span = report.diagnostic.span.?;
@@ -346,7 +346,7 @@ test "features outside the core subset fail closed" {
     try expectSingle(cases[cases.len - 1], .accepted);
     // `x++`, log strings and grouped declarations are core.
     try expectSingle("template T() { signal input a; var i = 0; i++; i--; log(\"i\", i, a); var x, y = 2; } component main = T();", .accepted);
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     try std.testing.expectError(error.InvalidSource, compile(std.testing.allocator, &.{"template T( { }"}, &report));
     try std.testing.expectEqual(lane.Code.syntax, report.code);
 }
@@ -378,7 +378,7 @@ test "bindings record types and knownness" {
         \\}
         \\component main = T(2);
     ;
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var typed = try compile(std.testing.allocator, &.{source}, &report);
     defer typed.deinit();
     const value = typed.value;
@@ -409,7 +409,7 @@ test "component types name their template and parameter-sized arrays stay unreso
         \\template T() { signal input x; signal output y; component c = P(2); c.i[0] <== x; c.i[1] <== x; y <== c.o; }
         \\component main = T();
     ;
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var typed = try compile(std.testing.allocator, &.{source}, &report);
     defer typed.deinit();
     const component = typed.value.types[(try bindingOf(typed.value, "c", true)).value_type.index()];
@@ -434,7 +434,7 @@ test "parsing composes the B07 expression parser" {
 }
 
 fn checkWithFailures(allocator: std.mem.Allocator, sources: []const api.Source, tokens: []const []const api.Token) !void {
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var typed = lane.check(allocator, sources, tokens, &report) catch |err| switch (err) {
         error.InvalidSource => return,
         else => return err,

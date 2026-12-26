@@ -410,7 +410,7 @@ fn expectFailure(bytes: []const u8, err: api.ParseError, kind: @FieldType(api.Di
     try fixture.init(std.testing.allocator, bytes);
     defer fixture.deinit();
     var context = fixture.context(std.testing.allocator);
-    var diagnostic: api.Diagnostic = undefined;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
     try std.testing.expectError(err, lane.parseProgramReport(std.testing.allocator, &context, &diagnostic));
     try std.testing.expectEqual(kind, diagnostic.kind);
     const span = diagnostic.span.?;
@@ -834,7 +834,7 @@ test "a missing expression adapter is unsupported" {
     defer fixture.deinit();
     var context = fixture.context(std.testing.allocator);
     context.expression = null;
-    var diagnostic: api.Diagnostic = undefined;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
     try std.testing.expectError(error.UnsupportedFeature, lane.parseProgramReport(std.testing.allocator, &context, &diagnostic));
     try std.testing.expectEqualStrings("a", try diagnostic.span.?.bytes(fixture.sources[0]));
     try std.testing.expectEqual(@as(u32, 0), context.depth);
@@ -883,7 +883,7 @@ test "statement nesting depth is limited and restored" {
 
     fixture.cursor.position = 0;
     context.max_depth = 3;
-    var diagnostic: api.Diagnostic = undefined;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
     try std.testing.expectError(error.CapacityExceeded, lane.parseStatementReport(&context, &diagnostic));
     try std.testing.expectEqual(.capacity, diagnostic.kind);
     try std.testing.expectEqual(@as(u32, 0), context.depth);
@@ -976,7 +976,7 @@ test "misbehaving expression adapters are rejected" {
     var context = fixture.context(std.testing.allocator);
     var drifting: Drifting = .{};
     context.expression = .{ .context = &drifting, .parseFn = Drifting.parse };
-    var diagnostic: api.Diagnostic = undefined;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
     // The compound operand is rebuilt from the variable's tokens, not parsed again by the adapter.
     _ = try lane.parseStatementReport(&context, &diagnostic);
     try std.testing.expectEqual(@as(usize, 2), drifting.calls);

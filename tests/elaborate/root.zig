@@ -36,7 +36,7 @@ fn elaborate(allocator: std.mem.Allocator, source: []const u8, report: *lane.Rep
     const src: api.Source = .{ .id = @fromBackingInt(0), .path = "main.circom", .bytes = source };
     var tokens = try lexer.tokenize(allocator, src);
     defer tokens.deinit();
-    var checked: semantic.Report = undefined;
+    var checked: semantic.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var typed = semantic.check(allocator, &.{src}, &.{tokens.value}, &checked) catch |err| {
         std.debug.print("semantic {s}: {s}\n", .{ @tagName(checked.code), checked.diagnostic.message });
         return err;
@@ -212,7 +212,7 @@ test "foundation programs elaborate to the O0 captures exactly" {
     const arena = arena_state.allocator();
     var failures: usize = 0;
     for (accepted) |case| {
-        var report: lane.Report = undefined;
+        var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
         var result = elaborate(testing.allocator, try readCapture(arena, case, "sources/main.circom"), &report) catch |err| {
             std.debug.print("{s}: {s} {s}: {s}\n", .{ case, @errorName(err), @tagName(report.code), report.diagnostic.message });
             failures += 1;
@@ -334,7 +334,7 @@ test "witness plans compute assignments that satisfy the raw rows" {
     const arena = arena_state.allocator();
     for (accepted) |case| {
         errdefer std.debug.print("case {s}\n", .{case});
-        var report: lane.Report = undefined;
+        var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
         var result = try elaborate(testing.allocator, try readCapture(arena, case, "sources/main.circom"), &report);
         defer result.deinit();
         if (std.mem.eql(u8, case, "probe_conflicting_constants")) {
@@ -370,7 +370,7 @@ test "constraint-generation rejections match the reference reports" {
     for (rejected) |expected| {
         errdefer std.debug.print("case {s}\n", .{expected.case});
         const source = try readCapture(arena, expected.case, "sources/main.circom");
-        var report: lane.Report = undefined;
+        var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
         try testing.expectError(error.InvalidSource, elaborate(testing.allocator, source, &report));
         try testing.expectEqual(expected.code, report.code);
         try testing.expectEqualStrings("T3001", report.code.reference());
@@ -395,7 +395,7 @@ fn names(circuit: api.RawCircuit, buffer: []u8) ![]const u8 {
 }
 
 fn expectNames(source: []const u8, expected: []const u8) !void {
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var result = try elaborate(testing.allocator, source, &report);
     defer result.deinit();
     try checkProducts(result.value);
@@ -473,7 +473,7 @@ test "witness plan mirrors statements, triggers and slots" {
         \\}
         \\component main = Main();
     ;
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var result = try elaborate(testing.allocator, source, &report);
     defer result.deinit();
     try checkProducts(result.value);
@@ -522,7 +522,7 @@ test "unknown conditions branch the witness and only allow witness assignments" 
         \\}
         \\component main = T();
     ;
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var result = try elaborate(testing.allocator, source, &report);
     defer result.deinit();
     try checkProducts(result.value);
@@ -533,7 +533,7 @@ test "unknown conditions branch the witness and only allow witness assignments" 
 }
 
 test "repeated specializations share one node and body" {
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var result = try elaborate(testing.allocator,
         \\template S(k) { signal input i; signal output o; o <== k * i; }
         \\template Main() {
@@ -559,7 +559,7 @@ test "repeated specializations share one node and body" {
 const Expected = struct { source: []const u8, code: lane.Code, at: []const u8 };
 
 fn expectRejected(case: Expected) !void {
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     const result = elaborate(testing.allocator, case.source, &report);
     if (result) |value| {
         var owned = value;
@@ -608,14 +608,14 @@ test "known arithmetic errors match the B04 division probes" {
     }
     // probe_mod_zero crashes the reference (exit 101); it is rejected without a reference report code.
     const source = "template T() { signal input x; signal output o[1]; var k[1]; k[0] = 5 % 0; o[0] <== k[0] * x; } component main = T();";
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     try testing.expectError(error.InvalidSource, elaborate(testing.allocator, source, &report));
     try testing.expectEqual(lane.Code.remainder_by_zero, report.code);
     try testing.expectEqualStrings("", report.code.reference());
 }
 
 test "unsupported shapes fail explicitly" {
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     try testing.expectError(error.UnsupportedFeature, elaborate(testing.allocator,
         \\template T() { signal input a[2]; signal input i; signal output o; o <-- a[i]; o * o === o * o; }
         \\component main = T();
@@ -626,7 +626,7 @@ test "unsupported shapes fail explicitly" {
 }
 
 test "an uninitialized scalar variable is zero, so it keeps constraints quadratic" {
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var result = try elaborate(testing.allocator,
         \\template T() { signal input a; signal output o; var x; o <== a * x + 1; }
         \\component main = T();
@@ -641,7 +641,7 @@ test "elaboration is deterministic" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const source = try readCapture(arena_state.allocator(), "components_simple", "sources/main.circom");
-    var report: lane.Report = undefined;
+    var report: lane.Report = .{ .code = .malformed_program, .diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" } };
     var first = try elaborate(testing.allocator, source, &report);
     defer first.deinit();
     var second = try elaborate(testing.allocator, source, &report);

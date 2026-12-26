@@ -219,7 +219,7 @@ fn expectFailure(bytes: []const u8, err: api.ParseError, kind: @FieldType(api.Di
     try fixture.init(std.testing.allocator, bytes);
     defer fixture.deinit();
     var context = fixture.context(std.testing.allocator);
-    var diagnostic: api.Diagnostic = undefined;
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
     try std.testing.expectError(err, lane.parseReport(&context, &diagnostic));
     try std.testing.expectEqual(kind, diagnostic.kind);
     const span = diagnostic.span.?;
@@ -440,7 +440,7 @@ test "nesting depth is limited and restored" {
         defer deep.deinit();
         var deep_context = deep.context(std.testing.allocator);
         deep_context.max_depth = 2;
-        var diagnostic: api.Diagnostic = undefined;
+        var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
         try std.testing.expectError(error.CapacityExceeded, lane.parseReport(&deep_context, &diagnostic));
         try std.testing.expectEqual(.capacity, diagnostic.kind);
         try std.testing.expectEqual(@as(u32, 0), deep_context.depth);
