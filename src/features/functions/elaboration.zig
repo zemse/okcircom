@@ -376,12 +376,7 @@ fn definition(_: ?*anyopaque, executor: *Executor, id: api.NodeId) api.Failure!b
 
 /// The function root named `name` (canonical), if any.
 fn functionNamed(executor: *Executor, name: api.NameId) api.Failure!?api.NodeId {
-    for (executor.program.roots) |root| {
-        const node = try executor.get(root);
-        if (node.data != .function) continue;
-        if (try executor.canon(node.data.function.name, node.span) == name) return root;
-    }
-    return null;
+    return executor.functionNamed(name);
 }
 
 // ------------------------------------------------------------------ statements

@@ -407,6 +407,14 @@ pub const LaterWire = struct { dimensions: []const api.NodeId, bus: bool };
 pub const Link = struct { component: *Component, name: []const u8, indexes: []const usize, cell: u32 };
 
 /// `original` is the canonical name of the template a lowering copied this one from.
+/// `Executor.named`'s entry of a name: the indexes of its template and function root, `none` for neither.
+pub const Named = struct {
+    template: u32 = none,
+    function: u32 = none,
+
+    pub const none = std.math.maxInt(u32);
+};
+
 pub const Template = struct { node: api.NodeId, name: api.NameId, parameters: []const api.NameId, body: api.NodeId, custom: bool = false, original: ?api.NameId = null };
 
 /// B42: what the `.r1cs` custom gates sections need of a custom template's node.
@@ -866,6 +874,14 @@ pub const Path = struct {
     after: []const api.NodeId,
 };
 
+/// The access path of a node of the program, which only its syntax decides: `Path` without the span.
+pub const Walk = struct {
+    name: api.NameId,
+    before: []const api.NodeId,
+    member: ?api.NameId,
+    after: []const api.NodeId,
+};
+
 /// Evaluated indexes; `null` when one is not a known number (`undefined` access).
 pub const Indexes = ?[]const usize;
 
@@ -899,6 +915,13 @@ pub const Executor = struct {
     /// call frees its frame once its value is copied out. Null keeps every function's code.
     codeless: ?std.mem.Allocator = null,
     canonical: []api.NameId = &.{},
+    /// Per canonical name, the first template so named and the first function root, as `prepare` finds them.
+    named: []Named = &.{},
+    /// Per node, one past the position in `walks` of its access path once one was walked, zero before; both
+    /// grow from `scratch` as `prepare` found it, which a function call's frame never replaces.
+    walk_index: []u32 = &.{},
+    walks: std.ArrayList(Walk) = .empty,
+    lasting: ?std.mem.Allocator = null,
     templates: std.ArrayList(Template) = .empty,
     nodes: std.ArrayList(Node) = .empty,
     /// The first node of each template and parameters (`instance`).
@@ -1189,6 +1212,19 @@ pub const Executor = struct {
                 else => return self.malformed(node.span),
             }
         }
+        self.lasting = self.scratch;
+        self.named = try self.scratch.alloc(Named, canonical.len);
+        @memset(self.named, .{});
+        for (self.templates.items, 0..) |template, index| {
+            const slot = &self.named[template.name.index()].template;
+            if (slot.* == Named.none) slot.* = @intCast(index);
+        }
+        for (self.program.roots) |root| {
+            const node = try self.get(root);
+            if (node.data != .function) continue;
+            const slot = &self.named[(try self.canon(node.data.function.name, node.span)).index()].function;
+            if (slot.* == Named.none) slot.* = @intCast(root.index());
+        }
         // `program_archive.custom_gates`: the main component's file has `pragma custom_templates`.
         if (main_source) |main_file| for (self.program.roots) |root| {
             const node = try self.get(root);
@@ -1226,10 +1262,16 @@ pub const Executor = struct {
     }
 
     pub fn templateNamed(self: *Executor, name: api.NameId) ?u32 {
-        for (self.templates.items, 0..) |template, index| {
-            if (template.name == name) return @intCast(index);
-        }
-        return null;
+        if (name.index() >= self.named.len) return null;
+        const index = self.named[name.index()].template;
+        return if (index == Named.none) null else index;
+    }
+
+    /// The function root named `name` (canonical), if any.
+    pub fn functionNamed(self: *Executor, name: api.NameId) ?api.NodeId {
+        if (name.index() >= self.named.len) return null;
+        const root = self.named[name.index()].function;
+        return if (root == Named.none) null else @fromBackingInt(root);
     }
 
     /// Executes `component main = T(args)`; returns the main node.
@@ -1508,7 +1550,31 @@ pub const Executor = struct {
         }
     }
 
+    /// The access path of node `id` walked before, if any.
+    pub fn walkOf(self: *const Executor, id: api.NodeId) ?Walk {
+        if (id.index() >= self.walk_index.len) return null;
+        const position = self.walk_index[id.index()];
+        return if (position == 0) null else self.walks.items[position - 1];
+    }
+
+    /// Keeps the access path `walk` of node `id` for `walkOf`, its indexes copied out of the statement's cells.
+    pub fn remember(self: *Executor, id: api.NodeId, walk: Walk) error{OutOfMemory}!Walk {
+        const lasting = self.lasting orelse return walk;
+        if (self.walk_index.len == 0) {
+            self.walk_index = try lasting.alloc(u32, self.program.nodes.len);
+            @memset(self.walk_index, 0);
+        }
+        const nodes = try lasting.alloc(api.NodeId, walk.before.len + walk.after.len);
+        @memcpy(nodes[0..walk.before.len], walk.before);
+        @memcpy(nodes[walk.before.len..], walk.after);
+        const kept: Walk = .{ .name = walk.name, .before = nodes[0..walk.before.len], .member = walk.member, .after = nodes[walk.before.len..] };
+        try self.walks.append(lasting, kept);
+        self.walk_index[id.index()] = @intCast(self.walks.items.len);
+        return kept;
+    }
+
     pub fn path(self: *Executor, id: api.NodeId) api.Failure!Path {
+        if (self.walkOf(id)) |walk| return .{ .name = walk.name, .span = (try self.get(id)).span, .before = walk.before, .member = walk.member, .after = walk.after };
         var accesses: std.ArrayList(api.NodeId) = .empty;
         var member: ?api.NameId = null;
         var split: usize = 0;
@@ -1521,13 +1587,13 @@ pub const Executor = struct {
                 .name => |name| {
                     std.mem.reverse(api.NodeId, accesses.items);
                     const before = if (member == null) accesses.items.len else accesses.items.len - split;
-                    return .{
+                    const walk = try self.remember(id, .{
                         .name = try self.canon(name, node.span),
-                        .span = (try self.get(id)).span,
                         .before = accesses.items[0..before],
                         .member = member,
                         .after = accesses.items[before..],
-                    };
+                    });
+                    return .{ .name = walk.name, .span = (try self.get(id)).span, .before = walk.before, .member = walk.member, .after = walk.after };
                 },
                 .index => |index| {
                     try accesses.append(self.transient(), index.index);

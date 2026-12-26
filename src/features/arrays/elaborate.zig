@@ -490,6 +490,7 @@ fn enclosed(ex: *Executor, id: api.NodeId, out: *std.AutoHashMapUnmanaged(api.No
 
 /// The access chain of `id`, or null for any other target (tuples, tag or bus chains).
 fn accessOf(ex: *Executor, id: api.NodeId) api.Failure!?Access {
+    if (ex.walkOf(id)) |walk| return .{ .name = walk.name, .before = walk.before, .member = walk.member, .after = walk.after };
     var accesses: std.ArrayList(api.NodeId) = .empty;
     var member: ?api.NameId = null;
     var split: usize = 0;
@@ -501,7 +502,8 @@ fn accessOf(ex: *Executor, id: api.NodeId) api.Failure!?Access {
             .name => |name| {
                 std.mem.reverse(api.NodeId, accesses.items);
                 const before = if (member == null) accesses.items.len else accesses.items.len - split;
-                return .{ .name = try ex.canon(name, item.span), .before = accesses.items[0..before], .member = member, .after = accesses.items[before..] };
+                const walk = try ex.remember(id, .{ .name = try ex.canon(name, item.span), .before = accesses.items[0..before], .member = member, .after = accesses.items[before..] });
+                return .{ .name = walk.name, .before = walk.before, .member = walk.member, .after = walk.after };
             },
             .index => |index| {
                 try accesses.append(ex.transient(), index.index);
