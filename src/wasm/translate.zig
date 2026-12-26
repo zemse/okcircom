@@ -19,12 +19,28 @@ pub const Error = error{ OutOfMemory, Unsupported };
 /// `ValuePOS` of execution_data/analysis.rs.
 pub const Computed = union(enum) { top, value: u256 };
 
+/// Multiplicative hashing of a node index, far cheaper than Wyhash for the lookup every evaluated expression
+/// makes; nothing iterates the maps keyed so.
+pub const NodeContext = struct {
+    pub fn hash(_: NodeContext, key: api.NodeId) u64 {
+        return @as(u64, @backingInt(key)) *% 0x9E3779B97F4A7C15;
+    }
+
+    pub fn eql(_: NodeContext, a: api.NodeId, b: api.NodeId) bool {
+        return a == b;
+    }
+};
+
+pub fn NodeMap(comptime V: type) type {
+    return std.HashMapUnmanaged(api.NodeId, V, NodeContext, std.hash_map.default_max_load_percentage);
+}
+
 pub const Analysis = struct {
-    reached: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
-    computed: std.AutoHashMapUnmanaged(api.NodeId, Computed) = .empty,
+    reached: NodeMap(void) = .empty,
+    computed: NodeMap(Computed) = .empty,
     /// The numbers a node `computed` joins to top took, null once one was no number or they grew past
     /// `max_seen`: what a call of a function whose lengths vary runs over (B64c).
-    seen: std.AutoHashMapUnmanaged(api.NodeId, ?[]const u256) = .empty,
+    seen: NodeMap(?[]const u256) = .empty,
 
     pub const max_seen = 16;
 

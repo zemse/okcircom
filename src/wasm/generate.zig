@@ -102,7 +102,7 @@ pub const Generator = struct {
     /// Program the observed frames run, set by `begin`.
     program: ?api.Program = null,
     /// `assert` arguments, to tell an `assert` over an unknown value.
-    asserted: std.AutoHashMapUnmanaged(api.NodeId, void) = .empty,
+    asserted: translate.NodeMap(void) = .empty,
     /// Per observed template frame: its own body's first statement and the parameter values read there.
     states: std.AutoHashMapUnmanaged(*Frame, State) = .empty,
     /// Template-frame calls under evaluation, innermost last.
