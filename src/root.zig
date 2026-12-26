@@ -302,7 +302,8 @@ pub fn compileFiles(allocator: std.mem.Allocator, io: std.Io, request: Request, 
 }
 
 /// A compilation that keeps what running its witness needs: the sources (for fault locations) and the
-/// elaborated circuit with its witness plan, its raw rows freed, alongside the artifacts.
+/// elaborated circuit with its witness plan, its raw rows freed and, at O1 and O2, only its main inputs in the
+/// signal table, alongside the artifacts.
 pub const Witnessed = struct {
     sources: api.Owned([]const api.Source),
     compiled: api.Owned(Compiled),
@@ -413,10 +414,10 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     };
     var printed: Printed = .{};
     // Only a kept elaboration needs its witness plan; the artifacts read its body count. An O1 or O2 circuit's
-    // symbols borrow the names, so without `keep`, whose witness reads the signal table, they are built only for
-    // `.sym`.
+    // symbols borrow the names, so they and the signal table are built only for `.sym`; the witness reads a table
+    // of the main inputs alone.
     const borrowed = options.optimization != .O0;
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = keep != null or !borrowed });
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = !borrowed });
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
@@ -430,8 +431,8 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
             value.release();
         }
     }.call };
-    // Without `keep`, `.sym` writes an O1 or O2 circuit's symbols from the signals when it builds their names.
-    const derived = keep == null and borrowed and elaborated.value.circuit.names != null;
+    // `.sym` writes an O1 or O2 circuit's symbols from the signals when it builds their names.
+    const derived = borrowed and elaborated.value.circuit.names != null;
     const simplify_start = api.phases.begin();
     var kept: ?[]const api.SignalId = null;
     var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, if (derived) .derive else .borrow, release, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null, &kept) catch |err| {
@@ -485,9 +486,29 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         freed = true;
     }
     owned.value = .{ .circuit = circuit, .wire_signals = wire_signals, .r1cs = r1cs, .sym = sym, .streamed = streamed, .template_instances = template_instances, .unversioned = unversioned, .console = console_text, .stdout = printed.logs, .logs = logs, .substitutions = substitutions };
-    if (keep) |out| out.* = elaborated;
+    if (keep) |out| {
+        // The errdefer above frees the elaboration on a failure.
+        if (elaborated.value.circuit.names) |signal_names| elaborated.value.circuit.signals = try inputTable(elaborated.arena.allocator(), elaborated.value, signal_names);
+        out.* = elaborated;
+    }
     if (observed) |o| o.program = program else program.deinit();
     return owned;
+}
+
+/// The main inputs of an elaboration that built no signal table, as the witness and the generators read them:
+/// main's signals come first, its outputs, public inputs and private inputs in that order, each labelled by its ID.
+fn inputTable(arena: std.mem.Allocator, elaborated: api.Elaborated, names: api.SignalNames) api.Failure![]const api.Signal {
+    const public_end = 1 + @as(usize, elaborated.circuit.public_outputs) + elaborated.circuit.public_inputs;
+    const instance = try api.InstanceId.fromIndex(names.instances[0].node);
+    const table = try arena.alloc(api.Signal, elaborated.witness.input_signals.len);
+    for (table, elaborated.witness.input_signals) |*slot, id| slot.* = .{
+        .id = id,
+        .label = id.index(),
+        .instance = instance,
+        .name = try names.name(arena, id.index()),
+        .kind = if (id.index() < public_end) .public_input else .private_input,
+    };
+    return table;
 }
 
 /// What the console needs from the parsed program: the sources without a version pragma (a root `pragma`

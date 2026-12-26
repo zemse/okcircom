@@ -945,6 +945,40 @@ test "the witness and both generator projects come from one compilation" {
     }
 }
 
+test "a kept O1 or O2 elaboration's signal table is the full table's main inputs" {
+    var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
+    defer arena_state.deinit();
+    const arena = arena_state.allocator();
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const source = "pragma circom 2.0.0;\ntemplate C() { signal input x; signal output y; y <== x * x; }\n" ++
+        "template T() { signal input p; signal output o; signal input q[2]; signal input r; signal output s; signal m; component c = C(); c.x <== q[0]; m <== p * c.y; o <== m * r; s <== q[1] * r; }\n" ++
+        "component main {public [r, p]} = T();\n";
+    try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.circom", .data = source });
+    const entry = try tmp.dir.realPathFileAlloc(testing.io, "main.circom", arena);
+    var full = try core.elaborateSourcesWith(testing.allocator, &.{.{ .id = @fromBackingInt(0), .path = entry, .bytes = source }}, null, &core.registered_features);
+    defer full.deinit();
+    var inputs: std.ArrayList(api.Signal) = .empty;
+    for (full.value.circuit.signals) |signal| switch (signal.kind) {
+        .public_input, .private_input => try inputs.append(arena, signal),
+        else => {},
+    };
+    try testing.expectEqual(@as(usize, 4), inputs.items.len);
+    for ([_]@FieldType(api.CompileOptions, "optimization"){ .O1, .O2 }) |optimization| {
+        var built = try core.compileWitnessFiles(testing.allocator, testing.io, .{ .entry = entry, .options = .{ .optimization = optimization } }, null);
+        defer built.deinit();
+        const table = built.elaborated.value.circuit.signals;
+        try testing.expectEqual(inputs.items.len, table.len);
+        for (inputs.items, table) |expected, found| {
+            try testing.expectEqual(expected.id, found.id);
+            try testing.expectEqual(expected.label, found.label);
+            try testing.expectEqual(expected.instance, found.instance);
+            try testing.expectEqual(expected.kind, found.kind);
+            try testing.expectEqualStrings(expected.name, found.name);
+        }
+    }
+}
+
 test "appended stdout and stderr keep their earlier content" {
     var arena_state: std.heap.ArenaAllocator = .init(testing.allocator);
     defer arena_state.deinit();
