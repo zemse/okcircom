@@ -298,6 +298,10 @@ pub const Component = struct {
     /// `Executor.memberFacts` of the members asked so far, valid while `stamp` equals `Executor.binds`.
     facts: std.ArrayList(MemberFacts) = .empty,
     stamp: u64 = std.math.maxInt(u64),
+    /// The rank of the name among the frame's component names while `Executor.linkOrder` runs.
+    rank: u32 = unranked,
+
+    pub const unranked = std.math.maxInt(u32);
 };
 
 /// How the created cells of a component declare one member, folded over their nodes in any order.
@@ -1857,9 +1861,16 @@ pub const Executor = struct {
         if (frame.unknown) return self.fail(.constraint_in_unknown, span);
         for (value.cells, keys) |cell, key| {
             if (cell.value == .non_quadratic) return self.fail(.non_quadratic, span);
-            const difference = expression.sub(self.rowAllocator(frame), .{ .signal = signalId(key) }, cell.value) catch |err| return self.arithmetic(err, span);
-            try self.addRow(frame, difference, span);
+            try self.addSignalRow(frame, key, cell.value, span);
         }
+    }
+
+    /// `addRow` of the difference of the signal of `key` and a quadratic `value`, built without the difference.
+    pub fn addSignalRow(self: *Executor, frame: *Frame, key: u32, value: Expression, span: api.Span) api.Failure!void {
+        const gpa = self.rowAllocator(frame);
+        const row = signalRow(gpa, signalId(key), value) catch |err| return self.arithmetic(err, span);
+        try frame.rows.append(gpa, row);
+        try frame.spans.append(gpa, span);
     }
 
     pub fn addRow(self: *Executor, frame: *Frame, difference: Expression, span: api.Span) api.Failure!void {
@@ -2620,20 +2631,8 @@ pub const Executor = struct {
             for (locals.items) |local| total += @intFromBool(local.public);
             break :blk total;
         };
-        // `build_connexions`: sort by component name, then by index vector.
-        const order = try self.scratch.alloc(u32, frame.links.items.len);
-        for (order, 0..) |*slot, index| slot.* = @intCast(index);
-        std.mem.sort(u32, order, frame.links.items, struct {
-            fn less(links: []const Link, l: u32, r: u32) bool {
-                const left = links[l];
-                const right = links[r];
-                return switch (std.mem.order(u8, left.name, right.name)) {
-                    .lt => true,
-                    .gt => false,
-                    .eq => std.mem.order(usize, left.indexes, right.indexes) == .lt,
-                };
-            }
-        }.less);
+        // `build_connexions`: sort by component name, then by index vector, equal ones in creation order.
+        const order = try self.linkOrder(frame.links.items);
         var total: u32 = @intCast(locals.items.len);
         const edges = try self.scratch.alloc(Edge, order.len);
         const link_edge = try self.scratch.alloc(u32, order.len);
@@ -2643,7 +2642,7 @@ pub const Executor = struct {
             const child = self.nodes.items[cell.node.?];
             var label: std.ArrayList(u8) = .empty;
             try label.appendSlice(self.scratch, link.name);
-            for (link.indexes) |index| try label.print(self.scratch, "[{d}]", .{index});
+            for (link.indexes) |index| try appendIndex(&label, self.scratch, index);
             edge.* = .{ .label = label.items, .child = cell.node.?, .in_number = total };
             for (cell.keys, 0..) |key, local| {
                 if (key != 0) correspondence[key] = total + @as(u32, @intCast(local)) + 1;
@@ -2728,6 +2727,43 @@ pub const Executor = struct {
         if (!entry.found_existing) entry.value_ptr.* = index;
         if (frame.raw) |at| self.rows.?.restore(at);
         return index;
+    }
+
+    /// The positions of `links` sorted by name, then by index vector, then by position. Names compare by
+    /// their rank among the distinct names.
+    fn linkOrder(self: *Executor, links: []const Link) error{OutOfMemory}![]u32 {
+        var components: std.ArrayList(*Component) = .empty;
+        for (links) |link| if (link.component.rank == Component.unranked) {
+            link.component.rank = 0;
+            try components.append(self.scratch, link.component);
+        };
+        std.sort.pdq(*Component, components.items, self, struct {
+            fn less(executor: *Executor, left: *Component, right: *Component) bool {
+                return std.mem.order(u8, executor.nameText(left.name), executor.nameText(right.name)) == .lt;
+            }
+        }.less);
+        var rank: u32 = 0;
+        for (components.items, 0..) |component, index| {
+            if (index > 0 and !std.mem.eql(u8, self.nameText(component.name), self.nameText(components.items[index - 1].name))) rank += 1;
+            component.rank = rank;
+        }
+        const Key = struct { rank: u32, link: u32, indexes: []const usize };
+        const keys = try self.scratch.alloc(Key, links.len);
+        for (keys, links, 0..) |*key, link, index| key.* = .{ .rank = link.component.rank, .link = @intCast(index), .indexes = link.indexes };
+        for (components.items) |component| component.rank = Component.unranked;
+        std.sort.pdq(Key, keys, {}, struct {
+            fn less(_: void, left: Key, right: Key) bool {
+                if (left.rank != right.rank) return left.rank < right.rank;
+                return switch (std.mem.order(usize, left.indexes, right.indexes)) {
+                    .lt => true,
+                    .gt => false,
+                    .eq => left.link < right.link,
+                };
+            }
+        }.less);
+        const order = try self.scratch.alloc(u32, links.len);
+        for (order, keys) |*slot, key| slot.* = key.link;
+        return order;
     }
 
     /// The frame's arguments per parameter in declaration order: main's for the arrays lane's copy of main's
@@ -2895,7 +2931,7 @@ pub const Executor = struct {
         var rest = index;
         for (dims) |length| {
             stride /= length;
-            try name.print(self.scratch, "[{d}]", .{rest / stride});
+            try appendIndex(&name, self.scratch, rest / stride);
             rest %= stride;
         }
         return name.items;
@@ -2968,9 +3004,80 @@ fn prune(gpa: std.mem.Allocator, blocks: []std.ArrayList(ir.Instruction), locals
 
 fn rename(gpa: std.mem.Allocator, map: Map, correspondence: []const u32) error{OutOfMemory}!Map {
     var result: Map = .empty;
-    try result.ensureTotalCapacity(gpa, map.count());
+    try result.entries.ensureTotalCapacity(gpa, map.count());
+    // Keys other than zero rename one to one, so the entries copy in order unless two keys become zero.
+    result.entries.len = map.count();
+    var zeroes: usize = 0;
+    for (map.keys(), map.values(), result.keys(), result.values()) |key, value, *renamed, *slot| {
+        renamed.* = signalId(correspondence[key.index()]);
+        slot.* = value;
+        zeroes += @intFromBool(renamed.index() == 0);
+    }
+    if (zeroes <= 1) {
+        try result.reIndex(gpa);
+        return result;
+    }
+    result.entries.len = 0;
+    try result.reIndex(gpa);
     for (map.keys(), map.values()) |key, value| result.putAssumeCapacity(signalId(correspondence[key.index()]), value);
     return result;
+}
+
+/// `constraint.fromExpression(expression.sub(gpa, .{ .signal = signal }, value))` for a quadratic `value`:
+/// A is `value`'s negated, B `value`'s, and C `value`'s plus `signal` times -1, as negating C twice leaves it.
+fn signalRow(gpa: std.mem.Allocator, signal: api.SignalId, value: Expression) expression.Error!Row {
+    const minus_one = expression.minusOne();
+    switch (value) {
+        .number => |number| {
+            const a = try expression.initialized(gpa);
+            const b = try expression.initialized(gpa);
+            var c = try expression.initialized(gpa);
+            try expression.addTerm(gpa, &c, expression.constant, number);
+            try expression.addTerm(gpa, &c, signal, minus_one);
+            return .{ .a = a, .b = b, .c = c };
+        },
+        .signal => |other| {
+            const a = try expression.initialized(gpa);
+            const b = try expression.initialized(gpa);
+            var c = try expression.initialized(gpa);
+            try expression.addTerm(gpa, &c, other, 1);
+            try expression.addTerm(gpa, &c, signal, minus_one);
+            return .{ .a = a, .b = b, .c = c };
+        },
+        .linear => |map| {
+            const a = try expression.initialized(gpa);
+            const b = try expression.initialized(gpa);
+            var c = try map.clone(gpa);
+            try expression.addTerm(gpa, &c, signal, minus_one);
+            return .{ .a = a, .b = b, .c = c };
+        },
+        .quadratic => |q| {
+            var a = try q.a.clone(gpa);
+            try expression.scale(&a, minus_one);
+            const b = try q.b.clone(gpa);
+            var c = try q.c.clone(gpa);
+            try expression.addTerm(gpa, &c, signal, minus_one);
+            return .{ .a = a, .b = b, .c = c };
+        },
+        .non_quadratic => unreachable,
+    }
+}
+
+/// Appends `[index]` to `list`, as printing "[{d}]" does.
+pub fn appendIndex(list: *std.ArrayList(u8), gpa: std.mem.Allocator, index: usize) error{OutOfMemory}!void {
+    var buffer: [22]u8 = undefined;
+    var at: usize = buffer.len - 1;
+    buffer[at] = ']';
+    var rest = index;
+    while (true) {
+        at -= 1;
+        buffer[at] = '0' + @as(u8, @intCast(rest % 10));
+        rest /= 10;
+        if (rest == 0) break;
+    }
+    at -= 1;
+    buffer[at] = '[';
+    try list.appendSlice(gpa, buffer[at..]);
 }
 
 pub fn cellCount(dims: []const usize) error{CapacityExceeded}!usize {

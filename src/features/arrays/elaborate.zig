@@ -1532,8 +1532,7 @@ fn assignSignal(ex: *Executor, frame: *Frame, signal_index: u32, access: Access,
         if (frame.unknown) return ex.fail(.constraint_in_unknown, span);
         for (value.cells, keys) |cell, key| {
             if (cell.value == .non_quadratic) return ex.fail(.non_quadratic, span);
-            const difference = algebra.expression.sub(ex.scratch, .{ .signal = @fromBackingInt(key) }, cell.value) catch |err| return ex.arithmetic(err, span);
-            try ex.addRow(frame, difference, span);
+            try ex.addSignalRow(frame, key, cell.value, span);
         }
         return;
     }

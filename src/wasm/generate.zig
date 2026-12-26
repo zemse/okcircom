@@ -433,7 +433,7 @@ pub const Generator = struct {
                     const cell_parallel = uniform_parallel orelse ((at < link_flags.len and link_flags[at]) or sub.is_parallel);
                     var cell_name: std.ArrayList(u8) = .empty;
                     try cell_name.appendSlice(a, executor.nameText(component.name));
-                    for (link.indexes) |i| try cell_name.print(a, "[{d}]", .{i});
+                    for (link.indexes) |i| try elaborate.execute.appendIndex(&cell_name, a, i);
                     sub.in_mixed = true;
                     if (!(try seen.getOrPut(a, edge.child)).found_existing) try kinds.append(a, edge.child);
                     try cells.append(a, .{
@@ -875,13 +875,14 @@ fn linkIndexesOfEdges(a: std.mem.Allocator, frame: *Frame, edges: []const elabor
         }
     };
     var first: std.HashMapUnmanaged(Key, ?usize, Context, std.hash_map.default_max_load_percentage) = .empty;
-    for (edges) |edge| try first.put(a, .{ .child = edge.child, .label = edge.label }, null);
+    try first.ensureTotalCapacity(a, std.math.cast(u32, edges.len) orelse return error.OutOfMemory);
+    for (edges) |edge| first.putAssumeCapacity(.{ .child = edge.child, .label = edge.label }, null);
     var label: std.ArrayList(u8) = .empty;
     for (frame.links.items, 0..) |link, at| {
         const child = link.component.cells[link.cell].node orelse continue;
         label.clearRetainingCapacity();
         try label.appendSlice(a, link.name);
-        for (link.indexes) |index| try label.print(a, "[{d}]", .{index});
+        for (link.indexes) |index| try elaborate.execute.appendIndex(&label, a, index);
         const slot = first.getPtr(.{ .child = child, .label = label.items }) orelse continue;
         if (slot.* == null) slot.* = at;
     }
