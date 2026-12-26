@@ -413,13 +413,10 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     };
     var printed: Printed = .{};
     // Only a kept elaboration needs its witness plan; the artifacts read its body count. An O1 or O2 circuit's
-    // symbols borrow the names, so they are built only for `.sym`, and the witness reads the main inputs'.
+    // symbols borrow the names, so without `keep`, whose witness reads the signal table, they are built only for
+    // `.sym`.
     const borrowed = options.optimization != .O0;
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = !borrowed });
-    if (keep != null) if (elaborated.value.circuit.names) |names| nameInputs(elaborated.arena.allocator(), names, elaborated.value) catch |err| {
-        elaborated.deinit();
-        return err;
-    };
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = keep != null or !borrowed });
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;
@@ -433,8 +430,8 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
             value.release();
         }
     }.call };
-    // `.sym` writes an O1 or O2 circuit's symbols from the signals when it builds their names.
-    const derived = borrowed and elaborated.value.circuit.names != null;
+    // Without `keep`, `.sym` writes an O1 or O2 circuit's symbols from the signals when it builds their names.
+    const derived = keep == null and borrowed and elaborated.value.circuit.names != null;
     const simplify_start = api.phases.begin();
     var kept: ?[]const api.SignalId = null;
     var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, if (derived) .derive else .borrow, release, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null, &kept) catch |err| {
@@ -491,16 +488,6 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     if (keep) |out| out.* = elaborated;
     if (observed) |o| o.program = program else program.deinit();
     return owned;
-}
-
-/// Names the main inputs of an elaboration that left its signals' names to `names`, for the witness.
-fn nameInputs(arena: std.mem.Allocator, names: api.SignalNames, elaborated: api.Elaborated) error{ OutOfMemory, InvalidCircuit }!void {
-    // The signals live in the elaboration's arena.
-    const signals: []api.Signal = @constCast(elaborated.circuit.signals);
-    for (signals, 0..) |*signal, index| switch (signal.kind) {
-        .public_input, .private_input => signal.name = try names.name(arena, index),
-        else => {},
-    };
 }
 
 /// What the console needs from the parsed program: the sources without a version pragma (a root `pragma`
