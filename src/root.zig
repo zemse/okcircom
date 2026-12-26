@@ -717,6 +717,11 @@ fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const
     defer scratch_state.deinit();
     const tokens = try scratch_state.allocator().alloc([]const api.Token, sources.len);
     const kept = if (tracker.report) |out| out.arena else null;
+    if (try parseChecking(allocator, tracker, kept, scratch_state.allocator(), sources, tokens)) |program| {
+        api.phases.end("parse", parse_start);
+        tracker.end(.parse);
+        return program;
+    }
     if (try firstFileFailure(allocator, kept, scratch_state.allocator(), sources, tokens, 0)) |rejection|
         return tracker.fail(.parse, rejection.err, parseCode(rejection.err), rejection.diagnostic);
     var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = if (tracker.report) |out| out.arena else null };
@@ -729,6 +734,88 @@ fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const
 }
 
 const Rejection = struct { err: api.Failure, diagnostic: api.Diagnostic };
+
+/// Sources of fewer bytes in all are checked on the calling thread, each before it is lexed.
+const parallel_check_bytes = if (@import("builtin").is_test) 0 else 32 * 1024;
+
+/// circom's parser over every source on worker threads, largest first, keeping only whether all accept.
+const Checks = struct {
+    sources: []const api.Source,
+    order: []const usize,
+    next: std.atomic.Value(usize) = .init(0),
+    /// Set on a rejection, an allocation failure or a lexical error: the caller then runs the checks again in
+    /// circom's order, so the workers stop.
+    stop: std.atomic.Value(bool) = .init(false),
+    elapsed: std.atomic.Value(u64) = .init(0),
+
+    fn run(self: *Checks) void {
+        var scratch = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+        defer scratch.deinit();
+        while (!self.stop.load(.monotonic)) {
+            const at = self.next.fetchAdd(1, .monotonic);
+            if (at >= self.order.len) return;
+            const start = api.phases.begin();
+            const checked = lexer.lalrpop.check(scratch.allocator(), self.sources[self.order[at]]) catch {
+                self.stop.store(true, .monotonic);
+                return;
+            };
+            _ = self.elapsed.fetchAdd(api.phases.begin() - start, .monotonic);
+            if (checked == .rejected) self.stop.store(true, .monotonic);
+            _ = scratch.reset(.retain_capacity);
+        }
+    }
+};
+
+/// `parse` with circom's checks on worker threads while this one lexes into `tokens` and builds the tree. Null
+/// when the checks run on this thread, or when one rejects or a source fails to lex, where `firstFileFailure`
+/// decides which failure circom reports first.
+fn parseChecking(allocator: std.mem.Allocator, tracker: *const Tracker, kept: ?std.mem.Allocator, scratch: std.mem.Allocator, sources: []const api.Source, tokens: [][]const api.Token) api.Failure!?api.Owned(api.Program) {
+    if (comptime !lexer.lalrpop.available) return null;
+    const workers = api.laneCount(sources.len + 1) -| 1;
+    if (workers == 0) return null;
+    var bytes: usize = 0;
+    for (sources) |src| bytes += src.bytes.len;
+    if (bytes < parallel_check_bytes) return null;
+    const order = try scratch.alloc(usize, sources.len);
+    for (order, 0..) |*slot, index| slot.* = index;
+    std.mem.sort(usize, order, sources, struct {
+        fn larger(all: []const api.Source, a: usize, b: usize) bool {
+            return all[a].bytes.len > all[b].bytes.len;
+        }
+    }.larger);
+    var checks: Checks = .{ .sources = sources, .order = order };
+    const threads = try scratch.alloc(?std.Thread, @min(workers, sources.len));
+    for (threads) |*thread| thread.* = std.Thread.spawn(.{}, Checks.run, .{&checks}) catch null;
+    var joined = false;
+    defer if (!joined) for (threads) |thread| if (thread) |t| t.join();
+    const lex_start = api.phases.begin();
+    for (sources, tokens) |src, *list| {
+        var lexical: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "" };
+        const lexed = lexer.tokenizeReport(scratch, src, &lexical) catch |err| {
+            checks.stop.store(true, .monotonic);
+            return if (err == error.OutOfMemory) err else null;
+        };
+        list.* = lexed.value;
+    }
+    api.phases.count("parse.lex_ns", api.phases.begin() - lex_start);
+    var diagnostic: api.Diagnostic = .{ .kind = .invalid_source, .span = null, .message = "", .arena = kept };
+    const tree_start = api.phases.begin();
+    const parsed = semantic.parseWith(allocator, sources, tokens, &diagnostic, tracker.no_init);
+    api.phases.end("parse.tree", tree_start);
+    // A worker that failed to spawn leaves its share to this thread.
+    checks.run();
+    for (threads) |thread| if (thread) |t| t.join();
+    joined = true;
+    api.phases.count("parse.lalrpop_ns", checks.elapsed.load(.monotonic));
+    if (checks.stop.load(.monotonic)) {
+        if (parsed) |program| {
+            var owned = program;
+            owned.deinit();
+        } else |err| if (err == error.OutOfMemory) return err;
+        return null;
+    }
+    return parsed catch |err| return tracker.fail(.parse, err, parseCode(err), diagnostic);
+}
 
 /// circom's `run_parser` (parser/src/lib.rs) takes one file at a time: `parse_file`'s reports, then, once its
 /// includes resolve, `check_number_version` and `check_custom_gates_version`, before the next file. Lexes each
@@ -1913,6 +2000,40 @@ test "failures report their stage and location" {
     try std.testing.expectEqual(api.Stage.semantic, report.stage);
     try std.testing.expectEqualStrings("custom_gate_constraint", report.code);
     try std.testing.expect(std.mem.startsWith(u8, report.location(), "custom.circom:2:"));
+}
+
+test "parse failures are the same with circom's checks on worker threads" {
+    const valid = "template T() { signal input a; signal output b; b <== a * a; }\n";
+    const rejected = "template U() { signal input a a; }\n";
+    const unlexed = "function f() { return 0x; }\n";
+    const cases = [_][3][]const u8{
+        .{ valid, rejected, valid },
+        .{ rejected, valid, rejected },
+        .{ unlexed, valid, rejected },
+        .{ valid, unlexed, rejected },
+        .{ valid, valid, "component main = T(;\n" },
+    };
+    for (cases) |bytes| {
+        var sources: [3]api.Source = undefined;
+        for (&sources, bytes, [_][]const u8{ "a.circom", "b.circom", "c.circom" }, 0..) |*src, text, path, index| src.* = .{ .id = @fromBackingInt(@intCast(index)), .path = path, .bytes = text };
+        var messages: [2][]const u8 = undefined;
+        var locations: [2][]const u8 = undefined;
+        var arena_state = std.heap.ArenaAllocator.init(std.testing.allocator);
+        defer arena_state.deinit();
+        for ([_]usize{ 1, 4 }, 0..) |threads, attempt| {
+            var report: Report = .{ .arena = arena_state.allocator() };
+            if (compileSources(std.testing.allocator, &sources, .{ .threads = threads }, null, &report)) |compiled| {
+                var owned = compiled;
+                owned.deinit();
+                return error.TestUnexpectedResult;
+            } else |_| {}
+            try std.testing.expectEqual(api.Stage.parse, report.stage);
+            messages[attempt] = report.message;
+            locations[attempt] = try arena_state.allocator().dupe(u8, report.location());
+        }
+        try std.testing.expectEqualStrings(messages[0], messages[1]);
+        try std.testing.expectEqualStrings(locations[0], locations[1]);
+    }
 }
 
 test "a compilation failing after O2 handed the substitution log over leaves nothing staged or published" {
