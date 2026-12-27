@@ -144,6 +144,8 @@ const State = struct {
     cluster: *std.heap.ArenaAllocator,
     /// Scratch for `nonOverlapping`, this thread's.
     signals: *Signals,
+    /// `Signals.positions` of every lane's and this thread's, mapped for a pass.
+    positions: []u32,
     /// Worker lanes for `parallelPass`; empty runs every pass on this thread.
     lanes: []Lane = &.{},
     /// Whether the lanes keep what a pass makes in their read arenas rather than their result arenas.
@@ -797,11 +799,14 @@ fn normalize(gpa: std.mem.Allocator, holder: *const std.AutoArrayHashMapUnmanage
     return factors;
 }
 
-/// Signal-indexed scratch of `process4` and `nonOverlapping`, zero outside them, allocated at its first use.
+/// Scratch of `process4` and `nonOverlapping` per signal of the cluster being simplified, zero outside them. A
+/// signal's entry is at its position in `positions` when `owners` holds the signal there. The lanes share one
+/// `positions`: the clusters they simplify at once share no signal but the constant, whose entry is kept apart.
 const Signals = struct {
-    entries: []Entry = &.{},
-    /// Which runs of `page` entries are zeroed; a lane touches few of them, so the others are never written.
-    ready: std.DynamicBitSetUnmanaged = .{},
+    positions: []u32 = &.{},
+    entries: std.ArrayList(Entry) = .empty,
+    owners: std.ArrayList(api.SignalId) = .empty,
+    constant: Entry = .{},
 
     const Entry = struct {
         /// One past the position of the signal's done substitution.
@@ -813,38 +818,39 @@ const Signals = struct {
         /// The first row of `process4`'s cluster the signal occurs in.
         first: u32 = 0,
     };
-    const page = 2048;
 
-    fn ensure(self: *Signals, count: usize) error{OutOfMemory}!void {
-        if (self.entries.len == count) return;
-        std.debug.assert(self.entries.len == 0);
-        self.ready = try .initEmpty(std.heap.page_allocator, std.math.divCeil(usize, count, page) catch unreachable);
-        errdefer self.ready.deinit(std.heap.page_allocator);
-        self.entries = try std.heap.page_allocator.alloc(Entry, count);
+    /// Starts a cluster of at most `count` signals besides the constant, every entry zero.
+    fn begin(self: *Signals, positions: []u32, count: usize) error{OutOfMemory}!void {
+        self.positions = positions;
+        self.entries.clearRetainingCapacity();
+        self.owners.clearRetainingCapacity();
+        try self.entries.ensureTotalCapacity(std.heap.page_allocator, count);
+        try self.owners.ensureTotalCapacity(std.heap.page_allocator, count);
+        self.constant = .{};
     }
 
     inline fn at(self: *Signals, signal: api.SignalId) *Entry {
-        const part = signal.index() / page;
-        if (!self.ready.isSet(part)) {
-            self.ready.set(part);
-            @memset(self.entries[part * page .. @min(self.entries.len, (part + 1) * page)], .{});
-        }
-        return &self.entries[signal.index()];
+        if (signal == expression.constant) return &self.constant;
+        const position = &self.positions[signal.index()];
+        if (position.* < self.owners.items.len and self.owners.items[position.*] == signal) return &self.entries.items[position.*];
+        position.* = @intCast(self.owners.items.len);
+        self.owners.appendAssumeCapacity(signal);
+        self.entries.appendAssumeCapacity(.{});
+        return &self.entries.items[position.*];
     }
 
     fn deinit(self: *Signals) void {
-        if (self.entries.len != 0) {
-            std.heap.page_allocator.free(self.entries);
-            self.ready.deinit(std.heap.page_allocator);
-        }
+        self.entries.deinit(std.heap.page_allocator);
+        self.owners.deinit(std.heap.page_allocator);
         self.* = .{};
     }
 };
 
-/// Unmaps the tables of this thread and the lanes; a cluster simplified after maps its lane's again.
-fn releaseTables(signals: *Signals, lanes: []Lane) void {
-    signals.deinit();
-    for (lanes) |*lane| lane.signals.deinit();
+/// Unmaps the tables of this thread and the lanes and their shared positions; a later pass maps them again.
+fn releaseTables(state: *State) void {
+    state.signals.deinit();
+    for (state.lanes) |*lane| lane.signals.deinit();
+    unmapTable(u32, &state.positions);
     api.settle();
 }
 
@@ -953,7 +959,9 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
     const gpa = state.cluster.allocator();
     const keep = if (state.logged_only) gpa else state.gpa;
     defer _ = state.cluster.reset(.{ .retain_with_limit = cluster_retained });
-    try state.signals.ensure(state.signal_count);
+    var count: usize = 0;
+    for (rows) |row| count += o1.termCount(row);
+    try state.signals.begin(state.positions, count);
     const fewest_occurrences = rows.len >= min_cluster and rows.len < max_cluster and !state.old_heuristics;
     var holder: std.AutoArrayHashMapUnmanaged(api.SignalId, Held) = .empty;
     var done: []Substitution = undefined;
@@ -2556,7 +2564,9 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .signal_to_cluster = try mapTable(u32, signal_count),
         .cluster = &cluster,
         .signals = &signals,
+        .positions = try mapTable(u32, signal_count),
     };
+    defer unmapTable(u32, &state.positions);
     defer unmapTable(u32, &state.signal_to_cluster);
     try setAll(u32, lanes.items, gpa, state.signal_to_cluster, none);
     state.lanes = lanes.items;
@@ -2595,7 +2605,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     api.phases.end("o2.first", phase);
     phase = api.phases.begin();
     // Only a cluster reads the signal-indexed tables: they are unmapped for the framing, and the rounds map theirs.
-    releaseTables(&signals, lanes.items);
+    releaseTables(&state);
     api.phases.end("o2.tables", phase);
     phase = api.phases.begin();
     var linear_frame: TermFrame = try .init(lanes.items, gpa, signal_count);
@@ -2695,7 +2705,10 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     phase = api.phases.begin();
     var current = linear.items;
     var passes: u64 = 0;
-    if (rounds > 0 and current.len > 0) api.progress.step("rounds", if (rounds == std.math.maxInt(usize)) 0 else rounds);
+    if (rounds > 0 and current.len > 0) {
+        api.progress.step("rounds", if (rounds == std.math.maxInt(usize)) 0 else rounds);
+        state.positions = try mapTable(u32, signal_count);
+    }
     while (rounds > 0 and current.len > 0) {
         passes += 1;
         const pass = try linearPass(&state, current);
@@ -2714,7 +2727,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     // No cluster is simplified after the rounds: the cluster arenas they retain are unmapped before publishing.
     for (lanes.items) |*lane| _ = lane.cluster.reset(.free_all);
     _ = cluster.reset(.free_all);
-    releaseTables(&signals, lanes.items);
+    releaseTables(&state);
 
     for (current) |row| {
         occurring.mark(row);
@@ -3128,7 +3141,7 @@ test "nonOverlapping composes entry for entry as one apply_substitution after an
                 for (snapshot) |key| if (expected.get(key)) |applied| try substitution.compose(arena, applied);
                 try expected.put(arena, signal, substitution);
             }
-            try signals.ensure(signal_count);
+            try signals.begin(try arena.alloc(u32, signal_count), signal_count);
             const done = try nonOverlapping(arena, arena, &signals, &holder, factors, steps);
             try testing.expectEqual(expected.count(), done.len);
             for (expected.values(), done) |want, got| {
@@ -3165,8 +3178,9 @@ test "Fewest picks what a scan of C picks while merges take signals out and put 
         .signal_to_cluster = &.{},
         .cluster = &cluster,
         .signals = &signals,
+        .positions = try arena.alloc(u32, signal_count),
     };
-    try signals.ensure(signal_count);
+    try signals.begin(state.positions, signal_count);
     defer signals.deinit();
     const occurrences: Occurrences = .{ .signals = &signals };
     for (1..signal_count) |index| {
@@ -3243,6 +3257,7 @@ test "buildClusters on the lanes lists the clusters o1.buildClusters lists on on
             .signal_to_cluster = try arena.alloc(u32, signal_count),
             .cluster = &cluster,
             .signals = &signals,
+            .positions = try arena.alloc(u32, signal_count),
             .lanes = pass_lanes,
         };
         @memset(state.signal_to_cluster, none);
