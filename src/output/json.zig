@@ -204,15 +204,15 @@ pub fn streamSubstitutions(allocator: std.mem.Allocator, log: []const api.Substi
     return std.math.cast(usize, end + 2) orelse error.CapacityExceeded;
 }
 
-/// The lines of `streamSubstitutions` for `log[begin..]`, from `offset`, where the lines before them end: a file
-/// can be streamed a stable prefix of the log at a time. Returns where they end.
-pub fn streamSubstitutionLines(allocator: std.mem.Allocator, log: []const api.Substitution, begin: usize, offset: u64, out: anytype) api.Failure!u64 {
-    const plan: lanes.Plan = .of(log.len - begin, substitution_chunk);
+/// The lines of `streamSubstitutions` for `entries`, the log's from position `base`, from `offset`, where the lines
+/// before them end: a file can be streamed a run of the log at a time. Returns where they end.
+pub fn streamSubstitutionLines(allocator: std.mem.Allocator, entries: []const api.Substitution, base: usize, offset: u64, out: anytype) api.Failure!u64 {
+    const plan: lanes.Plan = .of(entries.len, substitution_chunk);
     const lengths = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(lengths);
     const offsets = try allocator.alloc(u64, plan.chunks);
     defer allocator.free(offsets);
-    var chunked: Substitutions = .{ .log = log[begin..], .base = begin, .plan = plan, .lengths = lengths, .offsets = offsets };
+    var chunked: Substitutions = .{ .log = entries, .base = base, .plan = plan, .lengths = lengths, .offsets = offsets };
     const end = try chunked.measure(allocator, offset);
     if (end > offset) try lanes.stream(allocator, plan, chunked.lengths, chunked.offsets, &chunked, Substitutions.renderInto, out);
     return end;
@@ -370,14 +370,14 @@ test "a log past the lane threshold renders as one pass in log order" {
     @memset(streamed, 0);
     try std.testing.expectEqual(owned.value.len, try streamSubstitutions(allocator, log, &Pieces{ .buffer = streamed }));
     try std.testing.expectEqualStrings(owned.value, streamed);
-    // A prefix at a time, as O2 hands them over.
+    // A run at a time, as O2 hands them over.
     @memset(streamed, 0);
     const pieces: Pieces = .{ .buffer = streamed };
     pieces.put(0, "{");
     var end: u64 = 1;
     var begin: usize = 0;
     for ([_]usize{ 0, 3, 12_000, 12_001, 24_999, log.len }) |prefix| {
-        end = try streamSubstitutionLines(allocator, log[0..prefix], begin, end, &pieces);
+        end = try streamSubstitutionLines(allocator, log[begin..prefix], begin, end, &pieces);
         begin = prefix;
     }
     pieces.put(end, "\n}");

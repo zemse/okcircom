@@ -37,41 +37,51 @@ pub const Options = struct {
     out: ?std.mem.Allocator = null,
     /// Where the result rows' terms go instead of `out`, so the caller can free them before the rest.
     terms: ?std.mem.Allocator = null,
-    /// Called on this thread with the log so far whenever it grew by entries nothing later changes or moves: the
-    /// equality substitutions, then the constant ones, then the first linear pass's.
+    /// Called on this thread with each run of log entries nothing later changes or moves, which the taker then owns:
+    /// the equality substitutions, then the constant ones, then the first linear pass's.
     prefix: ?Prefix = null,
 
     pub const Release = struct { context: *anyopaque, call: *const fn (*anyopaque) void };
-    pub const Prefix = struct { context: *anyopaque, call: *const fn (*anyopaque, []const api.Substitution) void };
+    pub const Prefix = struct { context: *anyopaque, call: *const fn (*anyopaque, Batch) void };
+
+    /// Log entries handed over at `first`, the position of `entries[0]` in the log. `arenas` hold the entries and
+    /// their terms; the taker frees them once it has written the entries.
+    pub const Batch = struct {
+        entries: []const api.Substitution,
+        first: usize,
+        arenas: [max_lanes + 1]std.heap.ArenaAllocator.State = @splat(.init),
+
+        pub fn free(self: Batch) void {
+            for (self.arenas) |arena| arena.promote(std.heap.page_allocator).deinit();
+        }
+    };
 };
 
-/// `child` with frees dropped and growth that copies rather than frees, so a list grown in it leaves its entries
-/// where another thread reads them: `std.ArrayList` frees what it outgrows only when `remap` fails, and a free
-/// overwrites the memory in safe builds before the allocator sees it.
-const Keeping = struct {
-    child: std.mem.Allocator,
+/// Under `Options.prefix`, the log entries not handed over yet: they and their terms grow in `arena` and the lanes'
+/// log arenas, which go to the taker with them.
+const Handing = struct {
+    prefix: Options.Prefix,
+    arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
+    handed: usize = 0,
 
-    fn allocator(self: *Keeping) std.mem.Allocator {
-        return .{ .ptr = self, .vtable = &.{ .alloc = alloc, .resize = resize, .remap = remap, .free = std.mem.Allocator.noFree } };
+    /// Hands `log` over with the arenas that hold it; `log` and the arenas start empty again.
+    fn hand(self: *Handing, log: *std.ArrayList(api.Substitution), lanes: []Lane) void {
+        var batch: Options.Batch = .{ .entries = log.items, .first = self.handed };
+        batch.arenas[0] = self.arena.state;
+        self.arena = .init(std.heap.page_allocator);
+        for (lanes, batch.arenas[1..][0..lanes.len]) |*lane, *held| {
+            held.* = lane.log.state;
+            lane.log = .init(std.heap.page_allocator);
+        }
+        self.handed += log.items.len;
+        log.* = .empty;
+        self.prefix.call(self.prefix.context, batch);
     }
 
-    fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
-        const self: *Keeping = @ptrCast(@alignCast(context));
-        return self.child.rawAlloc(len, alignment, ret_addr);
-    }
-
-    fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
-        const self: *Keeping = @ptrCast(@alignCast(context));
-        return new_len >= memory.len and self.child.rawResize(memory, alignment, new_len, ret_addr);
-    }
-
-    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
-        const self: *Keeping = @ptrCast(@alignCast(context));
-        if (new_len < memory.len) return null;
-        if (self.child.rawResize(memory, alignment, new_len, ret_addr)) return memory.ptr;
-        const moved = self.child.rawAlloc(new_len, alignment, ret_addr) orelse return null;
-        @memcpy(moved[0..memory.len], memory);
-        return moved;
+    /// Frees what was not handed over, while the lanes' log arenas are page-mapped.
+    fn deinit(self: *Handing, lanes: []Lane) void {
+        self.arena.deinit();
+        for (lanes) |*lane| lane.log.deinit();
     }
 };
 
@@ -82,7 +92,7 @@ pub const Full = struct {
     /// The reference's logged `no_private_inputs_witness`.
     private_inputs_witness: u32,
     /// The `--simplification_substitution` log: O1's equality and constant substitutions, then every linear
-    /// substitution, pass by pass, in the pinned order.
+    /// substitution, pass by pass, in the pinned order; under `Options.prefix`, only the entries not handed over.
     log: []const api.Substitution,
 };
 
@@ -974,7 +984,8 @@ const Lane = struct {
     results: std.heap.ArenaAllocator,
     /// The rows of the band being read, then the first linear pass and the framing's scratch; see `run`.
     read: std.heap.ArenaAllocator,
-    /// A child of O2's log allocator, never freed here: its memory belongs to the log.
+    /// A child of O2's log allocator, never freed here: its memory belongs to the log. Page-mapped while
+    /// `Handing` hands it over.
     log: std.heap.ArenaAllocator,
     /// `State.eliminated` for this lane; a cluster unsets what it sets, so the lane reuses it.
     eliminated: std.DynamicBitSetUnmanaged = .{},
@@ -2335,16 +2346,17 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
 
     const log_out = options.log orelse out;
-    // A handed prefix is read while the log grows, so its list grows in `keeping`.
-    var keeping: Keeping = .{ .child = log_out };
-    const log_list = if (options.prefix != null) keeping.allocator() else log_out;
     const lane_count = api.laneCount(max_lanes);
     var lanes: std.ArrayList(Lane) = .empty;
     defer for (lanes.items) |*lane| lane.deinit();
+    var handing: ?Handing = if (options.prefix) |prefix| .{ .prefix = prefix } else null;
+    defer if (handing) |*held| held.deinit(lanes.items);
     if (lane_count > 1) {
         try lanes.ensureTotalCapacity(gpa, lane_count);
-        for (0..lane_count) |_| lanes.appendAssumeCapacity(try .init(signal_count, log_out));
+        for (0..lane_count) |_| lanes.appendAssumeCapacity(try .init(signal_count, if (handing != null) std.heap.page_allocator else log_out));
     }
+    // The handed entries and their terms grow in `handing`'s arenas until the first linear pass is handed over.
+    var log_list = if (handing) |*held| held.arena.allocator() else log_out;
 
     // Equality rows stay as their two signals; every other row gets its maps.
     api.progress.step("read rows", circuit.constraints.len);
@@ -2458,7 +2470,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     unmapTable([2]api.SignalId, &reading.pairs);
     unmapTable(u32, &sorting.lists[@backingInt(Kind.equality)]);
     const deleted_start = api.phases.begin();
-    if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
+    if (handing) |*held| held.hand(&log, lanes.items);
     const aliased: Aliased = .{ .representative = representative, .deleted = &deleted };
     try forRows(lanes.items, gpa, signal_count, &aliased, Aliased.delete);
     api.phases.end("o2.equalities.deleted", deleted_start);
@@ -2472,7 +2484,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .forbidden = forbidden,
         .outcomes = try gpa.alloc(Constants.Solved, lists.constant_equalities.items.len),
     };
-    try constants.run(lanes.items, gpa, log_out);
+    try constants.run(lanes.items, gpa, log_list);
 
     // Constant-assignment frame: a later constant for the same signal replaces an earlier one.
     var lconst: std.ArrayList(Row) = .empty;
@@ -2488,7 +2500,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         },
         .failed => unreachable,
     };
-    if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
+    if (handing) |*held| held.hand(&log, lanes.items);
     unmapTable(u32, &sorting.lists[@backingInt(Kind.constant_equality)]);
     api.phases.end("o2.frames.constant", phase);
     const linear_framing_start = api.phases.begin();
@@ -2509,7 +2521,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         .signal_count = signal_count,
         .log = &log,
         .log_list = log_list,
-        .out = log_out,
+        .out = log_list,
         .eliminated = try .initEmpty(gpa, signal_count),
         .signal_to_cluster = try mapTable(u32, signal_count),
         .cluster = &cluster,
@@ -2532,7 +2544,16 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         state.lanes_read = true;
         first = try linearPass(&state, linear_rows);
         state.lanes_read = false;
-        if (options.prefix) |prefix| prefix.call(prefix.context, log.items);
+    }
+    // The rounds' entries stay in the log the run returns.
+    if (handing) |*held| {
+        held.hand(&log, lanes.items);
+        held.arena.deinit();
+        handing = null;
+        for (lanes.items) |*lane| lane.log = .init(log_out);
+        log_list = log_out;
+        state.log_list = log_out;
+        state.out = log_out;
     }
     api.phases.end("o2.first", phase);
     phase = api.phases.begin();
@@ -2935,16 +2956,24 @@ fn groupCircuit(arena: std.mem.Allocator, groups: u32) !api.RawCircuit {
     return testCircuit(arena, 7 + 4 * groups, 4, 0, rows.items);
 }
 
-test "every prefix handed over stays where it was, as the log's first entries" {
+test "the batches handed over, then the log returned, are the whole log in order" {
     var arena_state = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena_state.deinit();
     const arena = arena_state.allocator();
+    // Copies each batch out before freeing it, as a taker writes it before freeing it.
     const Handed = struct {
         arena: std.mem.Allocator,
-        prefixes: std.ArrayList([]const api.Substitution) = .empty,
-        fn call(context: *anyopaque, log: []const api.Substitution) void {
+        log: std.ArrayList(api.Substitution) = .empty,
+        batches: usize = 0,
+        fn call(context: *anyopaque, batch: Options.Batch) void {
             const self: *@This() = @ptrCast(@alignCast(context));
-            self.prefixes.append(self.arena, log) catch @panic("OOM");
+            defer batch.free();
+            std.debug.assert(batch.first == self.log.items.len);
+            for (batch.entries) |entry| {
+                const terms = self.arena.dupe(api.Term, entry.value.terms) catch @panic("OOM");
+                self.log.append(self.arena, .{ .signal = entry.signal, .value = .{ .terms = terms } }) catch @panic("OOM");
+            }
+            self.batches += 1;
         }
     };
     // The larger circuits list their equalities and run their first linear pass on the lanes.
@@ -2952,14 +2981,9 @@ test "every prefix handed over stays where it was, as the log's first entries" {
         const expected = try run(arena, arena, circuit, .{});
         var handed: Handed = .{ .arena = arena };
         const full = try run(arena, arena, circuit, .{ .prefix = .{ .context = &handed, .call = Handed.call } });
-        try testing.expectEqualDeep(expected.log, full.log);
-        try testing.expectEqual(@as(usize, 3), handed.prefixes.items.len);
-        var length: usize = 0;
-        for (handed.prefixes.items) |prefix| {
-            try testing.expect(prefix.len >= length);
-            length = prefix.len;
-            try testing.expectEqualDeep(full.log[0..prefix.len], prefix);
-        }
+        try testing.expectEqual(@as(usize, 3), handed.batches);
+        try handed.log.appendSlice(arena, full.log);
+        try testing.expectEqualDeep(expected.log, handed.log.items);
     }
 }
 
