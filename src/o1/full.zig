@@ -44,15 +44,28 @@ pub const Options = struct {
     pub const Release = struct { context: *anyopaque, call: *const fn (*anyopaque) void };
     pub const Prefix = struct { context: *anyopaque, call: *const fn (*anyopaque, Batch) void };
 
-    /// Log entries handed over at `first`, the position of `entries[0]` in the log. `arenas` hold the entries and
-    /// their terms; the taker frees them once it has written the entries.
+    /// Log entries handed over at `first`, the position of `entries[0]` in the log; the taker calls `free` once it
+    /// has written them.
     pub const Batch = struct {
         entries: []const api.Substitution,
         first: usize,
-        arenas: [max_lanes + 1]std.heap.ArenaAllocator.State = @splat(.init),
+        held: ?*Holding = null,
 
         pub fn free(self: Batch) void {
+            if (self.held) |held| held.release();
+        }
+    };
+
+    /// The arenas holding a batch and its terms, unmapped once its last user releases it: the taker, and for the
+    /// first linear pass's batch also O2, whose linear frame reads it.
+    pub const Holding = struct {
+        arenas: [max_lanes + 1]std.heap.ArenaAllocator.State = @splat(.init),
+        users: std.atomic.Value(u32),
+
+        fn release(self: *Holding) void {
+            if (self.users.fetchSub(1, .acq_rel) != 1) return;
             for (self.arenas) |arena| arena.promote(std.heap.page_allocator).deinit();
+            std.heap.page_allocator.destroy(self);
         }
     };
 };
@@ -64,18 +77,22 @@ const Handing = struct {
     arena: std.heap.ArenaAllocator = .init(std.heap.page_allocator),
     handed: usize = 0,
 
-    /// Hands `log` over with the arenas that hold it; `log` and the arenas start empty again.
-    fn hand(self: *Handing, log: *std.ArrayList(api.Substitution), lanes: []Lane) void {
-        var batch: Options.Batch = .{ .entries = log.items, .first = self.handed };
-        batch.arenas[0] = self.arena.state;
+    /// Hands `log` over with the arenas that hold it, which `users` release; `log` and the arenas start empty
+    /// again. Returns the arenas, for a second user.
+    fn hand(self: *Handing, log: *std.ArrayList(api.Substitution), lanes: []Lane, users: u32) error{OutOfMemory}!*Options.Holding {
+        const held = try std.heap.page_allocator.create(Options.Holding);
+        held.* = .{ .users = .init(users) };
+        held.arenas[0] = self.arena.state;
         self.arena = .init(std.heap.page_allocator);
-        for (lanes, batch.arenas[1..][0..lanes.len]) |*lane, *held| {
-            held.* = lane.log.state;
+        for (lanes, held.arenas[1..][0..lanes.len]) |*lane, *arena| {
+            arena.* = lane.log.state;
             lane.log = .init(std.heap.page_allocator);
         }
+        const batch: Options.Batch = .{ .entries = log.items, .first = self.handed, .held = held };
         self.handed += log.items.len;
         log.* = .empty;
         self.prefix.call(self.prefix.context, batch);
+        return held;
     }
 
     /// Frees what was not handed over, while the lanes' log arenas are page-mapped.
@@ -131,6 +148,8 @@ const State = struct {
     lanes: []Lane = &.{},
     /// Whether the lanes keep what a pass makes in their read arenas rather than their result arenas.
     lanes_read: bool = false,
+    /// Whether a pass's substitutions go to the log alone, where the linear frame reads them: the first pass's.
+    logged_only: bool = false,
 
     fn takeable(self: *const State, signal: api.SignalId) bool {
         return !self.forbidden.has(signal);
@@ -929,9 +948,10 @@ fn lessFrom(_: void, left: Substitution, right: Substitution) bool {
 }
 
 /// `full_simplification` of one cluster, appending its substitutions by ascending signal and its rows over
-/// protected signals in elimination order.
+/// protected signals in elimination order. Under `State.logged_only` only the log keeps the substitutions.
 fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!void {
     const gpa = state.cluster.allocator();
+    const keep = if (state.logged_only) gpa else state.gpa;
     defer _ = state.cluster.reset(.{ .retain_with_limit = cluster_retained });
     try state.signals.ensure(state.signal_count);
     const fewest_occurrences = rows.len >= min_cluster and rows.len < max_cluster and !state.old_heuristics;
@@ -944,7 +964,7 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
         // `process4` holds the substitutions in elimination order: newest first is the holder backwards.
         const newest_first = try gpa.alloc(u32, holder.count());
         for (newest_first, 0..) |*position, step| position.* = @intCast(holder.count() - 1 - step);
-        done = try nonOverlapping(gpa, state.gpa, state.signals, &holder, factors, newest_first);
+        done = try nonOverlapping(gpa, keep, state.signals, &holder, factors, newest_first);
     } else {
         try process3(state, rows, &holder, pass);
         const factors = try normalize(gpa, &holder);
@@ -955,12 +975,12 @@ fn simplifyCluster(state: *State, rows: []const Row, pass: *Pass) api.Failure!vo
                 return keys[left].index() < keys[right].index();
             }
         }.less);
-        done = try nonOverlapping(gpa, state.gpa, state.signals, &holder, factors, ascending);
+        done = try nonOverlapping(gpa, keep, state.signals, &holder, factors, ascending);
     }
     // Signals are unique, so an unstable sort gives the one order a stable sort would.
     std.mem.sortUnstable(Substitution, done, {}, lessFrom);
     for (done) |kept| {
-        try pass.substitutions.append(state.gpa, kept);
+        if (!state.logged_only) try pass.substitutions.append(state.gpa, kept);
         try state.log.append(state.log_list, .{ .signal = kept.from, .value = try algebra.combinationFrom(state.out, kept.to) });
     }
 }
@@ -1167,51 +1187,57 @@ fn linearPass(state: *State, rows: []const Row) api.Failure!Pass {
 }
 
 /// A substitution frame indexed by signal: `slots` holds a position in `values`, or `none`.
-const Frame = struct {
-    slots: []u32,
-    values: std.ArrayList(Map) = .empty,
+const Frame = FrameOf(Map);
+/// The linear frame, whose right-hand sides are the first pass's log entries.
+const TermFrame = FrameOf([]const api.Term);
 
-    /// `slots` is mapped on its own, so `deinit` unmaps it before the scratch arena goes.
-    fn init(lanes: []Lane, gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!Frame {
-        const slots = try mapTable(u32, signal_count);
-        errdefer std.heap.page_allocator.free(slots);
-        try setAll(u32, lanes, gpa, slots, none);
-        return .{ .slots = slots };
-    }
+fn FrameOf(comptime Value: type) type {
+    return struct {
+        slots: []u32,
+        values: std.ArrayList(Value) = .empty,
 
-    fn deinit(self: *Frame) void {
-        unmapTable(u32, &self.slots);
-    }
-
-    fn get(self: *const Frame, signal: api.SignalId) ?Map {
-        const slot = self.slots[signal.index()];
-        return if (slot == none) null else self.values.items[slot];
-    }
-
-    /// A later right-hand side for the same signal replaces the earlier one.
-    fn put(self: *Frame, gpa: std.mem.Allocator, signal: api.SignalId, to: Map) error{OutOfMemory}!void {
-        const slot = &self.slots[signal.index()];
-        if (slot.* != none) {
-            self.values.items[slot.*] = to;
-            return;
+        /// `slots` is mapped on its own, so `deinit` unmaps it before the scratch arena goes.
+        fn init(lanes: []Lane, gpa: std.mem.Allocator, signal_count: usize) error{OutOfMemory}!@This() {
+            const slots = try mapTable(u32, signal_count);
+            errdefer std.heap.page_allocator.free(slots);
+            try setAll(u32, lanes, gpa, slots, none);
+            return .{ .slots = slots };
         }
-        slot.* = @intCast(self.values.items.len);
-        try self.values.append(gpa, to);
-    }
 
-    /// `fast_encoded_constraint_substitution` with this frame, returning whether any substitution applied.
-    /// Frames are flat, so application order is immaterial.
-    fn apply(self: *const Frame, gpa: std.mem.Allocator, row: *Row, signals: *std.ArrayList(api.SignalId)) api.Failure!bool {
-        try o1.signalsOf(gpa, row.*, signals);
-        var applied = false;
-        for (signals.items) |signal| {
-            const to = self.get(signal) orelse continue;
-            try constraint.substitute(gpa, row, .{ .from = signal, .to = to });
-            applied = true;
+        fn deinit(self: *@This()) void {
+            unmapTable(u32, &self.slots);
         }
-        return applied;
-    }
-};
+
+        fn get(self: *const @This(), signal: api.SignalId) ?Value {
+            const slot = self.slots[signal.index()];
+            return if (slot == none) null else self.values.items[slot];
+        }
+
+        /// A later right-hand side for the same signal replaces the earlier one.
+        fn put(self: *@This(), gpa: std.mem.Allocator, signal: api.SignalId, to: Value) error{OutOfMemory}!void {
+            const slot = &self.slots[signal.index()];
+            if (slot.* != none) {
+                self.values.items[slot.*] = to;
+                return;
+            }
+            slot.* = @intCast(self.values.items.len);
+            try self.values.append(gpa, to);
+        }
+
+        /// `fast_encoded_constraint_substitution` with this frame, returning whether any substitution applied.
+        /// Frames are flat, so application order is immaterial.
+        fn apply(self: *const @This(), gpa: std.mem.Allocator, row: *Row, signals: *std.ArrayList(api.SignalId)) api.Failure!bool {
+            try o1.signalsOf(gpa, row.*, signals);
+            var applied = false;
+            for (signals.items) |signal| {
+                const to = self.get(signal) orelse continue;
+                try constraint.substitute(gpa, row, .{ .from = signal, .to = to });
+                applied = true;
+            }
+            return applied;
+        }
+    };
+}
 
 /// `SignalToConstraints`: per signal the storage rows it reached, first occurrences in order. A signal stays a
 /// key once added, even when no row keeps it, and keeps its wire (`rebuild_witness`). The rows of the first
@@ -2052,8 +2078,9 @@ const Fused = struct {
         }
     };
 
-    /// The frame of one pass: the single-assignment frame as each signal's representative, or a `Frame`.
-    const Source = union(enum) { aliases: []const ?api.SignalId, frame: *const Frame };
+    /// The frame of one pass: the single-assignment frame as each signal's representative, a `Frame` or a
+    /// `TermFrame`.
+    const Source = union(enum) { aliases: []const ?api.SignalId, frame: *const Frame, terms: *const TermFrame };
 
     /// Takes `row`, growing in `gpa`.
     fn load(self: *Fused, gpa: std.mem.Allocator, row: Row) error{OutOfMemory}!void {
@@ -2072,6 +2099,7 @@ const Fused = struct {
             const mapped = switch (source) {
                 .aliases => |representative| representative[signal.index()] != null,
                 .frame => |frame| frame.slots[signal.index()] != none,
+                .terms => |frame| frame.slots[signal.index()] != none,
             };
             if (mapped) try self.found.append(self.gpa, signal);
         };
@@ -2085,21 +2113,23 @@ const Fused = struct {
             if (signal == previous) continue;
             previous = signal;
             var alias = [1]api.SignalId{undefined};
-            const keys: []const api.SignalId, const values: []const u256 = switch (source) {
+            const keys: []const api.SignalId, const values: []const u256, const terms: []const api.Term = switch (source) {
                 .aliases => |representative| blk: {
                     alias[0] = representative[signal.index()].?;
-                    break :blk .{ &alias, &.{1} };
+                    break :blk .{ &alias, &.{1}, &.{} };
                 },
                 .frame => |frame| blk: {
                     const to = frame.values.items[frame.slots[signal.index()]];
-                    break :blk .{ to.keys(), to.values() };
+                    break :blk .{ to.keys(), to.values(), &.{} };
                 },
+                .terms => |frame| .{ &.{}, &.{}, frame.values.items[frame.slots[signal.index()]] },
             };
             for (&self.factors) |*factor| {
                 const at = factor.find(signal) orelse continue;
                 const prepared = try field.prepare(factor.values[at]);
                 factor.drop(at);
                 for (keys, values) |key, coefficient| try factor.add(self.gpa, key, try field.mulPrepared(coefficient, prepared));
+                for (terms) |entry| try factor.add(self.gpa, entry.signal, try field.mulPrepared(expression.residue(entry.coefficient), prepared));
             }
         }
         if (fix) {
@@ -2198,7 +2228,7 @@ const Framing = struct {
     members: []const u32,
     representative: []const ?api.SignalId,
     constant_frame: *const Frame,
-    linear_frame: *const Frame,
+    linear_frame: *const TermFrame,
 
     /// A row that a frame rewrites is rewritten in `work`, any other is fixed with `read`; either is copied back into
     /// `gpa` at its size, so nothing of it is left where it was read.
@@ -2215,7 +2245,7 @@ const Framing = struct {
             try fused.load(work.allocator(), row.*);
             _ = try fused.pass(.{ .aliases = self.representative }, false);
             _ = try fused.pass(.{ .frame = self.constant_frame }, false);
-            _ = try fused.pass(.{ .frame = self.linear_frame }, false);
+            _ = try fused.pass(.{ .terms = self.linear_frame }, false);
             row.* = try fused.finish(gpa, true);
         }
     }
@@ -2470,7 +2500,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     unmapTable([2]api.SignalId, &reading.pairs);
     unmapTable(u32, &sorting.lists[@backingInt(Kind.equality)]);
     const deleted_start = api.phases.begin();
-    if (handing) |*held| held.hand(&log, lanes.items);
+    if (handing) |*held| _ = try held.hand(&log, lanes.items, 1);
     const aliased: Aliased = .{ .representative = representative, .deleted = &deleted };
     try forRows(lanes.items, gpa, signal_count, &aliased, Aliased.delete);
     api.phases.end("o2.equalities.deleted", deleted_start);
@@ -2500,7 +2530,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         },
         .failed => unreachable,
     };
-    if (handing) |*held| held.hand(&log, lanes.items);
+    if (handing) |*held| _ = try held.hand(&log, lanes.items, 1);
     unmapTable(u32, &sorting.lists[@backingInt(Kind.constant_equality)]);
     api.phases.end("o2.frames.constant", phase);
     const linear_framing_start = api.phases.begin();
@@ -2539,15 +2569,22 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     for (lists.linear.items, linear_rows) |index, *row| row.* = rows[index];
     unmapTable(u32, &sorting.lists[@backingInt(Kind.linear)]);
     var first: Pass = .{ .remaining = .fromOwnedSlice(linear_rows) };
+    const first_start = log.items.len;
     if (options.linear) {
         api.progress.stepOver("linear rows, first pass", linear_rows.len);
         state.lanes_read = true;
+        state.logged_only = true;
         first = try linearPass(&state, linear_rows);
         state.lanes_read = false;
+        state.logged_only = false;
     }
+    // The linear frame reads the first pass's entries: under `handing`, until the framing releases them.
+    const first_log = log.items[first_start..];
+    var first_held: ?*Options.Holding = null;
+    defer if (first_held) |held| held.release();
     // The rounds' entries stay in the log the run returns.
     if (handing) |*held| {
-        held.hand(&log, lanes.items);
+        first_held = try held.hand(&log, lanes.items, 2);
         held.arena.deinit();
         handing = null;
         for (lanes.items) |*lane| lane.log = .init(log_out);
@@ -2561,11 +2598,11 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     releaseTables(&signals, lanes.items);
     api.phases.end("o2.tables", phase);
     phase = api.phases.begin();
-    var linear_frame: Frame = try .init(lanes.items, gpa, signal_count);
+    var linear_frame: TermFrame = try .init(lanes.items, gpa, signal_count);
     defer linear_frame.deinit();
-    for (first.substitutions.items) |substitution| {
-        deleted.set(substitution.from.index());
-        try linear_frame.put(gpa, substitution.from, substitution.to);
+    for (first_log) |entry| {
+        deleted.set(entry.signal.index());
+        try linear_frame.put(gpa, entry.signal, entry.value.terms);
     }
     for (first.remaining.items) |row| try lconst.append(gpa, try exactRow(gpa, row));
     unmapTable(Row, &linear_rows);
@@ -2619,6 +2656,8 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     unmapTable(?api.SignalId, &representative);
     constant_frame.deinit();
     linear_frame.deinit();
+    if (first_held) |held| held.release();
+    first_held = null;
     api.phases.end("o2.framing.bands", bands_start);
     const split_start = api.phases.begin();
     for (lanes.items) |*lane| {
@@ -3286,6 +3325,9 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
     defer constant_frame.deinit();
     var linear_frame: Frame = try .init(&.{}, arena, signal_count);
     defer linear_frame.deinit();
+    // The same right-hand sides as log entries, as the framing reads the first pass's.
+    var term_frame: TermFrame = try .init(&.{}, arena, signal_count);
+    defer term_frame.deinit();
     for (16..signal_count) |index| {
         switch (index % 4) {
             0 => representative[index] = signalId(random.intRangeLessThan(u32, 1, 16)),
@@ -3298,6 +3340,7 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
                 var to: Map = .empty;
                 for (0..1 + random.uintAtMost(usize, 4)) |_| try to.put(arena, signalId(random.uintLessThan(u32, 16)), values[random.uintLessThan(usize, values.len)]);
                 try linear_frame.put(arena, signalId(index), to);
+                try term_frame.put(arena, signalId(index), (try algebra.combinationFrom(arena, to)).terms);
             },
             else => {},
         }
@@ -3337,7 +3380,7 @@ test "a row under the frames on Fused is the row the substitutions and fix leave
             try fused.load(work.allocator(), row);
             if (!try fused.pass(.{ .aliases = representative }, linear)) continue;
             if (!try fused.pass(.{ .frame = &constant_frame }, linear)) continue;
-            if (!linear) _ = try fused.pass(.{ .frame = &linear_frame }, false);
+            if (!linear) _ = try fused.pass(.{ .terms = &term_frame }, false);
             const got = try fused.finish(arena, !linear);
             fused_rows += 1;
             for ([_]Map{ expected.a, expected.b, expected.c }, [_]Map{ got.a, got.b, got.c }) |want, have| {
