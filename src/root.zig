@@ -144,6 +144,9 @@ pub const Streamed = struct {
     /// The elaboration `names` borrow, handed over by an O1 or O2 compilation that did not keep it; whoever writes
     /// `.sym` frees it.
     elaborated: ?api.Owned(api.Elaborated) = null,
+    /// The terms of an O1 or O2 circuit's rows, handed over as `elaborated` is; whoever writes `.r1cs` frees them
+    /// once nothing else reads them.
+    terms: ?std.heap.ArenaAllocator = null,
 };
 
 const Tracker = struct {
@@ -435,7 +438,10 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     const derived = borrowed and elaborated.value.circuit.names != null;
     const simplify_start = api.phases.begin();
     var kept: ?[]const api.SignalId = null;
-    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, if (derived) .derive else .borrow, release, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null, &kept) catch |err| {
+    // A streamed O1 or O2 circuit's terms go apart from `arena`, to be freed once `.r1cs` is written.
+    var terms: ?std.heap.ArenaAllocator = if (stream_outputs and keep == null and borrowed) .init(std.heap.page_allocator) else null;
+    errdefer if (terms) |*owner| owner.deinit();
+    var circuit = numberCircuit(arena, allocator, &tracker, elaborated.value.circuit, options, if (substitution_log) &substitutions else null, if (derived) .derive else .borrow, release, if (substitution_log) if (log_stream) |stream| stream.prefix else null else null, &kept, if (terms) |*owner| owner.allocator() else null) catch |err| {
         elaborated.deinit();
         return err;
     };
@@ -469,7 +475,8 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
         const sym_start = api.phases.begin();
         const sym_layout = output.symbolsLayout(arena, circuit, names) catch |err| return tracker.fail(.output, err, "", null);
         api.phases.end("sym.layout", sym_start);
-        streamed = .{ .r1cs = r1cs_layout, .sym = sym_layout, .names = names };
+        streamed = .{ .r1cs = r1cs_layout, .sym = sym_layout, .names = names, .terms = terms };
+        terms = null;
     } else {
         r1cs = (output.r1cs(arena, circuit) catch |err| return tracker.fail(.output, err, "", null)).value;
         sym = ((if (names) |found| output.symbolsNamed(arena, circuit, found) else output.symbols(arena, circuit)) catch |err| return tracker.fail(.output, err, "", null)).value;
@@ -784,7 +791,7 @@ fn parseCode(err: api.Failure) []const u8 {
 fn lower(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, parsed: api.Program, options: api.CompileOptions, features: *const Features) api.Failure!api.ArtifactCircuit {
     var elaborated = try elaborateProgram(allocator, tracker, parsed, features, null, null);
     defer elaborated.deinit();
-    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null, .copy, null, null, null);
+    return numberCircuit(arena, allocator, tracker, elaborated.value.circuit, options, null, .copy, null, null, null, null);
 }
 
 /// What constraint generation printed in a successful run: its warnings and, under `--verbose`, its `log` lines.
@@ -884,8 +891,9 @@ fn panicAfterInstances(tracker: *const Tracker, instances: usize, warnings: []co
 /// With `log`, an O1 or O2 run also stores its substitution log there, allocated in `arena`. An O1 or O2 circuit's
 /// symbol names are `raw`'s under `names` `.borrow`; its rows are published in `arena` and not copied again.
 /// `prefix` takes the O2 log's stable prefixes while O2 runs. With `wires`, an O1 or O2 run also stores the
-/// circuit's extraction map there: its signals that keep a wire, in `arena`.
-fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names, release: ?o1.full.Options.Release, prefix: ?o1.full.Options.Prefix, wires: ?*?[]const api.SignalId) api.Failure!api.ArtifactCircuit {
+/// circuit's extraction map there: its signals that keep a wire, in `arena`. With `terms`, an O1 or O2 run's row terms
+/// go there instead of `arena`.
+fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker: *const Tracker, raw: api.RawCircuit, options: api.CompileOptions, log: ?*[]const api.Substitution, names: numbering.Names, release: ?o1.full.Options.Release, prefix: ?o1.full.Options.Prefix, wires: ?*?[]const api.SignalId, terms: ?std.mem.Allocator) api.Failure!api.ArtifactCircuit {
     switch (options.optimization) {
         .O0 => {
             tracker.begin(.numbering);
@@ -900,7 +908,7 @@ fn numberCircuit(arena: std.mem.Allocator, allocator: std.mem.Allocator, tracker
             tracker.begin(.o1);
             const o1_start = api.phases.begin();
             // The log and the rows go straight to `arena`, whose allocator is thread-safe.
-            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .linear = options.optimization == .O2, .release = release, .log = if (log != null) arena else null, .out = arena, .prefix = prefix }) catch |err| return tracker.fail(.o1, err, "", null);
+            var simplified = o1.simplifyFull(allocator, raw, .{ .rounds = options.rounds, .old_heuristics = options.old_heuristics, .linear = options.optimization == .O2, .release = release, .log = if (log != null) arena else null, .out = arena, .terms = terms, .prefix = prefix }) catch |err| return tracker.fail(.o1, err, "", null);
             defer simplified.deinit();
             if (options.optimization == .O2) api.phases.end("o2", o1_start) else api.phases.end("o1", o1_start);
             tracker.end(.o1);
@@ -1717,7 +1725,7 @@ const Emission = struct {
     /// Writes the staged `.r1cs` or `.sym` chunk by chunk from the lanes, and syncs it.
     fn writeStreamed(self: *Emission, file: *Pieces) void {
         api.threads = self.threads;
-        const layouts = self.streamed.?;
+        const layouts = &self.streamed.?;
         const length = if (file.kind == .r1cs) layouts.r1cs.length else layouts.sym.length;
         // In KiB written.
         file.node = self.progress.start(file.path, length >> 10);
@@ -1737,6 +1745,8 @@ const Emission = struct {
             return;
         };
         if (file.kind == .r1cs) api.phases.end("emit.r1cs", render_start) else api.phases.end("emit.sym", render_start);
+        // The debug files read the rows' terms after this.
+        if (file.kind == .r1cs and !self.command.json and !self.command.json_bin) self.releaseTerms();
         if (file.failed.load(.monotonic)) {
             file.failure = error.Io;
             return;
@@ -1775,6 +1785,17 @@ const Emission = struct {
             api.phases.end("emit.release", release_start);
         }
         layouts.elaborated = null;
+    }
+
+    /// Frees the terms of the rows `.r1cs` is written from.
+    fn releaseTerms(self: *Emission) void {
+        const layouts = if (self.streamed) |*found| found else return;
+        const release_start = api.phases.begin();
+        if (layouts.terms) |*owner| {
+            owner.deinit();
+            api.phases.end("emit.release.terms", release_start);
+        }
+        layouts.terms = null;
     }
 
     fn join(self: *Emission) void {
@@ -1828,6 +1849,7 @@ const Emission = struct {
         if (self.substitutions) |file| file.close(self.io);
         self.substitutions = null;
         self.release();
+        self.releaseTerms();
         if (self.dir) |dir| {
             if (!self.committed) self.directory.publication().abortFn(&self.directory);
             dir.close(self.io);

@@ -35,6 +35,8 @@ pub const Options = struct {
     log: ?std.mem.Allocator = null,
     /// Where `simplifyFull` allocates the result and witness instead of its own arena, which keeps a log without `log`.
     out: ?std.mem.Allocator = null,
+    /// Where the result rows' terms go instead of `out`, so the caller can free them before the rest.
+    terms: ?std.mem.Allocator = null,
     /// Called on this thread with the log so far whenever it grew by entries nothing later changes or moves: the
     /// equality substitutions, then the constant ones, then the first linear pass's.
     prefix: ?Prefix = null,
@@ -2713,7 +2715,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     publishing.published = try out.alloc(api.Constraint, row_count);
     publishing.blocks = try gpa.alloc([]api.Term, publishing.terms.len);
-    for (publishing.blocks, publishing.terms) |*block, terms| block.* = try out.alloc(api.Term, terms);
+    for (publishing.blocks, publishing.terms) |*block, terms| block.* = try (options.terms orelse out).alloc(api.Term, terms);
     // The rows after the framed ones first, since they may hold terms of any band, then band by band, each band's
     // arenas unmapped once its rows are copied.
     try forReadRows(lanes.items, gpa, gpa, kept, storage.items.len, &publishing, Publishing.fill);
