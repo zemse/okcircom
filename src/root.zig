@@ -666,48 +666,72 @@ pub fn cppFiles(arena: std.mem.Allocator, allocator: std.mem.Allocator, loader: 
     return .{ .circuit = try arena.dupe(u8, produced.circuit), .data = try arena.dupe(u8, produced.data), .support = files, .notices = notices };
 }
 
+/// Creates `folder`, removing an existing folder first, and writes files into it; a failure sets `fault`.
+const Folder = struct {
+    io: std.Io,
+    path: []const u8,
+    dir: std.Io.Dir,
+    fault: *driver.files.Fault,
+
+    fn replace(io: std.Io, path: []const u8, fault: *driver.files.Fault) !Folder {
+        const cwd = std.Io.Dir.cwd();
+        if (cwd.statFile(io, path, .{})) |stat| {
+            if (stat.kind == .directory) cwd.deleteTree(io, path) catch |err| {
+                fault.set("cannot remove the previous folder", path, "", err);
+                return err;
+            };
+        } else |_| {}
+        const dir = create(io, path) catch |err| {
+            fault.set("cannot create the folder", path, "", err);
+            return err;
+        };
+        return .{ .io = io, .path = path, .dir = dir, .fault = fault };
+    }
+
+    fn create(io: std.Io, path: []const u8) !std.Io.Dir {
+        const cwd = std.Io.Dir.cwd();
+        try cwd.createDir(io, path, .default_dir);
+        return cwd.openDir(io, path, .{});
+    }
+
+    /// `name` is borrowed by `fault`.
+    fn write(self: Folder, name: []const u8, bytes: []const u8) !void {
+        driver.files.writeFile(self.io, self.dir, name, bytes) catch |err| {
+            self.fault.set("cannot write", self.path, name, err);
+            return err;
+        };
+    }
+
+    fn close(self: Folder) void {
+        self.dir.close(self.io);
+    }
+};
+
 /// Writes `ir_log/` as `produce_debug_output` does: an existing folder is removed first.
-fn writeIrLog(io: std.Io, files: []const IrLogFile) !void {
-    const cwd = std.Io.Dir.cwd();
-    if (cwd.statFile(io, "ir_log", .{})) |stat| {
-        if (stat.kind == .directory) try cwd.deleteTree(io, "ir_log");
-    } else |_| {}
-    try cwd.createDir(io, "ir_log", .default_dir);
-    var dir = try cwd.openDir(io, "ir_log", .{});
-    defer dir.close(io);
-    for (files) |file| try driver.files.writeFile(io, dir, file.name, file.bytes);
+fn writeIrLog(io: std.Io, files: []const IrLogFile, fault: *driver.files.Fault) !void {
+    const folder: Folder = try .replace(io, "ir_log", fault);
+    defer folder.close();
+    for (files) |file| try folder.write(file.name, file.bytes);
 }
 
 /// Writes `<stem>_cpp/` as `write_c` does: an existing folder is removed first.
-fn writeCpp(io: std.Io, c_folder: []const u8, stem: []const u8, files: cpp.Output) !void {
-    const cwd = std.Io.Dir.cwd();
-    if (cwd.statFile(io, c_folder, .{})) |stat| {
-        if (stat.kind == .directory) try cwd.deleteTree(io, c_folder);
-    } else |_| {}
-    try cwd.createDir(io, c_folder, .default_dir);
-    var dir = try cwd.openDir(io, c_folder, .{});
-    defer dir.close(io);
-    var name_buffer: [std.fs.max_name_bytes]u8 = undefined;
-    for (files.support) |file| try driver.files.writeFile(io, dir, file.name, file.bytes);
-    try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.dat", .{stem}), files.data);
-    try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.cpp", .{stem}), files.circuit);
+fn writeCpp(arena: std.mem.Allocator, io: std.Io, c_folder: []const u8, stem: []const u8, files: cpp.Output, fault: *driver.files.Fault) !void {
+    const folder: Folder = try .replace(io, c_folder, fault);
+    defer folder.close();
+    for (files.support) |file| try folder.write(file.name, file.bytes);
+    try folder.write(try cli.stemName(arena, stem, ".dat"), files.data);
+    try folder.write(try cli.stemName(arena, stem, ".cpp"), files.circuit);
 }
 
 /// Writes `<stem>_js/` as `write_wasm` does: an existing folder is removed first, then the JS files and the
 /// requested modules.
-fn writeWasm(io: std.Io, js_folder: []const u8, stem: []const u8, files: WasmFiles) !void {
-    const cwd = std.Io.Dir.cwd();
-    if (cwd.statFile(io, js_folder, .{})) |stat| {
-        if (stat.kind == .directory) try cwd.deleteTree(io, js_folder);
-    } else |_| {}
-    try cwd.createDir(io, js_folder, .default_dir);
-    var dir = try cwd.openDir(io, js_folder, .{});
-    defer dir.close(io);
-    var name_buffer: [std.fs.max_name_bytes]u8 = undefined;
-    try driver.files.writeFile(io, dir, "generate_witness.js", files.generate_witness);
-    try driver.files.writeFile(io, dir, "witness_calculator.js", files.witness_calculator);
-    if (files.wat) |text| try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.wat", .{stem}), text);
-    if (files.wasm) |bytes| try driver.files.writeFile(io, dir, try std.fmt.bufPrint(&name_buffer, "{s}.wasm", .{stem}), bytes);
+fn writeWasm(arena: std.mem.Allocator, io: std.Io, js_folder: []const u8, stem: []const u8, files: WasmFiles, fault: *driver.files.Fault) !void {
+    const folder: Folder = try .replace(io, js_folder, fault);
+    defer folder.close();
+    try folder.write("generate_witness.js", files.generate_witness);
+    try folder.write("witness_calculator.js", files.witness_calculator);
+    if (files.wat) |text| try folder.write(try cli.stemName(arena, stem, ".wat"), text);
+    if (files.wasm) |bytes| try folder.write(try cli.stemName(arena, stem, ".wasm"), bytes);
 }
 
 fn parse(allocator: std.mem.Allocator, tracker: *const Tracker, sources: []const api.Source) api.Failure!api.Owned(api.Program) {
@@ -1192,7 +1216,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         error.MissingSupport => return missingSupport(err, "--c", support.failure),
     };
     if (cmd.wtns != null) removeStaleWitness(allocator, io, cmd) catch |e| {
-        complain(err, @errorName(e), "cannot remove the previous witness in", cmd.output_dir);
+        complainFile(err, e, "cannot remove the previous witness in", cmd.output_dir);
         return failedRun(err);
     };
     var report: Report = .{ .arena = arena, .verbose = cmd.verbose, .inspect = cmd.inspect };
@@ -1213,7 +1237,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     if (cmd.wasm or cmd.wat or cmd.c) request.observed = &observed;
     var json: []const u8 = "";
     if (cmd.wtns) |path| json = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(default_max_bytes)) catch |e| {
-        complain(err, @errorName(e), "cannot read the witness input", path);
+        complainFile(err, e, "cannot read the witness input", path);
         return failedRun(err);
     };
     var witnessed: ?Witnessed = null;
@@ -1330,7 +1354,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         var project = generateProject(allocator, request.options, request.clock, &report, witnessed.?, std.fs.path.stem(request.entry), entry[1], null) catch |e| return reportFailure(out, err, cmd, &report, e);
         defer project.deinit();
         writeProject(io, cmd.output_dir, project.value) catch |e| {
-            complain(err, @errorName(e), entry[2], cmd.output_dir);
+            complainFile(err, e, entry[2], cmd.output_dir);
             return failedRun(err);
         };
         name.* = try arena.dupe(u8, project.value.directory);
@@ -1338,8 +1362,7 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     const debug_start = api.phases.begin();
     const debug = debugFiles(arena, cmd, compiled, &emission) catch |e| {
         if (e == error.OutOfMemory) return error.OutOfMemory;
-        console.problem(err, "Could not write the output in the given path", null) catch {};
-        return failedRun(err);
+        return failedOutput(arena, err, cmd, &emission.fault, e);
     };
     api.phases.end("emit.debug", debug_start);
     const finish_start = api.phases.begin();
@@ -1348,13 +1371,12 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
         // As Circom, which writes its outputs one after another: those before the failed one stay, with their lines.
         const published = emission.published();
         for (published) |artifact| try writtenLine(arena, out, cmd, compiled, artifact.metadata.kind);
-        if (emission.count > published.len and emission.artifacts[published.len].metadata.kind == .json_substitutions) {
-            // Circom unwraps `File::create` of the substitution log and panics.
-            complain(err, @errorName(e), "cannot write the substitution log, where the reference panics", try cli.outputPath(arena, cmd.output_dir, emission.artifacts[published.len].metadata.path));
-            return failedRun(err);
-        }
-        console.problem(err, "Could not write the output in the given path", null) catch {};
-        return failedRun(err);
+        // Circom's line, except where it panics instead: it unwraps `File::create` of the substitution log.
+        const fault = &emission.fault;
+        const log = emission.count > published.len and emission.artifacts[published.len].metadata.kind == .json_substitutions and
+            (fault.name.len == 0 or std.mem.eql(u8, fault.name, emission.artifacts[published.len].metadata.path));
+        if (e == error.Io and !log) console.problem(err, "Could not write the output in the given path", null) catch {};
+        return failedOutput(arena, err, cmd, fault, e);
     };
     api.phases.end("emit.finish", finish_start);
     // Circom writes the substitution log during simplification, before every other output.
@@ -1365,17 +1387,17 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     // `build_circuit` writes the `--inputs` logs into the working directory before the C and wasm folders.
     if (inputs_log) |logs| {
         for ([_][]const u8{ "log_input_signals.txt", "log_input_signals_new.txt" }, logs) |name, bytes| driver.files.writeFile(io, std.Io.Dir.cwd(), name, bytes) catch |e| {
-            complain(err, @errorName(e), "cannot write the input log", name);
+            complainFile(err, e, "cannot write the input log", name);
             return failedRun(err);
         };
     }
     // `produce_debug_output` then replaces `ir_log/` in the working directory; a failure there fails the run.
-    if (ir_log) |files| writeIrLog(io, files) catch return failedRun(err);
+    if (ir_log) |files| writeIrLog(io, files, &emission.fault) catch |e| return failedOutput(arena, err, cmd, &emission.fault, e);
     if (cpp_files) |files| {
         const c_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ cmd.stem, "_cpp" }));
-        // `write_c` drops its error (`map_err(|_| {})`): nothing comes before the trailer.
+        // `write_c` drops its error (`map_err(|_| {})`); okcircom names it.
         const write_start = api.phases.begin();
-        writeCpp(io, c_folder, cmd.stem, files) catch return failedRun(err);
+        writeCpp(arena, io, c_folder, cmd.stem, files, &emission.fault) catch |e| return failedOutput(arena, err, cmd, &emission.fault, e);
         api.phases.end("c.write", write_start);
         cpp_node.end();
         for (files.notices) |notice| out.writeAll(notice) catch {};
@@ -1387,9 +1409,9 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     if (wasm_files) |files| {
         const stem = cmd.stem;
         const js_folder = try cli.outputPath(arena, cmd.output_dir, try std.mem.concat(arena, u8, &.{ stem, "_js" }));
-        // As `write_wasm`, which drops its error.
+        // `write_wasm` drops its error too.
         const write_start = api.phases.begin();
-        writeWasm(io, js_folder, stem, files) catch return failedRun(err);
+        writeWasm(arena, io, js_folder, stem, files, &emission.fault) catch |e| return failedOutput(arena, err, cmd, &emission.fault, e);
         api.phases.end("wasm.write", write_start);
         wasm_node.end();
         if (files.wat != null) console.written(out, try cli.outputPath(arena, js_folder, try cli.stemName(arena, cmd.stem, ".wat"))) catch {};
@@ -1542,6 +1564,22 @@ fn complain(err: *std.Io.Writer, name: []const u8, message: []const u8, argument
     err.print("okcircom: error[{s}]: {s}{s}{s}\n", .{ name, message, if (argument.len > 0) ": " else "", argument }) catch {};
 }
 
+/// `complain` for a failed file operation on `path`, with the reason in words.
+fn complainFile(err: *std.Io.Writer, e: anyerror, action: []const u8, path: []const u8) void {
+    err.print("okcircom: error[{s}]: {s} {s}: {s}\n", .{ @errorName(e), action, path, driver.files.reason(e) }) catch {};
+}
+
+/// Names the output that failed and why, from `fault` when a file operation set it, else from `e`.
+fn failedOutput(arena: std.mem.Allocator, err: *std.Io.Writer, cmd: cli.Command, fault: *const driver.files.Fault, e: anyerror) error{OutOfMemory}!u8 {
+    if (!fault.isSet()) {
+        complainFile(err, e, "cannot write the outputs in", cmd.output_dir);
+        return failedRun(err);
+    }
+    const folder = if (fault.folder.len > 0) fault.folder else cmd.output_dir;
+    complainFile(err, fault.err, fault.action, if (fault.name.len > 0) try cli.outputPath(arena, folder, fault.name) else folder);
+    return failedRun(err);
+}
+
 /// Circom's `--json` and `--simplification_substitution` file names after the output stem.
 const constraints_suffix = "_constraints.json";
 const substitutions_suffix = "_substitutions.json";
@@ -1555,13 +1593,13 @@ const Debug = struct { constraints: ?[]const u8 = null, constraints_bin: ?[]cons
 
 fn debugFiles(arena: std.mem.Allocator, command: cli.Command, compiled: Compiled, emission: *Emission) api.Failure!Debug {
     var debug: Debug = .{};
-    if (command.json) debug.constraints = (try output.json.constraints(arena, compiled.circuit)).value;
+    if (command.json) debug.constraints = (output.json.constraints(arena, compiled.circuit) catch |e| return emission.unrendered(constraints_suffix, e)).value;
     if (command.simplification_substitution) try emission.rendered();
-    if (command.json_bin) debug.constraints_bin = (try output.constraints_bin.constraints(arena, command.prime, .smaller, compiled.circuit)).value;
+    if (command.json_bin) debug.constraints_bin = (output.constraints_bin.constraints(arena, command.prime, .smaller, compiled.circuit) catch |e| return emission.unrendered(constraints_bin_suffix, e)).value;
     if (command.okcircomsub) {
         // Packed from the log itself, so no substitutions file is rendered for it.
         const pack_start = api.phases.begin();
-        var owned = try output.json.substitutionsPacked(emission.allocator, compiled.substitutions);
+        var owned = output.json.substitutionsPacked(emission.allocator, compiled.substitutions) catch |e| return emission.unrendered(okcircomsub_suffix, e);
         defer owned.deinit();
         debug.okcircomsub = try arena.dupe(u8, owned.value);
         api.phases.end("emit.okcircomsub", pack_start);
@@ -1588,12 +1626,15 @@ const Emission = struct {
     dir: ?std.Io.Dir = null,
     directory: driver.files.Directory = undefined,
     names: [driver.files.max_artifacts][]u8 = @splat(&[_]u8{}),
+    unrendered_name: []u8 = &.{},
     artifacts: [driver.files.max_artifacts]driver.Artifact = undefined,
     count: usize = 0,
     /// The first `staged` artifacts are `start`'s.
     staged: usize = 0,
     thread: ?std.Thread = null,
     failure: ?api.Failure = null,
+    /// The file and the system's error behind the first failure.
+    fault: driver.files.Fault = .{},
     /// The staged substitutions file while its chunks are written, and whether a write to it failed.
     substitutions: ?std.Io.File = null,
     substitutions_failed: std.atomic.Value(bool) = .init(false),
@@ -1679,7 +1720,7 @@ const Emission = struct {
         api.phases.end("emit.substitutions", render_start);
         if (self.substitutions) |file| {
             const sync_start = api.phases.begin();
-            if (!self.substitutions_failed.load(.monotonic)) file.sync(self.io) catch self.substitutions_failed.store(true, .monotonic);
+            if (!self.substitutions_failed.load(.monotonic)) file.sync(self.io) catch |err| self.substitutionsFault(err);
             file.close(self.io);
             api.phases.end("emit.substitutions.sync", sync_start);
             self.substitutions = null;
@@ -1758,7 +1799,7 @@ const Emission = struct {
         api.phases.end("emit.substitutions.early", render_start);
         // macOS keeps the written pages until a sync, which would then flush them beside `.r1cs` and `.sym`.
         const sync_start = api.phases.begin();
-        if (self.substitutions) |file| file.sync(self.io) catch self.substitutions_failed.store(true, .monotonic);
+        if (self.substitutions) |file| file.sync(self.io) catch |err| self.substitutionsFault(err);
         api.phases.end("emit.substitutions.early.sync", sync_start);
     }
 
@@ -1774,20 +1815,27 @@ const Emission = struct {
         self.joinEarly();
     }
 
+    fn substitutionsFault(self: *Emission, err: anyerror) void {
+        self.fault.set("cannot write", "", self.artifacts[0].metadata.path, err);
+        self.substitutions_failed.store(true, .monotonic);
+    }
+
     /// Writes a rendered piece of the substitutions file, from any lane; after a failed write the rest are dropped.
     pub fn put(self: *Emission, offset: u64, bytes: []const u8) void {
         const file = self.substitutions orelse return;
         if (self.substitutions_failed.load(.monotonic)) return;
-        driver.files.writePositionalAll(self.io, file, bytes, offset) catch self.substitutions_failed.store(true, .monotonic);
+        driver.files.writePositionalAll(self.io, file, bytes, offset) catch |err| self.substitutionsFault(err);
     }
 
     fn stage(self: *Emission) void {
-        self.dir = std.Io.Dir.cwd().openDir(self.io, self.command.output_dir, .{}) catch {
+        self.dir = std.Io.Dir.cwd().openDir(self.io, self.command.output_dir, .{}) catch |err| {
+            self.fault.set("cannot open the output folder", "", "", err);
             self.failure = error.Io;
             return;
         };
         self.directory = .init(self.io, self.dir.?);
         self.directory.progress = self.progress;
+        self.directory.fault = &self.fault;
         driver.begin(self.directory.publication(), &.{}) catch |err| {
             self.failure = err;
         };
@@ -1811,7 +1859,7 @@ const Emission = struct {
         var count: usize = 0;
         defer for (files[0..count]) |*file| file.file.close(self.io);
         for (self.artifacts[first..self.staged]) |artifact| {
-            files[count] = .{ .io = self.io, .kind = artifact.metadata.kind, .path = artifact.metadata.path, .file = self.directory.create(artifact.metadata) catch |err| return self.abandon(err) };
+            files[count] = .{ .io = self.io, .kind = artifact.metadata.kind, .path = artifact.metadata.path, .fault = &self.fault, .file = self.directory.create(artifact.metadata) catch |err| return self.abandon(err) };
             count += 1;
         }
         const helper: ?std.Thread = if (count == 2 and self.threads != 1) std.Thread.spawn(.{}, writeStreamed, .{ self, &files[0] }) catch null else null;
@@ -1833,17 +1881,16 @@ const Emission = struct {
         // In KiB written.
         file.node = self.progress.start(file.path, length >> 10);
         defer file.node.end();
-        // Sized first, so the lanes write inside the file instead of each extending it.
-        file.file.setLength(self.io, length) catch {
-            file.failure = error.Io;
-            return;
-        };
+        // Sized first, so the lanes write inside the file instead of each extending it. Where that fails the
+        // writes say why: a full disk is only `Unexpected` here.
+        file.file.setLength(self.io, length) catch {};
         const render_start = api.phases.begin();
         (switch (file.kind) {
             .r1cs => output.streamR1cs(self.allocator, self.circuit, layouts.r1cs, file),
             .sym => output.streamSymbols(self.allocator, self.circuit, layouts.names, layouts.sym, file),
             else => unreachable,
         }) catch |err| {
+            self.fault.set("cannot produce", "", file.path, err);
             file.failure = err;
             return;
         };
@@ -1855,7 +1902,8 @@ const Emission = struct {
             return;
         }
         const sync_start = api.phases.begin();
-        file.file.sync(self.io) catch {
+        file.file.sync(self.io) catch |err| {
+            self.fault.set("cannot write", "", file.path, err);
             file.failure = error.Io;
         };
         if (file.kind == .r1cs) api.phases.end("emit.r1cs.sync", sync_start) else api.phases.end("emit.sym.sync", sync_start);
@@ -1867,6 +1915,7 @@ const Emission = struct {
         kind: api.ArtifactKind,
         path: []const u8,
         file: std.Io.File,
+        fault: *driver.files.Fault,
         failed: std.atomic.Value(bool) = .init(false),
         failure: ?api.Failure = null,
         node: std.Progress.Node = .none,
@@ -1874,7 +1923,10 @@ const Emission = struct {
 
         pub fn put(self: *Pieces, offset: u64, bytes: []const u8) void {
             if (self.failed.load(.monotonic)) return;
-            driver.files.writePositionalAll(self.io, self.file, bytes, offset) catch self.failed.store(true, .monotonic);
+            driver.files.writePositionalAll(self.io, self.file, bytes, offset) catch |err| {
+                self.fault.set("cannot write", "", self.path, err);
+                self.failed.store(true, .monotonic);
+            };
             if (self.node.index != .none) self.node.setCompletedItems((self.written.fetchAdd(bytes.len, .monotonic) + bytes.len) >> 10);
         }
     };
@@ -1911,7 +1963,16 @@ const Emission = struct {
     /// Waits for the substitutions file; fails as rendering it did.
     fn rendered(self: *Emission) api.Failure!void {
         self.join();
-        if (self.render_failure) |err| return err;
+        if (self.render_failure) |err| return self.unrendered(substitutions_suffix, err);
+    }
+
+    /// Records that the file named by `suffix` could not be rendered.
+    fn unrendered(self: *Emission, suffix: []const u8, err: api.Failure) api.Failure {
+        if (err == error.OutOfMemory) return err;
+        // Kept until `deinit`, as the published names are.
+        self.unrendered_name = try cli.stemName(self.allocator, self.command.stem, suffix);
+        self.fault.set("cannot produce", "", self.unrendered_name, err);
+        return err;
     }
 
     fn finish(self: *Emission, compiled: Compiled, wtns: ?[]const u8, debug: Debug) api.Failure!void {
@@ -1958,6 +2019,7 @@ const Emission = struct {
             dir.close(self.io);
         }
         for (self.names) |name| self.allocator.free(name);
+        self.allocator.free(self.unrendered_name);
     }
 };
 

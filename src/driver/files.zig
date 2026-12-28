@@ -55,6 +55,57 @@ pub fn writeFile(io: Io, dir: Dir, sub_path: []const u8, bytes: []const u8) Dir.
     try writeAll(io, file, bytes);
 }
 
+/// The first failed file operation of a run, from any thread: what was tried, on what and the system's error,
+/// which `api.Failure` reduces to `Io`. `path` is read once the threads that may set it are joined.
+pub const Fault = struct {
+    state: std.atomic.Value(enum(u8) { empty, setting, set }) = .init(.empty),
+    action: []const u8 = "",
+    /// The folder, empty for the output directory, and the entry in it, empty for the folder itself; borrowed.
+    folder: []const u8 = "",
+    name: []const u8 = "",
+    err: anyerror = error.Io,
+
+    pub fn set(self: *Fault, action: []const u8, folder: []const u8, name: []const u8, err: anyerror) void {
+        if (self.state.cmpxchgStrong(.empty, .setting, .acquire, .monotonic) != null) return;
+        self.action = action;
+        self.folder = folder;
+        self.name = name;
+        self.err = err;
+        self.state.store(.set, .release);
+    }
+
+    pub fn isSet(self: *const Fault) bool {
+        return self.state.load(.acquire) == .set;
+    }
+};
+
+/// Why a file operation failed, in words.
+pub fn reason(err: anyerror) []const u8 {
+    return switch (err) {
+        error.AccessDenied, error.PermissionDenied => "permission denied",
+        error.ReadOnlyFileSystem => "the file system is read-only",
+        error.NoSpaceLeft => "no space left on the disk",
+        error.DiskQuota => "the disk quota is used up",
+        error.FileTooBig => "the file is too big for the file system",
+        error.NameTooLong => "the name is too long",
+        error.FileNotFound => "no such file or folder",
+        error.IsDir => "a folder already has that name",
+        error.IsSymLink => "a symbolic link already has that name, and okcircom does not write through one",
+        error.NotRegularFile => "something that is not a regular file already has that name",
+        error.PathAlreadyExists => "a file already has that name",
+        error.NotDir => "part of the path is not a folder",
+        error.InputOutput => "the disk reported an input/output error",
+        error.ProcessFdQuotaExceeded, error.SystemFdQuotaExceeded => "too many open files",
+        error.FileBusy, error.DeviceBusy => "it is in use",
+        error.NoDevice => "the device is gone",
+        error.OutOfMemory, error.SystemResources => "out of memory",
+        error.CapacityExceeded => "the circuit is too large for the format",
+        error.InvalidCircuit => "an internal check failed, which is a bug in okcircom",
+        error.Unexpected => "the system returned an unexpected error",
+        else => "the operation failed",
+    };
+}
+
 pub const Directory = struct {
     io: Io,
     /// The output directory; borrowed, not closed.
@@ -68,6 +119,8 @@ pub const Directory = struct {
     committed: bool = false,
     /// Where each file `write` writes shows on the progress display.
     progress: std.Progress.Node = .none,
+    /// Takes the system's error behind a failure.
+    fault: ?*Fault = null,
 
     pub fn init(io: Io, dir: Dir) Directory {
         return .{ .io = io, .dir = dir };
@@ -77,6 +130,11 @@ pub const Directory = struct {
         return .{ .context = self, .stageFn = begin, .writeFn = write, .commitFn = commit, .abortFn = abort };
     }
 
+    fn fail(self: *Directory, action: []const u8, name: []const u8, err: anyerror) api.Failure {
+        if (self.fault) |fault| fault.set(action, "", name, err);
+        return if (err == error.InvalidCircuit) error.InvalidCircuit else error.Io;
+    }
+
     fn begin(raw: *anyopaque) api.Failure!void {
         const self: *Directory = @ptrCast(@alignCast(raw));
         if (self.staging != null or self.committed) return error.InvalidCircuit;
@@ -84,10 +142,10 @@ pub const Directory = struct {
         self.io.random(&nonce);
         self.stage_name = (stage_prefix ++ "0000000000000000").*;
         @memcpy(self.stage_name[stage_prefix.len..], &std.fmt.bytesToHex(nonce, .lower));
-        self.dir.createDir(self.io, &self.stage_name, .default_dir) catch return error.Io;
-        self.staging = self.dir.openDir(self.io, &self.stage_name, .{ .follow_symlinks = false }) catch {
+        self.dir.createDir(self.io, &self.stage_name, .default_dir) catch |err| return self.fail("cannot create files in", "", err);
+        self.staging = self.dir.openDir(self.io, &self.stage_name, .{ .follow_symlinks = false }) catch |err| {
             self.dir.deleteDir(self.io, &self.stage_name) catch {};
-            return error.Io;
+            return self.fail("cannot create files in", "", err);
         };
     }
 
@@ -95,11 +153,11 @@ pub const Directory = struct {
     /// in pieces; the caller writes, syncs and closes it.
     pub fn create(self: *Directory, metadata: api.ArtifactMetadata) api.Failure!Io.File {
         const staging = self.staging orelse return error.InvalidCircuit;
-        if (self.count == max_artifacts or !self.plainName(metadata.path)) return error.InvalidCircuit;
-        for (self.names[0..self.count]) |name| if (std.mem.eql(u8, name, metadata.path)) return error.InvalidCircuit;
+        if (self.count == max_artifacts or !self.plainName(metadata.path)) return self.fail("cannot write", metadata.path, error.InvalidCircuit);
+        for (self.names[0..self.count]) |name| if (std.mem.eql(u8, name, metadata.path)) return self.fail("cannot write", metadata.path, error.InvalidCircuit);
         self.names[self.count] = metadata.path;
         self.count += 1;
-        return staging.createFile(self.io, metadata.path, .{ .exclusive = true }) catch error.Io;
+        return staging.createFile(self.io, metadata.path, .{ .exclusive = true }) catch |err| self.fail("cannot write", metadata.path, err);
     }
 
     /// One path component, as `driver.artifactName` allows, that is not the staging directory.
@@ -113,8 +171,8 @@ pub const Directory = struct {
         defer node.end();
         const file = try self.create(metadata);
         defer file.close(self.io);
-        writeAll(self.io, file, bytes) catch return error.Io;
-        file.sync(self.io) catch return error.Io;
+        writeAll(self.io, file, bytes) catch |err| return self.fail("cannot write", metadata.path, err);
+        file.sync(self.io) catch |err| return self.fail("cannot write", metadata.path, err);
     }
 
     /// Promotes the staged files in order; the first that cannot take its name fails the commit, and those
@@ -125,12 +183,17 @@ pub const Directory = struct {
         for (self.names[self.published..self.count]) |name| {
             if (self.dir.statFile(self.io, name, .{ .follow_symlinks = false })) |stat| {
                 // Never replace a directory, symlink or device.
-                if (stat.kind != .file) return error.Io;
+                switch (stat.kind) {
+                    .file => {},
+                    .directory => return self.fail("cannot write", name, error.IsDir),
+                    .sym_link => return self.fail("cannot write", name, error.IsSymLink),
+                    else => return self.fail("cannot write", name, error.NotRegularFile),
+                }
             } else |err| switch (err) {
                 error.FileNotFound => {},
-                else => return error.Io,
+                else => return self.fail("cannot write", name, err),
             }
-            staging.rename(name, self.dir, name, self.io) catch return error.Io;
+            staging.rename(name, self.dir, name, self.io) catch |err| return self.fail("cannot write", name, err);
             self.published += 1;
         }
         self.committed = true;
@@ -210,8 +273,13 @@ test "a target that is not a regular file fails there and keeps the files promot
     try tmp.dir.writeFile(testing.io, .{ .sub_path = "main.json", .data = "old json" });
     try tmp.dir.createDir(testing.io, "main.sym", .default_dir);
     var directory: Directory = .init(testing.io, tmp.dir);
+    var fault: Fault = .{};
+    directory.fault = &fault;
     try testing.expectError(error.Io, publish(directory.publication(), &.{ artifact(.r1cs, "main.r1cs", "new"), artifact(.sym, "main.sym", "new"), artifact(.json_constraints, "main.json", "new json") }));
     try testing.expectEqual(@as(usize, 1), directory.published);
+    try testing.expect(fault.isSet());
+    try testing.expectEqualStrings("main.sym", fault.name);
+    try testing.expectEqual(@as(anyerror, error.IsDir), fault.err);
     try expectContents(tmp.dir, "main.r1cs", "new");
     try expectContents(tmp.dir, "main.json", "old json");
     var buffer: [256]u8 = undefined;

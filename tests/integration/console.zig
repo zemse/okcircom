@@ -201,6 +201,17 @@ test "the command line matches the reference's goldens through the executable" {
     try testing.expectEqual(@as(usize, 0), mismatches);
 }
 
+/// `stderr` without the `okcircom: error[...]: cannot ...` line before the trailer; empty, which matches no
+/// failure, when that line is missing.
+fn withoutReason(arena: std.mem.Allocator, stderr: []const u8) ![]const u8 {
+    if (!std.mem.endsWith(u8, stderr, "\n" ++ trailer)) return "";
+    const end = stderr.len - trailer.len;
+    const start = if (std.mem.lastIndexOfScalar(u8, stderr[0 .. end - 1], '\n')) |newline| newline + 1 else 0;
+    const line = stderr[start..end];
+    if (!std.mem.startsWith(u8, line, "okcircom: error[") or std.mem.indexOf(u8, line, "]: cannot ") == null) return "";
+    return std.mem.concat(arena, u8, &.{ stderr[0..start], trailer });
+}
+
 /// The CLI goldens on `parallel.forEach`'s threads, each case's mismatch report (null when it matches) kept at
 /// its index.
 const Golden = struct {
@@ -237,8 +248,11 @@ const Golden = struct {
         };
         const files = try created(arena, tmp.dir, goldens.fixture);
         const kept = if (case.setup) |setup| try setupKept(arena, tmp.dir, setup, case) else true;
-        const same_stderr = std.mem.eql(u8, result.stderr, case.stderr) or for (case.variants) |variant| {
-            if (std.mem.eql(u8, result.stderr, variant)) break true;
+        // A blocked output's failure is Circom's, plus the line naming the file and the reason.
+        const blocked = case.setup != null and case.expect == .exact and case.exit == 1 and (std.mem.eql(u8, case.stderr, trailer) or std.mem.endsWith(u8, case.stderr, "Could not write the output in the given path\x1b[0m\n" ++ trailer));
+        const stderr = if (blocked) try withoutReason(arena, result.stderr) else result.stderr;
+        const same_stderr = std.mem.eql(u8, stderr, case.stderr) or for (case.variants) |variant| {
+            if (std.mem.eql(u8, stderr, variant)) break true;
         } else false;
         const same = kept and exit == case.exit and std.mem.eql(u8, result.stdout, case.stdout) and same_stderr and equalLists(files, case.files);
         const matched = kept and switch (case.expect) {
