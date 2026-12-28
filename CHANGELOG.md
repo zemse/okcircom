@@ -4,6 +4,8 @@ Notable changes to okcircom. The format follows [Keep a Changelog](https://keepa
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-29
+
 First release.
 
 ### Added
@@ -21,4 +23,5 @@ First release.
 
 - The released binaries do not contain circom's parser tables, which are GPL-3.0. A source with a syntax error is still rejected with exit code 1, but the message can differ from circom's.
 
-[Unreleased]: https://github.com/zemse/okcircom/commits/main
+[Unreleased]: https://github.com/zemse/okcircom/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/zemse/okcircom/releases/tag/v0.1.0
