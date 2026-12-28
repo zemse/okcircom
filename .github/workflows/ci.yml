@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+  # The release workflow runs these checks on the tag.
+  workflow_call:
 
 jobs:
   build:
@@ -18,6 +20,8 @@ jobs:
         with:
           version: 0.17.1
       - run: zig fmt --check src tools build.zig
+      - if: runner.os == 'Linux'
+        run: shellcheck install.sh
       - run: zig build -Doptimize=ReleaseSafe
       # The tests that run --wasm, --wat and --c download circom's support files at the pinned revision.
       - id: support
