@@ -29,7 +29,7 @@ pub const Options = struct {
     /// False for `--O1` (the reference's `flag_s`): no linear pass and no rounds, the linear rows kept after the
     /// retained equalities and constants.
     linear: bool = true,
-    /// Called once the circuit's rows are read for the last time, before the equality frame: the caller may free them.
+    /// Called once the circuit's rows are read for the last time, after the framing: the caller may free them.
     release: ?Release = null,
     /// Where the log and its terms go instead of `out`. The lanes allocate from it at once, so it must be thread-safe.
     log: ?std.mem.Allocator = null,
@@ -1817,13 +1817,15 @@ const Aliased = struct {
 const Kind = enum { constant_equality, equality, linear, non_linear };
 
 /// `Reading.kinds` into the kind lists, in raw row order: an equality row by its raw index, any other by its slot.
-/// A chunk of `row_chunk` rows fills its part of each list from `Reading.kinds_in`, and lists in `kept` its
-/// equalities between protected signals, with their C terms copied.
+/// A chunk of `row_chunk` rows fills its part of each list from `Reading.kinds_in`, and of `sources` the non-linear
+/// rows' raw indexes, and lists in `kept` its equalities between protected signals, with their C terms copied.
 const Sorting = struct {
     reading: *const Reading,
-    constraints: []const api.Constraint,
+    raw: *const Raw,
     forbidden: Forbidden,
     lists: [4][]u32,
+    /// Parallel to the non-linear list.
+    sources: []u32,
     /// Per chunk.
     kept: []std.ArrayList(EqualitySource.Kept),
 
@@ -1839,11 +1841,15 @@ const Sorting = struct {
                 at.* += 1;
                 const pair = self.reading.pairs[index];
                 if (self.forbidden.has(pair[0]) and self.forbidden.has(pair[1])) {
-                    const c = try gpa.dupe(api.Term, self.constraints[index].c.terms);
+                    var walk: Raw.Walk = .init(self.raw, index);
+                    const raw = walk.row();
+                    const c = try gpa.alloc(api.Term, raw.c.len);
+                    for (c, raw.c) |*copy, entry| copy.* = .{ .signal = raw.place(entry.signal), .coefficient = entry.coefficient };
                     try self.kept[chunk].append(gpa, .{ .index = @intCast(index), .c = .{ .terms = c } });
                 }
                 continue;
             }
+            if (kind == .non_linear) self.sources[at.*] = @intCast(index);
             self.lists[@backingInt(kind)][at.*] = @intCast(slot);
             at.* += 1;
             slot += 1;
@@ -1856,9 +1862,10 @@ const read_bands = 8;
 const band_min_rows = 100 * parallel_rows;
 
 /// The raw rows read into maps, equality rows as their two signals, and each row's `map_tree` list. Only the
-/// other rows get a slot in `rows`, in row order; the non-linear ones are read into the read arenas.
+/// other rows get a slot in `rows`, in row order; the linear ones are read into the read arenas, the non-linear ones
+/// left empty for the framing to read.
 const Reading = struct {
-    constraints: []const api.Constraint,
+    raw: *const Raw,
     signal_count: usize,
     pairs: [][2]api.SignalId,
     kinds: []Kind,
@@ -1869,11 +1876,13 @@ const Reading = struct {
     rows: []Row = &.{},
 
     fn classify(self: *Reading, _: std.mem.Allocator, begin: usize, end: usize) api.Failure!void {
-        for (self.constraints[begin..end], self.pairs[begin..end], self.kinds[begin..end], begin..) |raw, *pair, *kind, position| {
-            const combinations = [_]api.LinearCombination{ raw.a, raw.b, raw.c };
-            for (combinations) |combination| try combination.validate();
-            for (combinations) |combination| {
-                for (combination.terms) |entry| if (entry.signal.index() >= self.signal_count) return error.InvalidCircuit;
+        var walk: Raw.Walk = .init(self.raw, begin);
+        for (self.pairs[begin..end], self.kinds[begin..end], begin..) |*pair, *kind, position| {
+            const raw = walk.row();
+            const combinations = [_][]const api.Term{ raw.a, raw.b, raw.c };
+            for (combinations) |terms| try (api.LinearCombination{ .terms = terms }).validate();
+            for (combinations) |terms| {
+                for (terms) |entry| if (raw.place(entry.signal).index() >= self.signal_count) return error.InvalidCircuit;
             }
             if (equalityOf(raw)) |signals| {
                 pair.* = signals;
@@ -1883,11 +1892,11 @@ const Reading = struct {
             }
             self.slots[position / row_chunk] += 1;
             // `map_tree` as `o1.classify`, equalities aside; the signals of a raw row are distinct.
-            const linear = raw.a.terms.len == 0 and raw.b.terms.len == 0;
-            const constant = for (raw.c.terms) |entry| {
+            const linear = raw.a.len == 0 and raw.b.len == 0;
+            const constant = for (raw.c) |entry| {
                 if (entry.signal == expression.constant) break true;
             } else false;
-            kind.* = if (linear and raw.c.terms.len == @as(usize, if (constant) 2 else 1)) .constant_equality else if (linear) .linear else .non_linear;
+            kind.* = if (linear and raw.c.len == @as(usize, if (constant) 2 else 1)) .constant_equality else if (linear) .linear else .non_linear;
             self.kinds_in[position / row_chunk][@backingInt(kind.*)] += 1;
         }
     }
@@ -1895,9 +1904,11 @@ const Reading = struct {
     fn read(self: *Reading, _: std.mem.Allocator, into: std.mem.Allocator, _: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
         if (begin == end) return;
         var slot = self.slots[begin / row_chunk];
-        for (self.constraints[begin..end], self.kinds[begin..end]) |raw, kind| {
+        var walk: Raw.Walk = .init(self.raw, begin);
+        for (self.kinds[begin..end]) |kind| {
+            const raw = walk.row();
             if (kind == .equality) continue;
-            self.rows[slot] = .{ .a = try mapOf(into, raw.a), .b = try mapOf(into, raw.b), .c = try mapOf(into, raw.c) };
+            self.rows[slot] = if (kind == .non_linear) .{ .a = .empty, .b = .empty, .c = .empty } else try raw.read(into);
             slot += 1;
         }
     }
@@ -2230,26 +2241,33 @@ const LinearFraming = struct {
     }
 };
 
-/// The non-linear rows under the equality, constant and linear frames, each fixed.
+/// The non-linear rows, read from the raw circuit, under the equality, constant and linear frames, each fixed.
 const Framing = struct {
     rows: []Row,
     members: []const u32,
+    /// Parallel to `members`, their raw rows.
+    sources: []const u32,
+    raw: *const Raw,
     representative: []const ?api.SignalId,
     constant_frame: *const Frame,
     linear_frame: *const TermFrame,
 
-    /// A row that a frame rewrites is rewritten in `work`, any other is fixed with `read`; either is copied back into
-    /// `gpa` at its size, so nothing of it is left where it was read.
-    fn apply(self: *Framing, gpa: std.mem.Allocator, read: std.mem.Allocator, work: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
+    /// A row is read, rewritten when a frame maps a signal of it and fixed in `work`, then copied into `gpa` at its
+    /// size.
+    fn apply(self: *Framing, gpa: std.mem.Allocator, _: std.mem.Allocator, work: *std.heap.ArenaAllocator, begin: usize, end: usize) api.Failure!void {
+        if (begin == end) return;
         var fused: Fused = .{};
-        for (self.members[begin..end]) |index| {
+        var walk: Raw.Walk = .init(self.raw, self.sources[begin]);
+        for (self.members[begin..end], self.sources[begin..end]) |index, source| {
             const row = &self.rows[index];
+            walk.seek(source);
+            _ = work.reset(.retain_capacity);
+            row.* = try walk.row().read(work.allocator());
             if (!self.rewrites(row.*)) {
-                try constraint.fix(read, row);
+                try constraint.fix(work.allocator(), row);
                 row.* = try exactRow(gpa, row.*);
                 continue;
             }
-            _ = work.reset(.retain_capacity);
             try fused.load(work.allocator(), row.*);
             _ = try fused.pass(.{ .aliases = self.representative }, false);
             _ = try fused.pass(.{ .frame = self.constant_frame }, false);
@@ -2316,28 +2334,97 @@ const Publishing = struct {
 
 /// `is_equality` of a validated raw row: its two non-constant signals, ascending, when C is exactly those with
 /// opposite coefficients and A and B are empty.
-fn equalityOf(raw: api.Constraint) ?[2]api.SignalId {
-    if (raw.a.terms.len != 0 or raw.b.terms.len != 0 or raw.c.terms.len != 2) return null;
-    const first = raw.c.terms[0];
-    const second = raw.c.terms[1];
+fn equalityOf(raw: Raw.Placed) ?[2]api.SignalId {
+    if (raw.a.len != 0 or raw.b.len != 0 or raw.c.len != 2) return null;
+    const first = raw.c[0];
+    const second = raw.c[1];
     if (first.signal == expression.constant or second.signal == expression.constant) return null;
     if (field.neg(expression.residue(second.coefficient)) != expression.residue(first.coefficient)) return null;
-    return if (first.signal.index() < second.signal.index()) .{ first.signal, second.signal } else .{ second.signal, first.signal };
+    // Placing keeps the order of the signals, the constant one aside.
+    const low, const high = if (first.signal.index() < second.signal.index()) .{ first.signal, second.signal } else .{ second.signal, first.signal };
+    return .{ raw.place(low), raw.place(high) };
 }
 
-/// `algebra.mapFrom` of a combination already validated, at exactly its size.
-fn mapOf(gpa: std.mem.Allocator, combination: api.LinearCombination) error{OutOfMemory}!Map {
+/// `algebra.mapFrom` of terms already validated, each signal placed at `offset`, at exactly their size.
+fn mapOf(gpa: std.mem.Allocator, terms: []const api.Term, offset: u32) error{OutOfMemory}!Map {
     var map: Map = .empty;
-    if (combination.terms.len == 0) return map;
-    try map.entries.setCapacity(gpa, combination.terms.len);
-    map.entries.len = combination.terms.len;
-    for (map.keys(), map.values(), combination.terms) |*signal, *value, entry| {
-        signal.* = entry.signal;
+    if (terms.len == 0) return map;
+    try map.entries.setCapacity(gpa, terms.len);
+    map.entries.len = terms.len;
+    for (map.keys(), map.values(), terms) |*signal, *value, entry| {
+        signal.* = api.RawRows.place(entry.signal, offset);
         value.* = expression.residue(entry.coefficient);
     }
     try map.reIndex(gpa);
     return map;
 }
+
+/// The raw rows `run` reads: `circuit.constraints`, or without them the rows `circuit.rows` places.
+const Raw = struct {
+    constraints: []const api.Constraint,
+    view: ?api.RawRows,
+
+    fn of(circuit: api.RawCircuit) Raw {
+        return .{ .constraints = circuit.constraints, .view = circuit.rows };
+    }
+
+    fn count(self: *const Raw) usize {
+        return if (self.view) |view| view.count else self.constraints.len;
+    }
+
+    /// A raw row as its terms, whose signals are placed at `offset`.
+    const Placed = struct {
+        a: []const api.Term,
+        b: []const api.Term,
+        c: []const api.Term,
+        offset: u32 = 0,
+
+        fn place(self: Raw.Placed, signal: api.SignalId) api.SignalId {
+            return api.RawRows.place(signal, self.offset);
+        }
+
+        /// The row as maps in `gpa`.
+        fn read(self: Raw.Placed, gpa: std.mem.Allocator) error{OutOfMemory}!algebra.Constraint {
+            return .{ .a = try mapOf(gpa, self.a, self.offset), .b = try mapOf(gpa, self.b, self.offset), .c = try mapOf(gpa, self.c, self.offset) };
+        }
+    };
+
+    /// The raw rows from `index` on, in order.
+    const Walk = struct {
+        raw: *const Raw,
+        index: usize,
+        /// With a view, the instance holding `index`.
+        instance: usize = 0,
+
+        fn init(raw: *const Raw, index: usize) Walk {
+            return .{ .raw = raw, .index = index, .instance = if (raw.view) |view| view.instanceOf(index) else 0 };
+        }
+
+        /// Moves on to the row `index`, at or after the current one.
+        fn seek(self: *Walk, index: usize) void {
+            std.debug.assert(index >= self.index);
+            self.index = index;
+        }
+
+        /// The current row; the walk moves past it.
+        fn row(self: *Walk) Raw.Placed {
+            const index = self.index;
+            self.index += 1;
+            const view = self.raw.view orelse {
+                const raw = self.raw.constraints[index];
+                return .{ .a = raw.a.terms, .b = raw.b.terms, .c = raw.c.terms };
+            };
+            const instances = view.instances;
+            while (self.instance + 1 < instances.len and instances[self.instance + 1].first <= index) self.instance += 1;
+            const at = instances[self.instance];
+            const flat = view.flats[at.node];
+            const local = index - at.first;
+            const counts = flat.counts[local];
+            const terms = flat.terms[flat.starts[local]..];
+            return .{ .a = terms[0..counts[0]], .b = terms[counts[0]..][0..counts[1]], .c = terms[counts[0] + counts[1] ..][0..counts[2]], .offset = at.offset };
+        }
+    };
+};
 
 /// O2's equality rows for `o1.buildClusters` and `o1.simplifyEqualities`: by raw index, the two signals of an
 /// equality row, and the row itself built only when it is kept. Only a row whose two signals are both protected is
@@ -2364,7 +2451,7 @@ const EqualitySource = struct {
                 return std.math.order(index, kept.index);
             }
         }.order) orelse return error.InvalidCircuit;
-        return .{ .a = .empty, .b = .empty, .c = try mapOf(gpa, self.kept[at].c) };
+        return .{ .a = .empty, .b = .empty, .c = try mapOf(gpa, self.kept[at].c.terms, 0) };
     }
 };
 
@@ -2397,22 +2484,24 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     var log_list = if (handing) |*held| held.arena.allocator() else log_out;
 
     // Equality rows stay as their two signals; every other row gets its maps.
-    api.progress.step("read rows", circuit.constraints.len);
+    const raw: Raw = .of(circuit);
+    const raw_count = raw.count();
+    api.progress.step("read rows", raw_count);
     var phase = api.phases.begin();
     var reading: Reading = .{
-        .constraints = circuit.constraints,
+        .raw = &raw,
         .signal_count = signal_count,
-        .pairs = try mapTable([2]api.SignalId, circuit.constraints.len),
+        .pairs = try mapTable([2]api.SignalId, raw_count),
         .kinds = &.{},
-        .slots = try gpa.alloc(usize, (circuit.constraints.len + row_chunk - 1) / row_chunk),
-        .kinds_in = try gpa.alloc([4]u32, (circuit.constraints.len + row_chunk - 1) / row_chunk),
+        .slots = try gpa.alloc(usize, (raw_count + row_chunk - 1) / row_chunk),
+        .kinds_in = try gpa.alloc([4]u32, (raw_count + row_chunk - 1) / row_chunk),
     };
     defer unmapTable([2]api.SignalId, &reading.pairs);
-    reading.kinds = try mapTable(Kind, circuit.constraints.len);
+    reading.kinds = try mapTable(Kind, raw_count);
     defer unmapTable(Kind, &reading.kinds);
     @memset(reading.slots, 0);
     @memset(reading.kinds_in, @splat(0));
-    try forRows(lanes.items, gpa, circuit.constraints.len, &reading, Reading.classify);
+    try forRows(lanes.items, gpa, raw_count, &reading, Reading.classify);
     api.phases.end("o2.classify", phase);
     phase = api.phases.begin();
     var slot_count: usize = 0;
@@ -2422,24 +2511,24 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     }
     reading.rows = try gpa.alloc(Row, slot_count);
     // The rows are read band by band, a band's into `read` on this thread and the lanes' read arenas, whose states
-    // then move to `bands`. The framing copies a band's non-linear rows out and unmaps its arenas, so at most one
-    // band of originals stays beside the copies; its linear rows are dead by then.
+    // then move to `bands`. The framing reads a band's non-linear rows from the raw circuit, then unmaps the band's
+    // arenas, whose linear rows are dead by then.
     var read = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer read.deinit();
     var bands: std.ArrayList(std.heap.ArenaAllocator.State) = .empty;
     defer for (bands.items) |band| band.promote(std.heap.page_allocator).deinit();
     const band_rows = row_chunk * @max((reading.slots.len + read_bands - 1) / read_bands, (band_min_rows + row_chunk - 1) / row_chunk);
-    const band_count = (circuit.constraints.len + band_rows - 1) / band_rows;
+    const band_count = (raw_count + band_rows - 1) / band_rows;
     try bands.ensureTotalCapacity(gpa, band_count * (lanes.items.len + 1));
     for (0..band_count) |band| {
-        try forReadRows(lanes.items, gpa, read.allocator(), band * band_rows, @min((band + 1) * band_rows, circuit.constraints.len), &reading, Reading.read);
+        try forReadRows(lanes.items, gpa, read.allocator(), band * band_rows, @min((band + 1) * band_rows, raw_count), &reading, Reading.read);
         for (lanes.items) |*lane| {
             bands.appendAssumeCapacity(lane.read.state);
             lane.read = .init(std.heap.page_allocator);
         }
         bands.appendAssumeCapacity(read.state);
         read = .init(std.heap.page_allocator);
-        api.progress.addRows(@min((band + 1) * band_rows, circuit.constraints.len) - band * band_rows);
+        api.progress.addRows(@min((band + 1) * band_rows, raw_count) - band * band_rows);
     }
     const rows = reading.rows;
     api.phases.end("o2.read", phase);
@@ -2450,12 +2539,14 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
         total.* += count.*;
         count.* = total.* - count.*;
     };
-    var sorting: Sorting = .{ .reading = &reading, .constraints = circuit.constraints, .forbidden = forbidden, .lists = undefined, .kept = try gpa.alloc(std.ArrayList(EqualitySource.Kept), reading.slots.len) };
+    var sorting: Sorting = .{ .reading = &reading, .raw = &raw, .forbidden = forbidden, .lists = undefined, .sources = &.{}, .kept = try gpa.alloc(std.ArrayList(EqualitySource.Kept), reading.slots.len) };
     for (&sorting.lists) |*list| list.* = &.{};
     defer for (&sorting.lists) |*list| unmapTable(u32, list);
     for (&sorting.lists, totals) |*list, total| list.* = try mapTable(u32, total);
+    defer unmapTable(u32, &sorting.sources);
+    sorting.sources = try mapTable(u32, totals[@backingInt(Kind.non_linear)]);
     @memset(sorting.kept, .empty);
-    try forRows(lanes.items, gpa, circuit.constraints.len, &sorting, Sorting.fill);
+    try forRows(lanes.items, gpa, raw_count, &sorting, Sorting.fill);
     const lists: o1.Classified = .{
         .constant_equalities = .fromOwnedSlice(sorting.lists[@backingInt(Kind.constant_equality)]),
         .equalities = .fromOwnedSlice(sorting.lists[@backingInt(Kind.equality)]),
@@ -2467,15 +2558,11 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     const equalities: EqualitySource = .{ .pairs = reading.pairs, .kept = kept_equalities.items };
     unmapTable(Kind, &reading.kinds);
     api.phases.end("o2.lists", phase);
-    api.phases.count("o2.rows", circuit.constraints.len);
+    api.phases.count("o2.rows", raw_count);
     api.phases.count("o2.rows.equality", lists.equalities.items.len);
     api.phases.count("o2.rows.constant", lists.constant_equalities.items.len);
     api.phases.count("o2.rows.linear", lists.linear.items.len);
     api.phases.count("o2.rows.non_linear", lists.non_linear.items.len);
-    phase = api.phases.begin();
-    // Every row is a map of its own or a kept equality's copy from here on.
-    if (options.release) |release| release.call(release.context);
-    api.phases.end("o2.release", phase);
     phase = api.phases.begin();
 
     api.progress.stepOver("equality rows", lists.equalities.items.len);
@@ -2623,7 +2710,7 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     // Non-linear rows under the three frames; rows that become linear feed the rounds. The others move to the
     // front of `rows`, which nothing reads after this, and are the storage in place.
     var linear: std.ArrayList(Row) = .empty;
-    var framing: Framing = .{ .rows = rows, .members = lists.non_linear.items, .representative = representative, .constant_frame = &constant_frame, .linear_frame = &linear_frame };
+    var framing: Framing = .{ .rows = rows, .members = lists.non_linear.items, .sources = sorting.sources, .raw = &raw, .representative = representative, .constant_frame = &constant_frame, .linear_frame = &linear_frame };
     // A band's framed rows go to arenas of their own, its lanes' and `framed`'s, kept in `stored` until the band is
     // published. `band_ends` holds where each band's members end, then its rows in storage.
     var stored: std.ArrayList(std.heap.ArenaAllocator.State) = .empty;
@@ -2668,7 +2755,12 @@ pub fn run(gpa: std.mem.Allocator, out: std.mem.Allocator, circuit: api.RawCircu
     linear_frame.deinit();
     if (first_held) |held| held.release();
     first_held = null;
+    unmapTable(u32, &sorting.sources);
     api.phases.end("o2.framing.bands", bands_start);
+    const release_start = api.phases.begin();
+    // Every row is a map of its own or a kept equality's copy from here on.
+    if (options.release) |release| release.call(release.context);
+    api.phases.end("o2.release", release_start);
     const split_start = api.phases.begin();
     for (lanes.items) |*lane| {
         _ = lane.read.reset(.free_all);

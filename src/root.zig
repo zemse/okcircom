@@ -418,9 +418,9 @@ fn compileKeeping(allocator: std.mem.Allocator, sources: []const api.Source, opt
     var printed: Printed = .{};
     // Only a kept elaboration needs its witness plan; the artifacts read its body count. An O1 or O2 circuit's
     // symbols borrow the names, so they and the signal table are built only for `.sym`; the witness reads a table
-    // of the main inputs alone.
+    // of the main inputs alone. O1 and O2 place the raw rows from their nodes' rows as they read them.
     const borrowed = options.optimization != .O0;
-    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = !borrowed });
+    var elaborated = try elaborateObserving(allocator, &tracker, program.value, features, arena, &printed, if (observed) |o| o.generator.observer() else null, .{ .plan = keep != null, .names = !borrowed, .constraints = !borrowed });
     const console_text = renderReports(arena, sources, &.{ prelude, printed.warnings }) catch |err| {
         elaborated.deinit();
         return if (err == error.OutOfMemory) error.OutOfMemory else error.Io;

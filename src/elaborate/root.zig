@@ -56,6 +56,8 @@ pub const Build = struct {
     plan: bool = true,
     /// Without it the signals' names stay empty and the raw circuit's `names` builds them.
     names: bool = true,
+    /// Without it the raw circuit's `constraints` stay empty and its `rows` place them on demand.
+    constraints: bool = true,
 };
 
 /// `elaborateWith` building what `build` asks for.
@@ -87,8 +89,8 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     if (executor.invalid_length) |span| {
         if (report == null or report.?.arena == null) return executor.fail(.invalid_array_size, span);
     } else if (report) |out| if (out.inspect) if (out.arena) |arena| try inspect.analyse(arena, executor.nodes.items, &out.warnings);
-    // The rows and their terms get an arena of their own, in pages, so the compilation can unmap them once O2 read
-    // them.
+    // The rows and their terms, or the nodes' rows that place them, get an arena of their own, in pages, so the
+    // compilation can unmap them once O2 read them.
     const rows = try owned.arena.allocator().create(std.heap.ArenaAllocator);
     rows.* = .init(std.heap.page_allocator);
     owned.value.rows = rows;
@@ -97,7 +99,7 @@ pub fn elaborateBuilding(allocator: std.mem.Allocator, program: api.TypedProgram
     var shapes = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer shapes.deinit();
     const assemble_start = api.phases.begin();
-    const assembled = try assemble(owned.arena.allocator(), rows.allocator(), if (build.plan) scratch.allocator() else shapes.allocator(), executor.nodes.items, root, executor.custom_gates, build.plan, build.names, if (build.plan) null else &scratch);
+    const assembled = try assemble(owned.arena.allocator(), rows.allocator(), if (build.plan) scratch.allocator() else shapes.allocator(), executor.nodes.items, root, executor.custom_gates, build, if (build.plan) null else &scratch);
     owned.value = assembled;
     owned.value.rows = rows;
     const functions = try owned.arena.allocator().alloc(ir.Function, if (build.plan) executor.functions.items.len else 0);
@@ -117,9 +119,11 @@ const Assembly = struct {
     root: u32,
     /// Empty without names: `api.RawCircuit.signal` derives them from `paths`.
     signals: []api.Signal,
-    /// Sized by `Sizes` and filled in visit order.
+    /// Sized by `Sizes` and filled in visit order; empty when `placed` places them.
     rows: []api.Constraint,
     terms: []api.Term,
+    /// Without constraints, per instance its node, signal offset and first row.
+    placed: []api.RawRows.Instance = &.{},
     instances: []ir.Instance,
     /// Whether the witness plan is built: its instances here, the bodies and function copies in `assemble`.
     plan: bool,
@@ -147,6 +151,7 @@ const Assembly = struct {
         at.instance += 1;
         const main = node_index == self.root and offset == 0;
         if (self.paths.len > 0) self.paths[instance.index()] = .{ .parent = parent, .first = offset + 1, .node = node_index, .label = label };
+        if (self.placed.len > 0) self.placed[instance.index()] = .{ .node = node_index, .offset = offset, .first = @intCast(at.row) };
         const owned = try arena.alloc(api.SignalId, if (self.plan or node.custom != null) node.locals.len else 0);
         if (self.paths.len == 0 or owned.len > 0) for (node.locals, 1..) |local, position| {
             const id = offset + @as(u32, @intCast(position));
@@ -210,6 +215,11 @@ const Assembly = struct {
         const sizes = self.subtree[node_index];
         const from = if (begin == 0) 0 else sizes.chunks[begin / chunk_rows];
         const to = if (end == flat.counts.len) sizes.own_terms else sizes.chunks[end / chunk_rows];
+        if (self.placed.len > 0) {
+            at.row += end - begin;
+            at.term += to - from;
+            return;
+        }
         const terms = self.terms[at.term..][0 .. to - from];
         for (terms, flat.terms[from..to]) |*term, local| term.* = .{
             .signal = if (local.signal.index() == 0) local.signal else @fromBackingInt(@as(u32, @intCast(local.signal.index())) + offset),
@@ -269,7 +279,7 @@ const Assembly = struct {
         // Tasks fill in order, so a task's first row and term place it.
         const next = try self.arena.alloc(std.atomic.Value(usize), count);
         const ends = try self.arena.alloc(usize, count);
-        const total = self.rows.len + self.terms.len;
+        const total = self.subtree[self.root].rows + self.subtree[self.root].terms;
         var index: usize = 0;
         for (next, ends, 1..) |*start, *end, run_index| {
             start.* = .init(index);
@@ -293,6 +303,8 @@ const Assembly = struct {
 /// its a, b and c term counts.
 const Flat = struct {
     terms: []api.Term,
+    /// Per row, where its terms start.
+    starts: []u32,
     counts: [][3]u32,
 
     /// Flattens every node's rows, a node of more than `chunk_rows` rows in chunks, on up to `lanes` threads.
@@ -301,7 +313,7 @@ const Flat = struct {
         var pieces: std.ArrayList([2]u32) = .empty;
         var total: usize = 0;
         for (nodes, subtree, flats, 0..) |node, sizes, *flat, index| {
-            flat.* = .{ .terms = try scratch.alloc(api.Term, sizes.own_terms), .counts = try scratch.alloc([3]u32, node.rows.len) };
+            flat.* = .{ .terms = try scratch.alloc(api.Term, sizes.own_terms), .starts = try scratch.alloc(u32, node.rows.len), .counts = try scratch.alloc([3]u32, node.rows.len) };
             for (0..@max(sizes.chunks.len, 1)) |chunk| try pieces.append(scratch, .{ @intCast(index), @intCast(chunk) });
             total += sizes.own_terms;
         }
@@ -339,7 +351,8 @@ const Flat = struct {
     /// Flattens `rows`, the node's from row `begin` on, into its terms from `from` on.
     fn fill(self: Flat, rows: []const algebra.Constraint, begin: usize, from: usize) void {
         var next = from;
-        for (rows, self.counts[begin..][0..rows.len]) |row, *counts| {
+        for (rows, self.counts[begin..][0..rows.len], self.starts[begin..][0..rows.len]) |row, *counts, *start| {
+            start.* = @intCast(next);
             counts.* = .{ @intCast(row.a.count()), @intCast(row.b.count()), @intCast(row.c.count()) };
             for ([_]algebra.Map{ row.a, row.b, row.c }) |map| {
                 for (self.terms[next..][0..map.count()], map.keys(), map.values()) |*term, signal, coefficient| term.* = .{ .signal = signal, .coefficient = algebra.expression.element(coefficient) };
@@ -429,7 +442,10 @@ fn sameInstantiation(left: execute.Node, right: execute.Node) bool {
 
 /// With `execution`, the arena of `executed`'s nodes, which `scratch` is not: it is freed once the nodes' shapes are
 /// copied to `scratch`, before the rows are filled.
-fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.Allocator, executed: []const execute.Node, root: u32, custom_gates: bool, plan: bool, names: bool, execution: ?*std.heap.ArenaAllocator) api.Failure!api.Elaborated {
+fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.Allocator, executed: []const execute.Node, root: u32, custom_gates: bool, build: Build, execution: ?*std.heap.ArenaAllocator) api.Failure!api.Elaborated {
+    const plan = build.plan;
+    const names = build.names;
+    const placing = !build.constraints;
     var nodes = executed;
     const main = nodes[root];
     const count = std.math.add(u32, main.total, 1) catch return error.CapacityExceeded;
@@ -439,20 +455,23 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
     const gates, const gate_indexes = try customGates(arena, nodes);
     const subtree = try Sizes.of(arena, nodes);
     const sizes = subtree[root];
+    if (placing) _ = std.math.cast(u32, sizes.rows) orelse return error.CapacityExceeded;
     const lanes: usize = api.laneCount(max_lanes);
     var assembly: Assembly = .{
         .arena = arena,
         .nodes = nodes,
         .root = root,
         .signals = signals,
-        .rows = try rows.alloc(api.Constraint, sizes.rows),
-        .terms = try rows.alloc(api.Term, sizes.terms),
+        .rows = try rows.alloc(api.Constraint, if (placing) 0 else sizes.rows),
+        .terms = try rows.alloc(api.Term, if (placing) 0 else sizes.terms),
+        .placed = if (placing) try rows.alloc(api.RawRows.Instance, sizes.instances) else &.{},
         .instances = try arena.alloc(ir.Instance, if (plan) sizes.instances else 0),
         .plan = plan,
         .gates = gate_indexes,
         .paths = if (names) &.{} else try arena.alloc(api.SignalNames.Instance, sizes.instances),
         .subtree = subtree,
-        .flats = try Flat.of(scratch, nodes, subtree, lanes),
+        // Placed rows read the flats until they are released with them.
+        .flats = try Flat.of(if (placing) rows else scratch, nodes, subtree, lanes),
     };
     const local_names = if (names) &.{} else try localNames(arena, nodes);
     if (!names) assembly.labels = try edgeLabels(arena, nodes);
@@ -491,6 +510,12 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
     @memcpy(protected[base..], assembly.protected.items);
     const bodies = try arena.alloc(ir.Body, nodes.len);
     for (nodes, bodies) |node, *body| body.* = if (plan) try copyBody(arena, node.body) else .{ .name = "", .template = node.body.template, .signals = &.{}, .components = &.{}, .registers = 0, .locals = 0, .blocks = &.{} };
+    var placed: ?api.RawRows = null;
+    if (placing) {
+        const flats = try rows.alloc(api.RawRows.Flat, nodes.len);
+        for (flats, assembly.flats) |*view, flat| view.* = .{ .terms = flat.terms, .starts = flat.starts, .counts = flat.counts };
+        placed = .{ .flats = flats, .instances = assembly.placed, .count = sizes.rows };
+    }
     return .{
         .circuit = .{
             .signals = signals,
@@ -502,6 +527,7 @@ fn assemble(arena: std.mem.Allocator, rows: std.mem.Allocator, scratch: std.mem.
             .label_count = count,
             .custom_gates = if (custom_gates) .{ .gates = gates, .uses = assembly.uses.items } else null,
             .names = if (names) null else .{ .instances = assembly.paths, .count = count, .locals = local_names },
+            .rows = placed,
         },
         .witness = .{
             .bodies = bodies,

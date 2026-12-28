@@ -288,15 +288,17 @@ pub const TypedProgram = struct { program: Program, types: []const Type, binding
 pub const Elaborated = struct {
     circuit: RawCircuit,
     witness: witness.Plan,
-    /// When set, the arena of `circuit.constraints` and their terms, which `release` frees ahead of the rest.
+    /// When set, the arena of `circuit.constraints` and their terms, or of `circuit.rows`, which `release` frees
+    /// ahead of the rest.
     rows: ?*std.heap.ArenaAllocator = null,
 
-    /// Frees the raw rows, leaving `circuit.constraints` empty.
+    /// Frees the raw rows, leaving `circuit.constraints` empty and `circuit.rows` unset.
     pub fn release(self: *Elaborated) void {
         const rows = self.rows orelse return;
         rows.deinit();
         self.rows = null;
         self.circuit.constraints = &.{};
+        self.circuit.rows = null;
         settle();
     }
 };
@@ -490,6 +492,14 @@ pub const RawCircuit = struct {
     custom_gates: ?CustomGates = null,
     /// Set when the signals are left out: their names, built on demand, and what `signal` derives them from.
     names: ?SignalNames = null,
+    /// Set when `constraints` is left empty: the raw rows, placed from their nodes' rows on demand.
+    rows: ?RawRows = null,
+
+    /// How many raw rows the circuit has.
+    pub fn rowCount(self: RawCircuit) usize {
+        const rows = self.rows orelse return self.constraints.len;
+        return rows.count;
+    }
 
     /// How many signals the circuit has.
     pub fn signalCount(self: RawCircuit) usize {
@@ -512,6 +522,38 @@ pub const RawCircuit = struct {
             .name = "",
             .kind = if (position < self.public_outputs) .public_output else if (position < self.public_outputs + self.public_inputs) .public_input else if (position < self.public_outputs + self.public_inputs + self.private_inputs) .private_input else .internal,
         };
+    }
+};
+
+/// A raw circuit's rows left unmaterialised: each DAG node's own rows over its local signals, and the component
+/// instances that place them. Raw row `r` of an instance is row `r - first` of its node's, each signal but the constant
+/// one moved up by the instance's `offset`, as `place` does.
+pub const RawRows = struct {
+    /// Per DAG node.
+    flats: []const Flat,
+    /// In raw row order, so with ascending `first`; an instance without rows of its own shares its `first`.
+    instances: []const Instance,
+    count: usize,
+
+    /// A node's rows: their terms in one run, each row's a, b then c terms, and per row where they start and the
+    /// three counts.
+    pub const Flat = struct { terms: []const Term, starts: []const u32, counts: []const [3]u32 };
+    pub const Instance = struct { node: u32, offset: u32, first: u32 };
+
+    /// The signal a node-local `signal` is at `offset`.
+    pub inline fn place(signal: SignalId, offset: u32) SignalId {
+        return if (signal.index() == 0) signal else @fromBackingInt(@as(u32, @intCast(signal.index())) + offset);
+    }
+
+    /// The instance whose rows hold row `index`.
+    pub fn instanceOf(self: RawRows, index: usize) usize {
+        var low: usize = 0;
+        var high: usize = self.instances.len;
+        while (low < high) {
+            const middle = low + (high - low) / 2;
+            if (self.instances[middle].first <= index) low = middle + 1 else high = middle;
+        }
+        return low -| 1;
     }
 };
 
