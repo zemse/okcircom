@@ -15,10 +15,23 @@ Real-world circuits, compiled with each project's own build flags. Every okcirco
 
 Wall time and peak memory, Apple M2 Max, 96 GB, one run each.
 
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/zemse/okcircom/main/install.sh | sh
+```
+
+This installs the latest release for macOS 15 or later or Linux (arm64 or x86_64) to `~/.local/bin`, or to `OKCIRCOM_INSTALL_DIR`. Run it again to update. Add `-s -- --version X.Y.Z` after `sh` for a given version. The archives are also on the [releases page](https://github.com/zemse/okcircom/releases), and [CHANGELOG.md](CHANGELOG.md) lists what changed.
+
+To build from source with Zig 0.17.1, which installs `zig-out/bin/okcircom`:
+
+```sh
+zig build -Doptimize=ReleaseFast
+```
+
 ## Usage
 
 ```sh
-zig build -Doptimize=ReleaseFast    # Zig 0.17.1, installs zig-out/bin/okcircom
 okcircom circuit.circom --r1cs --sym --wasm -l node_modules -o build
 ```
 

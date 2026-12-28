@@ -1,0 +1,95 @@
+name: Release
+
+# A pushed v* tag builds, checks and publishes that version. Run by hand, it does everything but publish.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - if: github.ref_type == 'tag'
+        run: tools/release/release.py check "$GITHUB_REF_NAME"
+
+  test:
+    needs: check
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: check
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: aarch64-macos, target: aarch64-macos, os: macos-latest }
+          - { name: x86_64-macos, target: x86_64-macos, os: macos-15-intel }
+          - { name: aarch64-linux, target: aarch64-linux-musl, os: ubuntu-24.04-arm }
+          - { name: x86_64-linux, target: x86_64-linux-musl, os: ubuntu-latest }
+    runs-on: ${{ matrix.os }}
+    env:
+      ARCHIVE: okcircom-${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      # The explicit target builds for its baseline CPU, not the runner's. No circom checkout: its parser tables
+      # are GPL-3.0 and must stay out of the binary.
+      - run: zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} -Dcircom_source=/nonexistent
+      - name: Package
+        run: |
+          mkdir -p "dist/$ARCHIVE"
+          cp zig-out/bin/okcircom LICENSE README.md CHANGELOG.md "dist/$ARCHIVE"
+          tar -czf "dist/$ARCHIVE.tar.gz" -C dist "$ARCHIVE"
+      - name: Install the archive with install.sh
+        run: |
+          version=$(sed -n 's/^    \.version = "\(.*\)",$/\1/p' build.zig.zon)
+          release="$RUNNER_TEMP/releases/download/v$version"
+          mkdir -p "$release"
+          cp "dist/$ARCHIVE.tar.gz" "$release"
+          (cd "$release" && shasum -a 256 *.tar.gz > SHA256SUMS)
+          export OKCIRCOM_RELEASES_URL="file://$RUNNER_TEMP/releases" OKCIRCOM_INSTALL_DIR="$RUNNER_TEMP/bin"
+          ./install.sh --version "$version"
+          "$RUNNER_TEMP/bin/okcircom" --version | grep -F "(okcircom $version)"
+      - name: Compare the installed binary with circom's goldens
+        run: tools/release/smoke.py "$RUNNER_TEMP/bin/okcircom"
+        env:
+          OKCIRCOM_CACHE_DIR: ${{ runner.temp }}/okcircom-cache
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.ARCHIVE }}
+          path: dist/${{ env.ARCHIVE }}.tar.gz
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - run: cd dist && sha256sum *.tar.gz > SHA256SUMS
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: dist/*.tar.gz
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tools/release/release.py notes "${GITHUB_REF_NAME#v}" > notes.md
+          prerelease=
+          case $GITHUB_REF_NAME in *-*) prerelease=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/SHA256SUMS --verify-tag --title "okcircom ${GITHUB_REF_NAME#v}" --notes-file notes.md $prerelease
