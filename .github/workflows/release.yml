@@ -44,6 +44,8 @@ jobs:
       - run: zig build -Doptimize=ReleaseFast -Dtarget=${{ matrix.target }} -Dcircom_source=/nonexistent
       - name: Package
         run: |
+          # An ELF binary holds its debug info, most of its size; a Mach-O one does not.
+          if [ "$RUNNER_OS" = Linux ]; then strip zig-out/bin/okcircom; fi
           mkdir -p "dist/$ARCHIVE"
           cp zig-out/bin/okcircom LICENSE README.md CHANGELOG.md "dist/$ARCHIVE"
           tar -czf "dist/$ARCHIVE.tar.gz" -C dist "$ARCHIVE"
