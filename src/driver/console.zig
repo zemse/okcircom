@@ -80,6 +80,16 @@ pub fn okay(writer: *Writer) Writer.Error!void {
     try writer.writeAll(green ++ "Everything went okay" ++ reset ++ "\n");
 }
 
+/// The process's peak memory, in GiB from 1 GiB up and in MiB below; an okcircom extension.
+pub fn peakMemory(writer: *Writer, bytes: u64) Writer.Error!void {
+    const mib = @as(f64, @floatFromInt(bytes)) / (1024.0 * 1024.0);
+    if (bytes >= 1 << 30) {
+        try writer.print(green ++ "peak RAM" ++ reset ++ ": {d:.2} GiB\n", .{mib / 1024.0});
+    } else {
+        try writer.print(green ++ "peak RAM" ++ reset ++ ": {d:.1} MiB\n", .{mib});
+    }
+}
+
 /// `main`'s last line on failure, on stderr.
 pub fn failed(writer: *Writer) Writer.Error!void {
     try writer.writeAll(red ++ "previous errors were found" ++ reset ++ "\n");
@@ -132,4 +142,12 @@ test "the P1004 warning quotes the path as Rust's Debug does" {
     try missingVersion(&out.writer, "sources/ma\"in.circom");
     try std.testing.expect(std.mem.indexOf(u8, out.written(), "File \"sources/ma\\\"in.circom\" does not include") != null);
     try std.testing.expect(std.mem.endsWith(u8, out.written(), "you are using.\n\n"));
+}
+
+test "the peak is in GiB from 1 GiB up and in MiB below" {
+    var out: Writer.Allocating = .init(std.testing.allocator);
+    defer out.deinit();
+    try peakMemory(&out.writer, 5 << 28);
+    try peakMemory(&out.writer, 3 << 19);
+    try std.testing.expectEqualStrings(green ++ "peak RAM" ++ reset ++ ": 1.25 GiB\n" ++ green ++ "peak RAM" ++ reset ++ ": 1.5 MiB\n", out.written());
 }

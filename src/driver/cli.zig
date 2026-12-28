@@ -501,7 +501,8 @@ pub const extensions_help = "\nOKCIRCOM EXTENSIONS (okcircom " ++ okcircom_versi
     \\        --threads <count>      Runs each parallel stage on at most <count> threads, 1 keeping the run on one;
     \\                               by default the CPU count, at most 12. Outputs are the same for every count
     \\        --no-progress          Draws no progress display; without it one is drawn on stderr while stderr is a
-    \\                               terminal whose TERM is not dumb, and erased before each line and at exit
+    \\                               terminal whose TERM is not dumb, and erased before each line and at exit,
+    \\                               where a successful run prints its peak RAM
     \\
     \\OKCIRCOM COMMANDS:
     \\    o2-substitution    Converts a --simplification_substitution log (--O2 or --O1) to and from .okcircomsub,

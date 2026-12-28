@@ -1177,7 +1177,8 @@ fn substitutionCommand(allocator: std.mem.Allocator, io: std.Io, invocation: Con
 fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: std.Io, invocation: Console, cmd: cli.Command, out: *std.Io.Writer, err: *std.Io.Writer) error{OutOfMemory}!u8 {
     // The stages, each once: sources, parse, check, constraint generation, simplification, numbering, layout,
     // the outputs, the witness and each witness generator project.
-    if (invocation.progress and !cmd.no_progress) driver.progress.start(io, 7 + @as(usize, @intFromBool(cmd.simplification != .O0)) + @intFromBool(cmd.wtns != null) + @intFromBool(cmd.zig) + @intFromBool(cmd.rust));
+    const display = invocation.progress and !cmd.no_progress;
+    if (display) driver.progress.start(io, 7 + @as(usize, @intFromBool(cmd.simplification != .O0)) + @intFromBool(cmd.wtns != null) + @intFromBool(cmd.zig) + @intFromBool(cmd.rust));
     defer driver.progress.stop();
     // Circom's support files are found (and downloaded) first, so a run without them writes nothing.
     var support: SupportLoader = .init(arena, io, if (invocation.environ) |environ| try .fromEnviron(arena, environ) else .{});
@@ -1404,6 +1405,11 @@ fn compileCommand(allocator: std.mem.Allocator, arena: std.mem.Allocator, io: st
     }
     outputs.end();
     console.okay(out) catch {};
+    // On stderr, and only where the progress display may be drawn, so piped output stays Circom's.
+    if (display) if (driver.progress.memory(io)) |memory| {
+        out.flush() catch {};
+        console.peakMemory(err, memory.peak) catch {};
+    };
     return 0;
 }
 

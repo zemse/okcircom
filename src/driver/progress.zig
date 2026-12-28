@@ -56,7 +56,7 @@ fn showMemory(io: std.Io) void {
 
 /// The process's memory in bytes now and its peak so far: on macOS the physical footprint `/usr/bin/time -l`
 /// reports, on Linux the resident set (`VmRSS`, `VmHWM`); null elsewhere or when it cannot be read.
-fn memory(io: std.Io) ?struct { now: u64, peak: u64 } {
+pub fn memory(io: std.Io) ?struct { now: u64, peak: u64 } {
     switch (builtin.os.tag) {
         .macos => {
             var info: std.c.task_vm_info_data_t = undefined;
