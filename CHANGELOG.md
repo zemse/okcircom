@@ -13,6 +13,7 @@ First release.
 - `--zig` and `--rust` (or `--witness-rust`) write standalone witness generators; `--witness-cpp` is an alias for `--c`.
 - `--okcircomsub` writes a compact substitution log during the compile, and `okcircom o2-substitution` converts an existing `--simplification_substitution` log.
 - On a terminal, a progress tree while compiling and the peak RAM after a successful run. `--no-progress` turns both off.
+- When an output cannot be written, an extra error line names the file and the reason, beside circom's own message.
 - circom's support files for `--c` and `--wasm` are downloaded on first use, checked against pinned SHA-256 digests and cached.
 - Binaries for macOS 15 or later and Linux on arm64 and x86_64, and `install.sh` to install and update them.
 
